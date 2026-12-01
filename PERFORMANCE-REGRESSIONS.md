@@ -982,11 +982,13 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | verify / Packaged Worker / economy | open | 2 | 253s → 369s | +116s | +45.85% |
 | Committed secrets (gitleaks) / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 7s → 12s | +5s | +71.43% |
 | Development / gameplay / dev-settlement-tiers | open | 2 | 19s → 34s | +15s | +78.95% |
+| Accessibility (axe-core) / Install Chromium for Playwright | open | 2 | 14s → 22s | +8s | +57.14% |
 
 ## Recorded slowdowns
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-11-30T19:04:57Z | step: Accessibility (axe-core) / Install Chromium for Playwright | 19s → 22s | +3s | +15.79% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/45233517740/job/137899073897) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/46491030753/job/142103352725) |
 | 2026-11-24T20:09:27Z | step: backup / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | 6s → 7s | +1s | +16.67% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/41680219124/job/126071584101) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/45477753361/job/138742383472) |
 | 2026-11-23T20:31:21Z | step: rehearsal / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | 4s → 9s | +5s | +125% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40298814591/job/121491361710) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/45260158874/job/137992453385) |
 | 2026-11-23T20:31:12Z | step: rehearsal / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | 2s → 5s | +3s | +150% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40298814591/job/121491361710) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/45260158874/job/137992453385) |
