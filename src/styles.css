@@ -5234,6 +5234,7 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
 .dice-roll-overlay[data-open="true"] { visibility:visible; background:radial-gradient(ellipse at center, rgb(0 0 0 / .28), rgb(0 0 0 / .12) 70%); }
 .dice-roll-box { position:absolute; inset:0; }
 .dice-roll-box canvas { width:100% !important; height:100% !important; }
+.dice-roll-overlay[data-mismatch="true"] .dice-roll-box { visibility:hidden; }
 .dice-roll-caption { position:absolute; left:50%; top:calc(5rem + env(safe-area-inset-top)); transform:translateX(-50%); width:max-content; display:flex; align-items:center; gap:.75rem; max-width:calc(100vw - 2rem); padding:.6rem .9rem; border:1px solid var(--color-border); border-radius:.75rem; background:var(--color-elevated); color:var(--color-fg); font-family:var(--font-display); font-size:1.05rem; box-shadow:0 8px 28px rgb(0 0 0 / .35); pointer-events:auto; }
 .dice-roll-overlay[data-settled="false"] .dice-roll-caption span { color:var(--color-muted); }
 .dice-roll-caption span { min-width:0; overflow-wrap:break-word; }

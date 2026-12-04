@@ -1,0 +1,9 @@
+{
+  "title": "3D dice that land on the wrong faces are hidden",
+  "summary": "Very rarely the 3D dice settled on faces that didn't match the recorded roll, while the caption showed the right result. Those dice are now hidden, so you only ever see the recorded roll.",
+  "items": [
+    "The roll itself was always right: it is decided and saved before the dice are thrown.",
+    "The caption with the total stays on screen; Close dice and Escape work as before."
+  ],
+  "audience": "everyone"
+}

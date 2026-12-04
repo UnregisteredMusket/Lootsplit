@@ -113,6 +113,16 @@ export function shownValues(t: DiceThrow, faces: number[]): number[] {
   return faces.slice(0, n).map((tens, i) => percentileValue(tens, faces[n + i]!));
 }
 
+/**
+ * True when the faces the dice actually show read back as the recorded roll. When they do not
+ * (audit G2: CI saw "2d6@3,6 showed [5,6]"), the dice are hidden and only the caption, which
+ * always states the recorded roll, stays on screen: nobody sees faces that disagree with it.
+ */
+export function landedAsRecorded(t: DiceThrow, faces: number[]): boolean {
+  const showing = shownValues(t, faces);
+  return showing.length === t.results.length && showing.every((v, i) => v === t.results[i]!.value);
+}
+
 /** The caption under the dice: "Stealth · 17", with the kept die and modifier spelled out. */
 export function diceCaption(roll: RecordedRoll, t: DiceThrow): string {
   const label = [roll.character, roll.label].filter(Boolean).join(" · ");

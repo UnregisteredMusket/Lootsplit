@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from "react";
 import type DiceBoxType from "@3d-dice/dice-box-threejs";
 import { onDice } from "@/lib/dice/dice-events";
 import { DEFAULT_PREFS } from "@/lib/quire/prefs";
-import { diceCaption, diceThrow, shownValues, type DiceThrow, type RecordedRoll } from "@/lib/dice/three-d-dice";
+import { diceCaption, diceThrow, landedAsRecorded, type DiceThrow, type RecordedRoll } from "@/lib/dice/three-d-dice";
 import { usePrefs } from "@/lib/quire/prefs";
 
 export const DICE_COLORS = [
@@ -65,7 +65,7 @@ function DiceStage({ enabled: on, colorId }: { enabled: boolean; colorId: string
   const enabled = useRef(prefs.diceAnimation);
   const generation = useRef(0);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const [shown, setShown] = useState<{ caption: string; settled: boolean } | null>(null);
+  const [shown, setShown] = useState<{ caption: string; settled: boolean; mismatch?: boolean } | null>(null);
   color.current = prefs.diceColor;
   enabled.current = prefs.diceAnimation;
 
@@ -123,10 +123,17 @@ function DiceStage({ enabled: on, colorId }: { enabled: boolean; colorId: string
         result = instance.getDiceResults();
       }
       const faces = result.sets.flatMap((set) => set.rolls.map((r) => r.value));
-      const showing = shownValues(t, faces);
-      if (showing.join() !== t.results.map((r) => r.value).join())
-        // The caption always shows the recorded roll; a mismatch is a display fault only.
+      if (!landedAsRecorded(t, faces)) {
+        // A display fault only: the roll itself is recorded. Hide dice that disagree with it and
+        // keep the caption, which always states the recorded roll (audit G2).
         console.warn(`[dice] The 3D dice did not land on the recorded values: ${t.notation} showed ${JSON.stringify(faces)}`);
+        try {
+          instance.clearDice();
+        } catch {
+          /* Already cleared. */
+        }
+        setShown((s) => (s ? { ...s, mismatch: true } : s));
+      }
     } catch (error) {
       if (gen !== generation.current) return;
       console.warn("[dice] 3D dice unavailable", error);
@@ -158,7 +165,12 @@ function DiceStage({ enabled: on, colorId }: { enabled: boolean; colorId: string
   useEffect(() => () => clearTimeout(hideTimer.current), []);
 
   return (
-    <div className="dice-roll-overlay" data-open={shown ? "true" : "false"} data-settled={shown?.settled ? "true" : "false"}>
+    <div
+      className="dice-roll-overlay"
+      data-open={shown ? "true" : "false"}
+      data-settled={shown?.settled ? "true" : "false"}
+      data-mismatch={shown?.mismatch ? "true" : "false"}
+    >
       <div id={BOX_ID} className="dice-roll-box" aria-hidden="true" />
       {shown && (
         <div className="dice-roll-caption">

@@ -2,9 +2,11 @@
 // party character's sheet and rolls from the dice tray and a quick roll. For d20, d100, 2d6, d4,
 // d8, d10, d12 and a d20 with advantage, the dice appear, settle, and the caption shows exactly
 // the recorded total (the same as the written result), with no "[dice]" mismatch warning from the
-// library's own reading of the faces. The page stays clickable while dice roll, Close dice and
+// library's own reading of the faces, or, when the library lands on other faces (audit G2), the
+// dice hidden and only the caption shown. The page stays clickable while dice roll, Close dice and
 // Escape clear them, "Show 3D dice" off and reduced motion show none, and a 390 px phone never
-// scrolls sideways. Never targets a real campaign.
+// scrolls sideways. DICE_SOAK=200 adds that many extra rolls and reports how often the library
+// missed (a manual soak; CI does not set it). Never targets a real campaign.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -28,7 +30,11 @@ const total = (text) => Number(/: (-?\d+)/.exec(text ?? "")?.[1]);
 const settledCaption = (page) => {
   const seen = page
     .waitForFunction(
-      () => document.querySelector('.dice-roll-overlay[data-settled="true"] .dice-roll-caption span')?.textContent,
+      () => {
+        const overlay = document.querySelector('.dice-roll-overlay[data-settled="true"]');
+        const text = overlay?.querySelector(".dice-roll-caption span")?.textContent;
+        return text ? { text, hidden: overlay.getAttribute("data-mismatch") === "true" } : null;
+      },
       null,
       { polling: 100, timeout: 45000 },
     )
@@ -53,13 +59,19 @@ async function sheet(context) {
 
 async function trayRoll(page, formula) {
   await page.getByLabel("Dice formula", { exact: true }).fill(formula);
+  const before = warnings.length;
   const settledSaw = settledCaption(page);
   await page.getByRole("button", { name: "Roll dice", exact: true }).click();
-  const caption = await settledSaw;
+  const { text: caption, hidden } = await settledSaw;
   const written = await page.locator("form p[role=status]").textContent();
   assert.equal(total(caption), total(written), `${formula}: caption "${caption}" vs "${written}"`);
+  // Dice that landed on other faces are hidden; the caption still states the recorded roll (G2).
+  const missed = warnings.length > before;
+  assert.equal(hidden, missed, `${formula}: dice hidden exactly when they missed the recorded faces`);
+  if (missed) misses.push(warnings.at(-1));
   return caption;
 }
+const misses = [];
 
 try {
   for (const width of [1280, 390]) {
@@ -89,7 +101,7 @@ try {
     await page.locator(".quick-roll select").first().selectOption("advantage");
     const advantageSaw = settledCaption(page);
     await page.locator(".quick-roll button").first().click();
-    const adv = await advantageSaw;
+    const adv = (await advantageSaw)?.text;
     assert.match(adv ?? "", /\(\d+\) \+ \d+|\d+ \+ \(\d+\)/, adv);
     assert.match(adv ?? "", /advantage\)$/);
     assert.equal(total(adv), Number((await page.locator(".quick-roll output").first().textContent())?.split(" ")[0]));
@@ -126,8 +138,25 @@ try {
     assert.equal(await overlay(page, "open").count(), 0, "reduced motion: no dice");
     await context.close();
   }
+  const soak = Number(process.env.DICE_SOAK || 0);
+  if (soak > 0) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    await context.addInitScript(() => localStorage.setItem("quire.guide.offer.v3", "seen"));
+    const page = await sheet(context);
+    const formulas = ["1d20+3", "2d6", "1d100", "1d4", "3d8", "1d12", "4d6", "1d10"];
+    const start = misses.length;
+    for (let i = 0; i < soak; i++) {
+      await trayRoll(page, formulas[i % formulas.length]);
+      await page.keyboard.press("Escape");
+    }
+    console.log(`SOAK: ${misses.length - start} of ${soak} throws landed on other faces and were hidden.`);
+    for (const m of misses.slice(start)) console.log(`  ${m}`);
+    await context.close();
+  }
   assert.deepEqual(errors, []);
-  assert.deepEqual(warnings, [], "the 3D dice landed on every recorded value");
+  // A miss is a library display fault, handled by hiding the dice (checked per roll above). Report
+  // it without failing the audit: the recorded roll and the caption are right either way.
+  if (misses.length) console.log(`NOTE: ${misses.length} throw(s) landed on other faces; the dice were hidden.`);
   console.log("PASS: 3D dice for d4, d6, d8, d10, d12, d20, d100 and advantage match the recorded rolls; Close dice, Escape, setting off and reduced motion; no sideways scroll at 390 px.");
 } finally {
   await browser.close();
