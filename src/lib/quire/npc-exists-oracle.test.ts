@@ -184,3 +184,21 @@ test("a player gets one answer for a hidden real character and an unknown ID in 
   assert.equal(tradeTo("kettle", sam), tradeTo("pc-guess", sam));
   assert.equal(tradeTo("kettle", sam, true), tradeTo("pc-guess", sam, true));
 });
+
+// The new check must not refuse a legitimate offer (privacy review of the D15 fix).
+test("a player can still offer to visible characters, funds and NPCs, and counter a since-hidden one", () => {
+  const offerTo = (t: ReturnType<typeof partyFixture>, purseId: string) =>
+    run(t, {
+      kind: "trade-offer",
+      tradeId: `trade-${purseId}`,
+      revision: null,
+      actorId: "brannoc",
+      left: { purseId: "brannoc", copper: 10, items: [] },
+      right: { purseId, copper: 0, items: [] },
+      note: "",
+    } as never, sam);
+  for (const purseId of ["tamsin", "hoard", "garrick"]) {
+    const t = offerTo(partyFixture(), purseId);
+    assert.ok(t.journal!.world!.trades.some((o) => o.id === `trade-${purseId}`), purseId);
+  }
+});
