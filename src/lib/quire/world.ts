@@ -25,6 +25,7 @@ import { tokenInsideGrid } from "./tabletop-geometry.ts";
 import { fogSnapshotMap, legacyDiagonals, legacyTabletopMap, legacyTabletopToken, previousTabletopMap, withoutMapScale, withoutPlacementStyles } from "./tabletop-protocol.ts";
 import { compactTabletopHistory } from "./fog-history.ts";
 import { snapshotText } from "./item-identity.ts";
+import { recipientListed } from "./recipient-listed.ts";
 import { itemDetailsFor } from "./item-details.ts";
 import { markupDisplay } from "./market-markup.ts";
 import { actingGroups, groupPlace, groupRefs, MAIN_GROUP, resolveGroup } from "./party-groups.ts";
@@ -818,6 +819,15 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
           existing && (cmd.actorId === existing.left.purseId ? existing.right : existing.left);
       // Before the inventory check, so quoting goods can't tell a guessed ID from a hidden NPC.
       if (!t.purses.some((p) => p.id === other.purseId)) throw Error(NPC_NO_BARTER);
+      // A new offer to a real character or fund the player can't see answers exactly as an
+      // unknown ID (Dec 4 audit, D15). NPCs keep their own presence checks; an open offer keeps
+      // its participants.
+      if (
+        !existing &&
+        !w.npcs.some((n) => n.id === other.purseId) &&
+        !recipientListed(t, seat, other.purseId, execution.preview === true)
+      )
+        throw Error(NPC_NO_BARTER);
       // A request may quote visible NPC goods or the previously disclosed offer, never private guessed inventory.
       if (
         !w.npcs.some((n) => n.id === other.purseId) &&
