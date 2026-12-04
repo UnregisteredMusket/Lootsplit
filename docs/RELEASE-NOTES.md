@@ -29,6 +29,15 @@ Android version code **28**, same package and permanent signing certificate. Ins
 
 Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. 1.19.0 installs keep working with the website.
 
+## Release verification
+
+Published December 4, 2026 by `android-release.yml` (run 47387357764, first attempt), started automatically by the version bump merged to main `b28392b` (#508). Every job passed: main verification, both native widget checks, the signed-APK upgrade gate and publish. The signing job installed packages with `npm ci --ignore-scripts` (#503).
+
+Independent inspection of the public APK, downloaded through the GitHub API:
+- SHA-256 `6bf71e47cb9378a1bf9f38e7d93079166f0d93bdbfa010935a1c7dbb15a20378` (33,366,327 bytes), matching SHA256SUMS.txt and the signing job's output.
+- Its v2 signing block carries the permanent certificate (`baca95a8…f730a0`, unchanged from 1.19.0).
+- The manifest keeps package `com.unregisteredmusket.lootsplit`, with versionName 1.20.0; the bundled web client carries APP_VERSION 1.20.0 and the December fixes (for example the hidden-dice check).
+
 ---
 
 # Lootsplitter 1.19.0
