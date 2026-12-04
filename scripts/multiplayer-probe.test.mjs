@@ -10,6 +10,8 @@ import {
   PROBE_FRESH_MS,
   probeCode,
   runMultiplayerProbe,
+  PROBE_SLOW_MS,
+  PROBE_TIMEOUT_MS,
 } from "../cloudflare/multiplayer-probe.mjs";
 import { isProbeRoomCode, notProbeRoom } from "../cloudflare/probe-namespace.mjs";
 import {
@@ -436,6 +438,28 @@ test("the multiplayer log is a registered source with explicit missing-data cove
     const coverage = report.coverage.find((c) => c.id === "multiplayer");
     assert.ok(coverage, "included in the daily report");
     assert.match(coverage.gap, /No data/);
+  } finally {
+    DB.close();
+  }
+});
+
+test("a round trip that completes every check above 10 s passes as slow, not failed", async () => {
+  // Production, Nov 4 – Dec 4: 12 of 13 "timed out" probes had finished cleanup in 10.3–12.3 s.
+  assert.equal(PROBE_SLOW_MS, 10000);
+  assert.ok(PROBE_TIMEOUT_MS >= 20000, "the hard bound leaves room for D1's tail latency");
+  const DB = freshDb();
+  try {
+    let t = 0;
+    const clock = () => (t += 1500); // every step appears to take 1.5 s
+    const result = await runMultiplayerProbe({ DB }, slot, { clock });
+    assert.equal(result.outcome, "passed");
+    assert.equal(result.slow, true);
+    assert.ok(result.durationMs > PROBE_SLOW_MS);
+    assert.match(result.summary, /passed in \d+ ms \(slow: above 10 s; slowest step \w+ \d+ ms\)/);
+    assert.equal(await probeRows(DB), 0);
+    const quick = await runMultiplayerProbe({ DB }, slot + 1);
+    assert.equal(quick.outcome, "passed");
+    assert.equal(quick.slow, undefined);
   } finally {
     DB.close();
   }

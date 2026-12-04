@@ -1,0 +1,9 @@
+{
+  "title": "Shared-campaign health check no longer raises false alarms",
+  "summary": "The half-hourly test of shared campaigns marked itself failed when a complete, working round trip took a little over 10 seconds. It now fails only when a step fails or the run passes 25 seconds, and notes slow runs instead.",
+  "items": [
+    "In the past month 12 of 13 alarms were runs that had passed every check.",
+    "Slow runs name their slowest step in the history, so a real slowdown is still visible."
+  ],
+  "audience": "behind-the-scenes"
+}
