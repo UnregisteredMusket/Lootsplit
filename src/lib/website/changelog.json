@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.20.0",
+    "date": "2026-12-04",
+    "summary": "Brings the app up to date with the website: settlement sizes and sale limits, shop lists, price checks on every trade, and the November privacy and safety fixes.",
+    "features": [
+      "Settlement sizes for cities and towns set the defaults of new shops there, with an optional per-item sale cap and a rarity cap on generated stock.",
+      "Shop lists: build named stock lists and swap a shop's stock to one; the stock it had is kept as a list so you can swap back.",
+      "Buy and Sell are refused, with nothing charged, when the price changed after you saw it."
+    ],
+    "improvements": [
+      "Kicking or banning a player changes the join link, so the old link can't seat anyone new.",
+      "Selling an item back to a shop never pays more than the shop charges for it.",
+      "Your edits stay put when you switch windows or another player acts.",
+      "3D dice that settle on other faces than the recorded roll are hidden; the caption keeps the result."
+    ],
+    "fixes": [
+      "Activity no longer names shops, places or hidden NPCs a player can't see.",
+      "A shop left on Edit no longer puts sold stock or old prices back.",
+      "Shared rumours reach the whole party in shared rooms.",
+      "Sales of unidentified items on a player device stay as presented in the ledger."
+    ]
+  },
+  {
     "version": "1.19.0",
     "date": "2026-11-10",
     "summary": "A small update: the map's action wheel gives a proper phone vibration, and fixes for item details, shared rooms and the DM's dice.",
