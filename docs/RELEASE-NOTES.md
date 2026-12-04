@@ -1,3 +1,36 @@
+# Lootsplitter 1.20.0
+
+Android version code **28**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.19.0 build (#467, `a192290`): tabletop protocol **31 → 34**, so the app no longer asks to update for settlement, shop-list or expected-price drafts. No native changes; package install scripts no longer run in the signing job (#503).
+
+## Added
+
+- **Settlement sizes** (#468) and **settlement limits** (#471): city and town sizes set new-shop defaults; an optional per-item sale cap and a rarity cap on generated stock. The DM is exempt from the sale cap, with a warning (#473).
+- **Shop lists** (#472): named stock lists the DM swaps into any shop; the outgoing stock is kept as a list.
+- **Expected price** (#497): Buy and Sell are refused, nothing charged, when the price changed after the seat saw it.
+
+## Improved
+
+- Kicking or banning a player rotates the join link (#495).
+- A sale never pays more than the shop would charge the seller (#493).
+- Sign-in waits apply per network; app-origin and duplicate sign-up limits; site-wide storage guard on backups (#494).
+- Player-device trades run the shared engine (#498).
+- 3D dice that miss the recorded faces are hidden (#504).
+- The Features page and records are caught up (#485, #502, #506).
+
+## Fixed
+
+- Activity lines and transfers no longer name hidden shops, places or NPCs (#479, #489, #496); trade offers to unseen characters answer as unknown IDs (#502).
+- Shop Edit no longer restores sold stock or old prices (#481); edits survive window switches and failed account checks (#482).
+- Money edges: receipts per campaign, coins kept on credits, exact smith prices, merchant warnings, shared rumours reach the party (#488).
+- Large online backups save in parts (#483); campaign deletion removes its orphaned rows (#498).
+- Older apps ask to update instead of failing on new draft kinds (#484).
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. 1.19.0 installs keep working with the website.
+
+---
+
 # Lootsplitter 1.19.0
 
 Android version code **27**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.18.0 build commit `99db029` (tabletop protocol unchanged at 31). One native change: the `@capacitor/haptics` plugin.
