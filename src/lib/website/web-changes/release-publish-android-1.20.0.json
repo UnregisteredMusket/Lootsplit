@@ -1,0 +1,9 @@
+{
+  "title": "Android 1.20.0 download with shop lists, settlement sizes and price checks",
+  "audience": "android",
+  "summary": "The website's Android download is now version 1.20.0. It catches the app up with the website: settlement sizes and sale limits, shop lists, and Buy and Sell refused when the price changed after you saw it.",
+  "items": [
+    "Downloads offers Android 1.20.0 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept.",
+    "Also in this version: the November privacy and safety fixes, edits that stay put when you switch windows, and 3D dice that never show the wrong faces."
+  ]
+}
