@@ -143,7 +143,10 @@ export function ShipManagement({ holding: h }: { holding: Holding }) {
           </Fold>
           {dm && (
             <Fold title="DM damage & teleport overrides">
-              <Overrides key={shipFingerprint(t, h.id)} holding={h} vessel={s} />
+              {/* Keyed by the ship, not its content: a recorded override no longer remounts the form and
+                  drops its "Recorded." notice (audit D5 follow-up). Its inputs are one-off actions,
+                  and each command still carries the fingerprint it was made from. */}
+              <Overrides key={h.id} holding={h} vessel={s} />
             </Fold>
           )}
         </>

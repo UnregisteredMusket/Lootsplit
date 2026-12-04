@@ -147,3 +147,40 @@ test("an NPC barter offer naming a guessed account gets one answer on either sid
     assert.equal(barter(side, UNKNOWN), barter(side, HIDDEN), side);
   assert.equal(barter("ask", HIDDEN), "The offer's sides don't match this conversation.");
 });
+
+// Follow-up from PR 489's privacy review (Dec 4 audit, D15): a trade offer to a real character the
+// player can't see (here Kettle, hidden by the DM) answered differently from a made-up ID, so a
+// player could confirm a guessed character ID. Both now get the unknown-ID answer.
+test("a player gets one answer for a hidden real character and an unknown ID in barter", () => {
+  const hiddenKettle = () => {
+    const t = partyFixture();
+    const positions = t.journal!.world!.characterPositions as { purseId: string; visible: boolean }[];
+    const at = positions.findIndex((p) => p.purseId === "kettle");
+    const hidden = { purseId: "kettle", inParty: true, locationId: null, visible: false, sheetVisible: false };
+    if (at >= 0) positions[at] = { ...positions[at], ...hidden };
+    else positions.push(hidden);
+    return t;
+  };
+  const tradeTo = (purseId: string, seat: CloudSeat, quoted = false) =>
+    refusal(() =>
+      run(
+        hiddenKettle(),
+        {
+          kind: "trade-offer",
+          tradeId: "trade-guess",
+          revision: null,
+          actorId: "brannoc",
+          left: { purseId: "brannoc", copper: 10, items: [] },
+          right: {
+            purseId,
+            copper: 0,
+            items: quoted ? [{ holdingId: "guessed-lot", quantity: 1, before: "{}" }] : [],
+          },
+          note: "",
+        } as never,
+        seat,
+      ),
+    );
+  assert.equal(tradeTo("kettle", sam), tradeTo("pc-guess", sam));
+  assert.equal(tradeTo("kettle", sam, true), tradeTo("pc-guess", sam, true));
+});

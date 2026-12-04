@@ -209,6 +209,8 @@ try {
     await damage.getByLabel("Incoming damage", { exact: true }).fill("40");
     await submit(damage);
     await expect(ship.locator("table")).toContainText("160/200");
+    // The override form is keyed by the ship, so recording damage keeps its notice (audit D5).
+    await expect(damage.getByRole("status")).toContainText("Recorded");
     await page.getByRole("button", { name: /^DM estate workshop/ }).click();
     await page.getByRole("button", { name: "Docks & shipyards", exact: true }).click();
     await page.getByRole("button", { name: "Add dock / shipyard", exact: true }).click();

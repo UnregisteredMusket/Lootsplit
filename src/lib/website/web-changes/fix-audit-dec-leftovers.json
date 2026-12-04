@@ -1,0 +1,10 @@
+{
+  "title": "Features page lists Make change, Return to party and Economy health",
+  "summary": "Three features that shipped in November were missing from the Features page. Also, the DM's ship damage and teleport form keeps its confirmation after you record something.",
+  "items": [
+    "Make change, Return to party and Economy health each have an entry with a link to their Help topic.",
+    "Recording ship damage or a teleport no longer closes the form's Recorded notice straight away.",
+    "A trade offer to a character you can't see is refused with the same answer as a made-up one."
+  ],
+  "audience": "everyone"
+}

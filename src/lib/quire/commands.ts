@@ -75,7 +75,8 @@ import {
   financeMove,
 } from "./finance.ts";
 import { assertMerchantSale, creditMerchant, isService, merchantRefill, merchantShortfall, payFromMerchant, revealPurse, stockCategory } from "./merchant.ts";
-import { archiveSession, projectRecord } from "./session-records.ts";
+import { archiveSession } from "./session-records.ts";
+import { recipientListed } from "./recipient-listed.ts";
 import { readJournal, preserveJournalMetadata, eventSubject, type EventSubject, encounterLootProvenanceSchema, encounterLootEntryId } from "./journal.ts";
 import { z } from "zod";
 import { referencePolicySchema, referencePolicy } from "./reference-access.ts";
@@ -408,22 +409,6 @@ export type CommandInput = Command extends infer C
  * Without an `id` a fresh one is generated and no duplicate check is possible.
  */
 export type CommandRequest = CommandInput & { id?: string };
-/**
- * True when a player's own view (projectRecord with the party directory, as roomState sends it)
- * lists this purse under its real name. `projected` is a player's client previewing on the
- * table it already received. The ledger, chat and archived sessions name no purse the view
- * lists, so they are left out of the copy that is projected.
- */
-function recipientListed(t: CloudTable, seat: CloudSeat, purseId: string, projected: boolean) {
-  const listed = (table: CloudTable) => {
-    const p = table.purses.find((x) => x.id === purseId);
-    return !!p && characterVisible(table, p);
-  };
-  if (projected) return listed(t);
-  const journal = t.journal ? { ...t.journal, reports: [], editReports: [], entries: [] } : t.journal;
-  const view = projectRecord({ ...t, ledger: [], notes: [], journal }, seat, { directory: true });
-  return listed(view) && view.purses.find((x) => x.id === purseId)!.name === t.purses.find((x) => x.id === purseId)?.name;
-}
 /** Players never read this account's balance or name it in chat: NPCs, exchange treasuries, hidden characters. */
 function recipientPrivate(t: CloudTable, p: import("./types.ts").Purse) {
   return isNpc(t, p) || !!t.journal?.tradeEconomy?.exchanges.some((e) => e.purseId === p.id) || !characterVisible(t, p);

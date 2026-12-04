@@ -94,6 +94,42 @@ export const FEATURE_AREAS: FeatureArea[] = [
         help: "currency",
       },
       {
+        title: "Make change",
+        summary:
+          "Exchange coins inside one purse at book rates, for example 3 gp into 30 sp, without changing what they are worth.",
+        details: [
+          "Choose how many coins to give and which coin to get; the preview shows both",
+          "Coins too few to make a whole larger coin stay as they are",
+          "Players can make change on their own character's purse",
+          "One Activity entry per exchange; it never counts toward Fairness",
+        ],
+        help: "currency",
+      },
+      {
+        title: "Return to party (DM)",
+        summary:
+          "When a character leaves the party, choose whether their items and coins come back to a party fund or the treasure pool.",
+        details: [
+          "Nothing moves unless you choose; the character keeps everything by default",
+          "Tick items, lower a stack's quantity and enter how many coins",
+          "Items can arrive in the treasure pool, unclaimed and unequipped",
+          "Review shows everything first; it all moves or nothing does",
+        ],
+        help: "currency",
+      },
+      {
+        title: "Economy health (DM)",
+        summary:
+          "See where the party's money comes from and where it goes: loot, sales and income against purchases, upkeep and fees.",
+        details: [
+          "Worked out from the ledger you already have; nothing is stored",
+          "Money moved between party members is shown separately and left out of the totals",
+          "Entries it cannot classify are listed, never dropped",
+          "Only the DM sees it",
+        ],
+        help: "dm-feature-screens",
+      },
+      {
         title: "Unidentified items",
         summary:
           "Mark an item unidentified with the name, description and value players see until you identify it.",
