@@ -8,6 +8,7 @@ import {
   percentileFaces,
   percentileValue,
   shownValues,
+  landedAsRecorded,
 } from "./three-d-dice.ts";
 
 test("every standard die is thrown as itself, forced to the recorded values", () => {
@@ -76,4 +77,15 @@ test("treasure pool d100s: separate dice where the highest wins", () => {
   assert.equal(diceCaption(roll, t), "Ruby: highest d100: 97 ((42), 97, (5) · highest wins)");
   // A total that is not the highest die is not thrown.
   assert.equal(diceThrow({ ...roll, total: 144 }), null);
+});
+
+test("dice that land on other faces than the recorded roll are detected (audit G2)", () => {
+  const t = diceThrow({ formula: "2d6", dice: [3, 6], mode: "normal", modifier: 0, total: 9 })!;
+  assert.equal(landedAsRecorded(t, [3, 6]), true);
+  // The CI sighting on run 42846225081: "2d6@3,6 showed [5,6]".
+  assert.equal(landedAsRecorded(t, [5, 6]), false);
+  assert.equal(landedAsRecorded(t, [3]), false);
+  const pct = diceThrow({ formula: "1d100", dice: [57], mode: "normal", modifier: 0, total: 57 })!;
+  assert.equal(landedAsRecorded(pct, pct.thrown.map((d) => d.face)), true);
+  assert.equal(landedAsRecorded(pct, [60, 7]), false);
 });
