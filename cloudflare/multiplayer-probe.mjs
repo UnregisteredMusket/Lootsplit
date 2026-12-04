@@ -11,7 +11,14 @@
  */
 import { PROBE_PREFIX } from "./probe-namespace.mjs";
 
-export const PROBE_TIMEOUT_MS = 10000;
+/**
+ * The hard bound for one whole run (eight steps, about ten D1 round trips). It was 10 s until
+ * 2026-12-04: 12 of the 13 "timed out" probes between Nov 4 and Dec 4 had completed every check
+ * (cleanup included) in 10.3–12.3 s, while passing runs averaged 3.6 s with 100 above 8 s. A run
+ * that passes above PROBE_SLOW_MS is reported as slow in its summary and history, not as a failure.
+ */
+export const PROBE_TIMEOUT_MS = 25000;
+export const PROBE_SLOW_MS = 10000;
 /** A probe result older than this no longer verifies the current state (two slots + slack). */
 export const PROBE_FRESH_MS = 65 * 60000;
 const CHARACTER = "monitor-probe-character";
@@ -252,12 +259,15 @@ export async function runMultiplayerProbe(
       outcome: "skipped",
       summary: "Another run owns this slot's multiplayer probe.",
     };
-  if (!failure && !result?.timedOut)
+  if (!failure && !result?.timedOut) {
+    const slow = durationMs > PROBE_SLOW_MS;
     return {
       ...base,
       outcome: "passed",
-      summary: `Multiplayer round trip passed in ${durationMs} ms: open, join, authorization, message, poll read-back, revision and cleanup.`,
+      ...(slow ? { slow: true } : {}),
+      summary: `Multiplayer round trip passed in ${durationMs} ms${slow ? ` (slow: above ${PROBE_SLOW_MS / 1000} s; slowest step ${slowest(steps)})` : ""}: open, join, authorization, message, poll read-back, revision and cleanup.`,
     };
+  }
   const symptom = result?.timedOut
     ? `timed out after ${timeoutMs} ms during ${current}`
     : failure instanceof ProbeFailure
@@ -270,6 +280,12 @@ export async function runMultiplayerProbe(
     errorCode: result?.timedOut ? "MULTIPLAYER_PROBE_TIMEOUT" : "MULTIPLAYER_PROBE_FAILED",
     summary: `Multiplayer round trip failed (${symptom}).${cleanup === "failed" ? " The probe room could not be removed; the next run removes it." : ""}`,
   };
+}
+
+/** "send 3624 ms": the step that took longest, for a slow run's summary. */
+function slowest(steps) {
+  const top = steps.reduce((a, b) => (b.ms > a.ms ? b : a), steps[0] ?? { step: "none", ms: 0 });
+  return `${top.step} ${top.ms} ms`;
 }
 
 /** Removes this run's room if it still exists (failure or timeout). Never touches other codes. */
