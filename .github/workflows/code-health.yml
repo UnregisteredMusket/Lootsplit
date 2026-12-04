@@ -1,7 +1,8 @@
 name: Code health and security scans
 # Scans that help agents and the owner find problems early. Findings go to the job summary or the
-# repository's Security tab. Only the accessibility job fails on findings (serious or critical axe
-# violations outside its documented allowlist); the others are report-only.
+# repository's Security tab. The accessibility job fails on serious or critical axe violations
+# outside its documented allowlist, and gitleaks fails on any secret outside `.gitleaks.toml`'s
+# triaged allowlist (2026-12-04); the others are report-only.
 # Tighten a job to blocking only after its first findings are triaged (see docs/AGENT-TOOLING.md).
 # Android Lint already runs as `:app:lintDebug` in android-widget.yml.
 on:
@@ -71,8 +72,8 @@ jobs:
     name: Committed secrets (gitleaks)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Report-only until the first full-history scan is triaged.
-    continue-on-error: true
+    # Blocking since the full-history findings were triaged (2026-12-04, `.gitleaks.toml`): the
+    # weekly scan failed three weeks running while this job was report-only and nobody saw it.
     permissions:
       contents: read
       pull-requests: read

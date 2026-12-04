@@ -1,0 +1,30 @@
+# gitleaks configuration (code-health.yml, "Committed secrets").
+# The default rules apply. The allowlist below names the exact historical commits whose findings
+# were triaged on 2026-12-04 (completeness audit, project doc audit/2026-12-04-completeness-audit.md),
+# so the weekly full-history scan can fail on anything new instead of failing every week:
+# - 578a51dd, 333d8788: `scripts/map-party-move-browser-audit.mjs`, a token named "Goblin" in a
+#   disposable test campaign;
+# - eedfe5f1: `scripts/local-encounter-browser-audit.mjs`, a test fixture key;
+# - 7668e536, 5d134470: `scripts/standby.test.mjs`, ACCOUNT_SECRET for a localhost test server;
+# - 7a3d10b3 (2026-10-01 "Export from Grok"): `data/cloud-rooms.json`, seat tokens for rooms
+#   X7QRB and UXNC9, which never existed in production D1 (checked 2026-12-04); the file is gone;
+# - 3328534f (2026-09-30): `src/lib/auth/preview.ts`, the Grok app-builder template's shared
+#   preview OAuth client (third party, preview hosts only); the file was removed with the template
+#   auth stack (audit B01) and Lootsplitter never used it in production.
+# Commits are listed, not paths, so a new secret in any of these files is still found.
+# Never allowlist a live credential: rotate it, then remove it.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Triaged historical findings (2026-12-04): test fixtures and removed template files"
+commits = [
+  "578a51dd3962d1434237231841b1a2f7db551340",
+  "333d8788e64acfbba3a2aebc0ea47d29d5cd40ac",
+  "eedfe5f161c3a392a2a52f9148904c3a8a8fa976",
+  "7668e536a98fc6a7f0337972405d3815436c65a4",
+  "5d1344703b6017760a8cae74af4459b74de342a7",
+  "7a3d10b33c463c5b272bd33b16af8e23a726e8a0",
+  "3328534fb477e1dc839ef31569cbc4ebee73537a",
+]
