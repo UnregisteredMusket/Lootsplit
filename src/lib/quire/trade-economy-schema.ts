@@ -193,6 +193,35 @@ export type TradeExecution = {
   preview?: boolean;
   /** Treasure pool: the campaign's manual-roll policy allows Pen & Paper totals from the DM. */
   manualRolls?: boolean;
+  /** Map tokens: the bound encounter's turn, read by the room server (tabletop.ts). */
+  mapCombat?: { encounterId: string; status: string; activeId: string | null } | "unavailable";
+  /** Zones (map tokens PR 7A): the room's player seats, so a party vote knows its voters. */
+  playerSeats?: { id: string; purseIds: string[] }[];
+  /** Zones: the client predates zone requests (protocol < 18), so it can't ask the party. */
+  zoneRequestsUnsupported?: boolean;
+  /**
+   * Market events: the client predates them (protocol < 26), so it shows prices without them. A
+   * purchase, sale or delivery whose price an active event changes is refused (market-events.ts).
+   */
+  marketEventsUnsupported?: boolean;
+  /**
+   * Factions: the client predates them (protocol < 29), so it shows prices without faction
+   * standing. A purchase, sale or delivery whose price a faction changes is refused (factions.ts).
+   */
+  factionsUnsupported?: boolean;
+  /**
+   * Settlement limits: the client predates them (protocol < 32), so it shows sale payouts without
+   * the settlement's per-item cap. A sale whose payout the cap lowers is refused (settlements.ts).
+   */
+  settlementLimitsUnsupported?: boolean;
+  /**
+   * Merchant purses hidden from the seat (merchant.ts): shortfalls are collected here and the
+   * batch refuses them only after every other command validated, so another failure in the same
+   * batch can never reveal whether a sale fit the purse. Set by `applyCommandBatch`.
+   */
+  merchantShortfalls?: string[];
+  /** A staged (not committed) batch: hidden merchant purses are checked at final submit instead. */
+  staged?: boolean;
 };
 export const readTradeEconomy = (raw?: unknown): TradeEconomy =>
   tradeEconomySchema.parse(raw ?? {});

@@ -8,6 +8,9 @@ import { reloadCampaignContext } from "./navigation-launch.ts";
 import { rememberSave } from "./saves.ts";
 import { loadSeatLock } from "./lock.ts";
 import { notify } from "./notify.ts";
+import { toast } from "sonner";
+/** The storage notice this tab has shown (room code and size), so it is shown once. */
+let storageWarningShown = "";
 import {
   closeCloudTable,
   joinCloudTable,
@@ -20,10 +23,25 @@ import {
   skipCloudTurn,
   submitCloudCommands,
   manageCloudRoom,
-} from "./cloud-api.ts";
+  readCloudHistory,
+} from "./room-transport.ts";
+import {
+  connectRoomHistory,
+  historyIncomplete,
+  loadAllHistory,
+  mergeHistory,
+  noteRoomView,
+  onRoomHistoryLoaded,
+} from "./room-history.ts";
 import { setCloudWatch } from "./cloud-turn.ts";
 import { applyCloudTable, economySnapshot, snapshot } from "./economy.ts";
 import { getSeat, setSeat, downloadJson, resumedPlayerSeat } from "./table.ts";
+import {
+  PreviewReadOnlyError,
+  assertNotPreviewing,
+  previewActive as playerPreviewActive,
+  subscribePreview,
+} from "./player-preview.ts";
 import {
   applyCommand,
   commandSchema,
@@ -76,12 +94,20 @@ const initialView = {
   live: false,
   who: "",
   code: "",
+  /** The play session: screens, chat drafts and mutation scopes are keyed by it. */
   sessionId: "",
+  /**
+   * The session the room's invitation link carries ("" before the first response). It differs
+   * from `sessionId` after a kick or ban rotated the link (audit 2026-11-10 B4); links use it.
+   */
+  inviteSession: "",
   role: "dm" as "dm" | "player",
   seats: [] as RoomView["seats"],
   departed: [] as NonNullable<RoomView["departed"]>,
   testMode: false,
   viewOnly: false,
+  /** DM only: the campaign passed the total size warning threshold (storage-warning-notice.tsx). */
+  storageWarning: null as { totalBytes: number; limit: number } | null,
   /** The DM's name for the shared campaign ("" when unnamed); campaign-name.ts shows it. */
   campaignName: "",
   encounterActive: undefined as boolean | undefined,
@@ -126,6 +152,9 @@ let acceptedPoll:
     }
   | undefined;
 export async function requestCampaignRoll(body: { purseId: string; [key: string]: unknown }) {
+  // Preview as player: the sheet may read the roll policy and the character's roll log (both
+  // read-only on the server); a roll itself is refused.
+  if (!body.policy && !body.log) assertNotPreviewing();
   const s = requireSession();
   if (
     !body.policy &&
@@ -326,7 +355,16 @@ function publish(next: Partial<typeof view>, dataChanged = true) {
   };
   const same = sameView(previous, candidate);
   if (!same) view = candidate;
-  if (!same && previous.joined && view.joined) {
+  // Notices compare two room responses of the same room. A reload publishes the saved session
+  // with no seats before the first response (resumeTable), and an "unchanged" poll carries none:
+  // that first full response is not a join, a mode change or a new turn (audit 2026-11-10 C4).
+  if (
+    !same &&
+    previous.joined &&
+    view.joined &&
+    previous.seats.length > 0 &&
+    previous.code === view.code
+  ) {
     if (previous.live !== view.live)
       notify("Mode changed", view.live ? "Live Mode" : "Turn-based Mode", "mode");
     if (!previous.mine && view.mine && !view.live)
@@ -342,7 +380,32 @@ function publish(next: Partial<typeof view>, dataChanged = true) {
   // ~60 useSyncExternalStore readers in both split-view panes stay idle.
   if (!same) for (const fn of listeners) fn();
 }
+/**
+ * The room as the previewed player seat sees it (player-preview.ts): a player role, and none of
+ * the DM-only readouts (departed seats and their invitations, the storage notice, recoveries).
+ * Memoized per room view, so external-store readers keep a stable snapshot.
+ */
+let previewedRoom: { from: typeof view; as: typeof view } | null = null;
+function asPreviewedPlayer(room: typeof view): typeof view {
+  if (previewedRoom?.from !== room)
+    previewedRoom = {
+      from: room,
+      as: {
+        ...room,
+        role: "player",
+        seatId: "",
+        departed: [],
+        storageWarning: null,
+        recoveries: [],
+        unverifiedRecoveries: 0,
+      },
+    };
+  return previewedRoom.as;
+}
 export function getCloudTable() {
+  return playerPreviewActive() ? asPreviewedPlayer(roomView()) : roomView();
+}
+function roomView() {
   // Owner changes can occur while no room is connected. Keep the external-store
   // snapshot stable except when the authorized recovery list actually changes.
   // recoveryVisibility() is cached until storage changes, so this getter stays
@@ -377,7 +440,9 @@ export function subscribeCloudTable(fn: () => void) {
     window.addEventListener("storage", storageChanged);
   }
   listeners.add(fn);
+  const preview = subscribePreview(fn);
   return () => {
+    preview();
     listeners.delete(fn);
     if (!listeners.size && typeof window !== "undefined") {
       window.removeEventListener("lootsplit-account-changed", refreshRecoveryVisibility);
@@ -457,12 +522,20 @@ async function accept(value: RoomView, committed = false) {
     throw Error(
       "The campaign response belongs to a different room or seat. Your pending actions are retained.",
     );
+  // History on demand (protocol 12): the view holds the newest lines; the older pages and
+  // archived sessions this tab has opened are put back before the device table is written.
+  noteRoomView({ code: s.code, token: s.token }, remote);
+  lastRemote = { code: remote.code, seatId: remote.seatId, revision: remote.revision, table: remote.table, purseIds: remote.purseIds, seats: remote.seats };
   if (remote.userId && s.userId && remote.userId !== s.userId)
     throw Error(
       "This seat now belongs to a different account. Export your original pending work before switching.",
     );
   if (remote.userId) s.userId = remote.userId;
-  s.sessionId = remote.sessionId;
+  // A kick or ban rotates the invitation link (the view's `sessionId`) but not the play session,
+  // which the view then sends as `playSession` ("" for a room that never had one), so this
+  // seat's screens and drafts stay as they are (audit 2026-11-10 B4).
+  s.sessionId =
+    remote.playSession !== undefined ? remote.playSession || undefined : remote.sessionId;
   const acknowledged = new Set(remote.acknowledged);
   const acknowledgedLocal = s.pending.some((c) => acknowledged.has(c.id));
   s.pending = s.pending.filter((c) => !acknowledged.has(c.id));
@@ -502,25 +575,11 @@ async function accept(value: RoomView, committed = false) {
   let applied = false;
   let conflict: string | undefined;
   if (!s.pending.length && (changed || committed)) {
-    await applyCloudTable(remote.table);
+    await applyCloudTable(mergeHistory(remote.table));
     applied = true;
   } else if (changed) {
     try {
-      let preview = remote.table;
-      for (const cmd of s.pending)
-        preview = applyCommand(
-          preview,
-          {
-            id: s.seatId,
-            token: s.token,
-            name: remote.seats.find((x) => x.id === s.seatId)?.name ?? "Player",
-            role: s.role,
-            purseIds: remote.purseIds,
-          },
-          cmd,
-          { preview: true },
-        );
-      await applyCloudTable(preview);
+      await applyCloudTable(previewTable(s, lastRemote));
       applied = true;
     } catch (error) {
       s.revision = previousRevision;
@@ -566,6 +625,18 @@ async function accept(value: RoomView, committed = false) {
       purseIds: remote.purseIds,
       shopIds: remote.shopIds,
     });
+  // The campaign passed the total size warning threshold: tell the DM once per tab and size
+  // (the Desk keeps the notice; storage-warning-notice.tsx). Never blocks anything.
+  if (s.role === "dm" && remote.storageWarning) {
+    const shown = `${remote.code}:${remote.storageWarning.totalBytes}`;
+    if (shown !== storageWarningShown && typeof window !== "undefined") {
+      storageWarningShown = shown;
+      toast("This campaign is getting large", {
+        description: "With its archived sessions it now passes the size at which every download and undo always works online. Download a copy (My account → Campaigns) to keep the whole campaign safe. Nothing was refused.",
+        duration: 10000,
+      });
+    }
+  }
   publish(
     {
       joined: true,
@@ -573,12 +644,17 @@ async function accept(value: RoomView, committed = false) {
       live: remote.live,
       who: remote.who,
       code: remote.code,
-      sessionId: remote.sessionId || "",
+      sessionId: s.sessionId || "",
+      inviteSession: remote.sessionId || "",
       role: s.role,
       seats: remote.seats,
       departed: remote.departed || [],
       testMode: remote.testMode === true,
       viewOnly: remote.viewOnly === true,
+      storageWarning:
+        s.role === "dm" && remote.storageWarning && Number.isFinite(remote.storageWarning.totalBytes) && Number.isFinite(remote.storageWarning.limit)
+          ? { totalBytes: remote.storageWarning.totalBytes, limit: remote.storageWarning.limit }
+          : null,
       // The server stores a cleaned name (campaign-name.ts); absent means unnamed.
       campaignName: typeof remote.campaignName === "string" ? remote.campaignName : "",
       encounterActive: remote.encounterActive,
@@ -627,9 +703,63 @@ async function withRoomImages(value: RoomView): Promise<RoomView> {
     });
   }
 }
+/** The latest accepted room view's table (unmerged), for re-merging loaded history. */
+let lastRemote:
+  | { code: string; seatId: string; revision: number; table: CloudTable; purseIds: string[]; seats: RoomView["seats"] }
+  | undefined;
+/** The device's table for a view with this seat's pending actions applied as a preview. */
+function previewTable(s: Session, remote: NonNullable<typeof lastRemote>) {
+  let preview = mergeHistory(remote.table);
+  for (const cmd of s.pending)
+    preview = applyCommand(
+      preview,
+      {
+        id: s.seatId,
+        token: s.token,
+        name: remote.seats.find((x) => x.id === s.seatId)?.name ?? "Player",
+        role: s.role,
+        purseIds: remote.purseIds,
+      },
+      cmd,
+      { preview: true },
+    );
+  return preview;
+}
+/**
+ * Earlier history finished loading (room-history.ts): write the latest view again with it merged,
+ * so every screen sees the older lines. Reads nothing from the room; changes nothing in it.
+ */
+async function applyLoadedHistory() {
+  const s = session();
+  if (!s || !lastRemote || lastRemote.code !== s.code || lastRemote.seatId !== s.seatId || lastRemote.revision !== s.revision)
+    return;
+  try {
+    await applyCloudTable(s.pending.length ? previewTable(s, lastRemote) : mergeHistory(lastRemote.table));
+  } catch {
+    // A pending preview that no longer applies is reported by the next sync, as before.
+    return;
+  }
+  publish({ lastSync: Date.now() }, true);
+}
+/** Coalesced: batches loaded while one merge waits are written by that one merge. */
+let reapplyQueued: Promise<void> | null = null;
+function reapplyRoomHistory() {
+  reapplyQueued ??= serial(async () => {
+    reapplyQueued = null;
+    await applyLoadedHistory();
+  });
+  return reapplyQueued;
+}
+if (typeof window !== "undefined") {
+  connectRoomHistory(readCloudHistory);
+  onRoomHistoryLoaded(() => void reapplyRoomHistory().catch(() => undefined));
+}
 async function refresh(conditional = false) {
   const s = session();
   if (!s) return;
+  // The DM's read-only "Preview as player" (player-preview.ts) shows the room as it was when the
+  // preview started: nothing is applied to this device until it ends (the next poll catches up).
+  if (playerPreviewActive()) return;
   const campaignKey = key();
   let remote: RoomView | import("./cloud.server.ts").RoomUnchanged;
   const sameSeat =
@@ -648,23 +778,32 @@ async function refresh(conditional = false) {
       try {
         remote = await pollCloudTable({
           data: {
-            tabletopProtocol: 10,
+            tabletopProtocol: 34,
             code: s.code,
             token: s.token,
             knownRevision,
             knownSeatId: s.seatId,
           },
         });
-      } catch {
-        // One bounded readonly fallback supports an older edge/client protocol.
-        // Full reads recheck the same credentials; errors still retain all pending work.
+      } catch (error) {
+        // One bounded readonly fallback supports an older edge/client protocol (an edge without
+        // the poll endpoint, or a response this client cannot decode). Any other failure (offline,
+        // 429, 5xx, a closed room or a released seat) is reported as is: a full read would only
+        // double the load during an outage (2026-10-28 load audit, F13). Pending work is retained.
+        const message = error instanceof Error ? error.message : String(error);
+        const protocol =
+          error instanceof SyntaxError ||
+          /server function|serverFnId|not found|invariant failed|content-type|unsupported framed protocol|unexpected token|not valid JSON/i.test(
+            message,
+          );
+        if (!protocol) throw error;
         remote = await pullCloudTable({
-          data: { tabletopProtocol: 10, code: s.code, token: s.token },
+          data: { tabletopProtocol: 34, code: s.code, token: s.token },
         });
       }
     } else
       remote = await pullCloudTable({
-        data: { tabletopProtocol: 10, code: s.code, token: s.token },
+        data: { tabletopProtocol: 34, code: s.code, token: s.token },
       });
   } catch (error) {
     if (key() !== campaignKey || session()?.token !== s.token) return;
@@ -675,6 +814,7 @@ async function refresh(conditional = false) {
       )
     ) {
       if (s.pending.length) rememberRevokedRecovery(s, isEphemeralCampaign());
+      if (s.role !== "player") await noteIncompleteDeviceCopy();
       await detachTable(s.role === "player");
       notify(
         "Campaign access ended",
@@ -715,6 +855,14 @@ async function refresh(conditional = false) {
 export async function refreshShared() {
   return serial(refresh);
 }
+/**
+ * Re-read the shared room for window focus and workspace changes: the light "unchanged" poll
+ * first, so an unchanged room costs ~250 bytes instead of the whole room (2026-10-28 load
+ * audit, F7). A changed room is read and applied exactly as by refreshShared().
+ */
+export async function refreshSharedIfChanged() {
+  return serial(() => refresh(true));
+}
 // Capture a settled shared view without racing this tab's queued operations.
 export function captureDeviceBackup() {
   return serial(async () => {
@@ -725,8 +873,74 @@ export function captureDeviceBackup() {
           "Submit or resolve your pending actions before saving a campaign backup. Use Export pending actions to preserve an unfinished turn.",
         );
       }
+      // History on demand: a copy holds every older line and archived session this seat may
+      // read, as before, so they are loaded (with progress) and merged first.
+      await loadWholeCampaign("the copy would be incomplete. Nothing was saved");
     }
     return snapshot();
+  });
+}
+/**
+ * History on demand (protocol 12): this device's copy of a shared campaign holds the newest
+ * ledger and chat lines, plus the older lines and archived sessions loaded in this tab. Before
+ * the copy becomes the whole campaign (a backup or download, the DM's local campaign after
+ * closing or leaving the room, signing out or deleting the room while keeping the DM's copy,
+ * a safety save before joining another room), every older line and archived session is loaded
+ * and merged. When that fails, the caller stops and nothing changes (the room stays open).
+ */
+async function loadWholeCampaign(failure: string) {
+  if (!session()) return assertWholeDeviceCampaign(failure);
+  await refresh();
+  if (session()) {
+    await loadAllHistory();
+    if (historyIncomplete())
+      throw new Error(`Part of this campaign's earlier history could not be loaded, so ${failure}. Check the connection and try again.`);
+    await applyLoadedHistory();
+  }
+  await assertWholeDeviceCampaign(failure);
+}
+async function assertWholeDeviceCampaign(failure: string) {
+  if ((await economySnapshot()).journal?.reports?.some((r) => r.deferred))
+    throw new Error(`Part of this campaign's earlier history is not loaded on this device, so ${failure}. Open the shared campaign and try again.`);
+}
+/**
+ * For account flows that end this device's room access while keeping the DM's copy (signing
+ * out, deleting the shared campaign): loads the whole campaign onto the device first, or throws.
+ */
+export function keepWholeCampaignOnDevice() {
+  return serial(() => loadWholeCampaign("nothing was changed"));
+}
+/**
+ * Ledger CSV export: the same whole-campaign load as Download a copy (every older page and
+ * archived session this seat may read), refusing when any part could not be loaded. Pending
+ * actions do not block it: the file holds recorded history only.
+ */
+export function loadWholeCampaignForExport() {
+  return serial(() => loadWholeCampaign("the export would be incomplete. Nothing was downloaded"));
+}
+export const DEVICE_HISTORY_NOTICE_ID = "lootsplit-history-device-notice";
+/**
+ * When the room ended before its whole history reached this device (closed elsewhere, access
+ * revoked) and the DM keeps the device's copy: the copy says so in its chat, so it never passes
+ * silently for the whole campaign. The whole campaign stays with the shared campaign online.
+ */
+async function noteIncompleteDeviceCopy() {
+  const table = await economySnapshot();
+  const partial = historyIncomplete() || (table.journal?.reports ?? []).some((r) => r.deferred);
+  if (!partial || table.notes.some((n) => n.id === DEVICE_HISTORY_NOTICE_ID)) return;
+  await applyCloudTable({
+    ...table,
+    notes: [
+      {
+        id: DEVICE_HISTORY_NOTICE_ID,
+        at: table.notes[0]?.at ?? Date.now(),
+        from: "dm",
+        to: "party",
+        purseId: "",
+        text: "Lootsplitter: this device's copy ended before all of the shared campaign's earlier messages, ledger lines and archived sessions were loaded. The whole campaign is kept online with the shared campaign: My account → Campaigns (Download a copy). Nothing was deleted.",
+      },
+      ...table.notes,
+    ],
   });
 }
 /** The campaign name the DM's device would send to this room (undefined: a device default). */
@@ -754,7 +968,7 @@ export function syncRoomCampaignName() {
     if (!current || current.role !== "dm" || current.code !== s.code) return;
     await accept(
       await nameCloudRoom({
-        data: { tabletopProtocol: 10, code: current.code, token: current.token, campaignName: wanted },
+        data: { tabletopProtocol: 34, code: current.code, token: current.token, campaignName: wanted },
       }),
     );
   }).catch(() => {});
@@ -790,6 +1004,8 @@ export async function joinTable(
     if (hasPendingChanges())
       throw new Error("Resolve pending changes before joining another campaign.");
     if (!isEphemeralCampaign() && !(await loadSeatLock())?.protectSaves) {
+      // A safety save is a whole campaign (history on demand).
+      if (session()) await loadWholeCampaign("you did not join and nothing was changed");
       await rememberSave({
         name: `Before joining room ${code.trim().toUpperCase()}`,
         campaignId: activeCampaignId(),
@@ -823,9 +1039,9 @@ async function flush(endTurn = false) {
   const s = requireSession();
   publish({ status: "saving", error: "" });
   try {
-    const remote = await submitCloudCommands({
+    const remote = await submitRoomCommands({
       data: {
-        tabletopProtocol: 10,
+        tabletopProtocol: 34,
         code: s.code,
         token: s.token,
         batchId: s.batchId,
@@ -839,13 +1055,30 @@ async function flush(endTurn = false) {
     throw error;
   }
 }
+/**
+ * One automatic retry when the room was busy (live-campaign load audit F2): the server already
+ * retried its revision conflicts, so this covers a burst of simultaneous actions that outlasted
+ * them. The same batch and action IDs are sent again, which the room applies at most once.
+ * Permission, validation and connection errors are never retried here.
+ */
+async function submitRoomCommands(request: Parameters<typeof submitCloudCommands>[0]) {
+  try {
+    return await submitCloudCommands(request);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (!message.includes("The table changed.") && !message.startsWith("The campaign is busy."))
+      throw error;
+    await new Promise((resolve) => setTimeout(resolve, 150 + Math.random() * 250));
+    return submitCloudCommands(request);
+  }
+}
 async function stage(rethrow = false) {
   const s = requireSession();
   if (!s.pending.length) return;
   try {
-    const remote = await submitCloudCommands({
+    const remote = await submitRoomCommands({
       data: {
-        tabletopProtocol: 10,
+        tabletopProtocol: 34,
         code: s.code,
         token: s.token,
         batchId: s.batchId,
@@ -911,7 +1144,7 @@ export function discardPending() {
     const s = requireSession();
     const remote = await manageCloudRoom({
       data: {
-        tabletopProtocol: 10,
+        tabletopProtocol: 34,
         code: s.code,
         token: s.token,
         action: "discard",
@@ -925,6 +1158,8 @@ export async function queueCommand(
   input: CommandRequest,
   expected?: ExpectedMutationScope,
 ): Promise<EconomyMutationOutcome> {
+  // Preview as player: refused before anything is queued, so nothing is sent after it ends.
+  if (playerPreviewActive()) return Promise.reject(new PreviewReadOnlyError());
   const invoked = captureMutationScope();
   const guard = () => {
     assertMutationScope(invoked);
@@ -936,7 +1171,9 @@ export async function queueCommand(
     if (view.viewOnly && s.role === "player")
       throw Error("The session has ended. This room is view-only until the DM resumes play.");
     // Chat, treasure-pool claims and quest changes (which move nothing) are not bound to the turn.
-    if (input.kind !== "message" && input.kind !== "loot-claim" && !input.kind.startsWith("quest-") && !view.mine)
+    // A player's own token moves are not bound to the room turn either (owner, 2026-10-29).
+    const tokenMove = s.role === "player" && (input.kind === "map-token-move" || input.kind === "map-token-claim" || input.kind === "map-token-follow" || input.kind.startsWith("zone-") || input.kind.startsWith("map-move-request"));
+    if (input.kind !== "message" && input.kind !== "loot-claim" && !input.kind.startsWith("quest-") && !tokenMove && !view.mine)
       throw new Error(`It is ${view.who}'s turn.`);
     if (s.pending.length >= 100) throw new Error("Submit your pending actions before adding more.");
     // A caller-supplied ID identifies one user action across retries: an action
@@ -968,11 +1205,11 @@ export async function queueCommand(
     const quest = input.kind.startsWith("quest-");
     if (quest && s.pending.length)
       throw Error("Submit or discard your pending actions before changing quests.");
-    if (input.kind === "message" || seasonalPlan || npcBarter || loot || quest) {
+    if (input.kind === "message" || seasonalPlan || npcBarter || loot || quest || tokenMove) {
       // Chat is independent of transaction turns; retain a failed message in the editor.
-      const remote = await submitCloudCommands({
+      const remote = await submitRoomCommands({
         data: {
-          tabletopProtocol: 10,
+          tabletopProtocol: 34,
           code: s.code,
           token: s.token,
           batchId: command.id,
@@ -982,7 +1219,9 @@ export async function queueCommand(
       await accept(remote);
       return { status: "committed" };
     }
-    if (!s.pending.length) await refresh();
+    // Conditional: an unchanged room answers "unchanged" and the device table is already that
+    // revision (accept() would not rewrite it either); a changed room is read in full (F7).
+    if (!s.pending.length) await refresh(true);
     guard();
     const current = requireSession(),
       before = await economySnapshot();
@@ -1039,6 +1278,8 @@ export async function queueCommandBatch(
   inputs: CommandRequest[],
   expected?: ExpectedMutationScope,
 ): Promise<EconomyMutationOutcome> {
+  // Preview as player: refused before anything is queued, so nothing is sent after it ends.
+  if (playerPreviewActive()) return Promise.reject(new PreviewReadOnlyError());
   const invoked = captureMutationScope();
   const guard = () => {
     assertMutationScope(invoked);
@@ -1055,8 +1296,8 @@ export async function queueCommandBatch(
     const commands = inputs.map((input) =>
       commandSchema.parse({ ...input, id: input.id || crypto.randomUUID() }),
     );
-    const remote = await submitCloudCommands({
-      data: { tabletopProtocol: 10, code: s.code, token: s.token, batchId, commands },
+    const remote = await submitRoomCommands({
+      data: { tabletopProtocol: 34, code: s.code, token: s.token, batchId, commands },
     });
     guard();
     await accept(remote);
@@ -1077,6 +1318,8 @@ export function runSharedMutation(
   work: () => Promise<unknown>,
   expected?: ExpectedMutationScope,
 ): Promise<EconomyMutationOutcome> {
+  // Preview as player: refused before anything is queued, so nothing is sent after it ends.
+  if (playerPreviewActive()) return Promise.reject(new PreviewReadOnlyError());
   const invoked = captureMutationScope();
   const guard = () => {
     assertMutationScope(invoked);
@@ -1091,7 +1334,7 @@ export function runSharedMutation(
       );
     if (!view.mine) throw new Error(`It is ${view.who}'s turn.`);
     if (s.pending.length >= 100) throw new Error("Submit your pending actions first.");
-    if (!s.pending.length) await refresh();
+    if (!s.pending.length) await refresh(true);
     guard();
     const before = await economySnapshot();
     guard();
@@ -1138,6 +1381,8 @@ export function chooseTableMode(mode: "local" | "turns" | "live") {
     if (mode === "local") {
       const s = session();
       if (s) {
+        // The DM's device keeps the campaign: load all of it while the room can still serve it.
+        await loadWholeCampaign("the room was not closed and nothing was changed");
         await closeCloudTable({ data: { code: s.code, token: s.token } });
         await detachTable(false);
       }
@@ -1148,7 +1393,7 @@ export function chooseTableMode(mode: "local" | "turns" | "live") {
       const s = requireSession();
       await accept(
         await setCloudPace({
-          data: { tabletopProtocol: 10, code: s.code, token: s.token, live: mode === "live" },
+          data: { tabletopProtocol: 34, code: s.code, token: s.token, live: mode === "live" },
         }),
       );
     }
@@ -1169,6 +1414,7 @@ export function leaveViewableRoom() {
       throw Error("End the session and resolve pending actions before leaving the room online.");
     await refresh();
     if (!view.viewOnly) throw Error("The session has resumed. End it before leaving.");
+    await loadWholeCampaign("you are still in the room and nothing was changed");
     await detachTable(false);
   });
 }
@@ -1176,7 +1422,7 @@ export function skipTableTurn() {
   return serial(async () => {
     const s = requireSession();
     await accept(
-      await skipCloudTurn({ data: { tabletopProtocol: 10, code: s.code, token: s.token } }),
+      await skipCloudTurn({ data: { tabletopProtocol: 34, code: s.code, token: s.token } }),
     );
   });
 }
@@ -1189,7 +1435,7 @@ export function manageParticipant(
     const s = requireSession();
     await accept(
       await manageCloudRoom({
-        data: { tabletopProtocol: 10, code: s.code, token: s.token, action, seatId, allowParty },
+        data: { tabletopProtocol: 34, code: s.code, token: s.token, action, seatId, allowParty },
       }),
     );
   });
@@ -1223,7 +1469,7 @@ export async function leaveTable() {
   if (s)
     await manageCloudRoom({
       data: {
-        tabletopProtocol: 10,
+        tabletopProtocol: 34,
         code: s.code,
         token: s.token,
         action: "leave",
@@ -1233,6 +1479,7 @@ export async function leaveTable() {
   await detachTable(true);
 }
 export async function disconnectClosedRoom() {
+  assertNotPreviewing();
   const saved = await exportPending();
   if (!saved)
     throw new Error(
@@ -1241,6 +1488,7 @@ export async function disconnectClosedRoom() {
   const s = requireSession();
   s.pending = [];
   remember(s);
+  if (s.role !== "player") await noteIncompleteDeviceCopy();
   await detachTable(s.role === "player");
 }
 export function resumeTable() {
@@ -1256,9 +1504,13 @@ export function resumeTable() {
   // composer and sheets do not treat the player as unassigned until the first response.
   const seat = resumedPlayerSeat(getSeat(), saved);
   if (seat) setSeat(seat);
+  // Publish the saved play session too. Feature screens are keyed by room code and session
+  // (features.$feature.tsx); leaving it "" until the first room response remounted the screen
+  // when that response arrived, throwing away a draft or a refusal the DM had just produced.
   publish({
     joined: true,
     code: saved.code,
+    sessionId: saved.sessionId || "",
     role: saved.role,
     seatId: saved.seatId,
     pending: saved.pending.length,
@@ -1277,6 +1529,7 @@ export function pendingActions() {
   );
 }
 export async function importPending(file: File) {
+  assertNotPreviewing();
   if (file.size > 2_000_000) throw new Error("Recovery file is too large.");
   const raw = JSON.parse(await file.text());
   const { commandSchema } = await import("./commands.ts");
@@ -1311,9 +1564,9 @@ export async function importPending(file: File) {
 export function sendRoomMessage(command: Extract<Command, { kind: "message" }>) {
   return serial(async () => {
     const s = requireSession();
-    const remote = await submitCloudCommands({
+    const remote = await submitRoomCommands({
       data: {
-        tabletopProtocol: 10,
+        tabletopProtocol: 34,
         code: s.code,
         token: s.token,
         batchId: command.id,
@@ -1325,6 +1578,8 @@ export function sendRoomMessage(command: Extract<Command, { kind: "message" }>) 
 }
 /** A player's NPC barter quote comes from the room server: the NPC's rules and purse stay there. */
 export async function requestNpcBarterQuote(input: import("./npc-barter.ts").BarterOfferInput) {
+  // Preview as player: a quote would be read with the DM's token.
+  assertNotPreviewing();
   const s = requireSession();
   const { quoteCloudNpcBarter } = await import("./cloud-api");
   return quoteCloudNpcBarter({ data: { ...input, code: s.code, token: s.token } });
@@ -1371,7 +1626,7 @@ export async function resumeAccountMembership(
       throw new Error("Export your unsynced player changes in Multiplayer before changing seats.");
     const { remote, draft } = readRoomResponse(
       await pullCloudTable({
-        data: { tabletopProtocol: 10, code: member.code, token: member.token },
+        data: { tabletopProtocol: 34, code: member.code, token: member.token },
       }),
     );
     const role = remote.seats.find((s) => s.id === remote.seatId)?.role;
@@ -1444,6 +1699,12 @@ export async function resumeAccountMembership(
     remember({
       code: member.code,
       userId: member.userId,
+      // The play session too: resumeTable publishes it before the first room response, so
+      // feature screens keyed by it do not remount when that response lands (audit C4).
+      // The play session (not a rotated invitation link; see accept).
+      ...((remote.playSession ?? remote.sessionId)
+        ? { sessionId: (remote.playSession ?? remote.sessionId)! }
+        : {}),
       token: member.token,
       seatId: remote.seatId,
       role,
@@ -1458,6 +1719,7 @@ export async function resumeAccountMembership(
 }
 
 export async function clearAccountRoom(preserveDmCopy = false) {
+  if (preserveDmCopy && session()?.role === "dm") await noteIncompleteDeviceCopy();
   await detachTable(!(preserveDmCopy && session()?.role === "dm"));
 }
 
@@ -1466,6 +1728,8 @@ export async function requestMapSignals(
   mapId: string,
   ping?: import("./map-signals.ts").MapPingInput,
 ) {
+  // Preview as player: no ping is sent, and the DM's token would read the DM's signals.
+  assertNotPreviewing();
   const s = requireSession(),
     campaign = key();
   const { requestCloudMapSignals } = await import("./cloud-api.ts");
@@ -1479,6 +1743,9 @@ export async function requestMapSignals(
 
 /** Private media travels separately; a stale campaign response never enters another window. */
 export async function requestMapAssets(request: unknown) {
+  // Preview as player: map media may be read (it is the projected map's), never uploaded.
+  const action = (request as { action?: unknown } | null)?.action;
+  if (action !== "manifest" && action !== "read") assertNotPreviewing();
   const s = requireSession(),
     campaign = key();
   const { requestCloudMapAssets } = await import("./cloud-api.ts");
@@ -1489,6 +1756,8 @@ export async function requestMapAssets(request: unknown) {
 
 /** The seat's initiative panel (revealed order, round, own HP); null when not shown here. */
 export async function readSharedMapCombatOrder(mapId:string) {
+  // The DM's token reads the DM's order: not available in a player preview.
+  assertNotPreviewing();
   const expected=captureMutationScope(),current=requireSession();
   const {readMapCombatOrder}=await import("./cloud-api");
   const {mapCombatOrderSchema}=await import("./map-combat-schema");
@@ -1497,6 +1766,8 @@ export async function readSharedMapCombatOrder(mapId:string) {
   return result===null?null:mapCombatOrderSchema.parse(result);
 }
 export async function readSharedMapCombat(mapId:string) {
+  // The DM's token reads the DM's combat HUD: not available in a player preview.
+  assertNotPreviewing();
   const expected=captureMutationScope(),current=requireSession();
   const {readMapCombatPresentation}=await import("./cloud-api");
   const {mapCombatHudSchema}=await import("./map-combat-schema");

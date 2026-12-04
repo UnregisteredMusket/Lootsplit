@@ -4,6 +4,7 @@ import { useSeatGroups } from "@/lib/quire/use-seat-groups";
 import { BlacksmithOrders } from "@/components/blacksmith-services";
 import { ServiceOrders } from "@/components/service-providers";
 import { BlackMarketToggle } from "@/components/black-market";
+import { MarketEventsList } from "@/components/market-events";
 import { shopVisible } from "@/lib/quire/world";
 import { LedgerArt } from "@/components/ledger-art";
 import { MarketLocationsPanel, LocationOptions } from "@/components/market-locations";
@@ -13,13 +14,16 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { MapPin, Search, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useEconomy } from "@/lib/quire/economy-context";
+import { blackMarketPremium, markupDisplay, shopMarkupNote } from "@/lib/quire/market-markup";
 import { CATEGORIES } from "@/lib/quire/labels";
 import { usePrefs } from "@/lib/quire/prefs";
 import { pressureFor } from "@/lib/quire/scale";
+import { formatCopper } from "@/lib/quire/money";
 import { useSeat } from "@/lib/quire/seat";
 import { Shell } from "@/components/shell";
 import { PriceHarvest } from "@/components/price-harvest";
 import { ShopComposer } from "@/components/shop-composer";
+import { ShopListsPanel } from "@/components/shop-lists";
 import { MarketBoard } from "@/components/market-board";
 import { TradeExchangeSection } from "@/components/market-exchange-section";
 import "@/components/shop-counter.css";
@@ -29,6 +33,7 @@ import { useDraftGuard } from "@/lib/quire/use-draft-guard";
 import { AppLink } from "@/components/app-link";
 import { Button, Fold, Modal } from "@/components/ui";
 import { Disclosure } from "@/components/disclosure";
+import { FeatureHeader } from "@/components/feature-header";
 import type { ShopCategory } from "@/lib/quire/types";
 import { requestConfirm } from "@/lib/quire/confirm-store";
 
@@ -114,32 +119,44 @@ function MarketPage() {
 
   return (
     <Shell>
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-4xl tracking-tight">Market</h1>
-          {priceLine !== 0 ? (
-            <p className="text-sm text-lead">
+      <FeatureHeader
+        eyebrow="Shops & trade"
+        title="Market"
+        subtitle={
+          priceLine !== 0 ? (
+            <span className="text-lead">
               Prices {priceLine > 0 ? "+" : ""}
               {priceLine}% from inflation
-            </p>
-          ) : null}
-        </div>
-        {seat.role === "dm" ? (
-          <Button
-            onClick={() => {
-              void createShop({
-                wealth: prefs.defaultWealth,
-                sellRate: prefs.defaultSell,
-                buyRate: prefs.defaultBuy,
-                priceScale: prefs.defaultScale,
-                ...(market.currentLocationId ? { locationId: market.currentLocationId } : {}),
-              }).then((id) => navigate({ to: "/shop/$shopId", params: { shopId: id } }));
-            }}
-          >
-            New shop
-          </Button>
-        ) : null}
-      </div>
+            </span>
+          ) : null
+        }
+        primary={
+          seat.role === "dm" ? (
+            <Button
+              onClick={() => {
+                void createShop({
+                  wealth: prefs.defaultWealth,
+                  sellRate: prefs.defaultSell,
+                  buyRate: prefs.defaultBuy,
+                  priceScale: prefs.defaultScale,
+                  ...(market.currentLocationId ? { locationId: market.currentLocationId } : {}),
+                }).then((id) => navigate({ to: "/shop/$shopId", params: { shopId: id } }));
+              }}
+            >
+              New shop
+            </Button>
+          ) : null
+        }
+        overflow={
+          seat.role === "dm"
+            ? [
+                { label: "Trade Exchanges", href: "/features/economy?from=%2Fmarket" },
+                { label: "Shop schedules", href: "/features/shops?from=%2Fmarket" },
+              ]
+            : undefined
+        }
+        overflowLabel="More market tools"
+      />
       <h2 className="market-section-title" id="shops-here">
         Shops here
       </h2>
@@ -262,7 +279,9 @@ function MarketPage() {
                     {shop.name}
                   </span>
                   <span className="text-sm text-muted">
-                    {shop.blackMarket ? "Black market · " : ""}
+                    {shop.blackMarket
+                      ? `Black market (${shopMarkupNote(blackMarketPremium(shop), markupDisplay(journal), seat.role === "dm")}) · `
+                      : ""}
                     {shop.closed ? "Closed" : "Open"} · {labelKind(shop.category)} · {lines.length}{" "}
                     stock lines · {tier}
                   </span>
@@ -373,9 +392,15 @@ function MarketPage() {
           </ul>
         </section>
       ) : null}
+      {ready ? <MarketEventsList /> : null}
       {seat.role === "dm" ? (
         <Fold title="Create a shop" hint="Type, wealth, and stock.">
           <ShopComposer />
+        </Fold>
+      ) : null}
+      {seat.role === "dm" && ready ? (
+        <Fold title="Shop lists" hint="Named stock lists to swap into any shop." anchorId="shop-lists">
+          <ShopListsPanel />
         </Fold>
       ) : null}
       {restockNotice && <p role="status">{restockNotice}</p>}
@@ -421,6 +446,14 @@ function MarketPage() {
               </p>
             ))}
         </Disclosure>
+        {restockShop && restockShop.merchantPurse !== undefined ? (
+          <p>
+            Merchant purse:{" "}
+            {restockShop.merchantPurseRefill === undefined
+              ? `${formatCopper(restockShop.merchantPurse)}; no refill amount set`
+              : `${formatCopper(restockShop.merchantPurse)} → ${formatCopper(Math.max(restockShop.merchantPurse, restockShop.merchantPurseRefill))} (tops up to ${formatCopper(restockShop.merchantPurseRefill)}, never reduces)`}
+          </p>
+        ) : null}
         {restockError && <p role="alert">{restockError}</p>}
         <Button
           disabled={

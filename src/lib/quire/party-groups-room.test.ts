@@ -20,7 +20,7 @@ import { orderCommand, request, servicesFixture, svcDm, svcThorn } from "./test-
 
 // Disposable in-memory D1 stand-in; never a real campaign.
 const sql = new DatabaseSync(":memory:");
-for (const file of ["0001_campaign_rooms.sql", "0003_accounts.sql", "0008_encounters.sql"])
+for (const file of ["0001_campaign_rooms.sql", "0024_campaign_room_receipts.sql", "0026_campaign_room_sections.sql", "0029_campaign_room_report_parts.sql", "0030_campaign_room_archive_keys.sql", "0003_accounts.sql", "0008_encounters.sql"])
   sql.exec(readFileSync(new URL(`../../../cloudflare/migrations/${file}`, import.meta.url), "utf8"));
 (globalThis as any).__env__ = {
   DB: {
@@ -210,11 +210,12 @@ test("device: an offline player buys only at their own group's place", async () 
   setSeat(DM_SEAT);
   await applyCloudTable(splitFixture());
   setSeat({ ...DM_SEAT, role: "player", purseIds: ["tamsin"] });
-  await assert.rejects(buyFromShop({ stockId: "rope", purseId: "tamsin", quantity: 1 }), /not available at the current location/);
+  // The shared engine's words, as in a shared room (audit 2026-11-10, A8: player-link trades run it).
+  await assert.rejects(buyFromShop({ stockId: "rope", purseId: "tamsin", quantity: 1 }), /This shop isn't where Tamsin Reed's group/);
   await buyFromShop({ stockId: "sword", purseId: "tamsin", quantity: 1 });
   await buyFromShop({ stockId: "sack", purseId: "tamsin", quantity: 1 });
   setSeat({ ...DM_SEAT, role: "player", purseIds: ["brannoc"] });
-  await assert.rejects(buyFromShop({ stockId: "sword", purseId: "brannoc", quantity: 1 }), /not available at the current location/);
+  await assert.rejects(buyFromShop({ stockId: "sword", purseId: "brannoc", quantity: 1 }), /This shop isn't where .*'s group/);
   await buyFromShop({ stockId: "rope", purseId: "brannoc", quantity: 1 });
   setSeat(DM_SEAT);
   const t = await economySnapshot();

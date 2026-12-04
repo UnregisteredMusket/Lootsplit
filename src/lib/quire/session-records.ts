@@ -23,22 +23,38 @@ import type { CloudTable, CloudSeat } from "./cloud.ts";
 import { canReadNote } from "./chat-visibility.ts";
 import { characterSheet } from "../characters/campaign-sheet.mjs";
 import { readFinance } from "./finance.ts";
+import { projectMerchantPurse } from "./sale-split.ts";
 import { readJournal, readJournalForRecords, readArchivedSnapshot } from "./journal.ts";
+import { projectMarketEvents } from "./market-events.ts";
+import { hiddenFactionIds, projectFactions } from "./factions.ts";
+import { projectSettlements } from "./settlements.ts";
 import { readMarketLocations, publicMarketLocations } from "./shop-locations.ts";
 import { propertyAvailableToGroups } from "./property.ts";
 import { projectPartyGroups } from "./party-groups-project.ts";
+import { projectZones } from "./zones-project.ts";
 import { seatGroups } from "./party-groups.ts";
 import { canAccessEstate } from "./estate.ts";
 import { readEstate } from "./estate-schema.ts";
 import { mapAccessible, projectTabletopMap } from "./tabletop.ts";
 import { projectJourneys } from "./journey-engine.ts";
-import { projectQuestMapLinks, projectQuests, questNamedPurses } from "./quests.ts";
+import { projectQuestMapLinks, projectQuests, questNamedPurses, type QuestProjectionContext } from "./quests.ts";
+import { isDeferredSnapshot } from "./history-pages.ts";
+import { isUnidentified, projectIdentities, redactIdentity, tableSecrets } from "./item-identity.ts";
+import type { Holding, LedgerLine } from "./types.ts";
 
 /** Server/default projections enforce historical seats; verified local DM readers may retain their owned nested records. */
 export function projectRecord(
   table: CloudTable,
   seat: Pick<CloudSeat, "role" | "purseIds"> & { id?: string },
-  options: { ownedDevice?: boolean; directory?: boolean; tabletopProjected?: boolean } = {},
+  options: {
+    ownedDevice?: boolean;
+    directory?: boolean;
+    tabletopProjected?: boolean;
+    /** Quest reward receipts resolved over the whole campaign (quests.ts `QuestProjectionContext`). */
+    questReceipt?: QuestProjectionContext["receipt"];
+    /** Factions hidden now (an archived session is read with today's hidden factions too). */
+    hiddenFactions?: ReadonlySet<string>;
+  } = {},
 ): CloudTable {
   const t = structuredClone(table);
   const dm = seat.role === "dm";
@@ -58,52 +74,24 @@ export function projectRecord(
       e.visibility === "party" ||
       (dm ? e.visibility === "dm" : e.visibility === "player" && seat.purseIds.includes(e.purseId)),
   );
-  // Fairness ledger (phase 3): whether this seat compares party totals is decided on the
-  // current table (owner decision, 2026-10-24: players away from the party see only their own).
-  const comparesParty = !dm && seatInParty(table, seat);
   t.journal.reports = t.journal.reports
     ?.filter((r) => ownedDevice || !r.seatIds || (seat.id && r.seatIds.includes(seat.id)))
     .map((r) => {
-      try {
-        const raw = readArchivedSnapshot(r.snapshot);
-        const projected = projectRecord(raw, seat, {
-          ownedDevice,
-          tabletopProjected: options.tabletopProjected,
-        });
-        return {
-          ...r,
-          snapshot: JSON.stringify(
-            dm
-              ? projected
-              : {
-                  ...projected,
-                  fairness: fairnessProjection(r.snapshot, raw, table, seat, comparesParty, projected.ledger),
-                },
-          ),
-        };
-      } catch {
-        return {
-          ...r,
-          snapshot: JSON.stringify({
-            purses: [],
-            holdings: [],
-            shops: [],
-            stock: [],
-            ledger: [],
-            notes: [],
-            sheets: [],
-            loans: [],
-            listings: [],
-          }),
-          error: "This archived report cannot be read. Keep its original backup for recovery.",
-        };
+      // History on demand (step 4): an archived session not read with the room is listed by its
+      // name and date only; `projectArchivedReport` projects it when someone opens it.
+      if (isDeferredSnapshot(r.snapshot)) {
+        const { snapshot: _snapshot, ...listed } = r;
+        return { ...listed, snapshot: "", deferred: true as const };
       }
+      return projectArchivedReport(r, table, seat, { ownedDevice, tabletopProjected: options.tabletopProjected });
     });
   t.journal.editReports = t.journal.editReports?.filter(
     (r) => dm || seat.purseIds.includes(r.purseId),
   );
   if (!dm) {
     delete t.journal.resourceLibrary;
+    // Alternative shop lists (shop-lists.ts): the DM's library and which list each shop uses.
+    delete t.journal.shopLists;
     const world = readWorld(t.journal.world);
     delete world.combat;
     world.maps = world.maps
@@ -162,6 +150,7 @@ export function projectRecord(
       delete world.partyPosition.y;
     }
     projectPartyGroups(table, world, seat);
+    projectZones(world, seat, table);
     world.npcs = world.npcs.filter((npc) => readableNpcs.has(npc.id));
     projectNpcBarter(world, seat);
     if (t.journal.downtimeActivities) {
@@ -243,6 +232,8 @@ export function projectRecord(
     );
     const questPlaces = projectQuests(table, t.journal, seat, {
       tabletopProjected: options.tabletopProjected,
+      ...(options.hiddenFactions ? { hiddenFactions: options.hiddenFactions } : {}),
+      ...(options.questReceipt ? { receipt: options.questReceipt } : {}),
       readableNpcs,
       // A hidden group's place, unless the seat's own group or the party is there too.
       hiddenPlaces: new Set(
@@ -388,6 +379,36 @@ export function projectRecord(
           ),
         !!world.partyPosition,
       );
+    // Market events (market-events.ts): today's active events only, with today as their only day;
+    // an open event whose place this seat can see by name (no DM note). Secret ones, or ones at
+    // hidden places or shops, are never sent: the visible shops they affect get one combined rate
+    // per category (`marketAdjustments`). Decided on the whole campaign.
+    if (table.journal?.marketEvents || table.journal?.marketAdjustments) {
+      const projected = projectMarketEvents(table.journal, {
+        shops: t.shops,
+        stock: t.stock,
+        locationIds: new Set(readMarketLocations(t.journal.market).locations.map((l) => l.id)),
+      });
+      delete t.journal.marketEvents;
+      delete t.journal.marketAdjustments;
+      if (projected) {
+        t.journal.marketEvents = projected.events;
+        if (projected.adjustments.length) t.journal.marketAdjustments = projected.adjustments;
+      }
+    }
+    // Factions (factions.ts): visible ones only, with this seat's own characters' standing and the
+    // party's tier; prices only for that tier and the visible shops. Hidden factions are never
+    // sent: visible shops they change get one combined rate (`factionAdjustments`).
+    projectFactions(
+      table,
+      t.journal,
+      seat,
+      { shops: t.shops, locationIds: new Set(readMarketLocations(t.journal.market).locations.map((l) => l.id)) },
+      options.hiddenFactions,
+    );
+    // Settlement tiers (settlements.ts): tier and population of the places this seat can already
+    // see; the DM's new-shop defaults (wealth, purse, refill) are never sent.
+    projectSettlements(t.journal, new Set(readMarketLocations(t.journal.market).locations.map((l) => l.id)));
     // Journeys: status, progress and terrain; private routes and fogged waypoints are cut here.
     projectJourneys(
       table,
@@ -399,9 +420,10 @@ export function projectRecord(
     const companions = new Set(
       table.purses.filter((p) => companionFundsReadable(table, p, seat)).map((p) => p.id),
     );
-    t.ledger = t.ledger.filter(
-      (l) => seat.purseIds.includes(l.purseId) || companions.has(l.purseId),
-    );
+    const shopNames = hiddenShopNames(table, new Set(t.shops.map((s) => s.id)));
+    t.ledger = t.ledger
+      .filter((l) => seat.purseIds.includes(l.purseId) || companions.has(l.purseId))
+      .map(shopNames);
     // Treasure pool: pooled party-fund lots are visible to seats with a party character
     // (owner decision, 2026-10-23); other fund items keep the "Allow party fund" rule.
     const poolFundIds = seatInParty(table, seat)
@@ -415,6 +437,16 @@ export function projectRecord(
         visibleSites.has(h.id) ||
         (h.custody && visibleSites.has(h.custody.propertyId)),
     );
+    // Attunement is character data: shown only on holdings of characters the seat can read (an
+    // NPC available here lists its goods, not whom it is attuned to). The requirement stays.
+    for (const h of t.holdings) {
+      if (!h.attuned) continue;
+      const holder = table.purses.find((p) => p.id === h.purseId);
+      if (!holder || !canReadCharacter(table, holder, seat)) delete h.attuned;
+    }
+    // Merchant purses stay DM-only unless the DM shows them; players learn only whether the
+    // merchant can afford each lot they can read (merchant.ts).
+    t.shops = t.shops.map((shop) => projectMerchantPurse(shop, t.holdings, table.journal, table.purses, table.sheets));
     if (t.journal.propertyOperations) {
       const keys = new Set([
         ...estate.sites.flatMap((site) => [site.templateKey, ...site.completedTemplates]),
@@ -505,7 +537,13 @@ export function projectRecord(
               ...(p.nonParty ? { nonParty: true } : {}),
               ...(p.control ? { control: p.control } : {}),
               ...(canReadCharacter(t, p, seat)
-                ? { sheet: p.sheet, portrait: p.portrait, sheetRevision: p.sheetRevision }
+                ? {
+                    sheet: p.sheet,
+                    portrait: p.portrait,
+                    sheetRevision: p.sheetRevision,
+                    // Attunement (loot phase 5): "Attuned 2/3" for characters the seat can read.
+                    ...(p.attunementLimit !== undefined ? { attunementLimit: p.attunementLimit } : {}),
+                  }
                 : {}),
               coins: companions.has(p.id) ? p.coins : { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
             },
@@ -544,9 +582,30 @@ export function projectRecord(
     t.journal.requests = t.journal.requests.filter((r) => seat.purseIds.includes(r.purseId));
     // Treasure-pool events follow the pool's party rule (projectLoot); others keep theirs.
     const lootEvent = projectLoot(table, t, seat);
+    // A renown or Favor line of a faction hidden now (perhaps hidden again after players saw it)
+    // is withheld with its faction (factions.ts).
+    const secretFactions = new Set([...hiddenFactionIds(table), ...(options.hiddenFactions ?? [])]);
+    // Hidden activity lines (audit 2026-11-10 B1, owner decision (a)): a line about a shop, stock
+    // line, place, listing or NPC reaches this player only while that record is in this same
+    // projection (decided after every other part of it).
+    const subjectVisible = eventSubjectVisible(table, {
+      shops: new Set(t.shops.map((s) => s.id)),
+      locations: new Set(readMarketLocations(t.journal.market).locations.map((l) => l.id)),
+      listings: new Set(t.listings.map((l) => l.id)),
+      npcs: new Set(world.npcs.map((n) => n.id)),
+    });
     t.journal.events = t.journal.events
       .flatMap((e) => {
         if (e.dmOnly) return [];
+        if (e.factionId && secretFactions.has(e.factionId)) return [];
+        const subject = subjectVisible(e);
+        if (!subject) return [];
+        // A legacy line's subject read from its recorded change stays with it once `change` is
+        // dropped below, so a projected copy projected again (a player's device) keeps it.
+        if (subject.shopId && !e.shopId) e = { ...e, shopId: subject.shopId };
+        // A purse's own line about a hidden shop (the DM's sale for a party fund) is kept, with
+        // the shop read as "a merchant".
+        if (subject.merchant) e = { ...e, summary: renameShop(e.summary, table, e.shopId!, "Sold to a merchant") };
         const loot = lootEvent(e);
         if (loot !== undefined) return loot ? [loot] : [];
         return (
@@ -568,7 +627,79 @@ export function projectRecord(
   if (!dm) projectConnectedMaps(t, seat);
   if (!dm && t.journal) projectQuestMapLinks(t.journal);
   for (const p of t.purses) delete p.editBaseline;
-  return t;
+  // Item identification: unidentified items as presented, everywhere (item-identity.ts).
+  return dm ? t : projectIdentities(table, t);
+}
+type ArchivedReport = NonNullable<NonNullable<CloudTable["journal"]>["reports"]>[number];
+type RecordSeat = Pick<CloudSeat, "role" | "purseIds"> & { id?: string };
+/**
+ * One archived session as `projectRecord` projects it for `seat` on the current `table`: its
+ * snapshot projected by the same rules (players also get their fairness ledger figures), or the
+ * unreadable-archive placeholder. Does not check the report's seat list (callers filter by it).
+ * Used by `projectRecord` and, for history on demand (step 4), when a client opens one report.
+ */
+export function projectArchivedReport(
+  r: ArchivedReport,
+  table: CloudTable,
+  seat: RecordSeat,
+  options: { ownedDevice?: boolean; tabletopProjected?: boolean } = {},
+): ArchivedReport {
+  const dm = seat.role === "dm";
+  if (!dm)
+    seat = {
+      ...seat,
+      purseIds: seat.purseIds.filter((id) => {
+        const p = table.purses.find((p) => p.id === id);
+        return p && characterVisible(table, p);
+      }),
+    };
+  const ownedDevice = options.ownedDevice === true && dm;
+  // Fairness ledger (phase 3): whether this seat compares party totals is decided on the
+  // current table (owner decision, 2026-10-24: players away from the party see only their own).
+  const comparesParty = !dm && seatInParty(table, seat);
+  try {
+    const raw = readArchivedSnapshot(r.snapshot);
+    // Item identification: an item the DM has revealed since is shown as it truly is.
+    if (!dm)
+      for (const h of raw.holdings)
+        if (isUnidentified(h) && table.holdings.some((x) => x.id === h.id && !isUnidentified(x))) delete (h as Holding).unidentified;
+    const projected = projectRecord(raw, seat, {
+      ownedDevice,
+      tabletopProjected: options.tabletopProjected,
+      hiddenFactions: hiddenFactionIds(table),
+    });
+    return {
+      ...r,
+      snapshot: JSON.stringify(
+        dm
+          ? projected
+          : // Item identification: items unidentified then (and now) as presented.
+            redactIdentity(
+              {
+                ...projected,
+                fairness: fairnessProjection(r.snapshot, raw, table, seat, comparesParty, projected.ledger),
+              },
+              new Map([...tableSecrets(table), ...tableSecrets(raw)]),
+            ),
+      ),
+    };
+  } catch {
+    return {
+      ...r,
+      snapshot: JSON.stringify({
+        purses: [],
+        holdings: [],
+        shops: [],
+        stock: [],
+        ledger: [],
+        notes: [],
+        sheets: [],
+        loans: [],
+        listings: [],
+      }),
+      error: "This archived report cannot be read. Keep its original backup for recovery.",
+    };
+  }
 }
 /**
  * A player's copy of the split settings. It must plan the same split the server will: the
@@ -634,4 +765,85 @@ export function archiveSession(table: CloudTable, id: string, name: string, at =
   journal.editReports = [];
   for (const p of table.purses) p.rolls = [];
   return record;
+}
+
+type JournalEvent = NonNullable<CloudTable["journal"]>["events"][number];
+/**
+ * Activity lines that named a shop, stock line, place or listing before lines carried their
+ * subject (audit 2026-11-10 B1). Such a line without a subject, purse or property cannot be
+ * checked against the record it names, so players no longer receive it; the DM keeps it. Lines
+ * with a recorded change (`change.entityId`) are checked against that shop or stock line instead.
+ */
+const LEGACY_SUBJECT_LINES = [
+  /^Shop updated: /,
+  /^(Updated|Created) shop: /,
+  /^Shop location and image saved: /,
+  /^Shop schedule (updated|disabled): /,
+  /^Restocked /,
+  /^Added \d+ catalog items to /,
+  /^Location saved: /,
+  /^Listing (saved|removed): /,
+  /^Reviewed .+ storage and shipyard terms\.$/,
+  /^Journey to (?!a point on the map ).+ (proposed|updated|denied|withdrawn|stopped on the road|saved)$/,
+];
+/**
+ * Whether a player whose projection holds `visible` may read an activity line (hidden activity
+ * lines, audit 2026-11-10 B1; owner decision (a), 2026-11-11): default-deny for every line about
+ * a shop, stock line, place, listing or NPC. A stock line counts as visible with its shop; a
+ * removed record is in no projection, so its named lines stay with the DM. Returns false, or the
+ * line's subject (a legacy line's shop read from its recorded change).
+ */
+export function eventSubjectVisible(
+  table: Pick<CloudTable, "stock">,
+  visible: { shops: Set<string>; locations: Set<string>; listings: Set<string>; npcs: Set<string> },
+) {
+  let stockShops: Map<string, string> | undefined;
+  return (e: JournalEvent): false | { shopId?: string; merchant?: true } => {
+    let shopId = e.shopId;
+    if (!shopId && e.change?.entityId) {
+      if (e.change.entity === "shop") shopId = e.change.entityId;
+      else if (e.change.entity === "stock") {
+        stockShops ??= new Map(table.stock.map((l) => [l.id, l.shopId]));
+        shopId = stockShops.get(e.change.entityId);
+        if (!shopId) return false;
+      }
+    }
+    // A purse's own line keeps its place in that purse's history, naming the shop neutrally.
+    if (shopId && !visible.shops.has(shopId)) return e.purseId && e.shopId ? { shopId, merchant: true } : false;
+    if (e.locationId && !visible.locations.has(e.locationId)) return false;
+    if (e.listingId && !visible.listings.has(e.listingId)) return false;
+    if (e.npcId && !visible.npcs.has(e.npcId)) return false;
+    if (shopId || e.locationId || e.listingId || e.npcId || e.purseId || e.propertyId) return { shopId };
+    return !LEGACY_SUBJECT_LINES.some((pattern) => pattern.test(e.summary)) && {};
+  };
+}
+
+/** How a player reads a shop the DM traded at while it was hidden from them (B1 follow-up). */
+export const HIDDEN_SHOP_NAME = "a merchant";
+function renameShop(summary: string, table: Pick<CloudTable, "shops">, shopId: string, fallback: string) {
+  const name = table.shops.find((s) => s.id === shopId)?.name;
+  if (name && summary.includes(name)) return summary.split(name).join(HIDDEN_SHOP_NAME);
+  // Already renamed (a projected copy projected again on a player's device) stays as it is; a
+  // renamed or removed shop's old name can't be found in the text: the line says only what it was.
+  return summary.includes(HIDDEN_SHOP_NAME) ? summary : fallback;
+}
+/**
+ * Ledger lines a player reads (projectRecord, player-view.ts `playerTable`, older history pages):
+ * a DM's trade at a shop hidden from the purse's players (`hiddenShop`) keeps its line, amount and
+ * receipt, and names the shop "a merchant" while that shop is not in `visibleShops`. Trades at a
+ * shop the player could see keep its name after the party moves on (no `hiddenShop`).
+ */
+export function hiddenShopNames(table: Pick<CloudTable, "shops">, visibleShops: Set<string>) {
+  return <L extends Pick<LedgerLine, "summary" | "shopId" | "copper" | "hiddenShop">>(line: L): L =>
+    line.hiddenShop && line.shopId && !visibleShops.has(line.shopId)
+      ? {
+          ...line,
+          summary: renameShop(line.summary, table, line.shopId, line.copper < 0 ? "Bought from a merchant" : "Sold to a merchant"),
+        }
+      : line;
+}
+/** The shops a player seat sees, decided as `projectRecord` decides them (for older history pages). */
+export function seatVisibleShops(table: CloudTable, seat: Pick<CloudSeat, "role" | "purseIds">) {
+  const groups = seatGroups(table, seat);
+  return new Set(table.shops.filter((shop) => shopVisible(shop, table, groups)).map((s) => s.id));
 }

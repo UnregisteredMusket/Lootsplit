@@ -1,7 +1,9 @@
 import { SavedTick, useSavedTick } from "@/components/saved-tick";
 import { CharacterPlacement } from "@/components/character-placement";
+import { departedSummary } from "@/lib/quire/loot-return";
+import { useWorldTable } from "@/lib/quire/use-world-table";
 import { inParty } from "@/lib/quire/character-position";
-import { CharacterPermissions } from "@/components/character-permissions";
+import { CharacterPermissionsSheet } from "@/components/character-permissions";
 import { toast } from "sonner";
 import { Open5eBrowser } from "@/components/open5e-browser";
 import { AppLink } from "@/components/app-link";
@@ -16,26 +18,37 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useCommandId, useEconomy } from "@/lib/quire/economy-context";
 import {
   carryUpTo,
+  exchangeCoins,
   explainPurse,
+  sameCoins,
   formatCoins,
   formatCopper,
   parsePrice,
   toCopper,
 } from "@/lib/quire/money";
 import type { Coins, Holding } from "@/lib/quire/types";
+import type { CoinUnit } from "@/lib/quire/money";
 import { useDollarText } from "@/lib/quire/prefs";
 import { useSeat } from "@/lib/quire/seat";
 import { characterControl, type Purse } from "@/lib/quire/types";
 import { Shell } from "@/components/shell";
 import { CharacterSheetPanel } from "@/components/character-sheet";
-import { Button, Field, Modal, Segmented, TextInput } from "@/components/ui";
+import { Button, Checkbox, Field, Modal, Segmented, TextInput } from "@/components/ui";
 import { Disclosure } from "@/components/disclosure";
+import { FeatureHeader } from "@/components/feature-header";
 import { RemoveButton } from "@/components/quire-ui";
+import { SellAndSplit } from "@/components/sell-and-split";
 import { SplitCoins } from "@/components/coin-split";
 import { TreasurePool, usePoolCount } from "@/components/treasure-pool";
 import { FairnessLedger } from "@/components/fairness-ledger";
 import { partyFunds } from "@/lib/quire/coin-split";
+import { attunementFromNotes } from "@/lib/quire/attunement";
+import { ItemDetailsFields } from "@/components/item-details-fields";
+import { itemDetailsProblem, type ItemDetails } from "@/lib/quire/item-details";
 import { PartyGroupsPanel, PlayerGroupCard, SplitPartyButton } from "@/components/party-groups";
+import { PreviewAsPlayerButton } from "@/components/player-preview";
+import { XpAward } from "@/components/xp-award";
+import { XpLine } from "@/components/xp-level-up";
 
 export const Route = createFileRoute("/party")({
   validateSearch: (
@@ -45,7 +58,10 @@ export const Route = createFileRoute("/party")({
     section?: "funds" | "characters" | "pool" | "fairness";
     period?: string;
     character?: string;
+    /** "1": open the DM's "Preview as player" chooser (command palette). */
+    preview?: string;
   } => ({
+    ...(search.preview === "1" || search.preview === 1 ? { preview: "1" } : {}),
     action:
       search.action === "add" ||
       search.action === "give" ||
@@ -79,6 +95,7 @@ function PartyPage() {
     section: requestedSection,
     period: fairPeriod = "campaign",
     character: fairCharacter,
+    preview: openPreview,
   } = Route.useSearch();
   const navigate = Route.useNavigate();
   // Router hash (not the window's) so this also works in a split-view pane.
@@ -101,6 +118,7 @@ function PartyPage() {
   // of the party, so it is not offered there (owner decision, phase 1).
   const canSplit = seat.role === "dm" || cloud.joined;
   const [splitSource, setSplitSource] = useState("");
+  const [xpOpen, setXpOpen] = useState(false);
   const poolCount = usePoolCount();
   // Party sections: the DM's Characters / Funds & inventory, and the treasure pool for everyone.
   // Short, non-wrapping labels (design plan P10) so the pool's count sits inside its own tab.
@@ -123,31 +141,30 @@ function PartyPage() {
 
   return (
     <Shell>
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          {/* Glossary: players see "Party & inventory" (the nav label too); DMs keep "Party". */}
-          <p className="eyebrow">{seat.role === "dm" ? "Party overview" : "Party & inventory"}</p>
-          <h1 className="font-display text-4xl tracking-tight">
-            {seat.role === "dm" ? "Party" : "Inventory & purse"}
-          </h1>
-        </div>
-        {/* Add loot is the DM's; players never see a control they cannot use (P6). */}
-        {seat.role === "dm" ? (
-          <div className="flex flex-wrap justify-end gap-2">
-            {!readOnly && <SplitPartyButton />}
-            <Button
-              disabled={!economy.ready || visible.length === 0 || readOnly}
-              title={readOnly ? `Add loot when it is your turn.` : undefined}
-              onClick={() => {
-                setSection("funds");
-                setAction("add");
-              }}
-            >
-              + Add loot
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      {/* Glossary: players see "Party & inventory" (the nav label too); DMs keep "Party". */}
+      <FeatureHeader
+        eyebrow={seat.role === "dm" ? "Party overview" : "Party & inventory"}
+        title={seat.role === "dm" ? "Party" : "Inventory & purse"}
+        primary={
+          // Add loot is the DM's; players never see a control they cannot use (P6).
+          seat.role === "dm" ? (
+            <>
+              <PreviewAsPlayerButton openOnMount={openPreview === "1"} />
+              {!readOnly && <SplitPartyButton />}
+              <Button
+                disabled={!economy.ready || visible.length === 0 || readOnly}
+                title={readOnly ? `Add loot when it is your turn.` : undefined}
+                onClick={() => {
+                  setSection("funds");
+                  setAction("add");
+                }}
+              >
+                + Add loot
+              </Button>
+            </>
+          ) : null
+        }
+      />
       <div className="flex flex-wrap items-center gap-3">
         <div
           className={`mode-switch party-sections ${tabs.length === 4 ? "is-four" : "is-three"}`}
@@ -240,6 +257,14 @@ function PartyPage() {
                   }
             }
             onAddFund={() => void economy.createPurse("party")}
+            onSellSplit={
+              canSplit
+                ? () => {
+                    setSection("funds");
+                    setAction("sell-split");
+                  }
+                : undefined
+            }
           />
         )}
       </div>
@@ -262,6 +287,16 @@ function PartyPage() {
           hidden={shownSection !== "characters"}
           tabIndex={0}
         >
+          {economy.ready && visible.some((p) => p.kind === "character") && (
+            <div className="party-xp-bar">
+              <Button variant="secondary" disabled={readOnly} onClick={() => setXpOpen(true)}>
+                Award XP or milestones
+              </Button>
+              <Modal open={xpOpen} onOpenChange={setXpOpen} title="Award XP or milestones">
+                <XpAward onDone={() => setXpOpen(false)} />
+              </Modal>
+            </div>
+          )}
           {visible
             .filter((p) => p.kind === "character")
             .map((p) => {
@@ -283,29 +318,28 @@ function PartyPage() {
                     >
                       Manage placement & downtime
                     </Button>
-                    <label className="flex min-h-11 items-center gap-2 text-sm">
-                      <input
-                        type="checkbox"
-                        checked={p.editingAllowed === true}
-                        disabled={readOnly}
-                        onChange={(e) =>
-                          void economy
-                            .command({
-                              kind: "character-editing",
-                              purseId: p.id,
-                              allowed: e.target.checked,
-                            })
-                            .catch((error) => toast.error(error.message))
-                        }
-                      />
-                      Allow character editing
-                    </label>
-                    <CharacterPermissions purse={p} />
+                    <Checkbox
+                      className="text-sm"
+                      label="Allow character editing"
+                      checked={p.editingAllowed === true}
+                      disabled={readOnly}
+                      onChange={(allowed) =>
+                        void economy
+                          .command({
+                            kind: "character-editing",
+                            purseId: p.id,
+                            allowed,
+                          })
+                          .catch((error) => toast.error(error.message))
+                      }
+                    />
+                    <CharacterPermissionsSheet purse={p} />
                     <p>
                       {live && p.sheet
                         ? `Level ${live.body.level}${live.body.classes ? ` · ${live.body.classes}` : ""}`
                         : old?.classLevel || "Character"}
                     </p>
+                    <XpLine purse={p} sheets={economy.sheets} />
                     <div className="party-hp">
                       {live?.body.maxHp
                         ? `${live.body.hp} / ${live.body.maxHp} HP`
@@ -421,6 +455,9 @@ function PartyPage() {
                   setSplitSource("");
                   setAction("split");
                 }}
+                onSellSplit={
+                  canSplit && visible.some((p) => p.kind === "party") ? () => setAction("sell-split") : undefined
+                }
               />
             ) : null}
             <PartyInventory
@@ -568,6 +605,15 @@ function PartyPage() {
                     Split coins
                   </Button>
                 ) : null}
+                {canSplit ? (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setAction("sell-split")}
+                    disabled={!visible.some((p) => p.kind === "party")}
+                  >
+                    Sell &amp; split
+                  </Button>
+                ) : null}
                 <Button
                   variant="secondary"
                   onClick={() => setAction("pay")}
@@ -593,10 +639,17 @@ function PartyPage() {
                     ? "Give to a player"
                     : action === "split"
                       ? "Split coins"
-                      : "Record a payment"
+                      : action === "sell-split"
+                        ? "Sell & split"
+                        : "Record a payment"
               }
             >
-              {action === "split" ? (
+              {action === "sell-split" ? (
+                <SellAndSplit
+                  funds={visible.filter((p) => p.kind === "party")}
+                  onDone={() => setAction("")}
+                />
+              ) : action === "split" ? (
                 <SplitCoins
                   sources={visible}
                   initialSourceId={splitSource}
@@ -633,11 +686,13 @@ function PurseStrip({
   canSplit,
   onGive,
   onSplit,
+  onSellSplit,
 }: {
   purses: Purse[];
   canSplit: boolean;
   onGive: () => void;
   onSplit: () => void;
+  onSellSplit?: () => void;
 }) {
   const units: Array<[keyof Coins, string]> = [
     ["pp", "platinum"],
@@ -669,19 +724,110 @@ function PurseStrip({
             Split
           </Button>
         ) : null}
+        {onSellSplit ? (
+          <Button variant="secondary" onClick={onSellSplit}>
+            Sell &amp; split
+          </Button>
+        ) : null}
       </span>
     </section>
   );
 }
 
+/** Make change (loot phase 4): exchange coins in one purse at book rates, as a logged command. */
+function MakeChange({ purse }: { purse: Purse }) {
+  const { makeChange } = useEconomy();
+  const [count, setCount] = useState(1);
+  const [from, setFrom] = useState<CoinUnit>("gp");
+  const [to, setTo] = useState<CoinUnit>("sp");
+  const { commandId, renew } = useCommandId(`${purse.id}:${from}:${count}:${to}:${toCopper(purse.coins)}`);
+  const exchange = exchangeCoins(purse.coins, from, count, to);
+  const units: { value: CoinUnit; label: string }[] = [
+    { value: "pp", label: "Platinum (pp)" },
+    { value: "gp", label: "Gold (gp)" },
+    { value: "ep", label: "Electrum (ep)" },
+    { value: "sp", label: "Silver (sp)" },
+    { value: "cp", label: "Copper (cp)" },
+  ];
+  const select =
+    "mt-1 min-h-11 w-full rounded-sm border border-border bg-subtle px-2 text-base text-fg";
+  return (
+    <form
+      className="mt-3 rounded-lg border border-lead/20 p-3"
+      aria-label={`Make change for ${purse.name}`}
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!exchange) return;
+        if (await makeChange(purse.id, purse.coins, exchange.after, { commandId })) renew();
+      }}
+    >
+      <p className="text-sm font-medium">Make change</p>
+      <p className="text-xs text-muted">Book rates: 10 cp = 1 sp, 5 sp = 1 ep, 10 sp = 1 gp, 10 gp = 1 pp. The worth never changes.</p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-[5rem_1fr_1fr]">
+        <label className="text-xs text-muted">
+          Coins
+          <input
+            aria-label="Coins to exchange"
+            inputMode="numeric"
+            value={count}
+            onChange={(event) => setCount(Math.max(0, Math.floor(Number(event.target.value) || 0)))}
+            className={`${select} sm:text-center`}
+          />
+        </label>
+        <label className="text-xs text-muted">
+          From
+          <select aria-label="Exchange from" value={from} onChange={(event) => setFrom(event.target.value as CoinUnit)} className={select}>
+            {units.map((u) => (
+              <option key={u.value} value={u.value}>
+                {u.label} · {purse.coins[u.value]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs text-muted">
+          For
+          <select aria-label="Exchange for" value={to} onChange={(event) => setTo(event.target.value as CoinUnit)} className={select}>
+            {units.map((u) => (
+              <option key={u.value} value={u.value}>
+                {u.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="mt-2 text-sm" aria-live="polite">
+        {exchange
+          ? `Gives ${exchange.used} ${from}, gets ${exchange.got} ${to}${exchange.used < count ? ` (${count - exchange.used} ${from} stay: not enough for a whole coin)` : ""}.`
+          : from === to
+            ? "Choose two different coins."
+            : count > purse.coins[from]
+              ? `Only ${purse.coins[from]} ${from} in this purse.`
+              : `Not enough ${from} for a whole ${to}.`}
+      </p>
+      <Button type="submit" variant="secondary" className="mt-2" disabled={!exchange}>
+        Exchange
+      </Button>
+    </form>
+  );
+}
+
 function PurseCard({ purse }: { purse: Purse }) {
-  const { updatePurse, setPurseCoins, deletePurse } = useEconomy();
+  const { updatePurse, setPurseCoins, deletePurse, makeChange } = useEconomy();
+  const table = useWorldTable();
   const nameSaved = useSavedTick();
   const seat = useSeat();
   const cloud = getCloudTable();
   const readOnly = seat.role === "player" || (cloud.joined && !cloud.mine);
   const dollars = useDollarText();
-  const [coins, setCoins] = useState(purse.coins);
+  // The coin inputs show the purse's saved coins until the DM edits one; only then do they hold
+  // their own draft, which ends once the purse matches it (saved here, or the same values arrive).
+  // A reload on window focus or another seat's action must not put back what is being typed
+  // (audit 2026-11-10 D4), and an outside change shows at once while nothing is being edited.
+  const [draft, setDraft] = useState<Coins | null>(null);
+  if (draft && sameCoins(draft, purse.coins)) setDraft(null);
+  const coins = draft ?? purse.coins;
+  const setCoins = (next: Coins | ((current: Coins) => Coins)) =>
+    setDraft((current) => (typeof next === "function" ? next(current ?? purse.coins) : next));
   const purseDollars = dollars(toCopper(purse.coins));
   const worth = toCopper(coins);
   const worthNote = explainPurse(coins);
@@ -694,10 +840,6 @@ function PurseCard({ purse }: { purse: Purse }) {
     next.ep !== coins.ep ||
     next.gp !== coins.gp ||
     next.pp !== coins.pp;
-
-  useEffect(() => {
-    setCoins(purse.coins);
-  }, [purse.coins]);
 
   return (
     <section className="rounded-xl border border-lead/25 bg-elevated p-4">
@@ -797,7 +939,10 @@ function PurseCard({ purse }: { purse: Purse }) {
               variant="secondary"
               onClick={() => {
                 setCoins(intoSilver);
-                void setPurseCoins(purse.id, intoSilver);
+                // Saved coins: the logged coin-exchange command. Unsaved edits: set as before.
+                void (sameCoins(coins, purse.coins)
+                  ? makeChange(purse.id, purse.coins, intoSilver)
+                  : setPurseCoins(purse.id, intoSilver));
               }}
             >
               Convert to silver
@@ -808,7 +953,10 @@ function PurseCard({ purse }: { purse: Purse }) {
               variant="secondary"
               onClick={() => {
                 setCoins(intoGold);
-                void setPurseCoins(purse.id, intoGold);
+                // Saved coins: the logged coin-exchange command. Unsaved edits: set as before.
+                void (sameCoins(coins, purse.coins)
+                  ? makeChange(purse.id, purse.coins, intoGold)
+                  : setPurseCoins(purse.id, intoGold));
               }}
             >
               Convert to gold
@@ -819,7 +967,10 @@ function PurseCard({ purse }: { purse: Purse }) {
               variant="secondary"
               onClick={() => {
                 setCoins(intoPlatinum);
-                void setPurseCoins(purse.id, intoPlatinum);
+                // Saved coins: the logged coin-exchange command. Unsaved edits: set as before.
+                void (sameCoins(coins, purse.coins)
+                  ? makeChange(purse.id, purse.coins, intoPlatinum)
+                  : setPurseCoins(purse.id, intoPlatinum));
               }}
             >
               Convert to platinum
@@ -829,12 +980,17 @@ function PurseCard({ purse }: { purse: Purse }) {
             <RemoveButton
               label="Remove account"
               title={`Remove ${purse.name}?`}
-              body="This account and its holdings are deleted. Transaction history is retained."
+              body={
+                purse.kind === "character" && departedSummary(table, purse)
+                  ? `${purse.name} has ${departedSummary(table, purse)}. Removing deletes this account and its holdings; transaction history is retained. To keep them for the party, cancel and use Return to party in Party → Characters (take ${purse.name} out of the party first).`
+                  : "This account and its holdings are deleted. Transaction history is retained."
+              }
               onRemove={() => void deletePurse(purse.id)}
             />
           ) : null}
         </div>
       </fieldset>
+      {seat.role === "dm" || seat.purseIds.includes(purse.id) ? <MakeChange purse={purse} /> : null}
       {readOnly ? (
         <p className="mt-2 text-sm text-muted">
           Direct fund edits are managed by the DM in shared modes.
@@ -872,6 +1028,15 @@ function AddHolding({ purses }: { purses: Purse[] }) {
   const [source, setSource] = useState<"custom" | "open5e">("custom");
   const [notes, setNotes] = useState("");
   const [category, setCategory] = useState("");
+  // Award item details (item-details.ts): charges, attunement and "award unidentified".
+  const [details, setDetails] = useState<ItemDetails>({});
+  // Notes that say "Requires attunement" (Open5e loot, attunement.ts) turn the switch on until the
+  // DM turns it off; what the switch shows is what the item gets.
+  const [attunementSet, setAttunementSet] = useState(false);
+  const shownDetails: ItemDetails =
+    !attunementSet && details.requiresAttunement === undefined
+      ? { ...details, ...attunementFromNotes(notes) }
+      : details;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -901,6 +1066,11 @@ function AddHolding({ purses }: { purses: Purse[] }) {
             setPrice(formatCopper(item.baseCopper));
             setNotes(item.notes);
             setCategory(item.category);
+            // Open5e loot carries "Requires attunement" in its notes (attunement.ts), which
+            // the switch then shows.
+            const { requiresAttunement: _r, ...rest } = details;
+            setDetails(rest);
+            setAttunementSet(false);
             setSource("custom");
             setError("");
           }}
@@ -924,12 +1094,21 @@ function AddHolding({ purses }: { purses: Purse[] }) {
               setError("Enter a name, value, recipient, and a positive whole-number quantity.");
               return;
             }
+            const extra = kind === "item" ? shownDetails : {};
+            const problem = itemDetailsProblem(kind, extra);
+            if (problem) {
+              setError(problem);
+              return;
+            }
             setSaving(true);
             setError("");
             try {
               await addHolding(purseId, name.trim(), kind, quantity, copper, {
                 notes,
                 category,
+                // Charges, attunement (from the switch, which notes saying "Requires
+                // attunement" turn on) and the presented record.
+                ...extra,
                 ...(poolable && pool ? { pool: true } : {}),
               });
               setName("");
@@ -937,6 +1116,8 @@ function AddHolding({ purses }: { purses: Purse[] }) {
               setNotes("");
               setCategory("");
               setQty("1");
+              setDetails({});
+              setAttunementSet(false);
             } catch (error) {
               setError(
                 error instanceof Error
@@ -1032,6 +1213,17 @@ function AddHolding({ purses }: { purses: Purse[] }) {
               onChange={(event) => setNotes(event.target.value)}
             />
           </label>
+          {kind === "item" ? (
+            <ItemDetailsFields
+              value={shownDetails}
+              onChange={(next) => {
+                if ((next.requiresAttunement === undefined) !== (shownDetails.requiresAttunement === undefined))
+                  setAttunementSet(true);
+                setDetails(next);
+              }}
+              itemName={name}
+            />
+          ) : null}
           {error && (
             <p role="alert" className="text-sm">
               {error}

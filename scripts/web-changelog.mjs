@@ -1,19 +1,23 @@
 // Website and backend changelog: per-PR notes, stamped with the deploy that put them live.
 //
 // Every user-visible pull request adds one note, src/lib/website/web-changes/<branch>.json:
-//   { "title": "…", "summary": "One sentence.", "items": ["…", "…"] }
+//   { "title": "…", "summary": "One sentence.", "items": ["…", "…"], "audience": "dm" }
+// ("audience" is optional; see AUDIENCES.)
 // Notes carry no commit, date or run: nothing is known about the release while the PR is open.
 //
 // The main verification build (verify.yml, web-build step, LOOTSPLIT_WEB_CHANGELOG=release)
-// stamps them. For each note it finds the commit that added it, then the first successful
-// "Deploy verified website" run whose commit contains it, and groups notes by the UTC day of
+// stamps them. For each note it finds the commit that added it, then the first "Deploy verified
+// website" run that actually deployed a commit containing it (a successful run can be a
+// superseded release that deployed nothing; see src/lib/deployment/release-run.mjs and
+// confirmDeploys), and groups notes by the UTC day of
 // that deployed commit. Notes no successful deploy contains yet belong to the commit being
 // built, which is what the page describes if that artifact goes live. The stamped entries are
 // compiled into the artifact (Vite define), so the release job deploys them unchanged and
 // never writes to the repository.
 //
-// `freeze` (run in an ordinary PR, any time) moves notes that are already live into the
-// committed history, src/lib/website/web-releases.json, which keeps the API window short.
+// `freeze` (run in an ordinary PR, any time; needs GH_TOKEN and full history, no CI run ID) moves
+// notes that are already live into the committed history, src/lib/website/web-releases.json,
+// which keeps the API window short. The main build warns when more than FREEZE_DUE are pending.
 import { execFileSync } from "node:child_process";
 import {
   appendFileSync,
@@ -25,13 +29,19 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import audiences from "../src/lib/website/web-audiences.json" with { type: "json" };
+import {
+  RELEASE_WORKFLOW_FILE,
+  isDeployedOutcome,
+  releaseRunOutcome,
+} from "../src/lib/deployment/release-run.mjs";
 
 export const REPOSITORY = "UnregisteredMusket/Lootsplit";
 export const NOTES_DIR = "src/lib/website/web-changes";
 export const HISTORY_FILE = "src/lib/website/web-releases.json";
 export const OPT_OUT_LABEL = "no-web-changelog";
 const GITHUB = `https://github.com/${REPOSITORY}`;
-const RELEASE_WORKFLOW = "website-release.yml";
+const RELEASE_WORKFLOW = RELEASE_WORKFLOW_FILE;
 const VERIFY_WORKFLOW = "verify.yml";
 
 // Paths whose changes reach people using the website, the app it serves or the backend.
@@ -66,21 +76,59 @@ function textProblems(where, text, max) {
   return problems;
 }
 
+// Who a note is for, in the order the Changelog groups them (shared with the page). A note
+// without "audience" is shown under DEFAULT_AUDIENCE, so notes written before the field
+// existed still render.
+export const AUDIENCES = audiences;
+export const DEFAULT_AUDIENCE = "everyone";
+const AUDIENCE_KEYS = AUDIENCES.map(({ key }) => key);
+
+// Writing rules (docs/CODING-MANUAL.md §7): a headline names the change, so it may not open
+// with a comparative that says only that something got better.
+export const VAGUE_OPENERS = [
+  "clearer",
+  "safer",
+  "faster",
+  "better",
+  "improved",
+  "smoother",
+  "easier",
+];
+const VAGUE_OPENER = new RegExp(`^\\W*(${VAGUE_OPENERS.join("|")})\\b`, "i");
+export const TITLE_MAX = 80;
+export const SUMMARY_MAX = 300;
+export const ITEM_MAX = 300;
+
+function headlineProblems(where, title) {
+  const opener = typeof title === "string" ? VAGUE_OPENER.exec(title) : null;
+  return opener
+    ? [
+        `${where} starts with "${opener[1]}"; name what changed instead ` +
+          `(for example "Loot reviews on the Desk", not "Faster loot awards")`,
+      ]
+    : [];
+}
+
 /** Problems with one pending note; an empty list means it is valid. */
 export function noteProblems(note, name = "note") {
   if (!note || typeof note !== "object" || Array.isArray(note))
     return [`${name} must be a JSON object`];
   const problems = [];
-  const extra = Object.keys(note).filter((key) => !["title", "summary", "items"].includes(key));
+  const extra = Object.keys(note).filter(
+    (key) => !["title", "summary", "items", "audience"].includes(key),
+  );
   if (extra.length) problems.push(`${name} has unknown fields: ${extra.join(", ")}`);
-  problems.push(...textProblems(`${name} title`, note.title, 80));
-  problems.push(...textProblems(`${name} summary`, note.summary, 300));
+  problems.push(...textProblems(`${name} title`, note.title, TITLE_MAX));
+  problems.push(...headlineProblems(`${name} title`, note.title));
+  problems.push(...textProblems(`${name} summary`, note.summary, SUMMARY_MAX));
   if (!Array.isArray(note.items) || note.items.length < 1 || note.items.length > 10)
     problems.push(`${name} items must list 1 to 10 changes`);
   else
     note.items.forEach((item, i) =>
-      problems.push(...textProblems(`${name} item ${i + 1}`, item, 300)),
+      problems.push(...textProblems(`${name} item ${i + 1}`, item, ITEM_MAX)),
     );
+  if ("audience" in note && !AUDIENCE_KEYS.includes(note.audience))
+    problems.push(`${name} audience must be one of: ${AUDIENCE_KEYS.join(", ")}`);
   return problems;
 }
 
@@ -102,9 +150,18 @@ export function historyProblems(entries) {
       problems.push(`${at} has an invalid date`);
     if (!/^[a-f0-9]{40}$/.test(entry.commit)) problems.push(`${at} needs a full deployed commit`);
     problems.push(...textProblems(`${at} title`, entry.title, 120));
+    problems.push(...headlineProblems(`${at} title`, entry.title));
     problems.push(...textProblems(`${at} summary`, entry.summary, 600));
     if (!Array.isArray(entry.improvements) || !entry.improvements.length)
       problems.push(`${at} needs improvements`);
+    if (entry.changes !== undefined) {
+      if (!Array.isArray(entry.changes) || !entry.changes.length)
+        problems.push(`${at} changes must be a non-empty list`);
+      else
+        entry.changes.forEach((change, i) =>
+          problems.push(...noteProblems(change, `${at} change ${i + 1}`)),
+        );
+    }
     for (const label of [
       "Release details",
       "Complete main verification",
@@ -207,9 +264,70 @@ function utcDay(iso) {
   return new Date(iso).toISOString().slice(0, 10);
 }
 
+/** How many changes the Changelog shows for a release before folding the rest away. */
+export const TOP_CHANGES = 3;
+
+/** A day's headline: its first changes' titles (at most TOP_CHANGES, within 120 characters).
+ * The rest are counted in the summary line, not tacked on as "· N more". */
 function joinTitles(titles) {
-  if (titles.length <= 3) return titles.join(" · ");
-  return `${titles.slice(0, 3).join(" · ")} · ${titles.length - 3} more`;
+  let title = titles[0];
+  for (const next of titles.slice(1, TOP_CHANGES)) {
+    if (`${title} · ${next}`.length > 120) break;
+    title = `${title} · ${next}`;
+  }
+  return title;
+}
+
+const audienceOf = (note) =>
+  AUDIENCE_KEYS.includes(note.audience) ? note.audience : DEFAULT_AUDIENCE;
+
+/** A release's changes in Changelog order: by audience, then in their original order. */
+export function orderChanges(notes) {
+  return notes
+    .map((note, index) => ({ note, index }))
+    .sort(
+      (a, b) =>
+        AUDIENCE_KEYS.indexOf(audienceOf(a.note)) - AUDIENCE_KEYS.indexOf(audienceOf(b.note)) ||
+        a.index - b.index,
+    )
+    .map(({ note }) => ({
+      title: note.title,
+      summary: note.summary,
+      items: note.items,
+      audience: audienceOf(note),
+    }));
+}
+
+/** One line for a release of several changes: how many, and for whom. */
+function countSummary(changes) {
+  const parts = AUDIENCES.map(({ key, phrase }) => [
+    changes.filter((change) => change.audience === key).length,
+    phrase,
+  ])
+    .filter(([count]) => count)
+    .map(([count, phrase]) => `${count} ${phrase}`);
+  if (parts.length === 1) return `${changes.length} changes ${parts[0].replace(/^\d+ /, "")}.`;
+  return `${changes.length} changes: ${parts.join(", ")}.`;
+}
+
+/** Pending notes above which the main build asks for a freeze (about three weeks of changes). */
+export const FREEZE_DUE = 60;
+
+/**
+ * The index of the first deploy (oldest first) that contains `commit`, or -1. Deploys are commits
+ * on main, whose history is linear, so once one contains a note every later one does: a binary
+ * search asks git about log2(deploys) of them instead of all of them (audit G5, 2026-11-10: the
+ * per-pair scan took 171 s of the web build's 240 s at 311 deploys).
+ */
+export function firstContaining(deploys, commit, contains) {
+  let low = 0,
+    high = deploys.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (contains(deploys[middle].sha, commit)) high = middle;
+    else low = middle + 1;
+  }
+  return low < deploys.length ? low : -1;
 }
 
 /**
@@ -227,7 +345,7 @@ export function stampNotes({ notes, deploys, contains, current = null }) {
   const groups = new Map();
   for (const item of notes) {
     const deploy =
-      deploys.find((candidate) => contains(candidate.sha, item.commit)) ??
+      deploys[firstContaining(deploys, item.commit, contains)] ??
       (current ? { ...current, deployRunId: null, current: true } : null);
     if (!deploy) continue;
     const day = utcDay(deploy.date);
@@ -254,15 +372,17 @@ export function stampNotes({ notes, deploys, contains, current = null }) {
           : base
             ? `${GITHUB}/compare/${base.sha.slice(0, 12)}...${last.sha.slice(0, 12)}`
             : `${GITHUB}/commit/${last.sha}`;
-      const notesInGroup = group.items.map((item) => item.note);
+      const changes = orderChanges(group.items.map((item) => item.note));
       return {
         id: `${group.day}-web-${last.sha.slice(0, 8)}`,
         status: "published",
         date: group.day,
         commit: last.sha,
-        title: joinTitles(notesInGroup.map((note) => note.title)),
-        summary: notesInGroup.map((note) => note.summary).join(" "),
-        improvements: notesInGroup.flatMap((note) => note.items),
+        title: joinTitles(changes.map((change) => change.title)),
+        summary: changes.length === 1 ? changes[0].summary : countSummary(changes),
+        improvements: changes.flatMap((change) => change.items),
+        // Each note as its own block, grouped by audience, for the Changelog page.
+        changes,
         // Build-time bookkeeping (which note files made this entry); stripped before rendering.
         notes: group.items.map((item) => item.path),
         evidence: [
@@ -283,6 +403,54 @@ export function stampNotes({ notes, deploys, contains, current = null }) {
       };
     })
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Keep only real deployments among the successful release runs `stampNotes` would use.
+ *
+ * deploys:  candidates, oldest first: [{ sha, date, verifyRunId, runs: [{ id, attempt, conclusion }] }]
+ *           (every successful or failed release run of that commit, oldest first)
+ * outcome:  async (run) => releaseRunOutcome of that run attempt's jobs
+ *
+ * Checks lazily, only the candidates stampNotes reads (the first deploy containing each note and
+ * the deploy before it, which bounds the "Release details" range), until those are all
+ * confirmed. A commit counts as deployed by its first run that deployed it (deployRunId); a
+ * commit whose runs were all superseded is dropped. An unknown outcome throws, like every other
+ * GitHub error in release mode: a note is never stamped live on a guess.
+ */
+export async function confirmDeploys({ notes, deploys, contains, outcome }) {
+  let list = [...deploys];
+  const checked = new Map(); // deploy object -> confirmed deploy or null
+  for (;;) {
+    const used = new Set();
+    for (const item of notes) {
+      const index = firstContaining(list, item.commit, contains);
+      const at = index < 0 ? list.length : index; // the current build follows the last deploy
+      if (index >= 0) used.add(list[index]);
+      if (at > 0) used.add(list[at - 1]);
+    }
+    const pending = [...used].filter((d) => !checked.has(d));
+    if (!pending.length) return list.map((d) => checked.get(d) ?? d);
+    await Promise.all(
+      pending.map(async (deploy) => {
+        let confirmed = null;
+        for (const run of deploy.runs) {
+          const result = await outcome(run);
+          // A failed run without a recognisable deploy job deployed nothing (audit G6 reads failed
+          // runs too); an unrecognisable successful run still fails closed.
+          if (!result && run.conclusion === "failure") continue;
+          if (!result) throw new Error(`Release run ${run.id} has no recognisable deploy job`);
+          // A commit that deployed but whose live audit failed is live (audit G6, "live, unaudited").
+          if (isDeployedOutcome(result)) {
+            confirmed = { ...deploy, deployRunId: run.id };
+            break;
+          }
+        }
+        checked.set(deploy, confirmed);
+      }),
+    );
+    list = list.filter((d) => !checked.has(d) || checked.get(d));
+  }
 }
 
 async function githubJson(path, { attempts = 3 } = {}) {
@@ -309,11 +477,11 @@ async function githubJson(path, { attempts = 3 } = {}) {
   throw lastError;
 }
 
-async function successfulRuns(workflow, since, extra = "") {
+async function successfulRuns(workflow, since, extra = "", status = "success") {
   const runs = [];
   for (let page = 1; page <= 30; page++) {
     const data = await githubJson(
-      `actions/workflows/${workflow}/runs?branch=main&status=success&per_page=100&page=${page}` +
+      `actions/workflows/${workflow}/runs?branch=main&status=${status}&per_page=100&page=${page}` +
         `&created=${encodeURIComponent(`>=${since}`)}${extra}`,
     );
     runs.push(...data.workflow_runs);
@@ -341,7 +509,7 @@ export function noteCommits(notes, root = ".") {
  * Build-time entries. mode "release" (main build) reads deploys from GitHub and fails on any
  * error; mode "preview" stamps every note as if HEAD were live, for local review only.
  */
-export async function collectEntries({ mode, root = "." }) {
+export async function collectEntries({ mode, root = ".", runId = process.env.GITHUB_RUN_ID }) {
   const notes = readNotes(root);
   if (!notes.length || !mode) return [];
   const head = git(["rev-parse", "HEAD"], root);
@@ -354,50 +522,85 @@ export async function collectEntries({ mode, root = "." }) {
       current: { sha: head, date: headDate, verifyRunId: "preview" },
     }).map((entry) => ({ ...entry, id: `preview-${entry.id}` }));
   if (mode !== "release") throw new Error(`Unknown LOOTSPLIT_WEB_CHANGELOG mode: ${mode}`);
-  const runId = process.env.GITHUB_RUN_ID;
   if (!runId)
     throw new Error("Release stamping runs only in the main verification build (GITHUB_RUN_ID).");
   if (git(["rev-parse", "--is-shallow-repository"], root) === "true")
     throw new Error("Stamping the website changelog needs full history (checkout fetch-depth: 0).");
+  // Freeze is a manual step (a pull request made by a workflow would not start verification), so
+  // the main build says when it is due rather than letting the window grow unnoticed (audit G5).
+  if (notes.length > FREEZE_DUE && process.env.GITHUB_ACTIONS)
+    console.log(
+      `::warning title=Website changelog::${notes.length} notes are pending; run "node scripts/web-changelog.mjs freeze" in a pull request.`,
+    );
   const located = noteCommits(notes, root);
   const missing = located.filter((item) => !item.commit);
   if (missing.length)
     throw new Error(`Notes not committed on this branch: ${missing.map((m) => m.path).join(", ")}`);
   const oldest = located.map((item) => item.date).sort()[0];
   const since = new Date(Date.parse(oldest) - 2 * 86_400_000).toISOString().slice(0, 10);
-  const [releases, verifications] = await Promise.all([
+  // Failed release runs too: a deploy whose live audit failed stays live (audit G6) and its run
+  // ends red; its jobs say whether it deployed (confirmDeploys).
+  const [succeeded, failed, verifications] = await Promise.all([
     successfulRuns(RELEASE_WORKFLOW, since),
+    successfulRuns(RELEASE_WORKFLOW, since, "", "failure"),
     successfulRuns(VERIFY_WORKFLOW, since, "&event=push"),
   ]);
+  const releases = [...succeeded, ...failed];
   const verifyRun = new Map();
   for (const run of verifications.sort((a, b) => a.created_at.localeCompare(b.created_at)))
     if (!verifyRun.has(run.head_sha)) verifyRun.set(run.head_sha, run.id);
-  const seen = new Set();
-  const deploys = [];
+  const bySha = new Map();
+  const candidates = [];
   for (const run of releases.sort((a, b) => a.created_at.localeCompare(b.created_at))) {
-    if (seen.has(run.head_sha) || !verifyRun.has(run.head_sha)) continue;
+    if (!verifyRun.has(run.head_sha)) continue;
+    const known = bySha.get(run.head_sha);
+    if (known) {
+      known.runs.push({ id: run.id, attempt: run.run_attempt || 1, conclusion: run.conclusion });
+      continue;
+    }
     let date;
     try {
       date = git(["show", "-s", "--format=%cI", run.head_sha], root);
     } catch {
       continue; // Not in this history (for example a commit later rewritten away).
     }
-    seen.add(run.head_sha);
-    deploys.push({
+    const deploy = {
       sha: run.head_sha,
       date,
       verifyRunId: verifyRun.get(run.head_sha),
-      deployRunId: run.id,
-    });
+      runs: [{ id: run.id, attempt: run.run_attempt || 1, conclusion: run.conclusion }],
+    };
+    bySha.set(run.head_sha, deploy);
+    candidates.push(deploy);
   }
+  // Every note is checked against every deploy, more than once (confirming deploys, then
+  // stamping), and each check is a git process: remember the answers. Without this the main
+  // build's stamping ran past the web-build time limit (2026-11-07, 168 notes x 100 releases).
+  const ancestry = new Map();
   const contains = (deploySha, noteCommit) => {
-    try {
-      git(["merge-base", "--is-ancestor", noteCommit, deploySha], root);
-      return true;
-    } catch {
-      return false;
+    const key = `${noteCommit} ${deploySha}`;
+    let known = ancestry.get(key);
+    if (known === undefined) {
+      try {
+        git(["merge-base", "--is-ancestor", noteCommit, deploySha], root);
+        known = true;
+      } catch {
+        known = false;
+      }
+      ancestry.set(key, known);
     }
+    return known;
   };
+  // A successful release run may be superseded (nothing deployed): confirm from its jobs.
+  const deploys = await confirmDeploys({
+    notes: located,
+    deploys: candidates,
+    contains,
+    outcome: async (run) =>
+      releaseRunOutcome(
+        (await githubJson(`actions/runs/${run.id}/attempts/${run.attempt}/jobs?per_page=30`)).jobs,
+      ),
+  });
   return stampNotes({
     notes: located,
     deploys,
@@ -406,14 +609,23 @@ export async function collectEntries({ mode, root = "." }) {
   });
 }
 
-/** An entry as rendered: without the build-time list of note files. */
+/** An entry as stored in the history: without the build-time list of note files. */
 export function withoutBookkeeping({ notes: _notes, ...entry }) {
   return entry;
 }
 
+/** An entry as compiled into the page: `improvements` repeats every change's items, so it is
+ * left out when `changes` carries them (src/lib/website/web-releases.ts rebuilds it). */
+export function forPage(entry) {
+  const { improvements, ...rest } = withoutBookkeeping(entry);
+  return rest.changes?.length ? rest : { ...rest, improvements };
+}
+
 /** Move notes that are already live into the committed history and delete them. */
 async function freeze(root = ".") {
-  const live = await collectEntries({ mode: "release", root }).catch((error) => {
+  // The build in progress is left out below, so a local run needs no CI run ID (it only names the
+  // unsettled "current" entry, which is never frozen).
+  const live = await collectEntries({ mode: "release", root, runId: "freeze" }).catch((error) => {
     throw new Error(`freeze needs GitHub access and full history: ${error.message}`);
   });
   const settled = live.filter(

@@ -21,12 +21,14 @@
  * - Away and former characters are DM-only rows and are not compared. A player away from the
  *   party sees only their own totals. Party members see only counted receipts of others.
  */
+import { DEFERRED_REPORT_PREFIX, isDeferredSnapshot } from "./history-pages.ts";
 import { characterVisible, inParty } from "./character-position.ts";
 import { isNpc } from "./coin-split.ts";
 import type { CloudTable } from "./cloud.ts";
+import { redactIdentity, tableSecrets } from "./item-identity.ts";
 import type { LedgerLine, Purse } from "./types.ts";
 
-export type FairTable = Pick<CloudTable, "purses" | "ledger" | "journal">;
+export type FairTable = Pick<CloudTable, "purses" | "ledger" | "journal"> & { holdings?: CloudTable["holdings"] };
 export type FairViewer = { dm: boolean; purseIds: string[] };
 type Journal = NonNullable<CloudTable["journal"]>;
 type Session = Journal["sessions"][number];
@@ -245,6 +247,9 @@ function notCountedReason(line: LedgerLine): string {
   if (line.transactionType === "payment") return "Payments are not counted";
   if (line.split) return "A split of a character's own coins is not counted (it was counted when first received)";
   if (/wage|downtime/i.test(line.summary)) return "Wages and downtime are not counted";
+  // Return to party (loot-return.ts): what the character received still counts as received.
+  if (line.transactionType === "transfer" && line.summary.startsWith("Returned to the party: "))
+    return "Returned to the party; it was counted when first received";
   if (line.transactionType === "transfer" || /^(Gave |Transfer )/.test(line.summary)) return "Give between characters is not loot";
   if (line.transactionType === "void") return "Reversal of a line that does not count";
   return "Not loot (DM adjustment or other record)";
@@ -321,7 +326,43 @@ function snapshotKey(snapshot: string): string {
   for (let i = Math.max(0, snapshot.length - 512); i < snapshot.length; i++) h = Math.imul(h ^ snapshot.charCodeAt(i), 0x01000193) >>> 0;
   return `${snapshot.length}:${step}:${h.toString(16)}`;
 }
+/**
+ * Server only (storage follow-up, favour digests): digests of archived sessions the Worker read one
+ * at a time, by their stored reference, for one command batch run without loading them all
+ * (`withArchivedFairness`). Never set on a device, where archived sessions are never deferred.
+ */
+let archivedDigests: ReadonlyMap<string, Digest | null> | null = null;
+/** An archived session's digest as fairness computes it from its snapshot (opaque outside this module). */
+export type ArchivedFairnessDigest = Digest | null;
+/** The digest of one archived snapshot, exactly as fairness builds it (and cached the same way). */
+export function fairnessDigestOfSnapshot(snapshot: string): ArchivedFairnessDigest {
+  return cached(snapshot, () => {
+    const read = readSnapshot(snapshot);
+    return read ? digest(read.table, read.extension) : null;
+  });
+}
+/**
+ * Runs `run` (synchronous) with these archived sessions' digests standing in for their deferred
+ * snapshots (by stored reference). Restored afterwards.
+ */
+export function withArchivedFairness<T>(digests: ReadonlyMap<string, ArchivedFairnessDigest>, run: () => T): T {
+  const previous = archivedDigests;
+  archivedDigests = digests;
+  try {
+    return run();
+  } finally {
+    archivedDigests = previous;
+  }
+}
 function cached(snapshot: string, build: () => Digest | null): Digest | null {
+  // A room read without its archived sessions (history on demand, step 4) must never be digested
+  // or cached as an unreadable session: the Worker reads those sessions before using fairness,
+  // or provides their digests (`withArchivedFairness`).
+  if (isDeferredSnapshot(snapshot)) {
+    const reference = snapshot.slice(DEFERRED_REPORT_PREFIX.length);
+    if (archivedDigests?.has(reference)) return archivedDigests.get(reference)!;
+    throw Error("An archived session was not read with this campaign. Nothing was changed; try again.");
+  }
   const key = snapshotKey(snapshot);
   const hit = snapshotCache.get(key);
   if (hit !== undefined) {
@@ -633,14 +674,21 @@ export function fairnessReceipts(
  * Computed from the table the command runs against (never from the client). DM view: every
  * character's received total, whether or not it is compared.
  */
-export function fairnessStandings(t: FairTable, basis: "campaign" | "session"): Map<string, number> {
+export function fairnessStandings(
+  t: FairTable,
+  basis: "campaign" | "session",
+  /** Item identification: count unidentified items at their presented value (what players read). */
+  options: { presented?: boolean } = {},
+): Map<string, number> {
   let period = "campaign";
   if (basis === "session") {
     const active = (t.journal?.sessions ?? []).find((s) => !s.endedAt);
     if (!active) throw Error("No session is running. Favour whoever is behind using campaign-to-date totals instead.");
     period = active.id;
   }
-  const index = indexOf(t);
+  // Item identification: totals that land in a receipt players read (treasure-pool favour) count
+  // unidentified items at their presented value; the DM's own view counts true values.
+  const index = indexOf(options.presented && t.holdings ? { ...t, ledger: redactIdentity(t.ledger, tableSecrets({ holdings: t.holdings, journal: t.journal })) } : t);
   const out = new Map<string, number>();
   for (const r of index.receipts) if (period === "campaign" || r.period === period) out.set(r.purseId, (out.get(r.purseId) ?? 0) + r.coins + r.items);
   return out;

@@ -10,11 +10,13 @@ export const accountScenarios = [
   "portrait-resume",
   "recovery",
   "returning-player",
+  "revoked-guest",
   "campaign-choice",
   "layout",
   "resume-queue",
   "dm-resume",
   "shared-recovery",
+  "backup-limit",
 ];
 
 export function selectAccountScenario(args, ci = process.env.CI) {

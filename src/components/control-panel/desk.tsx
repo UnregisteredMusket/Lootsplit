@@ -1,3 +1,5 @@
+import { LedgerCoverage } from "../history-loader";
+import { StorageWarningNotice } from "../storage-warning-notice";
 import { lotClaims, pooledLots } from "@/lib/quire/loot-claims";
 import { inParty } from "@/lib/quire/character-position";
 import { localEncounterRequest } from "@/lib/encounters/local";
@@ -13,7 +15,12 @@ import { getCampaigns, serverCampaigns, subscribeCampaigns } from "@/lib/quire/c
 import { getCloudTable, getServerCloudTable, subscribeCloudTable } from "@/lib/quire/cloud-client";
 import { formatCopper, toCopper } from "@/lib/quire/money";
 import { sessionSummary } from "@/lib/quire/journal";
-import { accountRequest } from "@/lib/account/client";
+import { signedInAccountRequest } from "@/lib/account/client";
+import {
+  savingMembership,
+  serverSavingMembership,
+  subscribeMembershipSave,
+} from "@/lib/account/membership-save";
 import { LedgerArt } from "@/components/ledger-art";
 import { Guide } from "@/components/guide";
 import { Fold } from "@/components/ui";
@@ -29,6 +36,9 @@ import { lootReviewEncounters, lootReviewHref } from "@/lib/encounters/loot-revi
 import { DeskLootReviews } from "./desk-loot-review";
 import { reviewItems } from "@/lib/quire/review-inbox";
 import { DeskSetupChecklist } from "./setup-checklist";
+import { DeskSinceLastSession } from "@/components/session-chip";
+import { DeskPinned } from "./pins";
+import { QuickHp } from "./quick-hp";
 type Roll = NonNullable<Purse["rolls"]>[number];
 
 export function DmDesk() {
@@ -42,6 +52,12 @@ function DmDeskContents() {
     profiles = useSheetReadouts();
   const campaigns = useSyncExternalStore(subscribeCampaigns, getCampaigns, serverCampaigns),
     room = useSyncExternalStore(subscribeCloudTable, getCloudTable, getServerCloudTable);
+  // A room just created is still being saved to My account; its account reads wait for that.
+  const membershipSaving = useSyncExternalStore(
+    subscribeMembershipSave,
+    savingMembership,
+    serverSavingMembership,
+  );
   const search = useRouterState({ select: (s) => s.location.searchStr });
   const savedShortcuts = new URLSearchParams(search).get("customize") === "1";
   const [encounter, setEncounter] = useState<{
@@ -64,7 +80,7 @@ function DmDeskContents() {
     setEncounter(null);
     setLootReviews(null);
     setEncounterState("Loading encounter…");
-    const load = room.joined ? accountRequest : localEncounterRequest;
+    const load = room.joined ? signedInAccountRequest : localEncounterRequest;
     load<{ encounters: { id: string; code: string; name: string; status: string }[] }>(
       "encounters",
       undefined,
@@ -98,8 +114,8 @@ function DmDeskContents() {
     setImportError(false);
     setSharedRolls([]);
     setRollState(room.joined ? "Loading campaign rolls…" : "");
-    if (room.joined) {
-      void accountRequest<{ requests: { status: string }[] }>(
+    if (room.joined && !membershipSaving) {
+      void signedInAccountRequest<{ requests: { status: string }[] }>(
         "sheets/imports",
         { code: room.code },
         c.signal,
@@ -111,7 +127,7 @@ function DmDeskContents() {
         .catch(() => {
           if (!c.signal.aborted) setImportError(true);
         });
-      void accountRequest<{ rolls: Roll[] }>("sheets/log", { code: room.code }, c.signal)
+      void signedInAccountRequest<{ rolls: Roll[] }>("sheets/log", { code: room.code }, c.signal)
         .then((r) => {
           if (!c.signal.aborted) {
             setSharedRolls(r.rolls);
@@ -124,7 +140,7 @@ function DmDeskContents() {
         });
     }
     return () => c.abort();
-  }, [contextKey, room.revision, room.joined, room.code, refresh]);
+  }, [contextKey, room.revision, room.joined, room.code, refresh, membershipSaving]);
   const party = purses.filter((p) => p.kind === "character" && inParty({ purses, journal }, p)),
     session = journal.sessions.find((x) => !x.endedAt),
     // "Session N" counts recorded sessions; the next one is N + 1 until it starts.
@@ -185,10 +201,16 @@ function DmDeskContents() {
             Multiplayer settings
           </AppLink>
         </div>
+        <StorageWarningNotice />
         <DeskSetupChecklist campaign={contextKey} online={room.joined} />
+        <DeskPinned />
         <div className="readout-grid desk-pinned-readouts">
           <AppLink
-            href={encounter?.status === "review" && encounter.id ? lootReviewHref(encounter.id) : "/encounters?resume=1"}
+            href={
+              encounter?.status === "review" && encounter.id
+                ? lootReviewHref(encounter.id)
+                : "/encounters?resume=1"
+            }
             className="readout"
           >
             <FantasyIcon ui="Encounters" size={30} />
@@ -217,8 +239,12 @@ function DmDeskContents() {
                 {room.joined && imports === null
                   ? pending + propertyPending + poolPending + lootPending + otherPending ||
                     (importError ? "Nothing else waiting" : "Checking imports…")
-                  : pending + (imports ?? 0) + propertyPending + poolPending + lootPending + otherPending ||
-                    "All caught up"}
+                  : pending +
+                      (imports ?? 0) +
+                      propertyPending +
+                      poolPending +
+                      lootPending +
+                      otherPending || "All caught up"}
               </strong>
               <small>
                 {/* Only what waits is listed (dm #16): no "0 financial · 0 property" rows. */}
@@ -244,6 +270,7 @@ function DmDeskContents() {
           </AppLink>
         </div>
         <DeskLootReviews rows={lootReviews} />
+        <DeskSinceLastSession />
       </div>
       <InformationStrip
         resetKey={contextKey}
@@ -296,32 +323,44 @@ function DmDeskContents() {
                     const live = profiles.find((x) => x.purse_id === p.id),
                       old = sheets.find((s) => s.purseId === p.id);
                     return (
-                      <AppLink
-                        key={p.id}
-                        href={
-                          live
-                            ? `/characters?id=${encodeURIComponent(live.id)}`
-                            : `/party#purse-${p.id}`
-                        }
-                      >
-                        <LedgerArt
-                          kind="portrait"
-                          src={live?.body.portrait || p.portrait}
-                          className="round"
-                        />
-                        <span>
-                          <strong>{p.name}</strong>
-                          {!!live?.body.maxHp && <HpBar hp={live.body.hp} max={live.body.maxHp} />}
-                        </span>
-                        <small>
-                          {live?.body.maxHp
-                            ? `${live.body.hp}/${live.body.maxHp} HP`
-                            : old?.hitPoints
-                              ? `${old.hitPoints} HP`
-                              : "HP —"}
-                          {!!live?.body.ac && <span>AC {live.body.ac}</span>}
-                        </small>
-                      </AppLink>
+                      <div key={p.id} className="information-party-row">
+                        <AppLink
+                          href={
+                            live
+                              ? `/characters?id=${encodeURIComponent(live.id)}`
+                              : `/party#purse-${p.id}`
+                          }
+                        >
+                          <LedgerArt
+                            kind="portrait"
+                            src={live?.body.portrait || p.portrait}
+                            className="round"
+                          />
+                          <span>
+                            <strong>{p.name}</strong>
+                            {!!live?.body.maxHp && (
+                              <HpBar hp={live.body.hp} max={live.body.maxHp} />
+                            )}
+                          </span>
+                          <small>
+                            {live?.body.maxHp
+                              ? `${live.body.hp}/${live.body.maxHp} HP`
+                              : old?.hitPoints
+                                ? `${old.hitPoints} HP`
+                                : "HP —"}
+                            {!!live?.body.ac && <span>AC {live.body.ac}</span>}
+                          </small>
+                        </AppLink>
+                        {/* Quick HP ± while an encounter runs (design Q11). */}
+                        {encounter?.status === "active" && !!live?.body.maxHp && (
+                          <QuickHp
+                            purseId={p.id}
+                            name={p.name}
+                            hp={live.body.hp}
+                            max={live.body.maxHp}
+                          />
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -360,6 +399,7 @@ function DmDeskContents() {
                       ))}
                     </div>
                     <small>Account transfers excluded from received and spent.</small>
+                    {session && <LedgerCoverage since={session.startedAt} ledger={ledger} />}
                   </>
                 ) : (
                   <p>Start a play session to chart received and spent coins.</p>

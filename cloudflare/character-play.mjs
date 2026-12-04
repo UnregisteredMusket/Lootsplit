@@ -1,5 +1,12 @@
 import { canReadCharacter } from "../src/lib/quire/character-position.ts";
-import { hydrateCampaignCharacters, campaignBody } from "./campaign-characters.mjs";
+import { presentedHolding } from "../src/lib/quire/item-identity.ts";
+import { hydrateStoredCampaignCharacters, campaignBody } from "./campaign-characters.mjs";
+import {
+  readStoredRoom,
+  roomVersionSql,
+  roomWriteStatements,
+  sameRoomVersion,
+} from "./room-storage.mjs";
 import { statsOnly, editCharacter } from "../src/lib/characters/campaign-sheet.mjs";
 import { sheetSchema, rollSpec, parseDice, throwDice } from "../src/lib/characters/model.mjs";
 const fail = (m, status = 400) => {
@@ -14,12 +21,14 @@ async function membership(db, user, code) {
     .prepare("SELECT * FROM library_members WHERE user_id=? AND code=?")
     .bind(user, code)
     .first();
-  const row = await db.prepare("SELECT body FROM campaign_rooms WHERE code=?").bind(code).first();
-  const room = row ? JSON.parse(row.body) : null;
+  const stored = await readStoredRoom(db, code);
+  const room = stored ? stored.room : null;
   const seat = room?.seats.find((s) => s.id === m?.seat_id && s.token === m?.token);
   if (!seat || room.closed) fail("Save an active campaign membership in My account first.", 403);
-  await hydrateCampaignCharacters(db, room);
-  return { room, seat, raw: JSON.stringify(room) };
+  // `version` identifies this exact read (after any character upgrade write); guards compare it
+  // instead of the whole body (room-storage.mjs).
+  const { version } = await hydrateStoredCampaignCharacters(db, room, stored.version);
+  return { room, seat, version };
 }
 async function character(db, user, id, own = false) {
   if (typeof id === "string" && id.startsWith("campaign:")) {
@@ -123,9 +132,9 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
     if (body.decision === "denied") {
       const result = await db
         .prepare(
-          "UPDATE character_imports SET status='denied',reviewed_at=?,reviewed_by=? WHERE id=? AND status='pending' AND EXISTS(SELECT 1 FROM campaign_rooms WHERE code=? AND body=?)",
+          `UPDATE character_imports SET status='denied',reviewed_at=?,reviewed_by=? WHERE id=? AND status='pending' AND ${roomVersionSql(reviewer.version).sql}`,
         )
-        .bind(Date.now(), user, request.id, request.code, reviewer.raw)
+        .bind(Date.now(), user, request.id, ...roomVersionSql(reviewer.version).args)
         .run();
       if (!result.meta.changes) fail("Campaign or request changed. Refresh before reviewing.", 409);
       return { ok: true, status: "denied" };
@@ -141,7 +150,7 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
         revision: request.source_revision,
       },
       url,
-      { ...request, reviewer: user, reviewerRaw: reviewer.raw },
+      { ...request, reviewer: user, reviewerVersion: reviewer.version },
     );
   }
   if (path === "sheets") {
@@ -206,7 +215,7 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
     if (body.id) {
       const existing = await character(db, user, id, true);
       if (existing.campaign_code) {
-        const { room, seat, raw } = await membership(db, user, existing.campaign_code);
+        const { room, seat, version } = await membership(db, user, existing.campaign_code);
         if (room.viewOnly && seat.role === "player")
           fail("The session has ended. This room is view-only until the DM resumes play.", 403);
         const p = room.table.purses.find((p) => p.id === existing.purse_id);
@@ -240,12 +249,11 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
           npc.portrait = p.portrait;
         }
         room.revision++;
-        const saved = await db
-          .prepare("UPDATE campaign_rooms SET body=?,revision=? WHERE code=? AND body=?")
-          .bind(JSON.stringify(room), room.revision, room.code, raw)
-          .run();
-        if (!saved.meta.changes) fail("Campaign changed. Reload and retry.", 409);
-        return { id };
+        const write = roomWriteStatements(db, room, { expect: version });
+        if (!write.changed(await db.batch(write.statements), write.statements))
+          fail("Campaign changed. Reload and retry.", 409);
+        // The new revision lets the editor save again without a refresh (audit U06).
+        return { id, revision: p.sheetRevision || 0 };
       }
       if (!Number.isSafeInteger(body.revision)) fail("Missing sheet revision.");
       const r = await db
@@ -254,14 +262,24 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
         )
         .bind(JSON.stringify(sheet), Date.now(), id, user, body.revision)
         .run();
-      if (!r.meta.changes)
+      if (!r.meta.changes) {
+        // A retry after a lost response finds its own save already stored one revision on:
+        // report that save instead of a conflict. Any other difference is a real conflict.
+        const current = await db
+          .prepare("SELECT body,revision FROM play_characters WHERE id=? AND user_id=?")
+          .bind(id, user)
+          .first();
+        if (current?.revision === body.revision + 1 && current.body === JSON.stringify(sheet))
+          return { id, revision: current.revision };
         fail("This character changed on another device. Export your draft before reloading.", 409);
-    } else
-      await db
-        .prepare("INSERT INTO play_characters(id,user_id,body,updated_at) VALUES (?,?,?,?)")
-        .bind(id, user, JSON.stringify(sheet), Date.now())
-        .run();
-    return { id };
+      }
+      return { id, revision: body.revision + 1 };
+    }
+    await db
+      .prepare("INSERT INTO play_characters(id,user_id,body,updated_at) VALUES (?,?,?,?)")
+      .bind(id, user, JSON.stringify(sheet), Date.now())
+      .run();
+    return { id, revision: 0 };
   }
   if (path === "sheets/detail") {
     const r = await character(db, user, body.id);
@@ -284,7 +302,12 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
         permissions: p.permissions || {},
         manualAllowed: !observer && (await policy(db, r.campaign_code)),
         coins: observer ? { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 } : p.coins,
-        holdings: observer ? [] : room.table.holdings.filter((h) => h.purseId === p.id),
+        // Item identification: players are told unidentified items as presented.
+        holdings: observer
+          ? []
+          : room.table.holdings.filter((h) => h.purseId === p.id).map((h) => (seat.role === "dm" ? h : presentedHolding(h))),
+        // Attunement (loot phase 5): the sheet shows "Attuned 2/3" with the holdings above.
+        ...(observer || p.attunementLimit === undefined ? {} : { attunementLimit: p.attunementLimit }),
       };
     }
     return {
@@ -378,7 +401,7 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
       }
       if (approval) {
         if (
-          target.raw !== approval.reviewerRaw ||
+          !sameRoomVersion(target.version, approval.reviewerVersion) ||
           seat.id !== approval.seat_id ||
           seat.token !== approval.seat_token ||
           (room.sessionId || "") !== approval.session_id ||
@@ -393,11 +416,16 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
       assignmentMutable(target, approval);
       // Approval authorizes the reviewed stats, never account wealth or equipment.
       const existing = campaignBody(room, purse);
+      // XP and milestones are the DM's campaign awards: they stay with the campaign character and
+      // are never imported from a profile.
+      const { xp: _xp, milestoneLevel: _milestone, ...stats } = source;
       p.sheet = statsOnly({
-        ...source,
+        ...stats,
         ...(seat.role === "player" && !approval
           ? { scores: { ...source.scores, cha: existing.scores.cha } }
           : {}),
+        ...(existing.xp !== undefined ? { xp: existing.xp } : {}),
+        ...(existing.milestoneLevel !== undefined ? { milestoneLevel: existing.milestoneLevel } : {}),
       });
       p.name = source.name;
       p.portrait = source.portrait || undefined;
@@ -424,9 +452,11 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
       }
     }
     try {
+      // The character update needs each room it touches unchanged since this request read it.
+      const roomGuards = [target, detached].filter(Boolean).map((m) => roomVersionSql(m.version));
       const update = db
         .prepare(
-          "UPDATE play_characters SET body=?,campaign_code=?,purse_id=?,revision=revision+1,updated_at=? WHERE id=? AND user_id=? AND revision=? AND (?='' OR EXISTS(SELECT 1 FROM campaign_rooms WHERE code=? AND body=?)) AND (?='' OR EXISTS(SELECT 1 FROM campaign_rooms WHERE code=? AND body=?)) AND (?='' OR EXISTS(SELECT 1 FROM character_imports WHERE id=? AND status='pending'))",
+          `UPDATE play_characters SET body=?,campaign_code=?,purse_id=?,revision=revision+1,updated_at=? WHERE id=? AND user_id=? AND revision=?${roomGuards.map((g) => ` AND ${g.sql}`).join("")} AND (?='' OR EXISTS(SELECT 1 FROM character_imports WHERE id=? AND status='pending'))`,
         )
         .bind(
           JSON.stringify({
@@ -440,70 +470,54 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
           r.id,
           user,
           body.revision,
-          code,
-          code,
-          target?.raw || "",
-          detached?.room.code || "",
-          detached?.room.code || "",
-          detached?.raw || "",
+          ...roomGuards.flatMap((g) => g.args),
           approval?.id || "",
           approval?.id || "",
         );
       const statements = [update];
-      if (target)
-        statements.push(
-          db
-            .prepare(
-              "UPDATE campaign_rooms SET body=?,revision=? WHERE code=? AND body=? AND EXISTS(SELECT 1 FROM play_characters WHERE id=? AND campaign_code=? AND purse_id=? AND revision=?)",
-            )
-            .bind(
-              JSON.stringify(target.room),
-              target.room.revision,
-              code,
-              target.raw,
-              r.id,
-              code,
-              purse,
-              body.revision + 1,
-            ),
-        );
-      if (detached)
-        statements.push(
-          db
-            .prepare(
-              "UPDATE campaign_rooms SET body=?,revision=? WHERE code=? AND body=? AND EXISTS(SELECT 1 FROM play_characters WHERE id=? AND campaign_code=? AND purse_id=? AND revision=?)",
-            )
-            .bind(
-              JSON.stringify(detached.room),
-              detached.room.revision,
-              detached.room.code,
-              detached.raw,
-              r.id,
-              code,
-              code ? purse : "",
-              body.revision + 1,
-            ),
-        );
-      if (approval)
-        statements.push(
-          db
-            .prepare(
-              "UPDATE character_imports SET status='approved',reviewed_at=?,reviewed_by=? WHERE id=? AND status='pending' AND EXISTS(SELECT 1 FROM play_characters WHERE id=? AND campaign_code=? AND purse_id=? AND revision=?) AND EXISTS(SELECT 1 FROM campaign_rooms WHERE code=? AND body=?)",
-            )
-            .bind(
-              Date.now(),
-              approval.reviewer,
-              approval.id,
-              r.id,
-              code,
-              purse,
-              body.revision + 1,
-              code,
-              JSON.stringify(target.room),
-            ),
-        );
+      /** Statements that must each change a row (room section uploads and cleanup may not). */
+      const required = [update];
+      const assigned =
+        "EXISTS(SELECT 1 FROM play_characters WHERE id=? AND campaign_code=? AND purse_id=? AND revision=?)";
+      let targetWrite = null;
+      if (target) {
+        targetWrite = roomWriteStatements(db, target.room, {
+          expect: target.version,
+          extraWhere: assigned,
+          extraArgs: [r.id, code, purse, body.revision + 1],
+        });
+        statements.push(...targetWrite.statements);
+        required.push(targetWrite.statements[0]);
+      }
+      if (detached) {
+        const detachedWrite = roomWriteStatements(db, detached.room, {
+          expect: detached.version,
+          extraWhere: assigned,
+          extraArgs: [r.id, code, code ? purse : "", body.revision + 1],
+        });
+        statements.push(...detachedWrite.statements);
+        required.push(detachedWrite.statements[0]);
+      }
+      if (approval && targetWrite) {
+        const approved = db
+          .prepare(
+            `UPDATE character_imports SET status='approved',reviewed_at=?,reviewed_by=? WHERE id=? AND status='pending' AND EXISTS(SELECT 1 FROM play_characters WHERE id=? AND campaign_code=? AND purse_id=? AND revision=?) AND ${targetWrite.committed.sql}`,
+          )
+          .bind(
+            Date.now(),
+            approval.reviewer,
+            approval.id,
+            r.id,
+            code,
+            purse,
+            body.revision + 1,
+            ...targetWrite.committed.args,
+          );
+        statements.push(approved);
+        required.push(approved);
+      }
       const result = await db.batch(statements);
-      if (result.some((x) => !x.meta.changes))
+      if (required.some((statement) => !result[statements.indexOf(statement)]?.meta.changes))
         fail("Character or campaign changed. Reload before assigning.", 409);
     } catch (e) {
       if (e.status) throw e;
@@ -639,6 +653,8 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
     }
     const roll = {
       id: crypto.randomUUID(),
+      // A DM's roll is kept off the TV display's 3D dice (owner, 2026-11-06).
+      ...(member?.seat.role === "dm" ? { byDm: true } : {}),
       characterId: r.id,
       character: s.name,
       actor: member?.seat.name || s.name,
@@ -648,9 +664,10 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
       ...result,
     };
     // Persist a single receipt; campaign policy and membership snapshot must still be current.
+    const memberGuard = r.campaign_code && member ? roomVersionSql(member.version) : null;
     const saved = await db
       .prepare(
-        `INSERT INTO play_rolls(id,user_id,character_id,code,request_key,body,created_at) SELECT ?,?,?,?,?,?,? WHERE (?='' OR EXISTS(SELECT 1 FROM campaign_rooms WHERE code=? AND body=?)) AND (?=0 OR ?='' OR EXISTS(SELECT 1 FROM play_policies WHERE code=? AND manual_allowed=1)) ON CONFLICT(user_id,request_key) DO NOTHING`,
+        `INSERT INTO play_rolls(id,user_id,character_id,code,request_key,body,created_at) SELECT ?,?,?,?,?,?,? WHERE ${memberGuard ? memberGuard.sql : "1"} AND (?=0 OR ?='' OR EXISTS(SELECT 1 FROM play_policies WHERE code=? AND manual_allowed=1)) ON CONFLICT(user_id,request_key) DO NOTHING`,
       )
       .bind(
         roll.id,
@@ -660,9 +677,7 @@ export async function handleCharacterPlay(db, user, path, body, url, approval = 
         key,
         JSON.stringify(roll),
         Date.now(),
-        r.campaign_code,
-        r.campaign_code,
-        member?.raw || "",
+        ...(memberGuard ? memberGuard.args : []),
         manual ? 1 : 0,
         r.campaign_code,
         r.campaign_code,

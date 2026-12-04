@@ -1,5 +1,6 @@
 /** Synthetic account HTTP + actual shared-room boundary probes. No real data/network. */
 import test from "node:test";
+import { readStoredRoom, roomWriteStatements } from "../cloudflare/room-storage.mjs";
 import assert from "node:assert/strict";
 import { authorizationDatabase } from "./authorization-test-fixture.mjs";
 import { handleAccounts } from "../cloudflare/accounts.mjs";
@@ -127,16 +128,13 @@ async function fixture() {
       ).status,
       200,
     );
+  // The stored room and its writes go through the storage API (assembled when sectioned).
   async function current() {
-    return JSON.parse(
-      (await DB.prepare("SELECT body FROM campaign_rooms WHERE code=?").bind(room.code).first())
-        .body,
-    );
+    return (await readStoredRoom(DB, room.code)).room;
   }
   async function persist(r) {
-    await DB.prepare("UPDATE campaign_rooms SET body=?,revision=? WHERE code=?")
-      .bind(JSON.stringify(r), r.revision, r.code)
-      .run();
+    const stored = await readStoredRoom(DB, r.code);
+    await DB.batch(roomWriteStatements(DB, r, { expect: stored.version }).statements);
   }
   async function assignProfile() {
     const saved = await call("sheets/save", { sheet }, player.cookie);
@@ -207,6 +205,16 @@ test("new direct API controls: unrelated account/character/campaign access, forg
       ).status,
       409,
     );
+    // Audit U06: a permitted campaign save returns the campaign's new sheet revision, and the
+    // next save made from it succeeds without reloading.
+    const unchanged = { id, revision: detail.revision, before: detail.body, sheet: detail.body };
+    const kept = await f.call("sheets/save", unchanged, f.player.cookie);
+    assert.equal(kept.status, 200, JSON.stringify(kept.data));
+    const reread = (await f.call("sheets/detail", { id }, f.player.cookie)).data;
+    assert.equal(kept.data.revision, reread.revision);
+    assert.ok(kept.data.revision > detail.revision);
+    const again = { ...unchanged, revision: kept.data.revision };
+    assert.equal((await f.call("sheets/save", again, f.player.cookie)).status, 200);
     await closeRoom({ code: f.room.code, token: f.room.seats[0].token, keepOnline: true });
     const after = (await f.call("sheets/detail", { id }, f.player.cookie)).data;
     assert.equal(after.body.name, "Synthetic hero");

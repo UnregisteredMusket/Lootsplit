@@ -1,15 +1,18 @@
+import { roomCommittedSql } from "./room-storage.mjs";
 import {
   encodeRoomResources,
   hydrateRoomResources,
   roomResourceStatements,
 } from "./room-resources.mjs";
 import { encodeRoomReports, hydrateRoomReports, roomReportStatements } from "./room-reports.mjs";
+import { DEFERRED_REPORT_PREFIX } from "../src/lib/quire/history-pages.ts";
 /**
- * D1 rejects rows above 2,000,000 bytes with an opaque error. An encoded room body and each
- * archived snapshot row must stay at or below this budget (room-store.server.ts guards room
- * writes; campaign-recovery.mjs guards restores).
+ * The campaign size cap (assembled stored room) and the single-row limit (each archived snapshot
+ * row and a sectioned room's own row; D1 rejects rows above 2,000,000 bytes with an opaque error):
+ * src/lib/quire/room-size.ts. room-store.server.ts guards room writes; campaign-recovery.mjs
+ * guards restores.
  */
-export const ROOM_BODY_LIMIT = 1_800_000;
+export { ROOM_BODY_LIMIT, ROOM_ROW_LIMIT } from "../src/lib/quire/room-size.ts";
 /** UTF-8 bytes of the largest row an encoded room write would store (room body or one snapshot).
  * @param {{body:string;reports?:{body:string}[]}} encoded */
 export function encodedRoomBytes(encoded) {
@@ -25,7 +28,6 @@ const reference = /\/art\/room-image-[a-f0-9]{64}\.webp/g;
 /** @param {unknown} value */
 export async function encodeRoomImages(value) {
   const resources = await encodeRoomResources(value);
-  let body = JSON.stringify(resources.value);
   // Existing sheet/profile and recovery SQL reads raw room portraits directly, so an image that
   // also appears outside the campaign journal (a purse or sheet portrait, an NPC mirrored from
   // it) stays inline. Journal images move to campaign_room_images: map artwork, and since
@@ -93,10 +95,22 @@ export async function encodeRoomImages(value) {
       return { reference: `/art/room-image-${hash}.webp`, image };
     }),
   );
-  for (const asset of assets) body = body.split(asset.image).join(asset.reference);
-  // Archived session snapshots (already image-encoded above) move to campaign_room_reports.
-  const reports = await encodeRoomReports(JSON.parse(body));
-  if (reports.reports.length) body = JSON.stringify(reports.value);
+  /** Image data replaced by its reference (data URLs need no JSON escaping, so replacing in a
+   * snapshot's text or in the JSON that carries it is the same). @param {string} text */
+  const replace = (text) => {
+    for (const asset of assets) if (text.includes(asset.image)) text = text.split(asset.image).join(asset.reference);
+    return text;
+  };
+  // Archived session snapshots move to campaign_room_reports one at a time, their images replaced
+  // first (follow-up (b)): the campaign is serialized only without them, so a write (or a
+  // restore) never holds its whole history as one text, parsed copy and clone. Byte for byte what
+  // replacing in the whole text, parsing it and moving the snapshots out gave
+  // (scripts/room-encode-equivalence.test.mjs).
+  const reports = await encodeRoomReports(resources.value, { owned: true, transform: replace });
+  const body = replace(JSON.stringify(reports.value));
+  // A deferred archived session (a working read's marker, history-pages.ts) is never stored.
+  if (body.includes(JSON.stringify(DEFERRED_REPORT_PREFIX).slice(1, -1)))
+    throw Error("An archived session was not read with this campaign. Nothing was changed; try again.");
   return { body, assets, documents: resources.documents, reports: reports.reports };
 }
 /** Exact stored map image reference (`/art/room-image-<sha256>.webp`). */
@@ -119,12 +133,15 @@ function liveMaps(value) {
  * read from D1 nor sent on the wire. Everything else (drafts, archived snapshots, resource packs)
  * is hydrated exactly as before. Exports, backups, recovery, account records, writes and older
  * protocols never pass this option.
+ *
+ * `deferReports` (history on demand, step 4): archived session snapshots are not read; each
+ * report carries a deferred marker instead (room-reports.mjs), for working-set reads only.
  * @template T @param {NonNullable<ReturnType<typeof import('../src/lib/quire/room-store.server.ts').database>>} db
- * @param {string} code @param {T} value @param {{keepMapImageReferences?: boolean}} [options]
+ * @param {string} code @param {T} value @param {{keepMapImageReferences?: boolean; deferReports?: boolean}} [options]
  * @returns {Promise<T>} */
 export async function hydrateRoomImages(db, code, value, options = {}) {
   // Snapshots first: they may contain image and resource references of their own.
-  value = await hydrateRoomReports(db, code, value);
+  value = await hydrateRoomReports(db, code, value, { defer: options.deferReports === true });
   /** @type {(string | undefined)[]} */
   let kept = [];
   if (options.keepMapImageReferences && liveMaps(value)) {
@@ -188,11 +205,13 @@ export async function readRoomImage(db, code, ref) {
 }
 /** Writes follow the room CAS in the same atomic D1 batch; a losing writer creates no assets.
  * @param {NonNullable<ReturnType<typeof import('../src/lib/quire/room-store.server.ts').database>>} db
- * @param {{code:string;revision:number}} room @param {{body:string;assets:{reference:string;image:string}[];documents?:{reference:string;body:string}[];reports?:{reference:string;body:string}[]}} encoded */
-export async function roomImageStatements(db, room, encoded) {
+ * @param {{code:string;revision:number}} room @param {{body:string;assets:{reference:string;image:string}[];documents?:{reference:string;body:string}[];reports?:{reference:string;body:string}[]}} encoded
+ * @param {string} writeId the room write (room-storage.mjs) these rows depend on */
+export async function roomImageStatements(db, room, encoded, writeId) {
+  const committed = roomCommittedSql(room.code, writeId);
   const documents = [
-    ...(await roomReportStatements(db, room, encoded)),
-    ...(await roomResourceStatements(db, room, encoded)),
+    ...(await roomReportStatements(db, room, encoded, writeId)),
+    ...(await roomResourceStatements(db, room, encoded, writeId)),
   ];
   if (!encoded.assets.length) return documents;
   const present = await db
@@ -207,9 +226,9 @@ export async function roomImageStatements(db, room, encoded) {
       .map((asset) =>
         db
           .prepare(
-            "INSERT INTO campaign_room_images(code,reference,image) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM campaign_rooms WHERE code=? AND revision=? AND body=?) ON CONFLICT(code,reference) DO NOTHING",
+            `INSERT INTO campaign_room_images(code,reference,image) SELECT ?,?,? WHERE ${committed.sql} ON CONFLICT(code,reference) DO NOTHING`,
           )
-          .bind(room.code, asset.reference, asset.image, room.code, room.revision, encoded.body),
+          .bind(room.code, asset.reference, asset.image, ...committed.args),
       ),
   ];
 }

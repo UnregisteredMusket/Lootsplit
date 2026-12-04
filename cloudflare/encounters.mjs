@@ -9,6 +9,14 @@ import { parseDice, throwDice } from "../src/lib/characters/model.mjs";
 import { applyEncounterSplit } from "../src/lib/quire/coin-split.ts";
 import { encounterPoolRows } from "../src/lib/quire/loot-claims.ts";
 import { encounterCoinLine, encounterItemLine } from "../src/lib/quire/award-tag.ts";
+import { itemDetailsFor } from "../src/lib/quire/item-details.ts";
+import { applyEncounterXp, campaignXpMode } from "../src/lib/quire/encounter-xp.ts";
+import {
+  readStoredRoom,
+  readMemberRooms,
+  roomVersionSql,
+  roomWriteStatements,
+} from "./room-storage.mjs";
 const fail = (message, status = 400) => {
   throw Object.assign(new Error(message), { status });
 };
@@ -27,15 +35,16 @@ export async function dmMembership(db, user, code) {
     .prepare("SELECT * FROM library_members WHERE user_id=? AND code=?")
     .bind(user, text(code, 16))
     .first();
-  const row = await db.prepare("SELECT * FROM campaign_rooms WHERE code=?").bind(code).first();
-  const room = row ? JSON.parse(row.body) : null;
+  const stored = await readStoredRoom(db, code);
+  const room = stored ? stored.room : null;
   const seat = room?.seats.find((s) => s.id === m?.seat_id && s.token === m?.token);
   if (seat?.role !== "dm")
     fail(
       "Only an active saved campaign DM can use encounters. Save your DM membership in My account.",
       403,
     );
-  return { room, raw: row.body, revision: row.revision, seat, m };
+  // `version` (room-storage.mjs) guards every write below: the room must be exactly as read.
+  return { room, version: stored.version, revision: stored.version.revision, seat, m };
 }
 function requireOpenCampaign(d) {
   if (!d.personal && d.room.closed)
@@ -86,7 +95,7 @@ async function save(db, user, d, encounter, status = d.row.status) {
   }
   const result = await db
     .prepare(
-      `UPDATE dm_encounters SET body=?,status=?,revision=revision+1,updated_at=? WHERE id=? AND user_id=? AND revision=? AND EXISTS(SELECT 1 FROM campaign_rooms WHERE code=? AND body=?) AND EXISTS(SELECT 1 FROM library_members WHERE user_id=? AND code=? AND seat_id=? AND token=?)`,
+      `UPDATE dm_encounters SET body=?,status=?,revision=revision+1,updated_at=? WHERE id=? AND user_id=? AND revision=? AND ${roomVersionSql(d.version).sql} AND EXISTS(SELECT 1 FROM library_members WHERE user_id=? AND code=? AND seat_id=? AND token=?)`,
     )
     .bind(
       JSON.stringify(encounter),
@@ -95,8 +104,7 @@ async function save(db, user, d, encounter, status = d.row.status) {
       d.row.id,
       user,
       d.row.revision,
-      d.row.code,
-      d.raw,
+      ...roomVersionSql(d.version).args,
       user,
       d.row.code,
       d.m.seat_id,
@@ -107,21 +115,77 @@ async function save(db, user, d, encounter, status = d.row.status) {
     fail("Encounter or campaign changed. Export your draft, then reload before retrying.", 409);
   return { id: d.row.id };
 }
+/**
+ * "Award XP" on an awarded encounter (XP from encounters): an encounter awarded before this
+ * feature, or without XP, gets its XP once. The award receipt's `xp` is the exactly-once guard:
+ * it is set only while still empty, against the room version read, and the room write requires it.
+ */
+async function awardXpLater(db, user, d, e, body) {
+  const stored = await db
+    .prepare("SELECT receipt_id,body FROM dm_encounter_awards WHERE encounter_id=?")
+    .bind(d.row.id)
+    .first();
+  if (d.row.status !== "awarded" || !stored) fail("Transfer this encounter's loot first.", 409);
+  const prior = JSON.parse(stored.body);
+  if (prior.xp) return { award: prior, duplicate: true };
+  if (Object.values(d.room.drafts || {}).some((rows) => rows.length))
+    fail("Submit or discard pending campaign turns before awarding XP.", 409);
+  if (!d.room.live && d.room.seats[d.room.turn]?.id !== d.seat.id)
+    fail("Return the campaign turn to the DM before awarding XP.", 409);
+  const room = structuredClone(d.room),
+    at = Date.now(),
+    // Unique per request: the room write below requires this request's own receipt, so a
+    // concurrent Award XP that lost the race writes nothing (not even an identical campaign).
+    xpId = `${stored.receipt_id}-xp-${crypto.randomUUID()}`;
+  let xp;
+  try {
+    xp = applyEncounterXp(room.table, d.seat, body.xp, { id: xpId, at, reason: e.name }).receipt;
+  } catch (err) {
+    fail(err.message);
+  }
+  room.revision = d.revision + 1;
+  const award = { ...prior, xp };
+  const roomWrite = roomWriteStatements(db, room, {
+    expect: null,
+    extraWhere: "EXISTS(SELECT 1 FROM dm_encounter_awards WHERE encounter_id=? AND json_extract(body,'$.xp.id')=?)",
+    extraArgs: [d.row.id, xpId],
+  });
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE dm_encounter_awards SET body=? WHERE encounter_id=? AND receipt_id=? AND json_extract(body,'$.xp') IS NULL AND ${roomVersionSql(d.version).sql} AND EXISTS(SELECT 1 FROM library_members WHERE user_id=? AND code=? AND seat_id=? AND token=?)`,
+      )
+      .bind(
+        JSON.stringify(award),
+        d.row.id,
+        stored.receipt_id,
+        ...roomVersionSql(d.version).args,
+        user,
+        d.row.code,
+        d.m.seat_id,
+        d.m.token,
+      ),
+    ...roomWrite.statements,
+  ]);
+  const after = await db
+    .prepare("SELECT body FROM dm_encounter_awards WHERE encounter_id=?")
+    .bind(d.row.id)
+    .first();
+  const saved = after ? JSON.parse(after.body) : null;
+  if (!saved?.xp) fail("The encounter or campaign changed. Reload and try again.", 409);
+  return { award: saved, duplicate: saved.xp.id !== xpId };
+}
 export { creatureIndex } from "../src/lib/encounters/index.mjs";
 import { creatureIndex } from "../src/lib/encounters/index.mjs";
+import { afterResponse } from "./request-context.mjs";
 export async function handleEncounters(db, user, path, body = {}) {
   if (path === "encounters") {
     // Read memberships and current seats together instead of issuing two more
     // database round trips per saved campaign. Mutations retain dmMembership/CAS.
-    const ms = await db
-      .prepare(`SELECT m.code,m.name,m.seat_id,m.token,r.body AS room_body
-        FROM library_members m JOIN campaign_rooms r ON r.code=m.code
-        WHERE m.user_id=? AND m.archived=0`)
-      .bind(user)
-      .all();
+    const ms = await readMemberRooms(db, user, { archived: false });
     const campaigns = [{ code: "personal", name: "My account drafts", purses: [] }];
-    for (const m of ms.results) {
-      const room = JSON.parse(m.room_body);
+    for (const { member: m, stored } of ms) {
+      const room = stored.room;
       const seat = room.seats.find((s) => s.id === m.seat_id && s.token === m.token);
       if (seat?.role !== "dm") continue;
       campaigns.push({
@@ -175,7 +239,7 @@ export async function handleEncounters(db, user, path, body = {}) {
     }
     const created = await db
       .prepare(
-        `INSERT INTO dm_encounters(id,user_id,code,body,created_at,updated_at) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM campaign_rooms WHERE code=? AND body=?) AND EXISTS(SELECT 1 FROM library_members WHERE user_id=? AND code=? AND seat_id=? AND token=?)`,
+        `INSERT INTO dm_encounters(id,user_id,code,body,created_at,updated_at) SELECT ?,?,?,?,?,? WHERE ${roomVersionSql(d.version).sql} AND EXISTS(SELECT 1 FROM library_members WHERE user_id=? AND code=? AND seat_id=? AND token=?)`,
       )
       .bind(
         id,
@@ -184,8 +248,7 @@ export async function handleEncounters(db, user, path, body = {}) {
         JSON.stringify(encounter),
         Date.now(),
         Date.now(),
-        code,
-        d.raw,
+        ...roomVersionSql(d.version).args,
         user,
         code,
         d.m.seat_id,
@@ -198,7 +261,8 @@ export async function handleEncounters(db, user, path, body = {}) {
   if (path === "encounters/index" || path === "encounters/generate") {
     await dmMembership(db, user, text(body.code, 16));
     const g = parse(generatorSchema, body.filters);
-    const rows = (await creatureIndex()).filter(
+    // A stale creature list answers at once and refreshes after the response.
+    const rows = (await creatureIndex({ defer: (task) => void afterResponse(task) })).filter(
       (c) =>
         (!g.enemy || `${c.name} ${c.type}`.toLowerCase().includes(g.enemy.toLowerCase())) &&
         (!g.environment || c.environments.toLowerCase().includes(g.environment.toLowerCase())),
@@ -225,6 +289,8 @@ export async function handleEncounters(db, user, path, body = {}) {
       readOnly: d.room.closed === true,
       purses: d.room.table.purses.map((p) => ({ id: p.id, name: p.name, kind: p.kind })),
       splitTable: splitTable(d.room.table),
+      // XP from encounters: whether the party levels by milestones (computed from its sheets).
+      xpMode: d.personal ? "xp" : campaignXpMode(d.room.table),
       award: award ? JSON.parse(award.body) : null,
     };
   }
@@ -263,6 +329,7 @@ export async function handleEncounters(db, user, path, body = {}) {
       .first();
     if (old) return { award: JSON.parse(old.body), duplicate: true };
   }
+  if (path === "encounters/award-xp") return awardXpLater(db, user, d, e, body);
   if (d.row.revision !== body.revision)
     fail("Encounter changed on another device. Export your draft and reload.", 409);
   if (d.row.status === "awarded")
@@ -331,7 +398,7 @@ export async function handleEncounters(db, user, path, body = {}) {
     } else {
       await db
         .prepare(
-          `INSERT INTO dm_encounter_rolls(encounter_id,request_key,body,created_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM dm_encounters WHERE id=? AND revision=?) AND EXISTS(SELECT 1 FROM campaign_rooms WHERE code=? AND body=?) AND EXISTS(SELECT 1 FROM library_members WHERE user_id=? AND code=? AND seat_id=? AND token=?) ON CONFLICT(encounter_id,request_key) DO NOTHING`,
+          `INSERT INTO dm_encounter_rolls(encounter_id,request_key,body,created_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM dm_encounters WHERE id=? AND revision=?) AND ${roomVersionSql(d.version).sql} AND EXISTS(SELECT 1 FROM library_members WHERE user_id=? AND code=? AND seat_id=? AND token=?) ON CONFLICT(encounter_id,request_key) DO NOTHING`,
         )
         .bind(
           d.row.id,
@@ -340,8 +407,7 @@ export async function handleEncounters(db, user, path, body = {}) {
           Date.now(),
           d.row.id,
           d.row.revision,
-          d.row.code,
-          d.raw,
+          ...roomVersionSql(d.version).args,
           user,
           d.row.code,
           d.m.seat_id,
@@ -418,17 +484,30 @@ export async function handleEncounters(db, user, path, body = {}) {
     for (const [index, item] of e.loot.entries()) {
       if (item.pool) continue;
       const p = findPurse(item.purseId);
+      const holdingId = `${receiptId}-item-${index}`; // One ID on both award paths.
       room.table.holdings.push({
-        id: crypto.randomUUID(),
+        id: holdingId,
         purseId: p.id,
         name: item.name,
         kind: "item",
         quantity: item.quantity,
         unitCopper: item.unitCopper,
         notes: item.notes,
+        // Charges, attunement and the presented record, in this same write (item-details.ts).
+        ...itemDetailsFor(item),
       });
       try {
-        room.table.ledger.push(encounterItemLine(receiptId, index, at, p.id, item, e.name));
+        room.table.ledger.push(encounterItemLine(receiptId, index, at, p.id, item, e.name, holdingId));
+      } catch (err) {
+        fail(err.message);
+      }
+    }
+    // XP from encounters: the same planner, sheet write and journal entry as xp-award, in this
+    // same atomic write; the receipt keeps it, so a retry or "Award XP" never gives it twice.
+    let xp = null;
+    if (body.xp !== undefined && body.xp !== null) {
+      try {
+        xp = applyEncounterXp(room.table, d.seat, body.xp, { id: `${receiptId}-xp`, at, reason: e.name }).receipt;
       } catch (err) {
         fail(err.message);
       }
@@ -444,6 +523,7 @@ export async function handleEncounters(db, user, path, body = {}) {
       coinPurseId: e.coinPurseId,
       ...(split ? split.receipt : {}),
       ...(pool ? { poolFundId: pool.fundId } : {}),
+      ...(xp ? { xp } : {}),
       items: e.loot,
       recipients: room.table.purses
         .filter(
@@ -458,10 +538,17 @@ export async function handleEncounters(db, user, path, body = {}) {
     };
     // D1 batch is one serializable transaction. A unique receipt is acquired only against
     // the current room, encounter and DM membership; every mutation requires that receipt.
+    // The room write carries no version guard of its own: the award receipt it requires was
+    // acquired against the room version in the statement before it, in the same transaction.
+    const roomWrite = roomWriteStatements(db, room, {
+      expect: null,
+      extraWhere: "EXISTS(SELECT 1 FROM dm_encounter_awards WHERE encounter_id=? AND receipt_id=?)",
+      extraArgs: [d.row.id, receiptId],
+    });
     const results = await db.batch([
       db
         .prepare(
-          `INSERT INTO dm_encounter_awards(encounter_id,receipt_id,body,created_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM dm_encounters WHERE id=? AND revision=? AND status='review') AND EXISTS(SELECT 1 FROM campaign_rooms WHERE code=? AND revision=? AND body=?) AND EXISTS(SELECT 1 FROM library_members WHERE user_id=? AND code=? AND seat_id=? AND token=?) ON CONFLICT(encounter_id) DO NOTHING`,
+          `INSERT INTO dm_encounter_awards(encounter_id,receipt_id,body,created_at) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM dm_encounters WHERE id=? AND revision=? AND status='review') AND ${roomVersionSql(d.version).sql} AND EXISTS(SELECT 1 FROM library_members WHERE user_id=? AND code=? AND seat_id=? AND token=?) ON CONFLICT(encounter_id) DO NOTHING`,
         )
         .bind(
           d.row.id,
@@ -470,19 +557,13 @@ export async function handleEncounters(db, user, path, body = {}) {
           at,
           d.row.id,
           d.row.revision,
-          d.row.code,
-          d.revision,
-          d.raw,
+          ...roomVersionSql(d.version).args,
           user,
           d.row.code,
           d.m.seat_id,
           d.m.token,
         ),
-      db
-        .prepare(
-          "UPDATE campaign_rooms SET body=?,revision=? WHERE code=? AND EXISTS(SELECT 1 FROM dm_encounter_awards WHERE encounter_id=? AND receipt_id=?)",
-        )
-        .bind(JSON.stringify(room), room.revision, d.row.code, d.row.id, receiptId),
+      ...roomWrite.statements,
       db
         .prepare(
           "UPDATE dm_encounters SET status='awarded',revision=revision+1,updated_at=? WHERE id=? AND EXISTS(SELECT 1 FROM dm_encounter_awards WHERE encounter_id=? AND receipt_id=?)",

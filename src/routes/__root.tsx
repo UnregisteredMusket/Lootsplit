@@ -1,10 +1,12 @@
+import { DiceRollHost } from "@/components/dice-roll-3d";
 import { PlayerDisplayProvider } from "@/components/player-display-controller";
 import { CampaignGate } from "@/components/account/campaign-gate";
 import { MobileOwnerWidgetBridge } from "@/components/account/mobile-owner-widget";
 import { AppNotifications } from "@/components/app-notifications";
+import { CampaignLoadingHost } from "@/components/campaign-loading";
 import { RouteLoading } from "@/components/route-loading";
 import { DialogHost } from "@/components/confirm-dialog";
-import { APP_DESCRIPTION } from "@/lib/help/content";
+import { APP_DESCRIPTION } from "@/lib/help/descriptions";
 import { MemberActivity } from "@/components/account/activity";
 import {
   createRootRoute,
@@ -28,6 +30,8 @@ import { SplitViewProvider, usePane } from "@/components/split-view";
 import { retainBeside } from "@/lib/quire/split-view";
 import { NotFoundPage } from "@/components/website/not-found";
 import { CommandPaletteHost } from "@/components/command-palette";
+import { PlayerPreviewBanner, PreviewRouteGate } from "@/components/player-preview";
+import { SessionSheetHost } from "@/components/session-chip";
 import { NOT_FOUND_TITLE, isUnmatchedRoute, useUnmatchedRoute } from "@/lib/website/not-found-route";
 import appCss from "../styles.css?url";
 
@@ -59,7 +63,13 @@ export const Route = createRootRoute({
   notFoundComponent: NotFoundPage,
   component: function RootComponent() {
     // The right split-view pane renders this route tree inside the existing document.
-    return usePane() ? <Outlet /> : <RootDocument />;
+    return usePane() ? (
+      <PreviewRouteGate>
+        <Outlet />
+      </PreviewRouteGate>
+    ) : (
+      <RootDocument />
+    );
   },
 });
 
@@ -116,18 +126,28 @@ function RootDocument() {
         ) : (
           <OpeningGate publicPage={publicPage || accountPage || notFound} settle={accountPage}>
             <AuthProvider>
-              <CampaignGate>
+              {/* A document opened on a public page draws it at once, without campaign providers. */}
+              <CampaignGate publicPage={<Outlet />}>
                 <LibraryProvider>
                   <PrefsProvider>
                     <MenuAudioBridge />
+                    {/* 3D dice for in-app rolls (owner request 2026-11-06). */}
+                    <DiceRollHost />
                     <EconomyProvider>
                       <PlayerDisplayProvider>
                         <AppNotifications />
+                        {/* Progress for a large shared campaign's first load or catch-up. */}
+                        <CampaignLoadingHost />
                         <QuestUpdateToasts />
+                        {/* DM's read-only "Preview as player": banner and screen gate. */}
+                        <PlayerPreviewBanner />
                         <SplitViewProvider>
-                          <Outlet />
+                          <PreviewRouteGate>
+                            <Outlet />
+                          </PreviewRouteGate>
                           {/* Ctrl/⌘ K palette and keyboard shortcuts for every app screen. */}
                           <CommandPaletteHost />
+                          <SessionSheetHost />
                         </SplitViewProvider>
                       </PlayerDisplayProvider>
                     </EconomyProvider>

@@ -6,8 +6,9 @@ import { canonicalJson } from "./canonical-json.ts";
 import { holdingSchema } from "./validation.ts";
 import { readArchivedSnapshot } from "./journal.ts";
 import { readEstate } from "./estate-schema.ts";
+import { activeShopList } from "./shop-lists.ts";
 import { estateCapabilities, storageWeight } from "./estate.ts";
-import { isService, stockCategory } from "./merchant.ts";
+import { hasMerchantPurse, isService, stockCategory } from "./merchant.ts";
 import { fromCopper, spendCoins, toCopper } from "./money.ts";
 
 export const ledgerVoidCommandSchema = z.object({
@@ -63,7 +64,13 @@ export function readTradeSettlementHolding(receipt: TradeReceipt): Holding {
   return holding;
 }
 
-type LedgerIndex = { lines: LedgerLine[]; conflicting: Set<string> };
+/**
+ * `lines`: one copy per line ID (the first found: current ledger, then archives in order), used to
+ * find a receipt (`exactLine` refuses an ID with differing copies). `rows`: every distinct copy, used for
+ * everything that decides whether something was already reversed or belongs to a trade, so a void
+ * or a trade leg stored under an ID another line also uses is never hidden (money review of #385).
+ */
+type LedgerIndex = { lines: LedgerLine[]; rows: LedgerLine[]; conflicting: Set<string> };
 function ledgerIndex(table: CloudTable, seat: CloudSeat, ownedDevice = false): LedgerIndex {
   const rows = [...table.ledger];
   for (const record of table.journal?.reports ?? []) {
@@ -73,21 +80,30 @@ function ledgerIndex(table: CloudTable, seat: CloudSeat, ownedDevice = false): L
     }
   }
   const unique = new Map<string, LedgerLine>(), conflicting = new Set<string>();
+  // Every distinct copy (identical copies of one line count once).
+  const copies = new Map<string, LedgerLine[]>(), distinct: LedgerLine[] = [];
   for (const line of rows) {
     const previous = unique.get(line.id);
     if (previous && !same(previous, line)) conflicting.add(line.id);
     else unique.set(line.id, line);
+    const seen = copies.get(line.id) ?? [];
+    if (!seen.some(copy => same(copy, line))) {
+      seen.push(line);
+      copies.set(line.id, seen);
+      distinct.push(line);
+    }
   }
-  return { lines: [...unique.values()], conflicting };
+  return { lines: [...unique.values()], rows: distinct, conflicting };
 }
 function exactLine(index: LedgerIndex, id: string): LedgerLine | undefined {
   if (index.conflicting.has(id)) unsafe("The current ledger and an archive disagree about this receipt.");
   return index.lines.find(line => line.id === id);
 }
 function wasVoided(index: LedgerIndex, id: string) {
-  return index.lines.some(line => line.reversalOf === id || line.summary.includes("(void:" + id + ")"));
+  return index.rows.some(line => line.reversalOf === id || line.summary.includes("(void:" + id + ")"));
 }
-function receiptForLine(table: CloudTable, line: LedgerLine): TradeReceipt | undefined {
+/** The market receipt a ledger line belongs to, if any (also used by the server to plan which archives an Undo reads). */
+export function receiptForLine(table: CloudTable, line: LedgerLine): TradeReceipt | undefined {
   const receipts = table.journal?.tradeEconomy?.receipts ?? [];
   if (line.trade) return receipts.find(receipt => receipt.id === line.trade!.receiptId);
   return receipts.find(receipt =>
@@ -103,13 +119,14 @@ function changeCoins(table: CloudTable, purseId: string, delta: number, limit = 
   const total = toCopper(purse.coins) + delta;
   if (!Number.isSafeInteger(total) || total < 0 || total > limit)
     throw Error("That account cannot cover reversing this line, or its balance would exceed the supported limit.");
+  // Coins are added on top of those held at either limit: platinum and electrum are never
+  // changed into gold (audit A4).
   const paid = fromCopper(Math.max(0, delta));
-  const coins = delta < 0 ? spendCoins(purse.coins, -delta) :
-    limit === Number.MAX_SAFE_INTEGER ? {
-      cp: purse.coins.cp + paid.cp, sp: purse.coins.sp + paid.sp,
-      ep: purse.coins.ep + paid.ep, gp: purse.coins.gp + paid.gp,
-      pp: purse.coins.pp + paid.pp,
-    } : fromCopper(total);
+  const coins = delta < 0 ? spendCoins(purse.coins, -delta) : {
+    cp: purse.coins.cp + paid.cp, sp: purse.coins.sp + paid.sp,
+    ep: purse.coins.ep + paid.ep, gp: purse.coins.gp + paid.gp,
+    pp: purse.coins.pp + paid.pp,
+  };
   if (!coins) throw Error("That account cannot cover reversing this line.");
   purse.coins = coins;
 }
@@ -151,7 +168,7 @@ function reverseExchange(
   if (!offer || exchange?.purseId !== treasuryId || !treasury?.nonParty || treasury.control !== "npc" || treasury.kind !== "character" ||
     treasuryId === receipt.purseId)
     unsafe("The original exchange stock or treasury is missing or changed.");
-  const legs = index.lines.filter(line => line.trade?.receiptId === receipt.id);
+  const legs = index.rows.filter(line => line.trade?.receiptId === receipt.id);
   for (const line of legs) {
     exactLine(index, line.id);
     if (wasVoided(index, line.id))
@@ -261,15 +278,42 @@ function reverseOrdinary(
     receipt.purseId !== line.purseId || receipt.quantity !== quantity || receipt.copper !== -line.copper ||
     shelf?.commodityId !== receipt.commodityId || shelf.tradeExchangeId !== receipt.exchangeId))
     unsafe("This shop receipt no longer matches the original linked purchase.");
+  // A refund comes back out of a merchant purse the purchase paid into (merchant.ts).
+  const merchant = (line.purchase || bought) && line.shopId ? table.shops.find(shop => shop.id === line.shopId) : undefined;
+  if (merchant && hasMerchantPurse(merchant)) {
+    if (merchant.merchantPurse < -line.copper)
+      unsafe(`${merchant.keeper.trim() || merchant.name} has already spent this payment from the shop's purse.`);
+    merchant.merchantPurse += line.copper;
+  }
   changeCoins(table, line.purseId, -line.copper);
   if (holding) {
     if (holding.quantity === quantity) table.holdings = table.holdings.filter(h => h.id !== holding!.id);
     else holding.quantity -= quantity;
   }
-  if (shelf && shelf.quantity !== null) shelf.quantity += quantity;
+  if (shelf && shelf.quantity !== null) shelf.quantity = returnedShelfQuantity(table, shelf, quantity);
   const correctionId = receipt ? command.id + "-trade-0" : undefined;
   appendLedgerVoid(table, line, command.id + "-ledger", at, correctionId);
   if (receipt) appendTradeVoid(table, receipt, correctionId!, command, at);
+}
+
+/**
+ * The shelf after an undone purchase returns `quantity` units (audit 2026-11-10, A9; owner decision
+ * 2026-11-11). A shop-list swap restocks a line fresh from the list, so a purchase made before the
+ * swap must not add its units on top: the undo never raises the shelf above the quantity the shop's
+ * current list gives that line, and never lowers a shelf already at or above it. A line that no
+ * current list describes (no swap, a line added by hand) gets its units back as before.
+ */
+function returnedShelfQuantity(table: CloudTable, shelf: StockLine, quantity: number): number {
+  const current = shelf.quantity!;
+  const listed = activeShopList(table.journal, shelf.shopId)?.items;
+  if (!listed) return current + quantity;
+  const byLine = listed.filter((item) => item.lineId === shelf.id);
+  const matches = byLine.length
+    ? byLine
+    : listed.filter((item) => !item.lineId && item.name.trim().toLowerCase() === shelf.name.trim().toLowerCase());
+  if (!matches.length || matches.some((item) => item.quantity === null)) return current + quantity;
+  const cap = Math.max(...matches.map((item) => item.quantity!));
+  return current >= cap ? current : Math.min(current + quantity, cap);
 }
 
 /** Mutates only the command's private candidate table; callers commit it atomically. */
@@ -304,7 +348,7 @@ export function applyLedgerVoid(
         unsafe("This operation contains incompatible trade receipts.");
     }
     if (receipt.origin === "shop") {
-      const matching = index.lines.filter(line =>
+      const matching = index.rows.filter(line =>
         line.trade?.receiptId === receipt.id && line.trade.leg === "owner" ||
         !line.trade && line.id === receipt.id,
       );

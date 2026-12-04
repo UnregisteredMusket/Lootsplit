@@ -1,4 +1,4 @@
-import { openApplication, continueIntoApp, NOT_FOUND_AUDIT_PATH } from "./title-screen-navigation.mjs";
+import { openApplication, continueIntoApp, waitForHydration, NOT_FOUND_AUDIT_PATH } from "./title-screen-navigation.mjs";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -19,6 +19,22 @@ const failures = [];
 const abortedShots = new Set();
 const externalFailures = [];
 try {
+  // Public pages are drawn in the server HTML, not "Checking campaign access…" while the
+  // account check runs (QA pass 2026-11). My account still waits for it, so it is not listed.
+  for (const [path, heading] of [
+    ["welcome", "Split the loot."],
+    ["features", "Features"],
+    ["help", "A little help, adventurer."],
+    ["privacy", "Privacy at Lootsplitter"],
+    ["updates", "Changelog"],
+    ["resources", "Resources &amp; credits"],
+    ["donate", "Support Lootsplitter"],
+  ]) {
+    const html = await (await fetch(`${origin}/${path}`, { headers: { accept: "text/html" } })).text();
+    // The gate's placeholder (a status <main>), not the words: the Updates page may quote them.
+    assert.ok(!/role="status"[^>]*>\s*Checking campaign access/.test(html), `${path} server HTML waits for the account check`);
+    assert.ok(html.includes(heading), `${path} server HTML lacks its heading`);
+  }
   // Phones (320, 390), tablet (768) and desktop: no horizontal page scroll anywhere.
   const widths = [1280, 768, 390, 320];
   for (const width of widths) {
@@ -42,6 +58,10 @@ try {
       // at the end and must answer 200.
       if (entry.error === "net::ERR_ABORTED" && r.resourceType() === "image" && new URL(r.url()).pathname.startsWith("/product/"))
         return abortedShots.add(new URL(r.url()).pathname);
+      // Likewise the promo video, which streams in chunks and is cancelled by any navigation
+      // (live audit of 055851e, 2026-10-28). It is checked again at the end with a HEAD request.
+      if (entry.error === "net::ERR_ABORTED" && r.resourceType() === "media" && new URL(r.url()).pathname.startsWith("/media/"))
+        return abortedShots.add(new URL(r.url()).pathname);
       (r.url().startsWith(origin) ? failures : externalFailures).push(entry);
     });
     for (const [path, heading] of [
@@ -54,7 +74,7 @@ try {
       ["donate", "Support Lootsplitter"],
       ["privacy", "Privacy at Lootsplitter"],
       ["community", "Find your"],
-      ["account", "Welcome to your next chapter."],
+      ["account", "Your Lootsplitter account"],
     ]) {
       // The live /account page loads Cloudflare Turnstile, whose challenge traffic can keep the
       // network busy well past 20 s, so that page waits for load plus its heading instead of
@@ -317,7 +337,8 @@ try {
         assert.equal(await page.locator('#maps-panel [data-feature="Fog, walls and vision"]').evaluate((d) => d.open), true);
         // Deep links from the home page open their area.
         await page.goto(`${origin}/features#downtime`, { waitUntil: "networkidle" });
-        assert.equal(await page.getByRole("tab", { name: "Downtime", exact: true }).getAttribute("aria-selected"), "true");
+        await waitForHydration(page);
+        await page.getByRole("tab", { name: "Downtime", exact: true, selected: true }).waitFor();
         const images = await page.locator("main img[src^='/product/']").evaluateAll((nodes) =>
           nodes.map((img) => ({ alt: img.alt, width: img.getAttribute("width"), loading: img.loading })),
         );
@@ -353,6 +374,12 @@ try {
             await webEntries.locator("a").filter({ hasText: new RegExp(`^${label}$`) }).count(),
             await webEntries.count(),
           );
+        // The provenance links fold to one "How this was checked" line per release.
+        assert.equal(await webEntries.locator("details.ls-checked").count(), await webEntries.count());
+        assert.equal(
+          await webEntries.first().locator("details.ls-checked").evaluate((d) => d.open),
+          false,
+        );
         await android.click();
         assert.equal(await android.getAttribute("aria-pressed"), "true");
         assert.equal(await all.getAttribute("aria-pressed"), "false");
@@ -377,7 +404,8 @@ try {
         assert.equal(await entriesAll.nth(1).locator("details.ls-fold").count(), 0, "second release in full");
         const older = folded.first();
         assert.equal(await older.locator("details.ls-fold").evaluate((d) => d.open), false);
-        await older.locator("summary").click();
+        // Web releases fold their provenance (and long releases their later changes) inside.
+        await older.locator("details.ls-fold > summary").click();
         assert.equal(await older.locator("details.ls-fold").evaluate((d) => d.open), true);
         assert.ok((await older.locator("li").count()) > 0);
         // The jump list links every Android version; opening an anchor expands its release.
@@ -394,6 +422,7 @@ try {
           return el && !el.hidden && (!el.querySelector("details.ls-fold") || el.querySelector("details.ls-fold").open);
         }, `android-${versions[2] ?? oldest}`);
         await page.goto(`${origin}/updates`, { waitUntil: "networkidle" });
+        await waitForHydration(page);
       }
       if (path === "downloads") {
         // Technical details are folded for players (W8); the summary opens them.
@@ -429,6 +458,7 @@ try {
     const missing = await page.goto(`${origin}${NOT_FOUND_AUDIT_PATH}`, { waitUntil: "networkidle" });
     assert.equal(missing.status(), 404);
     await page.getByRole("heading", { level: 1, name: "This page wandered off", exact: true }).waitFor();
+    await waitForHydration(page);
     assert.equal(await page.title(), "Page not found · Lootsplitter");
     assert.equal(await page.locator(".loot-opening").count(), 0, "404 shows no title screen");
     assert.equal(await page.getByText("Create an account or sign in", { exact: false }).count(), 0);
@@ -442,7 +472,7 @@ try {
     await page.getByRole("heading", { level: 1 }).filter({ hasText: "Split the loot." }).waitFor();
     await page.evaluate(() => (window.websiteAuditMarker = "account"));
     await page.getByRole("navigation", { name: "Website footer" }).getByRole("link", { name: "My account", exact: true }).click();
-    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Welcome to your next chapter." }).waitFor();
+    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Your Lootsplitter account" }).waitFor();
     assert.equal(await page.evaluate(() => window.websiteAuditMarker), "account");
     assert.equal(await page.locator(".loot-opening").count(), 0, "My account link replayed the title screen");
     await page.getByRole("link", { name: "Downloads", exact: true }).first().click();
@@ -450,7 +480,7 @@ try {
     const download = page.getByRole("link", { name: "Download for Android", exact: true });
     assert.equal(await download.getAttribute("href"), "/download/android");
     await page.getByText("Why isn’t this on Google Play?", { exact: true }).waitFor();
-    await page.getByText("Works in any modern browser, with nothing to install.", { exact: true }).waitFor();
+    await page.getByText("Runs in a current browser. There is no desktop installer.", { exact: true }).waitFor();
     // The footer's release link opens the folded technical details.
     await page.locator(".ls-footer-identity").click();
     await page.waitForURL(/\/downloads#release-details$/);
@@ -500,7 +530,8 @@ try {
     await first.close();
   }
   for (const path of abortedShots) {
-    const response = await fetch(origin + path);
+    // HEAD: a cancelled video must exist, but the audit need not download it again.
+    const response = await fetch(origin + path, { method: path.startsWith("/media/") ? "HEAD" : "GET" });
     assert.equal(response.status, 200, `${path} exists`);
   }
   assert.deepEqual(failures, []);

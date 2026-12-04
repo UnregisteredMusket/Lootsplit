@@ -5,6 +5,7 @@ import { partyPlaces } from "./party-groups.ts";
 import { locationPath, readMarketLocations } from "./shop-locations.ts";
 import { assertCarried } from "./custody.ts";
 import type { Holding } from "./types.ts";
+import { presentedHolding } from "./item-identity.ts";
 
 // Shared pieces of the NPC service engines (docs/SERVICES.md). The blacksmith was the first
 // engine; these were lifted out of it unchanged so later providers (temple, workshop, inn)
@@ -17,6 +18,26 @@ export function money(n: number, message = "Price or value exceeds the supported
   const v = Math.ceil(n);
   if (!Number.isSafeInteger(v) || v < 0 || v > 1e12) throw Error(message);
   return v;
+}
+
+/**
+ * Whole copper × a decimal multiplier (a smith's price, value or rarity multiplier), rounded up,
+ * in exact integer maths. Floating point made 90 × 1.1 = 99.00000000000001 and charged 100 cp
+ * (audit A7). The multiplier is read as the decimal the DM entered (its shortest form), so
+ * quote and charge, which both call this, agree.
+ */
+export function scaledCopper(copper: number, multiplier: number, message?: string) {
+  if (!Number.isSafeInteger(copper) || copper < 0 || !Number.isFinite(multiplier) || multiplier < 0)
+    return money(copper * multiplier, message);
+  const m = /^(\d+)(?:\.(\d+))?(?:e([+-]\d+))?$/.exec(String(multiplier));
+  if (!m) return money(copper * multiplier, message);
+  const fraction = m[2] ?? "";
+  const exponent = Number(m[3] ?? 0) - fraction.length;
+  const digits = BigInt(m[1] + fraction);
+  const product = BigInt(copper) * digits;
+  if (exponent >= 0) return money(Number(product * 10n ** BigInt(exponent)), message);
+  const divisor = 10n ** BigInt(-exponent);
+  return money(Number((product + divisor - 1n) / divisor), message);
 }
 
 /**
@@ -84,13 +105,16 @@ export function assertContribution(
   rule: { materialKey?: string; minCopper?: number; mismatch: string; equipped: string },
 ): Holding {
   const h = t.holdings.find((h) => h.id === holdingId);
+  // Item identification: an unidentified item counts as what the payer knows it to be.
+  const shown = h && presentedHolding(h);
   if (
     !h ||
+    !shown ||
     h.kind !== "item" ||
     h.service ||
     h.purseId !== purseId ||
-    (rule.materialKey !== undefined && h.materialKey !== rule.materialKey) ||
-    (rule.minCopper !== undefined && h.unitCopper < rule.minCopper)
+    (rule.materialKey !== undefined && shown.materialKey !== rule.materialKey) ||
+    (rule.minCopper !== undefined && shown.unitCopper < rule.minCopper)
   )
     throw Error(rule.mismatch);
   assertCarried(h);

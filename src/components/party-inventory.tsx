@@ -10,13 +10,16 @@
 import { readFilters, writeFilters } from "@/lib/quire/campaign-filters";
 import { activeCampaignId } from "@/lib/quire/campaign-context";
 import { isEphemeralCampaign } from "@/lib/quire/guest-storage";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getCloudTable } from "@/lib/quire/cloud-client";
+import { MAX_USES, usesLabel, type HoldingUses } from "@/lib/quire/item-uses";
 import { useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AppLink } from "./app-link";
 import { LedgerArt } from "./ledger-art";
 import { RecordRow, type RecordMenuItem } from "./record-row";
-import { Button, Field, Modal, Segmented, TextInput } from "./ui";
+import { Button, Field, Modal, Segmented, Switch, TextInput } from "./ui";
+import { attunedCount, attunementLimit, attunementRequirement } from "@/lib/quire/attunement";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { holdingRecordId } from "@/lib/quire/finance-record-links";
 import { newCommandId } from "@/lib/quire/command-id";
@@ -42,6 +45,8 @@ import {
   type InventoryStack,
   stackKey,
 } from "@/lib/quire/inventory-stacks";
+import { ItemIdentityDialog } from "./item-identity-dialog";
+import { holdingValueKnown, unidentifiedLabel, UNKNOWN_VALUE } from "@/lib/quire/item-identity";
 import "./party-inventory.css";
 
 const GROUP_STORAGE = "lootsplit.inventory-group.v1";
@@ -120,8 +125,18 @@ export function PartyInventory({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [editing, setEditing] = useState<Holding | null>(null);
+  const [presenting, setPresenting] = useState<Holding | null>(null);
   const [selling, setSelling] = useState<Holding | null>(null);
+  const [recharging, setRecharging] = useState<Holding | null>(null);
   const [giving, setGiving] = useState<string[] | null>(null);
+  // Charges: a player-only device link holds a copy of part of the party, so uses are marked on
+  // the DM's device or in a shared room. One command ID per Use, reused if the same Use is retried.
+  const usesHere = dm || getCloudTable().joined;
+  const useIds = useRef(new Map<string, string>());
+  // Attunement: likewise marked on the DM's device or in a shared room (a player link's copy
+  // never reaches the DM). One command ID per action, reused on retry.
+  const attuneHere = usesHere;
+  const attuneIds = useRef(new Map<string, string>());
   const [busy, setBusy] = useState(false);
   const [interrupted, setInterrupted] = useState<BulkRun | null>(null);
 
@@ -311,9 +326,97 @@ export function PartyInventory({
     if (yes) await execute(newRun("remove", ok));
   }
 
+  async function spendUse(h: Holding) {
+    const uses = h.uses;
+    if (!uses || busy) return;
+    if (uses.current === 1 && uses.whenEmpty === "remove") {
+      const yes = await requestConfirm({
+        title: `Use the last of ${h.name}?`,
+        body:
+          h.quantity > 1
+            ? `One ${h.name} is used up and removed; ${h.quantity - 1} left, the next with ${uses.max} of ${uses.max} uses.`
+            : `${h.name} is used up and removed from the inventory.`,
+        confirmLabel: "Use",
+      });
+      if (!yes) return;
+    }
+    const key = JSON.stringify([h.id, uses.current, h.quantity]);
+    const commandId = useIds.current.get(key) ?? newCommandId();
+    useIds.current.set(key, commandId);
+    setBusy(true);
+    try {
+      if (await economy.spendItemUse(h, { commandId })) useIds.current.delete(key);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changeAttunement(h: Holding, attuned: boolean) {
+    if (busy) return;
+    const holder = economy.purses.find((p) => p.id === h.purseId);
+    let override = false;
+    if (attuned && holder) {
+      const count = attunedCount(economy.holdings, holder.id),
+        limit = attunementLimit(holder);
+      if (count >= limit) {
+        if (!dm) return;
+        const yes = await requestConfirm({
+          title: `Attune past the limit?`,
+          body: `${holder.name} is attuned to ${count} of ${limit} items. Attuning to ${h.name} makes it ${count + 1}/${limit}; Activity records the override.`,
+          confirmLabel: "Attune past the limit",
+        });
+        if (!yes) return;
+        override = true;
+      }
+    }
+    const key = JSON.stringify([h.id, h.purseId, !!h.attuned, attuned, override]);
+    const commandId = attuneIds.current.get(key) ?? newCommandId();
+    attuneIds.current.set(key, commandId);
+    setBusy(true);
+    try {
+      if (await economy.attuneItem(h, attuned, { commandId, override })) attuneIds.current.delete(key);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function attunementItem(h: Holding): RecordMenuItem | null {
+    if (!attuneHere || !canGive(h)) return null;
+    if (h.attuned) return { label: "End attunement", onSelect: () => void changeAttunement(h, false) };
+    if (!attunementRequirement(h) || h.kind !== "item") return null;
+    const holder = economy.purses.find((p) => p.id === h.purseId);
+    const count = holder ? attunedCount(economy.holdings, holder.id) : 0,
+      limit = attunementLimit(holder);
+    return {
+      label: "Attune",
+      onSelect: () => void changeAttunement(h, true),
+      disabledReason:
+        (holder?.kind !== "character" && "Give it to a character first") ||
+        (h.pool && "In the treasure pool") ||
+        ((h.custody || h.reservedFor) && "Stored at a property") ||
+        (!dm && count >= limit && `Attuned ${count}/${limit}: end one first or ask the DM`) ||
+        undefined,
+    };
+  }
+
   function menuFor(h: Holding): RecordMenuItem[] {
     const items: RecordMenuItem[] = [];
     if (manage) items.push({ label: "Edit", onSelect: () => setEditing(h) });
+    // Item identification: what players are told about an unidentified item, and Identify.
+    if (manage && h.kind === "item" && !h.service)
+      items.push({ label: h.unidentified ? "What players see / Identify" : "Mark unidentified", onSelect: () => setPresenting(h) });
+    const attune = attunementItem(h);
+    if (attune) items.push(attune);
+    if (h.uses && usesHere && (dm || (canGive(h) && !h.pool)))
+      items.push({
+        label: "Use",
+        onSelect: () => void spendUse(h),
+        disabledReason:
+          ((h.custody || h.reservedFor) && "Stored at a property") ||
+          (h.uses.current === 0 && "No uses left") ||
+          undefined,
+      });
+    if (h.uses && dm) items.push({ label: "Recharge", onSelect: () => setRecharging(h) });
     if (canGive(h))
       items.push({
         label: "Give",
@@ -348,11 +451,20 @@ export function PartyInventory({
     return (
       <>
         {h.equipped ? <span className="record-chip is-lead">Equipped</span> : null}
+        {h.attuned ? (
+          <span className="record-chip is-lead">Attuned</span>
+        ) : h.requiresAttunement ? (
+          <span className="record-chip" title={h.requiresAttunement}>
+            Requires attunement
+          </span>
+        ) : null}
+        {h.uses ? <span className="record-chip">{usesLabel(h.uses)}</span> : null}
         {h.pool ? <span className="record-chip">In the pool</span> : null}
         {h.custody ? (
           <span className="record-chip">{h.custody.kind === "transit" ? "In transit" : "Stored"}</span>
         ) : null}
         {h.reservedFor ? <span className="record-chip">Reserved</span> : null}
+        {h.unidentified ? <span className="record-chip">{unidentifiedLabel(h, dm)}</span> : null}
       </>
     );
   }
@@ -401,7 +513,7 @@ export function PartyInventory({
           ) : undefined
         }
         quantity={`×${h.quantity}`}
-        value={value(h.quantity * h.unitCopper)}
+        value={holdingValueKnown(h, dm) ? value(h.quantity * h.unitCopper) : UNKNOWN_VALUE}
         menu={menuFor(h)}
         menuLabel={`Actions for ${h.name}`}
         select={
@@ -440,7 +552,7 @@ export function PartyInventory({
           </>
         }
         quantity={`×${s.quantity}`}
-        value={value(s.copper)}
+        value={s.holdings.every((h) => holdingValueKnown(h, dm)) ? value(s.copper) : UNKNOWN_VALUE}
         expand={{
           open,
           label: `${open ? "Hide" : "Show"} the ${s.holdings.length} entries of ${first.name}`,
@@ -635,6 +747,11 @@ export function PartyInventory({
         </p>
       ) : null}
       <EditHolding holding={editing} onClose={() => setEditing(null)} />
+      <ItemIdentityDialog holding={presenting} onClose={() => setPresenting(null)} />
+      <RechargeHolding
+        holding={recharging ? (holdings.find((h) => h.id === recharging.id) ?? null) : null}
+        onClose={() => setRecharging(null)}
+      />
       <SellPicker holding={selling} onClose={() => setSelling(null)} />
       <BulkGive
         ids={giving}
@@ -743,80 +860,279 @@ function BulkGive({
 
 /** Edit an item's name, category and notes: an explicit Save, then a toast. */
 function EditHolding({ holding, onClose }: { holding: Holding | null; onClose: () => void }) {
-  const { updateHolding, catalog } = useEconomy();
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState("");
-  const [notes, setNotes] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (!holding) return;
-    setName(holding.name);
-    setCategory(holding.category || inventoryCategory(holding, catalog));
-    setNotes(holding.notes);
-    setError("");
-  }, [holding, catalog]);
   return (
     <Modal
       open={holding !== null}
       onOpenChange={(open) => !open && onClose()}
       title={holding ? `Edit ${holding.name}` : "Edit item"}
     >
-      {holding ? (
+      {/* Keyed by the item: the form starts from the item once when it opens. A campaign reload
+          (window focus, another seat's action) builds a new catalog array and a new holding object,
+          and must not put back what the DM is typing (audit 2026-11-10 D2). */}
+      {holding ? <EditHoldingForm key={holding.id} holding={holding} onClose={onClose} /> : null}
+    </Modal>
+  );
+}
+
+function EditHoldingForm({ holding, onClose }: { holding: Holding; onClose: () => void }) {
+  const { updateHolding, catalog } = useEconomy();
+  const [name, setName] = useState(holding.name);
+  const [category, setCategory] = useState(
+    () => holding.category || inventoryCategory(holding, catalog),
+  );
+  const [notes, setNotes] = useState(holding.notes);
+  const [tracked, setTracked] = useState(!!holding.uses);
+  const [maxUses, setMaxUses] = useState(holding.uses ? String(holding.uses.max) : "1");
+  const [startUses, setStartUses] = useState("");
+  const [whenEmpty, setWhenEmpty] = useState<HoldingUses["whenEmpty"]>(
+    holding.uses?.whenEmpty ?? "remove",
+  );
+  // Attunement (loot phase 5): whether the item requires it, and the requirement's text.
+  const [requires, setRequires] = useState(!!holding.requiresAttunement);
+  const [requirement, setRequirement] = useState(
+    holding.requiresAttunement ?? "Requires attunement",
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const wholeUses = (text: string, min: number) => {
+    const n = Number(text);
+    return text.trim() !== "" && Number.isInteger(n) && n >= min && n <= MAX_USES ? n : null;
+  };
+  // Charges (loot phase 5): uses left change only through Use and Recharge, which leave a receipt.
+  // Turning tracking on starts the current item at "Uses left" (full unless set); lowering the
+  // maximum lowers uses left with it.
+  function nextUses(h: Holding): HoldingUses | undefined | string {
+    if (!tracked || h.kind !== "item") return undefined;
+    const max = wholeUses(maxUses, 1);
+    if (max === null) return `Enter maximum uses from 1 to ${MAX_USES}.`;
+    const start = startUses.trim() === "" ? max : wholeUses(startUses, 0);
+    if (!h.uses && (start === null || start > max)) return `Enter uses left from 0 to ${max}.`;
+    return { current: h.uses ? Math.min(h.uses.current, max) : start!, max, whenEmpty };
+  }
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (saving) return;
+        if (!name.trim()) {
+          setError("Enter a name.");
+          return;
+        }
+        const uses = nextUses(holding);
+        if (typeof uses === "string") {
+          setError(uses);
+          return;
+        }
+        setSaving(true);
+        setError("");
+        try {
+          const next: Holding = { ...holding, name: name.trim(), notes };
+          const trimmed = category.trim();
+          if (trimmed && trimmed !== holding.kind) next.category = trimmed;
+          else if (!trimmed) delete next.category;
+          if (uses) next.uses = uses;
+          else delete next.uses;
+          if (requires && holding.kind === "item")
+            next.requiresAttunement = requirement.trim().slice(0, 200) || "Requires attunement";
+          else delete next.requiresAttunement;
+          if (await updateHolding(next)) {
+            toast.success(`Saved ${next.name}.`);
+            onClose();
+          } else setError("Not saved. Your changes are still here.");
+        } finally {
+          setSaving(false);
+        }
+      }}
+    >
+      <Field label="Name">
+        <TextInput
+          aria-label="Item name"
+          value={name}
+          maxLength={200}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </Field>
+      <Field label="Inventory category" hint="Groups and filters use it.">
+        <TextInput
+          aria-label={`Category for ${holding.name}`}
+          value={category}
+          maxLength={80}
+          onChange={(e) => setCategory(e.target.value)}
+        />
+      </Field>
+      <label className="text-sm">
+        Notes & source
+        <textarea
+          aria-label="Item notes"
+          className="mt-1 min-h-24 w-full rounded-sm border border-border bg-subtle p-3 text-fg"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
+      </label>
+      {holding.kind === "item" ? (
+        holding.attuned ? (
+          <p className="text-sm text-muted">
+            {holding.requiresAttunement}. Its character is attuned to it; end the attunement
+            (⋯ menu) before changing this.
+          </p>
+        ) : (
+          <>
+            <Switch
+              checked={requires}
+              onChange={setRequires}
+              label="Requires attunement"
+              hint="Its character can then attune to it (3 items each unless you change the limit)."
+            />
+            {requires ? (
+              <Field label="Attunement requirement" hint="For example: Requires attunement: by a wizard.">
+                <TextInput
+                  aria-label={`Attunement requirement for ${holding.name}`}
+                  value={requirement}
+                  maxLength={200}
+                  onChange={(e) => setRequirement(e.target.value)}
+                />
+              </Field>
+            ) : null}
+          </>
+        )
+      ) : null}
+      {holding.kind === "item" ? (
+        <fieldset className="flex flex-col gap-3 rounded-sm border border-border p-3">
+          <legend className="px-1 text-sm font-medium">Charges or uses</legend>
+          <Switch
+            checked={tracked}
+            onChange={setTracked}
+            label="Track uses"
+            hint="For wands, potions, scrolls and kits: Use spends one, Recharge refills."
+          />
+          {tracked ? (
+            <>
+              <Field label="Maximum uses" hint={`Whole number, 1 to ${MAX_USES}, for each item.`}>
+                <TextInput
+                  aria-label={`Maximum uses for ${holding.name}`}
+                  inputMode="numeric"
+                  value={maxUses}
+                  onChange={(e) => setMaxUses(e.target.value)}
+                />
+              </Field>
+              {holding.uses ? (
+                <p className="text-sm text-muted">
+                  Uses left: {holding.uses.current} of {holding.uses.max}. Change them with
+                  Recharge, so the change has a receipt.
+                </p>
+              ) : (
+                <Field label="Uses left now" hint="Leave empty to start full.">
+                  <TextInput
+                    aria-label={`Uses left for ${holding.name}`}
+                    inputMode="numeric"
+                    value={startUses}
+                    onChange={(e) => setStartUses(e.target.value)}
+                  />
+                </Field>
+              )}
+              <Segmented
+                label="When the last use is spent"
+                value={whenEmpty}
+                onChange={setWhenEmpty}
+                options={[
+                  { value: "remove", label: "Remove the item" },
+                  { value: "keep", label: "Keep it at 0" },
+                ]}
+              />
+              <p className="text-sm text-muted">
+                {whenEmpty === "remove"
+                  ? "A consumable: the last use removes it (one of a stack; the next starts full)."
+                  : "Rechargeable: it stays at 0 uses until you recharge it."}
+              </p>
+            </>
+          ) : null}
+        </fieldset>
+      ) : null}
+      <p className="text-sm text-muted">
+        Quantity and value change through Give, Sell, the treasure pool or the character sheet,
+        so every change has a receipt.
+      </p>
+      {error ? (
+        <p role="alert" className="text-sm">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={saving}>
+          {saving ? "Saving…" : "Save"}
+        </Button>
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** DM: set an item's uses left (0 to max) through `item-recharge`, one command ID per dialog. */
+function RechargeHolding({ holding, onClose }: { holding: Holding | null; onClose: () => void }) {
+  const { rechargeItem } = useEconomy();
+  const [value, setValue] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const commandId = useRef("");
+  const openId = holding?.id;
+  const max = holding?.uses?.max;
+  useEffect(() => {
+    if (!openId || max === undefined) return;
+    setValue(String(max));
+    setError("");
+    commandId.current = newCommandId();
+  }, [openId, max]);
+  const uses = holding?.uses;
+  return (
+    <Modal
+      open={!!holding && !!uses}
+      onOpenChange={(open) => !open && onClose()}
+      title={holding ? `Recharge ${holding.name}` : "Recharge"}
+    >
+      {holding && uses ? (
         <form
           className="flex flex-col gap-3"
           onSubmit={async (event) => {
             event.preventDefault();
             if (saving) return;
-            if (!name.trim()) {
-              setError("Enter a name.");
+            const n = Number(value);
+            if (value.trim() === "" || !Number.isInteger(n) || n < 0 || n > uses.max) {
+              setError(`Enter uses left from 0 to ${uses.max}.`);
+              return;
+            }
+            if (n === uses.current) {
+              setError(`${holding.name} already has ${n} of ${uses.max} uses.`);
               return;
             }
             setSaving(true);
             setError("");
             try {
-              const next: Holding = { ...holding, name: name.trim(), notes };
-              const trimmed = category.trim();
-              if (trimmed && trimmed !== holding.kind) next.category = trimmed;
-              else if (!trimmed) delete next.category;
-              if (await updateHolding(next)) {
-                toast.success(`Saved ${next.name}.`);
-                onClose();
-              } else setError("Not saved. Your changes are still here.");
+              if (await rechargeItem(holding, n, { commandId: commandId.current })) onClose();
+              else {
+                // The item may have changed: the next attempt is a new action.
+                commandId.current = newCommandId();
+                setError("Not recharged. Check the item and try again.");
+              }
             } finally {
               setSaving(false);
             }
           }}
         >
-          <Field label="Name">
-            <TextInput
-              aria-label="Item name"
-              value={name}
-              maxLength={200}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </Field>
-          <Field label="Inventory category" hint="Groups and filters use it.">
-            <TextInput
-              aria-label={`Category for ${holding.name}`}
-              value={category}
-              maxLength={80}
-              onChange={(e) => setCategory(e.target.value)}
-            />
-          </Field>
-          <label className="text-sm">
-            Notes & source
-            <textarea
-              aria-label="Item notes"
-              className="mt-1 min-h-24 w-full rounded-sm border border-border bg-subtle p-3 text-fg"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-            />
-          </label>
-          <p className="text-sm text-muted">
-            Quantity and value change through Give, Sell, the treasure pool or the character sheet,
-            so every change has a receipt.
+          <p className="text-sm">
+            Now {uses.current} of {uses.max} uses
+            {holding.quantity > 1 ? ` on the current item (the other ${holding.quantity - 1} are full)` : ""}.
           </p>
+          <Field label="Uses left" hint={`0 to ${uses.max}. Activity records the change.`}>
+            <TextInput
+              aria-label={`Uses left for ${holding.name}`}
+              inputMode="numeric"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+            />
+          </Field>
           {error ? (
             <p role="alert" className="text-sm">
               {error}
@@ -824,7 +1140,7 @@ function EditHolding({ holding, onClose }: { holding: Holding | null; onClose: (
           ) : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={saving}>
-              {saving ? "Saving…" : "Save"}
+              {saving ? "Saving…" : "Recharge"}
             </Button>
             <Button variant="secondary" onClick={onClose}>
               Cancel

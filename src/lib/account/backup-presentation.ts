@@ -89,6 +89,64 @@ export function pendingCommandDescription(value: unknown): string {
       return `${c.pooled ? "Put in" : "Take out of"} the treasure pool · item ${c.holdingId}`;
     case "loot-resolve":
       return `Resolve ${c.lots.length} treasure-pool item${c.lots.length === 1 ? "" : "s"} (${c.method})`;
+    case "loot-return":
+      return `Return ${c.items.length} item${c.items.length === 1 ? "" : "s"} and ${formatCopper(c.copper)} to ${c.to.pool ? "the treasure pool" : "a party fund"} · character ${c.purseId}`;
+    case "xp-award":
+      return `Award ${c.amount} ${c.unit === "xp" ? "XP" : c.amount === 1 ? "milestone" : "milestones"} · ${c.purseIds.length} character${c.purseIds.length === 1 ? "" : "s"}`;
+    case "coin-exchange":
+      return `Make change (same worth) · character ${c.purseId}`;
+    case "item-attune":
+      return `${c.attuned ? `Attune${c.override ? " past the limit" : ""}` : "End attunement"} · item ${c.holdingId}`;
+    case "attunement-limit":
+      return `Attunement limit ${c.limit ?? "default"} · character ${c.purseId}`;
+    case "item-use":
+      return `Use one charge · item ${c.holdingId}`;
+    case "item-recharge":
+      return `Recharge to ${c.current} uses · item ${c.holdingId}`;
+    case "market-event":
+      return `${c.before ? "Edit" : "Add"} market event: ${c.after.name}`;
+    case "market-event-end":
+      return `End market event: ${c.before.name}`;
+    case "settlement-profile":
+      return `${c.profile ? "Set" : "Clear"} settlement size · location ${c.locationId}`;
+    case "settlement-ladder":
+      return `Settlement sizes · ${c.after.ladder === "simple" ? "five steps" : "eight sizes"}`;
+    case "settlement-limits":
+      return `Settlement limits · sale cap ${c.after.sale === "off" ? "off" : c.after.sale === "refuse" ? "refuses" : "pays the limit"} · rarity cap ${c.after.rarity ? "on" : "off"}`;
+    case "shop-list-save":
+      return `${c.before ? "Edit" : "Add"} shop list: ${c.list.name} (${c.list.items.length} items)`;
+    case "shop-list-delete":
+      return `Delete shop list · ${c.listId}`;
+    case "shop-list-capture":
+      return `Save shop stock as list: ${c.name} · shop ${c.shopId}`;
+    case "shop-list-swap":
+      return `Swap shop stock to list ${c.listId} · shop ${c.shopId}; current stock saved as ${c.savedName}`;
+    case "faction-save":
+      return `${c.revision === null ? "Add" : "Edit"} faction: ${c.faction.name}`;
+    case "faction-visibility":
+      return `${c.hidden ? "Hide" : "Reveal"} faction · ${c.factionId}`;
+    case "faction-delete":
+      return `${c.deleted ? "Delete" : "Restore"} faction · ${c.factionId}`;
+    case "faction-renown":
+      return `Renown change for ${c.characters.length} character${c.characters.length === 1 ? "" : "s"} · faction ${c.factionId}`;
+    case "faction-favor-grant":
+      return `Favor change for ${c.characters.length} character${c.characters.length === 1 ? "" : "s"} · faction ${c.factionId}`;
+    case "favor-entry":
+      return `${c.entry ? "Save" : "Remove"} favor market entry${c.entry ? `: ${c.entry.name}` : ""} · faction ${c.factionId}`;
+    case "favor-request":
+      return `Ask for a favor (${c.cost} Favor) · faction ${c.factionId}`;
+    case "favor-withdraw":
+      return `Withdraw a favor request · faction ${c.factionId}`;
+    case "favor-decision":
+      return `${c.approve ? "Approve" : "Decline"} a favor request · faction ${c.factionId}`;
+    case "favor-purchase":
+      return `Record a favor purchase (${c.cost} Favor) · faction ${c.factionId}`;
+    case "sale-split":
+      return `Sell ${c.lots.length} item${c.lots.length === 1 ? "" : "s"} and split ${formatCopper(c.expect.proceeds)} among ${c.recipientIds.length} · from ${c.fundId}`;
+    case "post":
+      return `DM ledger posting ${formatCopper(c.copper)} · account ${c.purseId}`;
+    case "set-coins":
+      return `DM coin edit · account ${c.purseId}`;
     case "bank-repay":
     case "finance-repay":
       return `Repay ${formatCopper(c.copper)} · debt ${c.loanId}`;
@@ -109,6 +167,7 @@ export function pendingCommandDescription(value: unknown): string {
     case "quest-link-reward":
     case "quest-archive":
     case "quest-delete":
+    case "quest-renown":
       return `Quest change (${c.kind.slice(6).replaceAll("-", " ")}) · text kept in recovery export`;
     case "journal-note":
       return `Journal entry · ${c.visibility} visibility · text kept in recovery export`;

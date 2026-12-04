@@ -28,9 +28,17 @@ const publicPaths = new Set([
 ]);
 /** Website pages (no title screen, no DM fixture): the listed pages plus community profiles. */
 const isPublicPath = (path) => publicPaths.has(path) || path.startsWith("/community/");
+/** Public pages arrive drawn in the server HTML (QA pass 2026-11), so their heading is visible
+ * before React takes over. Wait until it has, or an early click lands on inert markup. */
+export async function waitForHydration(page) {
+  await page.waitForFunction(() => {
+    const heading = document.querySelector("h1");
+    return !!heading && Object.keys(heading).some((key) => key.startsWith("__reactFiber"));
+  });
+}
 export async function continueIntoApp(page) {
   const path = new URL(page.url()).pathname.replace(/\/$/, "") || "/";
-  if (isPublicPath(path)) return;
+  if (isPublicPath(path)) return waitForHydration(page);
   const title = page.getByRole("button", { name: TITLE_SCREEN });
   await page.waitForFunction(() =>
     document.querySelector(".loot-opening") ||
@@ -145,6 +153,36 @@ export async function navigateApplication(page, destination) {
 export async function afterJoining(page) {
   await page.waitForURL((u) => u.pathname === "/" && u.searchParams.get("view") === "home");
   await page.locator(".player-home").waitFor();
-  await navigateApplication(page, new URL("/share", page.url()).href);
+  // A fresh guest context has no "quire.guide.offer.v3" preference, so the first-run
+  // "View the instructions?" offer opens about 1.5 s after Home and covers the header (main
+  // 53dd339, Packaged Worker / library). Answer it "Not now" whenever it blocks an action, as a
+  // new player would; audits that test the offer itself run in their own contexts.
+  if (!page.guideOfferHandled) {
+    page.guideOfferHandled = true;
+    await page.addLocatorHandler(
+      page.getByRole("dialog", { name: "View the instructions?", exact: true }),
+      async (offer) => { await offer.getByRole("button", { name: "Not now", exact: true }).click(); },
+    );
+  }
+  // The top-centre "You're playing …" toast can sit over the header's room link, and a pointer
+  // resting on it pauses its timer, so a click there would wait forever. Move the pointer clear
+  // and let it time out (4 s) rather than clicking near the header, where a close button that is
+  // already animating away can pass the click to whatever is underneath.
+  const viewport = page.viewportSize();
+  if (viewport) await page.mouse.move(1, viewport.height - 1);
+  await page.locator("[data-sonner-toast]").first().waitFor({ state: "detached", timeout: 10000 }).catch(() => undefined);
+  try {
+    await navigateApplication(page, new URL("/share", page.url()).href);
+  } catch (error) {
+    // A dialog over Home has intermittently blocked this link on the packaged Worker
+    // (main d374e38). Print what it is so the next failure can be fixed at its source.
+    const dialogs = page.locator("[role=dialog],[role=alertdialog]");
+    const count = await dialogs.count().catch(() => 0);
+    for (let i = 0; i < count; i++) {
+      console.error(`afterJoining: open dialog ${i + 1}/${count} at ${page.url()}:\n` +
+        await dialogs.nth(i).ariaSnapshot().catch((e) => String(e)));
+    }
+    throw error;
+  }
   await page.locator(".room-code").waitFor();
 }

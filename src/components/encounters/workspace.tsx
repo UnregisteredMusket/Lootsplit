@@ -1,3 +1,4 @@
+import { showDice } from "@/lib/dice/dice-events";
 import { PlayerDisplayButton } from "../player-display-controller";
 import { resultToast } from "@/lib/quire/result-toast";
 import { inParty } from "@/lib/quire/character-position";
@@ -29,7 +30,7 @@ import { AppLink } from "@/components/app-link";
 import { journalEntryHref } from "@/lib/quire/journal-navigation";
 import { z } from "zod";
 import { Shield } from "lucide-react";
-import { accountRequest } from "@/lib/account/client";
+import { signedInAccountRequest } from "@/lib/account/client";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { downloadJson, getSeat } from "@/lib/quire/table";
 import { formatCoins, formatCopper, fromCopper } from "@/lib/quire/money";
@@ -81,6 +82,11 @@ import {
   sortForReview,
   valueEcho,
 } from "@/lib/encounters/loot-review";
+import { FeatureHeader } from "../feature-header";
+import { ItemDetailsFields } from "../item-details-fields";
+import { itemDetailsLabel } from "@/lib/quire/item-details";
+import { EncounterXpChooser, EncounterXpReceiptView, type EncounterXpChoice } from "./encounter-xp";
+import { encounterXpReason, type EncounterXpReceipt } from "@/lib/quire/encounter-xp";
 type Encounter = z.infer<typeof encounterSchema>;
 type Combatant = z.infer<typeof combatantSchema>;
 type Filters = z.infer<typeof generatorSchema>;
@@ -103,6 +109,8 @@ type Detail = {
   purses: Purse[];
   /** Shared rooms: party membership and split settings for the DM's coin-split preview. */
   splitTable?: SplitTable;
+  /** XP from encounters: "milestone" when the party levels by milestones (absent on older servers). */
+  xpMode?: "xp" | "milestone";
   award: null | {
     receiptId: string;
     at: number;
@@ -111,8 +119,16 @@ type Detail = {
     coinSplitId?: string;
     /** Treasure-pool items' fund (prompt 2, phase 2). Absent on older awards. */
     poolFundId?: string;
+    /** XP from encounters: what the award gave, once. Absent on older awards and awards without XP. */
+    xp?: EncounterXpReceipt;
   };
 };
+/** Award XP lost a race: what the request that won gave (from the award's receipt). */
+function xpAlreadyNotice(xp: EncounterXpReceipt): string {
+  return xp.unit === "xp"
+    ? `XP was already awarded: ${xp.total.toLocaleString("en-US")} XP. Nothing more was given.`
+    : `A milestone was already marked for ${xp.shares.length} ${xp.shares.length === 1 ? "character" : "characters"}. Nothing more was given.`;
+}
 /** The recipient select's value for "Treasure pool · <fund>" (never a purse ID). */
 const POOL_VALUE = "__treasure_pool__";
 type Roll = {
@@ -122,9 +138,13 @@ type Roll = {
   formula: string;
   source: string;
   total: number;
+  dice?: number[];
+  mode?: string;
+  modifier?: number;
   selected?: number;
   tableId?: string;
   resultName?: string;
+  requestKey?: string;
 };
 const message = (e: unknown) => (e instanceof Error ? e.message : "Unable to complete request.");
 const defaults: Filters = {
@@ -220,7 +240,8 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
     let onlineFailed = false;
     Promise.all([
       local,
-      accountRequest<Library>("encounters", undefined, c.signal).catch((e: unknown) => {
+      // Signed-out guests skip the read (no 401 in their console) and see the same notice.
+      signedInAccountRequest<Library>("encounters", undefined, c.signal).catch((e: unknown) => {
         // Keep the device fallback, but say that online encounters are missing.
         if (!c.signal.aborted && (e as { name?: string } | null)?.name !== "AbortError")
           onlineFailed = true;
@@ -314,16 +335,16 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
   }
   return (
     <section className="character-play encounter-workspace" aria-label="DM encounters">
-      <header className="character-heading">
-        <div>
-          <p className="eyebrow">THE DUNGEON MASTER’S DESK</p>
-          <h1>Encounters</h1>
-          <p>Prepare the opposition. Run the battle. Review the spoils.</p>
-        </div>
-        <span className="encounter-badge">
-          <Shield size={16} /> DM only
-        </span>
-      </header>
+      <FeatureHeader
+        eyebrow="Combat"
+        title="Encounters"
+        subtitle="Prepare the opposition. Run the battle. Review the spoils."
+        primary={
+          <span className="encounter-badge">
+            <Shield size={16} /> DM only
+          </span>
+        }
+      />
       {error && (
         <p role="alert" className="character-error">
           {error}
@@ -537,7 +558,9 @@ function EncounterEditor({
     [summarySessionId, setSummarySessionId] = useState(""),
     // Loot review multi-select (Q2): which loot rows "Assign selected to…" applies to. Draft only.
     [picked, setPicked] = useState<string[]>([]),
-    [lastCoinRecipient, setLastCoinRecipient] = useState("");
+    [lastCoinRecipient, setLastCoinRecipient] = useState(""),
+    // XP from encounters: the DM's choice, sent with the award (never stored in the draft).
+    [xpChoice, setXpChoice] = useState<EncounterXpChoice>({ input: null, problem: "" });
   const editing = useRef(false);
   editing.current = dirty || busy;
   useEffect(
@@ -626,11 +649,17 @@ function EncounterEditor({
     setError("");
     setNotice("");
     try {
-      await encounterRequest(`encounters/${path}`, {
-        id,
-        revision: detail.revision,
-        ...extra,
-      });
+      const outcome = await encounterRequest<{ award?: Detail["award"]; duplicate?: boolean } | undefined>(
+        `encounters/${path}`,
+        {
+          id,
+          revision: detail.revision,
+          ...extra,
+        },
+      );
+      // Award XP: a concurrent request (another tab or device) can win the race. Then this one
+      // gave nothing, and the notice reports what the winner gave, never this DM's own total.
+      const xpAlready = path === "award-xp" && outcome?.duplicate ? outcome.award?.xp : undefined;
       // The mutation succeeded. Apply the server's copy as before; only if that follow-up read
       // fails, mark the draft saved anyway so a retry does not conflict.
       let refreshed = true;
@@ -654,7 +683,7 @@ function EncounterEditor({
       setDirty(false);
       onDirty(false);
       onSaved();
-      if (path === "award" && id.startsWith("local-")) await reloadEconomy();
+      if ((path === "award" || path === "award-xp") && id.startsWith("local-")) await reloadEconomy();
       if (path === "award") {
         void playSound("loot");
         // Result toast (design D9). An award is locked against a second one and has no reversal
@@ -671,9 +700,15 @@ function EncounterEditor({
       }
       setNotice(
         !refreshed
-          ? "Saved. Refresh to see the latest version."
+          ? xpAlready
+            ? `${xpAlreadyNotice(xpAlready)} Refresh to see it.`
+            : "Saved. Refresh to see the latest version."
           : path === "award"
             ? "Loot transferred. This encounter cannot award loot again."
+            : xpAlready
+              ? xpAlreadyNotice(xpAlready)
+              : path === "award-xp"
+                ? "XP awarded. This encounter cannot award XP again."
             : path === "conclude"
               ? "Encounter concluded. Review recipients and loot before transferring."
               : "Encounter saved.",
@@ -841,6 +876,18 @@ function EncounterEditor({
       if (!pending) return;
       const r = await encounterRequest<Roll>(pending.path, pending.body);
       pendingRoll.current = null;
+      // The DM's own screen throws the dice; the TV display never shows the DM's rolls.
+      if (r.source !== "manual" && r.dice?.length)
+        showDice({
+          id: `encounter-${String(pending.body.requestKey)}`,
+          formula: r.formula,
+          dice: r.dice,
+          mode: r.mode ?? "normal",
+          modifier: r.modifier ?? 0,
+          total: r.total,
+          source: r.source,
+          label: r.resultName ? `${r.label}: ${r.resultName}` : r.label,
+        });
       const history = await encounterRequest<{ rolls: Roll[]; more: boolean }>("encounters/log", {
         id,
       });
@@ -1164,6 +1211,44 @@ function EncounterEditor({
                   </div>
                 )}
               </section>
+            )}
+            {detail.award?.xp ? (
+              <EncounterXpReceiptView
+                receipt={detail.award.xp}
+                name={(purseId) => detail.purses.find((p) => p.id === purseId)?.name ?? "Removed character"}
+              />
+            ) : (
+              detail.award &&
+              !detail.readOnly && (
+                // Encounters awarded without XP (including before XP from encounters) get it once.
+                <div className="encounter-award-xp">
+                  <EncounterXpChooser
+                    key={`${detail.id}-xp`}
+                    combatants={detail.body.combatants}
+                    encounterName={detail.body.name}
+                    table={splitTable}
+                    mode={detail.xpMode ?? "xp"}
+                    onChange={setXpChoice}
+                  />
+                  {xpChoice.input && (
+                    <button
+                      disabled={busy}
+                      onClick={async () => {
+                        if (
+                          await requestConfirm({
+                            title: xpChoice.input!.unit === "xp" ? "Award this XP?" : "Mark this milestone?",
+                            body: `Each chosen character's sheet records it once, with one party journal entry players see as “${encounterXpReason(xpChoice.input!, detail.body.name)}”.`,
+                            confirmLabel: xpChoice.input!.unit === "xp" ? "Award XP" : "Mark milestone",
+                          })
+                        )
+                          void action("award-xp", { xp: xpChoice.input });
+                      }}
+                    >
+                      {xpChoice.input.unit === "xp" ? "Award XP" : "Mark milestone"}
+                    </button>
+                  )}
+                </div>
+              )
             )}
             {lootSummary && (
               <div className="character-toolbar">
@@ -1721,8 +1806,8 @@ function EncounterEditor({
             </div>
             <p className="text-sm text-muted">
               D&D 2014 estimate for a same-level party, including group-size multipliers. Custom
-              actions, terrain and house rules can change the challenge. XP is informational and is
-              not awarded automatically.
+              actions, terrain and house rules can change the challenge. XP is never awarded
+              automatically: the loot review suggests it and you choose what to give.
             </p>
             <h3>
               <FantasyIcon ui="Dice" size={26} /> Generate editable enemies
@@ -2268,6 +2353,7 @@ function EncounterEditor({
                   <details className="loot-row-details">
                     <summary>
                       Details{l.notes.trim() ? " · has notes" : ""}
+                      {itemDetailsLabel(l) ? ` · ${itemDetailsLabel(l)}` : ""}
                       <span className="sr-only"> for item {i + 1}</span>
                     </summary>
                     <label>
@@ -2288,6 +2374,85 @@ function EncounterEditor({
                         onChange={(e) => update({ notes: e.target.value })}
                       />
                     </label>
+                    {/* Item identification: players are told this record until the DM identifies it. */}
+                    <label className="loot-row-unidentified">
+                      <input
+                        type="checkbox"
+                        checked={!!l.unidentified}
+                        onChange={(e) => {
+                          const { unidentified: _u, ...rest } = l;
+                          change({
+                            ...draft,
+                            loot: draft.loot.map((r, j) =>
+                              i !== j ? r : e.target.checked ? { ...rest, unidentified: { name: "Unidentified item" } } : rest,
+                            ),
+                          });
+                        }}
+                      />{" "}
+                      Award unidentified
+                    </label>
+                    {l.unidentified ? (
+                      <>
+                        <label>
+                          Name players see
+                          <input
+                            aria-label={`Name players see for item ${i + 1}`}
+                            value={l.unidentified.name}
+                            maxLength={120}
+                            onChange={(e) => update({ unidentified: { ...l.unidentified!, name: e.target.value } })}
+                          />
+                        </label>
+                        <label>
+                          Description players see
+                          <textarea
+                            aria-label={`Description players see for item ${i + 1}`}
+                            value={l.unidentified.description ?? ""}
+                            onChange={(e) => {
+                              const { description: _d, ...rest } = l.unidentified!;
+                              update({ unidentified: e.target.value ? { ...rest, description: e.target.value } : rest });
+                            }}
+                          />
+                        </label>
+                        <label>
+                          Value players see (cp, empty for unknown)
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            aria-label={`Value players see for item ${i + 1}`}
+                            value={l.unidentified.value ?? ""}
+                            onChange={(e) => {
+                              const { value: _v, ...rest } = l.unidentified!;
+                              update({ unidentified: e.target.value === "" ? rest : { ...rest, value: n(e.target.value) } });
+                            }}
+                          />
+                        </label>
+                      </>
+                    ) : null}
+                    {/* Award item details: the new holding's charges and attunement (item-details.ts). */}
+                    <ItemDetailsFields
+                      identification={false}
+                      itemName={l.name.trim() || `item ${i + 1}`}
+                      value={{
+                        ...(l.uses ? { uses: l.uses } : {}),
+                        ...(l.requiresAttunement !== undefined ? { requiresAttunement: l.requiresAttunement } : {}),
+                      }}
+                      onChange={(next) => {
+                        const { uses: _u, requiresAttunement: _r, ...rest } = l;
+                        change({
+                          ...draft,
+                          loot: draft.loot.map((r, j) =>
+                            i !== j
+                              ? r
+                              : {
+                                  ...rest,
+                                  ...(next.uses ? { uses: next.uses } : {}),
+                                  ...(next.requiresAttunement !== undefined ? { requiresAttunement: next.requiresAttunement } : {}),
+                                },
+                          ),
+                        });
+                      }}
+                    />
                     <button
                       onClick={() => {
                         setPicked(picked.filter((x) => x !== l.id));
@@ -2590,6 +2755,14 @@ function EncounterEditor({
                     </ul>
                   )}
                 </section>
+                <EncounterXpChooser
+                  key={`${detail.id}-review-xp`}
+                  combatants={draft.combatants}
+                  encounterName={draft.name}
+                  table={splitTable}
+                  mode={detail.xpMode ?? "xp"}
+                  onChange={setXpChoice}
+                />
                 <div className="encounter-readiness" aria-label="Before transferring">
                   {readiness.transfer.length ? (
                     <>
@@ -2725,8 +2898,8 @@ function EncounterEditor({
               {formatCopper(lootValueCopper(draft.loot))}
             </small>
             <small className="loot-review-footer-recipients">{recipientSummary(awardPreview)}</small>
-            {readiness.transfer.length > 0 && (
-              <small className="loot-review-footer-reason">{readiness.transfer[0]}</small>
+            {(readiness.transfer.length > 0 || xpChoice.problem) && (
+              <small className="loot-review-footer-reason">{readiness.transfer[0] ?? xpChoice.problem}</small>
             )}
           </div>
           <div className="loot-review-footer-actions">
@@ -2740,16 +2913,22 @@ function EncounterEditor({
             )}
             <button
               className="loot-review-transfer"
-              disabled={readiness.transfer.length > 0}
+              disabled={readiness.transfer.length > 0 || !!xpChoice.problem}
               onClick={async () => {
                 if (
                   await requestConfirm({
                     title: "Transfer the reviewed loot?",
-                    body: `The reviewed loot from “${draft.name}” goes to the selected campaign inventories.`,
+                    body: `The reviewed loot from “${draft.name}” goes to the selected campaign inventories.${
+                      xpChoice.input?.unit === "xp"
+                        ? ` ${xpChoice.input.total.toLocaleString("en-US")} XP goes to the chosen characters' sheets.`
+                        : xpChoice.input
+                          ? " The chosen characters' sheets each mark a milestone."
+                          : ""
+                    }`,
                     confirmLabel: "Transfer loot",
                   })
                 )
-                  void action("award");
+                  void action("award", xpChoice.input ? { xp: xpChoice.input } : {});
               }}
             >
               Transfer loot once

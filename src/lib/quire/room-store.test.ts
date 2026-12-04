@@ -437,11 +437,15 @@ test("large exact snapshots retain metadata and leave shared state intact when b
   // covered in scripts/room-row-growth.test.mjs, does not refuse the write first:
   // the sale's receipt copies the 450 KB lot, taking the row from ~0.9 MB to ~1.35 MB.
   sql.exec("CREATE TEMP TRIGGER market_test_row_budget BEFORE UPDATE ON campaign_rooms WHEN length(CAST(NEW.body AS BLOB)) > 1000000 BEGIN SELECT RAISE(ABORT, 'market test row storage budget'); END");
+  // When the room is stored sectioned (suites run with the sectioning threshold forced to 0), the
+  // same rejection comes from a section row instead; every section here starts below this budget.
+  sql.exec("CREATE TEMP TRIGGER market_test_section_budget BEFORE INSERT ON campaign_room_sections WHEN length(CAST(NEW.body AS BLOB)) > 400000 BEGIN SELECT RAISE(ABORT, 'market test row storage budget'); END");
   try {
     await assert.rejects(submitCommands({ ...bounded, batchId: "row-budget-sale", commands: [{ ...sale, id: "row-budget-sale", holdingId: "near-limit-0" }] }), /row storage budget/);
     assert.deepEqual(await readRoom(bounded.code), saved);
   } finally {
     sql.exec("DROP TRIGGER market_test_row_budget");
+    sql.exec("DROP TRIGGER market_test_section_budget");
     await deleteRoom(bounded.code, saved!.revision);
   }
 });
@@ -563,6 +567,12 @@ sql.exec(
   readFileSync(new URL("../../../cloudflare/migrations/0001_campaign_rooms.sql", import.meta.url), "utf8"),
 );
 sql.exec(
+  readFileSync(new URL("../../../cloudflare/migrations/0024_campaign_room_receipts.sql", import.meta.url), "utf8"),
+);
+sql.exec(
+  readFileSync(new URL("../../../cloudflare/migrations/0026_campaign_room_sections.sql", import.meta.url), "utf8"),
+);
+sql.exec(
   readFileSync(
     new URL("../../../cloudflare/migrations/0002_web_push.sql", import.meta.url),
     "utf8",
@@ -572,6 +582,8 @@ sql.exec(readFileSync(new URL("../../../cloudflare/migrations/0012_campaign_room
 sql.exec(readFileSync(new URL("../../../cloudflare/migrations/0013_campaign_resource_documents.sql",import.meta.url),"utf8"));
 sql.exec(readFileSync(new URL("../../../cloudflare/migrations/0014_campaign_map_pings.sql",import.meta.url),"utf8"));
 sql.exec(readFileSync(new URL("../../../cloudflare/migrations/0019_campaign_room_reports.sql",import.meta.url),"utf8"));
+sql.exec(readFileSync(new URL("../../../cloudflare/migrations/0029_campaign_room_report_parts.sql",import.meta.url),"utf8"));
+sql.exec(readFileSync(new URL("../../../cloudflare/migrations/0030_campaign_room_archive_keys.sql",import.meta.url),"utf8"));
 (globalThis as any).__env__ = {
   DB: {
     async batch(statements: {run:()=>Promise<unknown>}[]) {
@@ -852,6 +864,25 @@ test("push subscriptions require membership and preserve stable signing keys", a
     await submitCommands({ ...opened, batchId: "push-send", commands: [cmd] });
     await submitCommands({ ...opened, batchId: "push-retry", commands: [cmd] });
     assert.equal(sends, 1);
+    // F12: on a Worker the submit answers first and the push continues under waitUntil.
+    const { runWithRequestContext } = await import("../../../cloudflare/request-context.mjs");
+    sql.prepare("UPDATE push_subscriptions SET last_sent=0").run();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    globalThis.fetch = async () => {
+      sends++;
+      await held;
+      return new Response(null, { status: 201 });
+    };
+    const deferred: Promise<unknown>[] = [];
+    const answered = await runWithRequestContext({ waitUntil: (p: Promise<unknown>) => deferred.push(p) }, () =>
+      submitCommands({ ...opened, batchId: "push-deferred", commands: [{ ...cmd, id: "push-later" }] }),
+    );
+    assert.ok(answered.revision > 0, "the submit answered while the push service was still waiting");
+    assert.equal(deferred.length, 1);
+    release();
+    await Promise.all(deferred);
+    assert.equal(sends, 2, "the deferred notification was still sent");
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -1009,11 +1040,12 @@ test("multiple large maps persist outside the D1 room row and hydrate exact arch
   const host=await openRoom({name:"Maps DM",table});const raw=sql.prepare("SELECT body FROM campaign_rooms WHERE code=?").get(host.code) as {body:string};assert.ok(raw.body.length<10000);assert.ok(!raw.body.includes(maps[0].image));assert.equal(sql.prepare("SELECT count(*) AS n FROM campaign_room_images WHERE code=?").get(host.code)!.n,6);
   const hydrated=await readRoom(host.code);assert.deepEqual(hydrated!.table.journal!.world!.maps,maps);assert.equal(hydrated!.table.journal!.reports![0].snapshot,snapshot);
   await updateRoom({...hydrated!,revision:hydrated!.revision+1},hydrated!.revision);assert.equal(sql.prepare("SELECT count(*) AS n FROM campaign_room_images WHERE code=?").get(host.code)!.n,6);
-  await assert.rejects(hydrateRoomImages(database()!,"another-campaign",JSON.parse(raw.body)),/missing/);
-  const direct = JSON.parse((sql.prepare("SELECT body FROM campaign_rooms WHERE code=?").get(host.code) as {body:string}).body);
+  const {readStoredRoom,roomWriteStatements}=await import("../../../cloudflare/room-storage.mjs");
+  await assert.rejects(hydrateRoomImages(database()!,"another-campaign",(await readStoredRoom(database()!,host.code))!.room),/missing/);
+  const directRead=(await readStoredRoom(database()!,host.code))!,direct=directRead.room;
   direct.table.purses[0].portrait=maps[0].image;
   const directBody=JSON.stringify(direct);
-  sql.prepare("UPDATE campaign_rooms SET body=? WHERE code=?").run(directBody,host.code);
+  await database()!.batch(roomWriteStatements(database()!,direct,{expect:directRead.version,body:directBody}).statements);
   const latest=await readRoom(host.code),stale=structuredClone(latest!);
   const {roomStorageBody}=await import("./room-store.server.ts"),{encodeRoomImages}=await import("../../../cloudflare/room-images.mjs");
   assert.equal(latest!.table.purses[0].portrait,maps[0].image);
@@ -1098,7 +1130,11 @@ test("large resource packs deduplicate across archives, hydrate complete bytes a
   );
   assert.deepEqual(await readRoom(room.code), room);
   await assert.rejects(
-    hydrateRoomResources(database()!, "other-campaign", JSON.parse(raw.body)),
+    hydrateRoomResources(
+      database()!,
+      "other-campaign",
+      (await (await import("../../../cloudflare/room-storage.mjs")).readStoredRoom(database()!, room.code))!.room,
+    ),
     /missing/,
   );
   const changed = structuredClone(room);
@@ -1155,6 +1191,9 @@ test("map pings cross seats outside turns without changing campaigns; expiry, ma
     assert.equal((await mapSignals(player)).pings.length,1,"secret map pings never cross the player map response");
     now += 5001;
     assert.deepEqual((await mapSignals(dm)).pings,[]);
+    // Reads only filter expired pings; the minute cron (and the next insert) reclaims them (F6).
+    const {expireMapPings} = await import("../../../cloudflare/map-ping-expiry.mjs");
+    await expireMapPings((globalThis as any).__env__.DB, now);
     assert.equal(sql.prepare("SELECT count(*) AS n FROM campaign_map_pings WHERE code=?").get(host.code)!.n,0);
     await choosePace({...host,live:true});
     await mapSignals({...dm,ping:{...ping,id:crypto.randomUUID(),color:"blue"}});
@@ -1414,6 +1453,55 @@ test("connected combat presentation rechecks seats, campaign, fog and scene perm
   const saved = (await roomState(host)).table;
   assert.deepEqual(saved.ledger, []);
   assert.deepEqual(saved.holdings, []);
+});
+
+test("combat HUD and initiative polls read the room once, without map rasters (audit 2026-10-28 F8)", async () => {
+  const { mapCombatOrder, mapCombatPresentation, choosePace } = await import("./cloud.server.ts");
+  const { campaignMapSchema } = await import("./world-schema.ts");
+  const { readJournal } = await import("./journal.ts");
+  const art = "data:image/webp;base64," + "Q".repeat(20000);
+  const battle = campaignMapSchema.parse({ id: "light-battle", name: "Light battle", image: art, visible: true, locationId: null, anchors: [], markers: [],
+    grid: { columns: 10, rows: 10, feetPerTile: 5, diagonal: "equal", x: 0, y: 0, width: 1, height: 1 },
+    tokens: [{ id: "light-hero-token", label: "Hero", kind: "character", entityId: "light-hero", column: 0, row: 0, visibility: "party" },
+      { id: "light-scout-token", label: "Known scout", kind: "creature", encounterId: "light-encounter", combatantId: "scout", column: 2, row: 0, visibility: "party" },
+      { id: "light-dragon-token", label: "Secret dragon", kind: "creature", encounterId: "light-encounter", combatantId: "dragon", column: 3, row: 0, visibility: "dm" }],
+  });
+  const table = { ...emptyCloudTable(), purses: [{ id: "light-hero", name: "Hero", kind: "character" as const, coins: emptyCoins() }], journal: readJournal({ world: { maps: [battle] } }) };
+  const host = await openRoom({ name: "Light DM", table }), guest = await joinRoom({ code: host.code, purseId: "light-hero", name: "Light player" });
+  await choosePace({ ...host, live: true });
+  const binding = { id: "light-transition", encounterId: "light-encounter", encounterRevision: 0, mapId: battle.id, returnMapId: battle.id, returnCamera: { x: .5, y: .5, zoom: 1 }, mode: "theatre", phase: "active", scaleConfirmed: false, showPlayers: true };
+  await submitCommands({ ...host, batchId: "light-start", commands: [{ id: "light-activate", kind: "map-combat-transition", before: null, binding, beforeSession: null }] });
+  sql.exec("CREATE TABLE IF NOT EXISTS user(id TEXT PRIMARY KEY)");
+  sql.prepare("INSERT OR IGNORE INTO user(id) VALUES (?)").run("synthetic-owner");
+  const body = { name: "Private fight", round: 4, activeId: "scout", combatants: [{ id: "dragon", initiative: 22, hp: 300 }, { id: "light-hero", initiative: 18, hp: 21, maxHp: 30 }, { id: "scout", initiative: 15, hp: 3 }] };
+  sql.prepare("INSERT INTO dm_encounters(id,user_id,code,body,status,revision,created_at,updated_at) VALUES (?,?,?,?,'active',1,1,1)").run("light-encounter", "synthetic-owner", host.code, JSON.stringify(body));
+  const stored = sql.prepare("SELECT body FROM campaign_rooms WHERE code=?").get(host.code) as { body: string };
+  assert.ok(!stored.body.includes(art), "the map raster is stored beside the room row");
+  const env = (globalThis as any).__env__, prepare = env.DB.prepare;
+  const queries: string[] = [];
+  env.DB.prepare = (query: string) => (queries.push(query), prepare.call(env.DB, query));
+  try {
+    for (const [seat, read, expected] of [
+      [guest, mapCombatPresentation, { mapId: battle.id, status: "active", round: 4, activeTokenId: "light-scout-token" }],
+      [host, mapCombatPresentation, { mapId: battle.id, status: "active", round: 4, activeTokenId: "light-scout-token" }],
+      [guest, mapCombatOrder, { mapId: battle.id, status: "active", round: 4, entries: [
+        { tokenId: "light-hero-token", label: "Hero", initiative: 18, active: false, own: true, hp: 21, maxHp: 30 },
+        { tokenId: "light-scout-token", label: "Known scout", initiative: null, active: true, own: false }] }],
+    ] as const) {
+      queries.length = 0;
+      assert.deepEqual(await (read as typeof mapCombatOrder)({ code: host.code, token: seat.token, mapId: battle.id }), expected);
+      // A sectioned room (suites run with the sectioning threshold forced to 0) keeps the combat
+      // binding in a section, so its encounter is read in a second, version-guarded statement.
+      const reads = stored.body.startsWith('{"$sections":') ? 2 : 1;
+      assert.equal(queries.filter((q) => /FROM campaign_rooms/.test(q)).length, reads, queries.join("\n"));
+      assert.equal(queries.filter((q) => /dm_encounters/.test(q)).length, reads, "the encounter is read in the same statement");
+      // Besides it, only the shared character-sheet lookup that every room read makes.
+      assert.equal(queries.filter((q) => !/FROM play_characters/.test(q)).length, reads, queries.join("\n"));
+      assert.ok(!queries.some((q) => /campaign_room_images|campaign_room_reports/.test(q)), "no rasters or reports");
+    }
+  } finally {
+    env.DB.prepare = prepare;
+  }
 });
 
 test("market location and other journal artwork is stored beside the room row; shared portraits stay inline", async () => {

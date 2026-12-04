@@ -1,8 +1,10 @@
 import { LocationNpcs } from "@/components/location-npcs";
 import { CampaignTrading } from "@/components/campaign-trading";
 import { SessionTime } from "@/components/session-time";
+import { PinToDesk } from "@/components/control-panel/pins";
 import { getCampaigns, serverCampaigns, subscribeCampaigns } from "@/lib/quire/campaigns";
 import { CampaignReports } from "@/components/campaign-reports";
+import { EconomyHealth } from "@/components/economy-health";
 import { createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useSyncExternalStore } from "react";
 import { Shell } from "@/components/shell";
@@ -31,12 +33,35 @@ import { LocalAudioPanel } from "@/components/local-audio-panel";
 import { DowntimeActivities } from "@/components/downtime-activities";
 import { DowntimeJourneys } from "@/components/map-journeys";
 import { QuestsScreen } from "@/components/quests";
+import { FactionsScreen } from "@/components/factions";
 import { ReviewInbox } from "@/components/review-inbox";
+import { FeatureHeader } from "@/components/feature-header";
+import { VisibilityCenter } from "@/components/visibility-center";
 // Load exchange editors only for this screen. Downtime shares the small review
 // without pulling every market editor into startup.
 const TradeEconomyPanel = lazy(() =>
   import("@/components/trade-economy").then((m) => ({ default: m.TradeEconomyPanel })),
 );
+/** The section each feature screen belongs to, shown above its title (one FeatureHeader). */
+const FEATURE_EYEBROWS: Record<Feature, string> = {
+  economy: "Shops & trade",
+  trading: "Shops & trade",
+  shops: "Shops & trade",
+  npcs: "World",
+  quests: "World",
+  factions: "World",
+  journal: "World",
+  time: "Time & downtime",
+  downtime: "Time & downtime",
+  bank: "Money",
+  finances: "Money",
+  financial: "Money",
+  properties: "Money",
+  reports: "Records",
+  review: "Records",
+  music: "Table",
+  visibility: "Players & permissions",
+};
 export const Route = createFileRoute("/features/$feature")({
   validateSearch: (
     s: Record<string, unknown>,
@@ -84,7 +109,11 @@ function FeaturePage() {
         className="feature-screen"
         key={`${campaigns.activeId}:${room.code}:${room.sessionId}:${seat.role}:${seat.purseIds.join(",")}:${feature}`}
       >
-        <h1>{screen ? featureTitle(feature as Feature, dm) : "Feature unavailable"}</h1>
+        <FeatureHeader
+          eyebrow={screen ? FEATURE_EYEBROWS[feature as Feature] : undefined}
+          title={screen ? featureTitle(feature as Feature, dm) : "Feature unavailable"}
+          primary={screen && dm ? <PinToDesk feature={feature} /> : undefined}
+        />
         {!screen || (screen.dm && !dm) ? (
           <p>This screen is available to the campaign DM.</p>
         ) : (
@@ -98,6 +127,7 @@ function FeaturePage() {
             {feature === "trading" && <CampaignTrading />}
             {feature === "time" && <SessionTime initialHours={hours} />}
             {feature === "music" && <LocalAudioPanel />}
+            {feature === "visibility" && <VisibilityCenter />}
             {feature === "bank" && (
               <>
                 <p>
@@ -167,9 +197,11 @@ function FeaturePage() {
               </>
             )}
             {feature === "quests" && <QuestsScreen key={quest ?? ""} initialQuest={quest} />}
+            {feature === "factions" && <FactionsScreen />}
             {feature === "reports" && (
               <>
                 <CampaignReports />
+                {dm && <EconomyHealth />}
                 <CampaignJournal section="reports" />
                 <PriceHistory />
                 <AppLink className="settings-link" href="/party?section=funds">

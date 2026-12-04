@@ -4,6 +4,7 @@ import {
   cloudflareTraffic,
   providerFailure,
   providerErrorCode,
+  providerReadingCurrent,
 } from "./owner-monitor.mjs";
 import { staffCommitGuard } from "./members.mjs";
 import { PROBE_FRESH_MS, runMultiplayerProbe } from "./multiplayer-probe.mjs";
@@ -38,6 +39,7 @@ import {
   WORKFLOW_ORPHAN_MS,
   workerErrorCheck,
   widgetSeverity,
+  storageCheck,
 } from "./monitor-model.mjs";
 import { notProbeRoom } from "./probe-namespace.mjs";
 
@@ -51,6 +53,9 @@ const REPORT_SECTION_FLOOR = 25;
 // Failed report generation backs off 1, 2, 4 … 32 minutes; after this many attempts an
 // explicitly failed placeholder lets later days continue. Generate previous day retries it.
 const REPORT_MAX_ATTEMPTS = 6;
+// Provider-history retries for one slot wait 30 min × 2^n, up to 32 hours, until it is recovered or
+// passes the provider's retention (89 days), when the gap is recorded and retries stop.
+const HISTORY_BACKOFF_STEPS = 6;
 // Custom (non-built-in) registry entries; each adds work to every daily report.
 const REGISTRY_CUSTOM_LIMIT = 50;
 // Log rows stamped with a half-hour slot (window end) rather than an observation instant.
@@ -142,10 +147,10 @@ export const BUILTIN_LOGS = [
   ],
   [
     "room-storage",
-    "Shared room size refusals",
+    "Shared room size refusals and warnings",
     "event",
     0,
-    "Room writes refused before D1's row limit (one entry per room per half-hour, with a size breakdown); silence means no refusal was recorded, checked every half-hour.",
+    "Room writes refused before D1's row limit, and warnings (nothing refused) when an archived session takes a campaign past the total size at which whole-campaign operations fit comfortably (one entry per room, kind and half-hour, with a size breakdown); silence means nothing was recorded, checked every half-hour.",
   ],
   [
     "campaign-limit",
@@ -209,6 +214,18 @@ async function batches(db, statements) {
   for (let i = 0; i < statements.length; i += 40) await db.batch(statements.slice(i, i + 40));
 }
 export async function initializeMonitor(db, now = Date.now()) {
+  // Runs several times a minute (cron, collection, telemetry), so the steady state is one read:
+  // the stored settings and how many current built-in logs are registered. The writes below run
+  // only when the settings or any built-in log (a new one included) are missing (audit F7).
+  const builtinIds = [...new Set(BUILTIN_LOGS.map(([id]) => id))];
+  const stored = await db
+    .prepare(
+      "SELECT (SELECT body FROM owner_monitor_config WHERE id=1) AS body,(SELECT COUNT(*) FROM owner_monitor_registry WHERE id IN (SELECT value FROM json_each(?))) AS registered",
+    )
+    .bind(JSON.stringify(builtinIds))
+    .first();
+  if (stored?.body != null && stored.registered === builtinIds.length)
+    return config(decode(stored));
   await run(
     db,
     "INSERT OR IGNORE INTO owner_monitor_config VALUES(1,?,?)",
@@ -415,13 +432,16 @@ const parseWorkflowComponent = (component) => {
 };
 /**
  * The run that decides a workflow's status, from its runs newest first. Skipped runs decide
- * nothing; a cancelled run followed by a newer (not skipped) run of the same workflow and
- * branch was superseded. A cancelled newest run with no successor is still returned (needs attention).
+ * nothing, and neither does a superseded website release (`superseded: true`, set by
+ * owner-monitor.mjs from the run's jobs: its commit was no longer the head of main, so it
+ * deployed nothing and cannot clear or confirm anything). A cancelled run followed by a newer
+ * (not skipped) run of the same workflow and branch was superseded. A cancelled newest run with
+ * no successor is still returned (needs attention).
  */
 export function decisiveRun(runs) {
   let newer = false; // a newer run that actually ran (or is running) exists
   for (const run of runs) {
-    if (run.conclusion === "skipped") continue;
+    if (run.conclusion === "skipped" || run.superseded === true) continue;
     if (run.status === "completed" && !(run.conclusion === "cancelled" && newer)) return run;
     newer = true;
   }
@@ -434,16 +454,45 @@ export function decisiveRun(runs) {
  * nothing else will ever rerun them. Failed runs are not superseded and stay red. Owner-reviewed
  * rule (2026-10-25): `Deploy verified website` runs the same read-only live audits
  * (live-release-audit + website-browser-audit on every approved origin) after each deployment.
+ * A superseded release ran no live audit, so it never covers anything (`superseded: true` or
+ * `deployed: false`, set by owner-monitor.mjs).
  */
 export const MANUAL_COVERED_BY = new Map([
   ["Verify existing live website (read only)", "Deploy verified website"],
 ]);
-/** The newest successful covering run newer than a cancelled manual run, or null. */
-export function supersedingRun(run, runs, previous) {
-  const cover = MANUAL_COVERED_BY.get(run?.name);
-  if (!cover || run.conclusion !== "cancelled" || !Number.isSafeInteger(run.updatedAt)) return null;
+/**
+ * Dependabot security-update jobs (GitHub's "dynamic" runs, named "npm_and_yarn in /. for
+ * better-auth, … - Update #1684407833"). Each job has its own name, so a failed one is never
+ * followed by a newer run of the same workflow and stayed red for good (Field monitor,
+ * 2026-11-05 to 11-08: "security_update_not_possible" for minimatch, fixed on main by #437).
+ * Such a job only opens a pull request; it is not build or test evidence. What it guards, no
+ * vulnerable dependency on main, is checked on every main push by the OSV-Scanner job in
+ * `DEPENDABOT_COVERED_BY`, so a newer successful run of that workflow on the same branch
+ * supersedes the failed job. Until then it stays red, and the failure stays in history.
+ */
+export const DEPENDABOT_COVERED_BY = "Code health and security scans";
+// Stored run names are cut to 160 characters (owner-monitor.mjs), which drops the "- Update #N"
+// ending of a long package list, so the trigger decides; a record without one needs the ending.
+const DEPENDABOT_PREFIX = /^[a-z_]+ in \/\S*(?: for |$| - Update #)/;
+export const isDependabotRun = (run) =>
+  !!run &&
+  DEPENDABOT_PREFIX.test(run.name || "") &&
+  (run.event === "dynamic" || (!run.event && / - Update #\d+$/.test(run.name)));
+/** What can supersede this run, or null: a cancelled manual audit or a failed Dependabot job. */
+function coverFor(run) {
+  if (!run || !Number.isSafeInteger(run.updatedAt)) return null;
+  const manual = MANUAL_COVERED_BY.get(run.name);
   // A run recorded with its trigger must have been manual; older records carry no trigger.
-  if (run.event && run.event !== "workflow_dispatch") return null;
+  if (manual && run.conclusion === "cancelled" && (!run.event || run.event === "workflow_dispatch"))
+    return manual;
+  if (isDependabotRun(run) && [...WORKFLOW_FAILED, "cancelled"].includes(run.conclusion))
+    return DEPENDABOT_COVERED_BY;
+  return null;
+}
+/** The newest successful covering run newer than a cancelled manual run or failed Dependabot job. */
+export function supersedingRun(run, runs, previous) {
+  const cover = coverFor(run);
+  if (!cover) return null;
   const remembered = previous?.get?.(workflowComponent(cover, run.branch));
   const candidates = [
     ...runs.filter((r) => r.name === cover && r.branch === run.branch),
@@ -454,6 +503,8 @@ export function supersedingRun(run, runs, previous) {
     if (
       r.status === "completed" &&
       r.conclusion === "success" &&
+      r.superseded !== true &&
+      r.deployed !== false &&
       Number.isSafeInteger(r.updatedAt) &&
       r.updatedAt > run.updatedAt &&
       (!best || r.updatedAt > best.updatedAt)
@@ -532,7 +583,9 @@ async function workflowDiagnostics(db, development, previous, now, add) {
     report(
       component,
       "not-applicable",
-      `${decided.name}: cancelled (manual run, last updated ${at(decided.updatedAt)}); superseded by ${cover.name}: success at ${at(cover.updatedAt)}, whose own read-only live audit passed. This manual audit never reruns on its own.`,
+      isDependabotRun(decided)
+        ? `${decided.name}: ${decided.conclusion} (Dependabot update job, last updated ${at(decided.updatedAt)}); superseded by ${cover.name}: success at ${at(cover.updatedAt)}, whose dependency vulnerability scan (OSV-Scanner) of this branch passed. Dependabot jobs never rerun under the same name.`
+        : `${decided.name}: cancelled (manual run, last updated ${at(decided.updatedAt)}); superseded by ${cover.name}: success at ${at(cover.updatedAt)}, whose own read-only live audit passed. This manual audit never reruns on its own.`,
       decided,
       {
         historyChecked: true,
@@ -863,6 +916,31 @@ export async function latestUsage(db, now) {
   return usage;
 }
 async function updateDiagnostics(db, snapshot, now, settings) {
+  // Reads that do not depend on each other start together: on the widget's request path each D1
+  // round trip adds to a refresh the phone abandons after 4 s (2026-10-30: 4.1 s measured).
+  const first = (sql) => db.prepare(sql).first();
+  const pending = {
+    probe: latestProbe(db),
+    last: first(
+      "SELECT slot,collected_at,outcome FROM owner_monitor_intervals WHERE outcome IN ('complete','partial','recovered') ORDER BY slot DESC LIMIT 1",
+    ),
+    latestInterval: first(
+      "SELECT slot,outcome FROM owner_monitor_intervals ORDER BY slot DESC LIMIT 1",
+    ),
+    report: first(
+      "SELECT generated_at FROM owner_monitor_reports ORDER BY generated_at DESC LIMIT 1",
+    ),
+    reportFailure: first(
+      "SELECT l.observed_at,l.summary FROM owner_monitor_logs l WHERE l.source='reports' AND json_extract(l.body,'$.outcome')='failed' AND NOT EXISTS(SELECT 1 FROM owner_monitor_reports r WHERE r.id=json_extract(l.body,'$.reportId') AND r.generated_at>=l.observed_at) ORDER BY l.observed_at DESC LIMIT 1",
+    ),
+    devices: rows(
+      db,
+      "SELECT id,reported_at,body FROM owner_monitor_devices ORDER BY reported_at DESC LIMIT 100",
+    ),
+    usage: latestUsage(db, now),
+  };
+  // Settled now so an early failure is not an unhandled rejection; awaited below where used.
+  for (const read of Object.values(pending)) read.catch(() => undefined);
   const previous = new Map(
     (await rows(db, "SELECT component,body FROM owner_monitor_incidents")).map((r) => [
       r.component,
@@ -900,7 +978,7 @@ async function updateDiagnostics(db, snapshot, now, settings) {
     "Every owner API request also checks its own live session.",
     "Sign in again if your device reports an expired session.",
   );
-  add("Multiplayer", ...multiplayerCheck(await latestProbe(db), now));
+  add("Multiplayer", ...multiplayerCheck(await pending.probe, now));
   for (const [key, name] of [
     ["development", "GitHub workflows"],
     ["traffic", "Cloudflare analytics"],
@@ -908,7 +986,7 @@ async function updateDiagnostics(db, snapshot, now, settings) {
     ["release", "Cloudflare deployment"],
   ]) {
     const source = snapshot[key],
-      ready = source?.state === "ready" && now - source.checkedAt <= 6 * 60000,
+      ready = providerReadingCurrent(source, now),
       code = source?.errorCode;
     const unauthorized = code === "HTTP_401";
     const limited = code?.endsWith("_RATE_LIMITED");
@@ -916,7 +994,9 @@ async function updateDiagnostics(db, snapshot, now, settings) {
       name,
       ready ? "healthy" : "unavailable",
       ready
-        ? "The source returned a validated reading."
+        ? source.reused === true && now - source.checkedAt > 6 * 60000
+          ? `The source was slow on this refresh, so its validated reading from ${new Date(source.checkedAt).toISOString().slice(11, 16)} UTC was reused.`
+          : "The source returned a validated reading."
         : source?.state === "not-connected"
           ? `${name} is not connected.`
           : limited
@@ -939,7 +1019,7 @@ async function updateDiagnostics(db, snapshot, now, settings) {
     );
   }
   const traffic = snapshot.traffic;
-  const trafficCurrent = traffic?.state === "ready" && now - traffic.checkedAt <= 6 * 60000;
+  const trafficCurrent = providerReadingCurrent(traffic, now);
   // Half-hour readings let one old error read as a recent warning instead of a current failure.
   const intervals = trafficCurrent
     ? (
@@ -966,14 +1046,8 @@ async function updateDiagnostics(db, snapshot, now, settings) {
     ),
   );
   await workflowDiagnostics(db, snapshot.development, previous, now, add);
-  const last = await db
-    .prepare(
-      "SELECT slot,collected_at,outcome FROM owner_monitor_intervals WHERE outcome IN ('complete','partial','recovered') ORDER BY slot DESC LIMIT 1",
-    )
-    .first();
-  const latestInterval = await db
-    .prepare("SELECT slot,outcome FROM owner_monitor_intervals ORDER BY slot DESC LIMIT 1")
-    .first();
+  const last = await pending.last;
+  const latestInterval = await pending.latestInterval;
   const collectionFailed = latestInterval?.outcome === "failed";
   add(
     "Scheduled collection",
@@ -991,14 +1065,8 @@ async function updateDiagnostics(db, snapshot, now, settings) {
     "Inspect Cron Triggers and missed intervals; the scheduler records catch-up without inventing observations.",
     collectionFailed ? "COLLECTION_FAILED" : null,
   );
-  const report = await db
-    .prepare("SELECT generated_at FROM owner_monitor_reports ORDER BY generated_at DESC LIMIT 1")
-    .first();
-  const reportFailure = await db
-    .prepare(
-      "SELECT l.observed_at,l.summary FROM owner_monitor_logs l WHERE l.source='reports' AND json_extract(l.body,'$.outcome')='failed' AND NOT EXISTS(SELECT 1 FROM owner_monitor_reports r WHERE r.id=json_extract(l.body,'$.reportId') AND r.generated_at>=l.observed_at) ORDER BY l.observed_at DESC LIMIT 1",
-    )
-    .first();
+  const report = await pending.report;
+  const reportFailure = await pending.reportFailure;
   add(
     "Daily reporting",
     reportFailure
@@ -1015,11 +1083,18 @@ async function updateDiagnostics(db, snapshot, now, settings) {
     "Inspect the report schedule and coverage; use Generate previous day to recover.",
     reportFailure ? "REPORT_GENERATION_FAILED" : null,
   );
-  const devices = await rows(
-    db,
-    "SELECT id,reported_at,body FROM owner_monitor_devices ORDER BY reported_at DESC LIMIT 100",
-  );
+  const devices = await pending.devices;
   add("Widget synchronization", ...widgetSyncCheck(devices, now, settings.deviceFreshMs));
+  const storage = storageCheck(await pending.usage);
+  add(
+    "Database storage",
+    storage.state,
+    storage.symptom,
+    storage.impact,
+    storage.action,
+    storage.errorCode,
+    storage.extra,
+  );
   const result = checks.map((check) => diagnostic(previous.get(check.component), check, now));
   const writes = result.map((check) =>
     statement(
@@ -1079,17 +1154,20 @@ export async function monitorSnapshot(
       previous: decode(previous),
     });
     const diagnostics = await updateDiagnostics(db, observed, now, settings);
-    const task = await currentTask(db, now, settings, observed.development ?? null);
-    const interval = await db
-      .prepare("SELECT * FROM owner_monitor_intervals ORDER BY slot DESC LIMIT 1")
-      .first();
-    const fullReport = decode(
-      await db
+    const [task, interval, reportRow, monitoringRows] = await Promise.all([
+      currentTask(db, now, settings, observed.development ?? null),
+      db.prepare("SELECT * FROM owner_monitor_intervals ORDER BY slot DESC LIMIT 1").first(),
+      db
         .prepare(
           "SELECT body FROM owner_monitor_reports ORDER BY day DESC,generated_at DESC LIMIT 1",
         )
         .first(),
-    );
+      rows(
+        db,
+        "SELECT id,sequence,observed_at,collected_at,summary FROM owner_monitor_logs WHERE source='monitoring' ORDER BY observed_at DESC,sequence DESC LIMIT 3",
+      ),
+    ]);
+    const fullReport = decode(reportRow);
     const latestReport = fullReport
       ? {
           id: fullReport.id,
@@ -1117,12 +1195,7 @@ export async function monitorSnapshot(
           }
         : null,
       dailyReport: latestReport,
-      recentEntries: (
-        await rows(
-          db,
-          "SELECT id,sequence,observed_at,collected_at,summary FROM owner_monitor_logs WHERE source='monitoring' ORDER BY observed_at DESC,sequence DESC LIMIT 3",
-        )
-      ).map((r) => ({
+      recentEntries: monitoringRows.map((r) => ({
         id: r.id,
         sequence: r.sequence,
         source: "monitoring",
@@ -1329,24 +1402,37 @@ export async function recentlyResolved(db, now, current = []) {
   candidates.sort((a, b) => b.resolvedAt - a.resolvedAt || (a.component < b.component ? -1 : 1));
   const items = [];
   let total = 0,
-    lookups = 0,
     complete = found.length < RESOLVED_SCAN;
+  // Components whose problem began before the window need one earlier-entry lookup each. The
+  // first RESOLVED_LOOKUPS of them (newest recovery first, as before) are read in parallel: run one
+  // by one they could add 30 sequential D1 round trips to a widget refresh (2026-10-30).
+  const lookupFor = (component, before) =>
+    db
+      .prepare(
+        "SELECT observed_at,body FROM owner_monitor_logs WHERE source='diagnostics' AND id>=? AND id<? AND observed_at<? ORDER BY observed_at DESC LIMIT 1",
+      )
+      .bind(`diagnostic:${component}:`, `diagnostic:${component};`, before)
+      .first();
+  const pending = candidates
+    .filter(({ list }) => !list.slice(1).some((entry) => entry.check.color !== "green"))
+    .slice(0, RESOLVED_LOOKUPS);
+  const earlierRows = new Map(
+    await Promise.all(
+      pending.map(async ({ component, list }) => [
+        component,
+        await lookupFor(component, list[0].at),
+      ]),
+    ),
+  );
   for (const { component, list, resolvedAt } of candidates) {
     let bad = list.slice(1).find((entry) => entry.check.color !== "green");
-    if (!bad && lookups >= RESOLVED_LOOKUPS) {
+    if (!bad && !earlierRows.has(component)) {
       complete = false; // Not checked: the count says so rather than guessing.
       continue;
     }
     if (!bad) {
-      lookups++;
       // The problem began before the window: its last entry is the one just before the recovery.
-      const prefix = `diagnostic:${component}:`;
-      const earlier = await db
-        .prepare(
-          "SELECT observed_at,body FROM owner_monitor_logs WHERE source='diagnostics' AND id>=? AND id<? AND observed_at<? ORDER BY observed_at DESC LIMIT 1",
-        )
-        .bind(prefix, `diagnostic:${component};`, list[0].at)
-        .first();
+      const earlier = earlierRows.get(component);
       const check = earlier ? decode(earlier).diagnostic : null;
       if (check && check.color !== "green") bad = { at: earlier.observed_at, check };
     }
@@ -1549,6 +1635,21 @@ export async function collectPerformance(db, now, fetcher = fetch) {
     pendingRuns: Array.isArray(state.pending) ? state.pending.length : null,
   };
 }
+// True when an earlier collection already logged the oldest run on this page (GitHub run ids
+// increase with creation). Workflow log ids start `workflow:<run id>:`; the range stays on the
+// unique id index.
+async function runSeenBefore(db, runs) {
+  const ids = runs.map((r) => r.id).filter(Number.isSafeInteger);
+  if (!ids.length) return false;
+  const oldest = Math.min(...ids);
+  const found = await rows(
+    db,
+    "SELECT 1 FROM owner_monitor_logs WHERE id>=? AND id<? LIMIT 1",
+    `workflow:${oldest}:`,
+    `workflow:${oldest};`,
+  );
+  return found.length > 0;
+}
 async function collectOtherLogs(env, snapshot, now) {
   const db = env.DB;
   for (const id of ["development", "diagnostics", "devices", "room-storage", "campaign-limit"])
@@ -1561,6 +1662,12 @@ async function collectOtherLogs(env, snapshot, now) {
   const source = snapshot.development;
   if (source?.state === "ready") {
     const runs = source.data.runs || [];
+    // GitHub returns at most one page (100 runs) and this repository always fills it, so a full
+    // page alone is no evidence of missed runs (audit G7). Runs were missed only when the oldest
+    // fetched run was never recorded by an earlier collection: then everything between that
+    // collection's newest run and this page's oldest is unaccounted for. Checked before this
+    // collection's runs are stored; one lookup by the unique log id.
+    const missed = runs.length >= 100 && !(await runSeenBefore(db, runs));
     await bulkLogs(
       db,
       runs
@@ -1569,21 +1676,21 @@ async function collectOtherLogs(env, snapshot, now) {
           id: `workflow:${r.id}:${r.status}:${r.conclusion || ""}:${r.updatedAt}`,
           source: /recover|failure|backup/i.test(r.name) ? "recovery" : "workflows",
           observedAt: r.updatedAt,
-          summary: `${r.name}: ${r.conclusion || r.status}.`,
+          summary: `${r.name}: ${r.conclusion || r.status}${r.superseded === true ? " (superseded by a newer main commit; nothing deployed)" : ""}.`,
           workflow: r,
           evidence: [{ label: r.name, url: r.url }],
         })),
       now,
     );
-    const summary = `Checked ${runs.length} recent GitHub workflow runs. ${runs.length >= 100 ? "History is bounded to 100 runs; older event coverage may be incomplete." : "Available recent run metadata was collected."}`;
+    const summary = `Checked ${runs.length} recent GitHub workflow runs. ${missed ? "More runs started since the previous collection than one page holds; the runs in between were missed." : runs.length >= 100 ? "This page overlaps the previous collection, so no runs were missed." : "Available recent run metadata was collected."}`;
     await attest(
       db,
       "workflows",
       source.checkedAt,
       summary,
       now,
-      runs.length >= 100
-        ? "GitHub history reached the 100-run collection bound; older events may be missing."
+      missed
+        ? "GitHub history reached the 100-run collection bound; runs between collections were missed and older events may be missing."
         : null,
     );
     await attest(
@@ -1592,8 +1699,8 @@ async function collectOtherLogs(env, snapshot, now) {
       source.checkedAt,
       summary,
       now,
-      runs.length >= 100
-        ? "GitHub history reached the 100-run collection bound; older recovery events may be missing."
+      missed
+        ? "GitHub history reached the 100-run collection bound; runs between collections were missed and older recovery events may be missing."
         : null,
     );
   }
@@ -1710,11 +1817,12 @@ export async function collectInterval(
               state: snapshot[key]?.state,
               checkedAt: snapshot[key]?.checkedAt,
               errorCode: snapshot[key]?.errorCode,
+              reused: snapshot[key]?.reused === true,
             },
       ]),
     );
     const problems = Object.entries(sources)
-      .filter(([, source]) => source?.state !== "ready" || now - source.checkedAt > 6 * 60000)
+      .filter(([, source]) => !providerReadingCurrent(source, now))
       .map(([key]) => key);
     if (snapshot.health.status !== "healthy") problems.push("storage/assets");
     const integrationOutcomes = [];
@@ -2329,7 +2437,9 @@ export async function scheduledMonitor(env, scheduledAt = Date.now(), options = 
     }
   const interrupted = await rows(
     db,
-    "SELECT slot FROM owner_monitor_intervals WHERE outcome IN ('collecting','failed') AND slot<? AND (lease_until IS NULL OR lease_until<?) ORDER BY slot LIMIT 2",
+    // `outcome<>'complete'` matches the partial index owner_monitor_intervals_open (audit F3), so
+    // the minute cron reads only unfinished intervals instead of the whole history.
+    "SELECT slot FROM owner_monitor_intervals WHERE outcome<>'complete' AND outcome IN ('collecting','failed') AND slot<? AND (lease_until IS NULL OR lease_until<?) ORDER BY slot LIMIT 2",
     slot,
     now,
   );
@@ -2356,11 +2466,15 @@ export async function scheduledMonitor(env, scheduledAt = Date.now(), options = 
     );
   }
   if (options.integrations !== false && env.OWNER_MONITOR_CLOUDFLARE_TOKEN) {
+    // Oldest slot whose traffic may still be recovered and whose retry is due (audit F2, F3). A
+    // slot past the provider's retention is recorded once and never asked again; other failures
+    // wait 30 minutes, then twice as long each time (capped), so a few failing slots cannot
+    // starve the rest. Rows from before the retry field wait 30 minutes after their last attempt.
     const historical = await db
       .prepare(
-        "SELECT slot,outcome,body FROM owner_monitor_intervals WHERE (outcome='missed' OR (outcome='partial' AND COALESCE(json_extract(body,'$.sources.traffic.state'),'unavailable')!='ready' AND COALESCE(json_extract(body,'$.historicalTraffic.state'),'unavailable')!='ready')) AND COALESCE(json_extract(body,'$.historyAttemptAt'),0)<? ORDER BY slot LIMIT 1",
+        "SELECT slot,outcome,body FROM owner_monitor_intervals WHERE outcome<>'complete' AND (outcome='missed' OR (outcome='partial' AND COALESCE(json_extract(body,'$.sources.traffic.state'),'unavailable')!='ready' AND COALESCE(json_extract(body,'$.historicalTraffic.state'),'unavailable')!='ready')) AND COALESCE(json_extract(body,'$.historicalTraffic.errorCode'),'')<>'OUTSIDE_RECOVERY_RETENTION' AND COALESCE(json_extract(body,'$.historyRetryAt'),COALESCE(json_extract(body,'$.historyAttemptAt'),0)+?)<=? ORDER BY slot LIMIT 1",
       )
-      .bind(now - INTERVAL)
+      .bind(INTERVAL, now)
       .first();
     if (historical) {
       const traffic =
@@ -2376,13 +2490,21 @@ export async function scheduledMonitor(env, scheduledAt = Date.now(), options = 
               end: historical.slot,
             });
       const original = decode(historical);
+      const historyAttempts = (Number(original.historyAttempts) || 0) + 1;
       const recoverySummary =
         traffic.state === "ready"
           ? `Recovered ${traffic.data.requests} requests and ${traffic.data.errors} errors for the half-hour ending ${new Date(historical.slot).toISOString()} from provider history. Other unavailable source observations remain gaps.`
-          : "Historical traffic could not be recovered; the original coverage gap remains.";
+          : traffic.errorCode === "OUTSIDE_RECOVERY_RETENTION"
+            ? "Provider history no longer covers this half-hour, so its traffic cannot be recovered; the coverage gap is permanent and recovery stopped."
+            : "Historical traffic could not be recovered; the original coverage gap remains.";
       const body = {
         ...original,
         historyAttemptAt: now,
+        historyAttempts,
+        historyRetryAt:
+          traffic.state === "ready" || traffic.errorCode === "OUTSIDE_RECOVERY_RETENTION"
+            ? null
+            : now + INTERVAL * 2 ** Math.min(historyAttempts - 1, HISTORY_BACKOFF_STEPS),
         historicalTraffic: traffic,
         originalObservationAt: original.observedAt || null,
         recoverySummary,

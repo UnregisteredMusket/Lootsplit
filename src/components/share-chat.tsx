@@ -1,5 +1,6 @@
+import { LoadEarlierEntries } from "./history-loader";
 import { getServerCloudTable } from "@/lib/quire/cloud-client";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { MessageCircle, Send, RotateCcw, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { Button, Confirm, TextArea } from "./ui";
@@ -10,6 +11,7 @@ import { canReadNote, conversationFor, isOwnNote } from "@/lib/quire/chat-visibi
 import { useChatUnread } from "@/lib/quire/use-chat-unread";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { useSeat } from "@/lib/quire/seat";
+import { PreviewReadOnlyError, previewActive } from "@/lib/quire/player-preview";
 import { accountRequest, type AccountLibrary } from "@/lib/account/client";
 import {
   adoptProvisionalChatComposer,
@@ -28,6 +30,7 @@ import {
   chatStorageError,
   restoreAccountChatOutboxes,
   chatSenderPurseId,
+  confirmsProvisionalChatScope,
   type ChatMessage,
   type ChatScope,
   type OutgoingMessage,
@@ -47,11 +50,17 @@ export function ShareChat() {
     [room.code, room.seatId, room.sessionId, accountId],
   );
   // A reload publishes the saved seat before the server confirms the room's
-  // session ID. Carry what was typed or sent meanwhile into the confirmed scope
-  // before LiveChat remounts under it, so the composer is not emptied.
+  // session ID. Carry what was typed or sent meanwhile into the confirmed scope,
+  // so the composer is not emptied, and keep LiveChat mounted across that
+  // confirmation: remounting replaced the text box under a player who was typing,
+  // dropping focus and the keystrokes of that moment (Send then stayed disabled).
+  // Any other scope change (another account, room, seat or session) still remounts.
   const previousScope = useRef(scope);
+  const mountKey = useRef(chatScopeKey(scope));
   if (previousScope.current !== scope) {
     adoptProvisionalChatComposer(previousScope.current, scope);
+    if (!confirmsProvisionalChatScope(previousScope.current, scope))
+      mountKey.current = chatScopeKey(scope);
     previousScope.current = scope;
   }
   useEffect(() => {
@@ -79,7 +88,7 @@ export function ShareChat() {
   return (
     <>
       {room.joined ? (
-        <LiveChat key={chatScopeKey(scope)} scope={scope} library={library} />
+        <LiveChat key={mountKey.current} scope={scope} library={library} />
       ) : (
         <p className="text-sm text-muted">
           Start or join a room to chat live. Offline message files are under Manual sharing & files.
@@ -151,6 +160,18 @@ function LiveChat({ scope, library }: { scope: ChatScope; library: AccountLibrar
   const [drafts, setDrafts] = useState(() => chatComposer(scope).drafts);
   const [outbox, setOutbox] = useState(() => chatComposer(scope).outbox);
   const [legacy, setLegacy] = useState<OutgoingMessage[]>([]);
+  // The scope can change in place when the room confirms a provisional session (see
+  // ShareChat): show the confirmed composer, which holds the adopted drafts and outbox,
+  // and let sends that finish later record their result there. A layout effect, so no
+  // event handler runs between the commit and this switch.
+  const scopeRef = useRef(scope);
+  useLayoutEffect(() => {
+    if (scopeRef.current === scope) return;
+    scopeRef.current = scope;
+    const composer = chatComposer(scope);
+    setDrafts(composer.drafts);
+    setOutbox(composer.outbox);
+  }, [scope]);
   const storage = useRef<globalThis.Storage | undefined>(undefined);
   const [sending, setSending] = useState<string[]>([]);
   const sendingRef = useRef(new Set<string>());
@@ -165,6 +186,7 @@ function LiveChat({ scope, library }: { scope: ChatScope; library: AccountLibrar
     return () => observer.disconnect();
   }, []);
   const nearBottom = useRef(true);
+  const [scrolledUp, setScrolledUp] = useState(false);
   useEffect(() => {
     if (
       !library ||
@@ -234,10 +256,10 @@ function LiveChat({ scope, library }: { scope: ChatScope; library: AccountLibrar
   }, [notes, outbox, scope]);
 
   function persist(next: OutgoingMessage[]) {
-    setOutbox(updateChatOutbox(scope, next, storage.current));
+    setOutbox(updateChatOutbox(scopeRef.current, next, storage.current));
   }
   async function deliver(item: OutgoingMessage) {
-    if (viewOnly || sendingRef.current.has(item.command.id)) return;
+    if (viewOnly || previewActive() || sendingRef.current.has(item.command.id)) return;
     sendingRef.current.add(item.command.id);
     setSending([...sendingRef.current]);
     try {
@@ -245,13 +267,13 @@ function LiveChat({ scope, library }: { scope: ChatScope; library: AccountLibrar
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Connection failed. Retry when online.";
-      const next = chatComposer(scope).outbox.map((m) =>
+      const next = chatComposer(scopeRef.current).outbox.map((m) =>
         m.command.id === item.command.id ? { ...m, error: message } : m,
       );
       try {
         persist(next);
       } catch {
-        setOutbox(updateChatOutbox(scope, next));
+        setOutbox(updateChatOutbox(scopeRef.current, next));
       }
     } finally {
       sendingRef.current.delete(item.command.id);
@@ -260,6 +282,12 @@ function LiveChat({ scope, library }: { scope: ChatScope; library: AccountLibrar
   }
   function send() {
     if (!text.trim() || isSending || viewOnly) return;
+    // Preview as player: refused before the message enters the outbox, so it is never sent
+    // later as the previewed character.
+    if (previewActive()) {
+      toast.error(new PreviewReadOnlyError().message);
+      return;
+    }
     // Right after a page load the seat is restored before the room's purses arrive. Send
     // as the assigned character that is still loading; the server checks it is this seat's.
     const senderId = sender?.id || chatSenderPurseId(seat.purseIds, purses);
@@ -351,6 +379,7 @@ function LiveChat({ scope, library }: { scope: ChatScope; library: AccountLibrar
           const el = history.current;
           if (!el) return;
           nearBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+          setScrolledUp(!nearBottom.current);
           if (nearBottom.current && inView) markRead(active.id, visible);
         }}
       >
@@ -361,6 +390,8 @@ function LiveChat({ scope, library }: { scope: ChatScope; library: AccountLibrar
             <span>Say hello to {active.id === "party" ? "your party" : active.name}.</span>
           </div>
         ) : null}
+        {/* The oldest end of the conversation: earlier messages load here (history on demand). */}
+        <LoadEarlierEntries list="notes" />
         <ol className="chat-messages">
           {visible.map((note) => {
             const own = isOwnNote(note, seat);
@@ -420,6 +451,22 @@ function LiveChat({ scope, library }: { scope: ChatScope; library: AccountLibrar
           ))}
         </ol>
       </div>
+      {scrolledUp && (
+        // Reading older messages: one tap back to the newest (plan Q24).
+        <button
+          type="button"
+          className="chat-jump-latest"
+          onClick={() => {
+            const el = history.current;
+            if (!el) return;
+            nearBottom.current = true;
+            setScrolledUp(false);
+            el.scrollTo({ top: el.scrollHeight });
+          }}
+        >
+          Jump to latest ↓
+        </button>
+      )}
       {legacy.length > 0 && (
         <details className="mt-3">
           <summary>Messages saved by an older version ({legacy.length})</summary>

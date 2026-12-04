@@ -2,6 +2,7 @@
 // carry the same `award` tag (receipt ID and reviewed value) on the device path
 // (src/lib/encounters/local.ts) and the shared Worker path (cloudflare/encounters.mjs), once.
 import "../quire/commands.ts";
+import { readStoredRoom } from "../../../cloudflare/room-storage.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import "fake-indexeddb/auto";
@@ -65,7 +66,7 @@ async function shared(remainderRule: unknown) {
     table: { ...campaign(), journal: { coinSplit: { rotation: { lastPurseId: "aria" } } } },
     drafts: {},
   };
-  await db.prepare("INSERT INTO campaign_rooms VALUES (?,1,?)").bind("AWARDS", JSON.stringify(room)).run();
+  await db.prepare("INSERT INTO campaign_rooms (code,revision,body) VALUES (?,1,?)").bind("AWARDS", JSON.stringify(room)).run();
   await db.prepare("INSERT INTO library_members VALUES (?,?,?,?,?,0,0)").bind("dm", "AWARDS", "dmseat", "dm-token", "Splits").run();
   const call = <T,>(path: string, body: Record<string, unknown>) => handleEncounters(db, "dm", "encounters" + path, body) as Promise<T>;
   const id = crypto.randomUUID();
@@ -73,14 +74,14 @@ async function shared(remainderRule: unknown) {
   await call("/save", { id, revision: 0, encounter: draft(remainderRule) });
   await call("/conclude", { id, revision: 1 });
   const first = await call<Award>("/award", { id, revision: 2 });
-  const body = JSON.parse(((await db.prepare("SELECT body FROM campaign_rooms WHERE code=?").bind("AWARDS").first()) as { body: string }).body);
+  const body = (await readStoredRoom(db as never, "AWARDS"))!.room;
   db.close();
   return { first, table: body.table as CloudTable };
 }
 const tagged = (t: CloudTable, receiptId: string) =>
   t.ledger
     .filter((l) => l.award)
-    .map((l) => ({ ...l, at: 0, id: l.id.replace(receiptId, "R"), award: { ...l.award!, receiptId: l.award!.receiptId.replace(receiptId, "R") } }))
+    .map((l) => ({ ...l, at: 0, id: l.id.replace(receiptId, "R"), award: { ...l.award!, receiptId: l.award!.receiptId.replace(receiptId, "R"), ...(l.award!.holdingId ? { holdingId: l.award!.holdingId.replace(receiptId, "R") } : {}) } }))
     .sort((a, b) => a.id.localeCompare(b.id));
 
 test("device and shared encounter awards write the same award-tagged lines, once", async () => {
@@ -93,8 +94,9 @@ test("device and shared encounter awards write the same award-tagged lines, once
     lines.map((l) => [l.id, l.purseId, l.copper, l.award]),
     [
       ["R-coins", "aria", 3449, { receiptId: "R", role: "coins" }],
-      ["R-item-0", "party", 0, { receiptId: "R", role: "item", quantity: 1, unitCopper: 5000 }],
-      ["R-item-1", "bram", 0, { receiptId: "R", role: "item", quantity: 2, unitCopper: 1000 }],
+      // Item lines name the holding they created (item identification), the same on both paths.
+      ["R-item-0", "party", 0, { receiptId: "R", role: "item", quantity: 1, unitCopper: 5000, holdingId: "R-item-0" }],
+      ["R-item-1", "bram", 0, { receiptId: "R", role: "item", quantity: 2, unitCopper: 1000, holdingId: "R-item-1" }],
     ],
   );
   // The summaries older readers already understand stay the same.

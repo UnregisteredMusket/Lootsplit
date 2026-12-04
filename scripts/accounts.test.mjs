@@ -1,9 +1,19 @@
 import test from "node:test";
+import { readStoredRoom, roomWriteStatements } from "../cloudflare/room-storage.mjs";
 import assert from "node:assert/strict";
 import { localAccountDb } from "./account-dev-db.mjs";
-import { handleAccounts, LIBRARY_LIMITS } from "../cloudflare/accounts.mjs";
+import {
+  accountRateLimitClock,
+  handleAccounts,
+  LIBRARY_LIMITS,
+} from "../cloudflare/accounts.mjs";
 import { closeRoom, roomState } from "../src/lib/quire/cloud.server.ts";
 import { WIDGET_SESSION_AGENT } from "../cloudflare/monitor-journal.mjs";
+import { signinKey, signinNetwork } from "../cloudflare/signin-throttle.mjs";
+import {
+  APP_CREDENTIAL_LIMITS,
+  DUPLICATE_SIGNUP_REPLIES_PER_DAY,
+} from "../cloudflare/credential-limits.mjs";
 const origin = "http://localhost:8080";
 function setup() {
   const DB = localAccountDb();
@@ -13,8 +23,8 @@ function setup() {
     ACCOUNT_ORIGIN: origin,
   };
   let ip = 0;
-  const call = async (path, body, cookie = "", requestOrigin = origin) => {
-    const headers = { origin: requestOrigin, "cf-connecting-ip": `192.0.2.${++ip}` };
+  const call = async (path, body, cookie = "", requestOrigin = origin, address = null) => {
+    const headers = { origin: requestOrigin, "cf-connecting-ip": address ?? `192.0.2.${++ip}` };
     if (cookie) headers.cookie = cookie;
     if (body !== undefined) headers["content-type"] = "application/json";
     const response = await handleAccounts(
@@ -46,6 +56,11 @@ function setup() {
   };
   return { DB, env, call, signup };
 }
+/**
+ * Clears Better Auth's own per-IP limiter (3 sign-ins or sign-ups per 10 s), so a test that sends
+ * several from one network sees only Lootsplitter's limits.
+ */
+const clearAuthLimiter = (DB) => DB.prepare('DELETE FROM "rateLimit"').run();
 test("a DM can reopen both saved campaigns from independent signed-in devices without restoring old player access", async () => {
   const { DB, env, call, signup } = setup();
   globalThis.__env__ = env;
@@ -118,10 +133,7 @@ test("a DM can reopen both saved campaigns from independent signed-in devices wi
     for (const member of library.members) {
       assert.equal(member.role, "dm", "A closed shared session must retain its linked DM identity");
       assert.equal(member.closed, true);
-      const before = JSON.parse(
-        (await DB.prepare("SELECT body FROM campaign_rooms WHERE code=?").bind(member.code).first())
-          .body,
-      );
+      const before = await storedRoomOf(DB, member.code);
       const request = { code: member.code, reopen: true, revision: member.room_revision };
       assert.equal(
         (await call("resume", { ...request, role: "dm" }, player.cookie)).response.status,
@@ -136,32 +148,19 @@ test("a DM can reopen both saved campaigns from independent signed-in devices wi
         409,
       );
       const pending = { ...before, drafts: { dm: [{ id: "keep-pending-action" }] } };
-      await DB.prepare("UPDATE campaign_rooms SET body=? WHERE code=?")
-        .bind(JSON.stringify(pending), member.code)
-        .run();
+      await writeStoredRoom(DB, pending);
       assert.equal((await call("resume", request, phone.cookie)).response.status, 409);
       assert.deepEqual(
-        JSON.parse(
-          (
-            await DB.prepare("SELECT body FROM campaign_rooms WHERE code=?")
-              .bind(member.code)
-              .first()
-          ).body,
-        ),
+        await storedRoomOf(DB, member.code),
         pending,
         "Pending actions must never be discarded by reopen",
       );
-      await DB.prepare("UPDATE campaign_rooms SET body=? WHERE code=?")
-        .bind(JSON.stringify(before), member.code)
-        .run();
+      await writeStoredRoom(DB, before);
       const resumed = await call("resume", request, desktop.cookie);
       assert.equal(resumed.response.status, 200, JSON.stringify(resumed.data));
       assert.equal(resumed.data.role, "dm");
       assert.equal(resumed.data.reopened, true);
-      const after = JSON.parse(
-        (await DB.prepare("SELECT body FROM campaign_rooms WHERE code=?").bind(member.code).first())
-          .body,
-      );
+      const after = await storedRoomOf(DB, member.code);
       assert.equal(after.closed, false);
       assert.deepEqual(
         after.table,
@@ -184,13 +183,7 @@ test("a DM can reopen both saved campaigns from independent signed-in devices wi
         "A repeated DM resume is safe across devices",
       );
       assert.equal(
-        JSON.parse(
-          (
-            await DB.prepare("SELECT body FROM campaign_rooms WHERE code=?")
-              .bind(member.code)
-              .first()
-          ).body,
-        ).revision,
+        (await storedRoomOf(DB, member.code)).revision,
         after.revision,
       );
     }
@@ -283,8 +276,10 @@ test("failed sign-ins slow one email down, the same way for unknown emails, and 
   globalThis.__env__ = env;
   try {
     await signup("throttle@example.com");
-    const tries = async (email, password = "not the right password at all") => {
-      const r = await call("auth/sign-in/email", { email, password });
+    // One network (audit 2026-11-10 H3: the wait is keyed on the email plus the network).
+    const tries = async (email, password = "not the right password at all", address = "192.0.2.250") => {
+      await clearAuthLimiter(DB);
+      const r = await call("auth/sign-in/email", { email, password }, "", origin, address);
       return {
         status: r.response.status,
         data: r.data,
@@ -303,21 +298,128 @@ test("failed sign-ins slow one email down, the same way for unknown emails, and 
     );
     // No enumeration signal: identical statuses, bodies and waits for a registered address.
     assert.deepEqual(unknown, known);
-    // The right password waits too, but only until the wait ends.
+    // The right password waits too on that network, but only until the wait ends...
     assert.equal((await tries("throttle@example.com", "a long unique test password")).status, 429);
+    // ...and never on another network (audit 2026-11-10 H3).
+    const elsewhere = await tries("throttle@example.com", "a long unique test password", "198.51.100.33");
+    assert.equal(elsewhere.status, 200, JSON.stringify(elsewhere.data));
     await DB.prepare("UPDATE signin_throttle SET blocked_until=0").run();
     const ok = await tries("throttle@example.com", "a long unique test password");
     assert.equal(ok.status, 200, JSON.stringify(ok.data));
-    assert.equal(
-      (await DB.prepare("SELECT count(*) AS n FROM signin_throttle").first()).n,
-      1,
-      "only the unknown address keeps its count",
+    const keys = (await DB.prepare("SELECT key FROM signin_throttle").all()).results.map((r) => r.key);
+    assert.ok(
+      !keys.includes(await signinKey("throttle@example.com", signinNetwork("192.0.2.250"), env.ACCOUNT_SECRET)),
+      "a successful sign-in clears that network's count",
+    );
+    assert.ok(
+      keys.includes(await signinKey("no-such-account@example.com", signinNetwork("192.0.2.250"), env.ACCOUNT_SECRET)),
+      "the unknown address keeps its count",
     );
   } finally {
     delete globalThis.__env__;
     DB.close();
   }
 });
+test("app-origin sign-ups and sign-ins have a small per-network allowance; the website keeps its own (audit 2026-11-10 H1)", async () => {
+  const { DB, env, call, signup } = setup();
+  globalThis.__env__ = env;
+  try {
+    const app = "https://localhost";
+    const phoneWifi = "203.0.113.40";
+    const appSignup = async (email, address = phoneWifi) =>
+      (await clearAuthLimiter(DB), call("auth/sign-up/email", { email, password: "a long unique test password", name: "App" }, "", app, address));
+    for (let i = 0; i < APP_CREDENTIAL_LIMITS.signUpsPerDay; i++) {
+      const r = await appSignup(`app-${i}@example.com`);
+      assert.equal(r.response.status, 200, JSON.stringify(r.data));
+    }
+    const refused = await appSignup("app-extra@example.com");
+    assert.equal(refused.response.status, 429);
+    assert.match(refused.data.error, /accounts in the app today/);
+    assert.ok(Number(refused.response.headers.get("retry-after")) > 0);
+    assert.equal(refused.response.headers.get("access-control-allow-origin"), app);
+    assert.equal(await DB.prepare("SELECT 1 FROM user WHERE email='app-extra@example.com'").first(), null);
+    // The website from the same network, and the app from another network, still sign up.
+    await clearAuthLimiter(DB);
+    const web = await call("auth/sign-up/email", { email: "web@example.com", password: "a long unique test password", name: "Web" }, "", origin, phoneWifi);
+    assert.equal(web.response.status, 200, JSON.stringify(web.data));
+    assert.equal((await appSignup("app-elsewhere@example.com", "203.0.113.41")).response.status, 200);
+    // App sign-ins: the hourly allowance, then a refusal that names the website.
+    await signup("app-signin@example.com");
+    const appSignin = async () => (
+      await clearAuthLimiter(DB),
+      call("auth/sign-in/email", { email: "app-signin@example.com", password: "a long unique test password" }, "", app, phoneWifi)
+    );
+    for (let i = 0; i < APP_CREDENTIAL_LIMITS.signInsPerHour; i++)
+      assert.equal((await appSignin()).response.status, 200);
+    const late = await appSignin();
+    assert.equal(late.response.status, 429);
+    assert.match(late.data.error, /sign in on lootsplitter\.com/);
+  } finally {
+    delete globalThis.__env__;
+    DB.close();
+  }
+});
+
+test("sign-up tells one network that an email is registered only a few times a day (audit 2026-11-10 H5)", async () => {
+  const { DB, env, call, signup } = setup();
+  globalThis.__env__ = env;
+  try {
+    await signup("registered@example.com");
+    const probe = "192.0.2.230";
+    const attempt = async (email) => (
+      await clearAuthLimiter(DB),
+      call("auth/sign-up/email", { email, password: "a long unique test password", name: "Probe" }, "", origin, probe)
+    );
+    for (let i = 0; i < DUPLICATE_SIGNUP_REPLIES_PER_DAY; i++)
+      assert.equal((await attempt("registered@example.com")).response.status, 422);
+    const registered = await attempt("registered@example.com");
+    const unregistered = await attempt("unregistered@example.com");
+    assert.equal(registered.response.status, 429);
+    assert.deepEqual(unregistered.data, registered.data, "the same reply whether or not the email is registered");
+    assert.equal(unregistered.response.status, 429);
+    assert.match(registered.data.error, /Too many sign-up attempts from this network today/);
+    assert.equal(await DB.prepare("SELECT 1 FROM user WHERE email='unregistered@example.com'").first(), null);
+    // New accounts from the same network before the cap never used it up.
+    const fresh = await call("auth/sign-up/email", { email: "fresh@example.com", password: "a long unique test password", name: "Fresh" }, "", origin, "192.0.2.231");
+    assert.equal(fresh.response.status, 200, JSON.stringify(fresh.data));
+  } finally {
+    delete globalThis.__env__;
+    DB.close();
+  }
+});
+
+test("the storage guard refuses new backups, characters and map images through the API, never reads (audit 2026-11-10 H2)", async () => {
+  const { DB, env, call, signup } = setup();
+  globalThis.__env__ = env;
+  try {
+    const dm = await signup("guard-api@example.com");
+    const kept = await call("character", { name: "Kept" }, dm.cookie);
+    assert.equal(kept.response.status, 200);
+    const now = Date.now();
+    await DB.prepare("INSERT OR IGNORE INTO owner_monitor_registry(id,body,registered_at) VALUES('cloudflare-usage','{}',0)").run();
+    await DB.prepare("INSERT INTO owner_monitor_logs(id,source,observed_at,collected_at,summary,body) VALUES('usage:guard','cloudflare-usage',?,?,'usage',?)")
+      .bind(now, now, JSON.stringify({ usage: { state: "ready", checkedAt: now, data: { metrics: [{ key: "d1StorageBytes", state: "ready", current: { value: 4_200_000_000 } }] } } }))
+      .run();
+    const payload = { kind: "quire", version: 2, purses: [], holdings: [], ledger: [], shops: [], stock: [] };
+    for (const [path, body] of [
+      ["backup", { name: "Guarded", payload }],
+      ["character", { name: "Guarded" }],
+      ["map-assets", { request: { action: "begin", manifest: { id: "x" } } }],
+    ]) {
+      const r = await call(path, body, dm.cookie);
+      assert.equal(r.response.status, 507, `${path}: ${JSON.stringify(r.data)}`);
+      assert.match(r.data.error, /online storage is nearly full/);
+    }
+    const library = await call("library", undefined, dm.cookie);
+    assert.equal(library.response.status, 200);
+    assert.deepEqual(library.data.characters.map((c) => c.name), ["Kept"]);
+    assert.equal((await call("remove", { kind: "character", id: kept.data.id }, dm.cookie)).response.status, 200);
+  } finally {
+    delete globalThis.__env__;
+    DB.close();
+  }
+});
+
 test("recovery rotates the key, revokes sessions and rejects replay", async () => {
   const { DB, call, signup } = setup();
   try {
@@ -360,6 +462,13 @@ test("recovery rotates the key, revokes sessions and rejects replay", async () =
     DB.close();
   }
 });
+
+/** The stored room (assembled when sectioned) and a same-revision write through the storage API. */
+const storedRoomOf = async (DB, code) => (await readStoredRoom(DB, code)).room;
+async function writeStoredRoom(DB, room) {
+  const current = await readStoredRoom(DB, room.code);
+  await DB.batch(roomWriteStatements(DB, room, { expect: current.version }).statements);
+}
 
 test("signed native sessions work without third-party cookies; unsigned tokens fail", async () => {
   const { DB, env } = setup();
@@ -972,6 +1081,25 @@ test("interactive sheets require active accounts and reject cross-origin changes
     const saved = await call("sheets/save", body, a.cookie);
     assert.equal(saved.response.status, 200, JSON.stringify(saved.data));
     assert.equal((await call("sheets", undefined, a.cookie)).data.characters.length, 1);
+    // Audit U06: each save returns the new revision, so a second save needs no refresh; a
+    // retry of a save whose response was lost reports that save; a real conflict still fails.
+    assert.equal(saved.data.revision, 0);
+    const first = { id: saved.data.id, revision: 0, sheet: { ...blankSheet(), name: "Ada" } };
+    const once = await call("sheets/save", first, a.cookie);
+    assert.equal(once.response.status, 200, JSON.stringify(once.data));
+    assert.equal(once.data.revision, 1);
+    const retried = await call("sheets/save", first, a.cookie);
+    assert.equal(retried.response.status, 200, JSON.stringify(retried.data));
+    assert.equal(retried.data.revision, 1);
+    const other = { ...first, sheet: { ...blankSheet(), name: "Someone else" } };
+    assert.equal((await call("sheets/save", other, a.cookie)).response.status, 409);
+    const second = { id: saved.data.id, revision: 1, sheet: { ...blankSheet(), name: "Ada II" } };
+    const next = await call("sheets/save", second, a.cookie);
+    assert.equal(next.response.status, 200, JSON.stringify(next.data));
+    assert.equal(next.data.revision, 2);
+    const stored = (await call("sheets/detail", { id: saved.data.id }, a.cookie)).data;
+    assert.equal(stored.revision, 2);
+    assert.equal(stored.body.name, "Ada II");
     await DB.prepare("UPDATE member_access SET status='revoked' WHERE user_id=?")
       .bind(a.data.user.id)
       .run();
@@ -1412,6 +1540,106 @@ test("the home-screen widget gets its own owner session that app sign-out leaves
     );
     assert.equal((await bearer("library", undefined, appToken2)).status, 200);
   } finally {
+    DB.close();
+  }
+});
+
+test("a signed-in DM's encounter polling counts against the account, not the table's shared Wi-Fi (audit 2026-10-28 F4)", async () => {
+  const { DB, env, call, signup } = setup();
+  // Every request below must land in one per-minute allowance window: the later assertions
+  // count on earlier hits (e.g. the flood adds to the DM's polling). Pin the limiter's clock
+  // so a slow runner crossing a minute boundary cannot reset the counts mid-test.
+  const realClock = accountRateLimitClock.now;
+  const pinned = realClock();
+  accountRateLimitClock.now = () => pinned;
+  try {
+    const household = "198.51.100.7";
+    const fromHome = async (path, body, cookie = "", ip = household) => {
+      const response = await handleAccounts(
+        new Request(origin + "/api/account/" + path, {
+          method: "POST",
+          headers: {
+            origin,
+            "content-type": "application/json",
+            "cf-connecting-ip": ip,
+            ...(cookie ? { cookie } : {}),
+          },
+          body: JSON.stringify(body),
+        }),
+        env,
+      );
+      return { status: response.status, data: await response.json() };
+    };
+    const dm = await signup("household-dm@example.com");
+    const player = await signup("household-player@example.com");
+    await signup("household-late@example.com");
+    const id = crypto.randomUUID();
+    assert.equal((await call("encounters/create", { id, code: "personal" }, dm.cookie)).response.status, 200);
+    // One minute at the table: the TV display controller (every 2 s) and the Initiative panel
+    // (every 3 s) on the DM's devices, plus another member's account actions, all on one IP.
+    const statuses = [];
+    for (let second = 0; second < 60; second++) {
+      if (second % 2 === 0) statuses.push((await fromHome("encounters/detail", { id }, dm.cookie)).status);
+      if (second % 3 === 0) statuses.push((await fromHome("encounters/detail", { id }, dm.cookie)).status);
+      if (second % 5 === 0)
+        statuses.push((await fromHome("shortcuts", { action: "noop" }, player.cookie)).status);
+    }
+    assert.ok(statuses.length > 60, "more signed-in requests than the old shared allowance");
+    assert.equal(statuses.filter((s) => s === 429).length, 0, JSON.stringify(statuses));
+    assert.ok(statuses.slice(0, 2).every((s) => s === 200), JSON.stringify(statuses.slice(0, 5)));
+    // Another member signs in from the same Wi-Fi afterwards.
+    const late = await fromHome("auth/sign-in/email", {
+      email: "household-late@example.com",
+      password: "a long unique test password",
+    });
+    assert.equal(late.status, 200, JSON.stringify(late.data));
+
+    // Anonymous and credential requests keep their per-IP limit, even with a session attached
+    // (recovery-key guessing here; sign-in also has Better Auth's and the per-email throttles).
+    const attacker = "203.0.113.9";
+    const attempts = [];
+    for (let i = 0; i < 61; i++)
+      attempts.push(
+        (
+          await fromHome(
+            "recover",
+            { email: "household-dm@example.com", key: `guess-${i}`, password: "a new long password" },
+            i % 2 ? dm.cookie : "",
+            attacker,
+          )
+        ).status,
+      );
+    assert.deepEqual(
+      [...new Set(attempts.slice(0, 60))],
+      [401],
+      "60 guesses per minute are answered",
+    );
+    assert.equal(attempts.at(-1), 429, "the 61st recovery attempt from one IP is refused");
+    assert.equal(
+      (
+        await fromHome(
+          "auth/sign-in/email",
+          { email: "household-dm@example.com", password: "a long unique test password" },
+          dm.cookie,
+          attacker,
+        )
+      ).status,
+      429,
+      "sign-in from that IP is refused even with a valid session cookie",
+    );
+    // The attacker's IP being limited does not lock the account out elsewhere.
+    assert.equal((await fromHome("encounters/detail", { id }, dm.cookie)).status, 200);
+
+    // One account flooding on its own is still bounded.
+    const { ACCOUNT_RATE_LIMITS } = await import("../cloudflare/accounts.mjs");
+    let refused = 0;
+    for (let i = 0; i < ACCOUNT_RATE_LIMITS.perAccount; i++)
+      if ((await fromHome("encounters/detail", { id }, dm.cookie, `192.0.2.${200 + (i % 50)}`)).status === 429)
+        refused++;
+    assert.ok(refused > 0, "the per-account allowance applies across IPs");
+    assert.equal((await fromHome("encounters/detail", { id }, player.cookie)).status === 429, false);
+  } finally {
+    accountRateLimitClock.now = realClock;
     DB.close();
   }
 });

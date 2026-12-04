@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useFormDraft } from "@/lib/quire/use-form-draft";
+import { showDice } from "@/lib/dice/dice-events";
 import { useSeat } from "@/lib/quire/seat";
 import { useCommandId, useEconomy } from "@/lib/quire/economy-context";
 import { readWorld, type Npc } from "@/lib/quire/world-schema";
@@ -23,6 +25,7 @@ import {
   type NpcBarterConfig,
 } from "@/lib/quire/npc-barter-schema";
 import type { CloudTable } from "@/lib/quire/cloud";
+import { barterRollsToThrow } from "@/lib/quire/npc-barter-dice";
 import type { Holding } from "@/lib/quire/types";
 import { Transcript, attemptLines, oddsText } from "./npc-conversation";
 import { CommandForm } from "./world-tools";
@@ -68,14 +71,17 @@ export function NpcBarterDesk({ table }: { table: CloudTable }) {
         keep the trading table below.
       </p>
       {dm && <NpcBarterQueue table={table} />}
-      {dm && <NpcBarterRulesForm key={state.revision} rules={state.rules} revision={state.revision} />}
+      {dm && <NpcBarterRulesForm rules={state.rules} revision={state.revision} />}
       <NpcBarterHistory table={table} />
     </section>
   );
 }
 
 function NpcBarterRulesForm({ rules, revision }: { rules: BarterRules; revision: number }) {
-  const [draft, setDraft] = useState(rules);
+  // Not keyed by the revision: saving keeps the section open with its notice (audit D5).
+  const form = useFormDraft(rules),
+    draft = form.value,
+    setDraft = form.set;
   const num = (key: keyof BarterRules, label: string, min: number, max: number, hint?: string) => (
     <label>
       {label}
@@ -105,7 +111,8 @@ function NpcBarterRulesForm({ rules, revision }: { rules: BarterRules; revision:
     <Fold title="NPC barter rules" hint={`${modeLabel[rules.mode]} · ${stanceLabel[rules.stance]}`}>
       <CommandForm
         label="Save barter rules"
-        dirty={JSON.stringify(draft) !== JSON.stringify(rules)}
+        dirty={form.dirty}
+        onDone={form.settle}
         submit={() => ({ kind: "npc-barter-rules", revision, rules: draft })}
       >
         <label>
@@ -203,9 +210,37 @@ function valuation(t: CloudTable, a: BarterAttempt) {
   );
 }
 
+/** Barter checks the DM asked for on this screen, thrown as 3D dice once the room records them (never on the TV). */
+const requestedRolls = new Set<string>();
+
 function NpcBarterQueue({ table }: { table: CloudTable }) {
   const world = readWorld(table.journal?.world),
     state = readNpcBarter(world);
+  const { ready } = useEconomy();
+  // Rolled checks this screen has seen: null until the campaign has loaded, then the baseline
+  // that is never replayed. Server rolls for players' offers that appear later are thrown too.
+  const knownRolls = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!ready) return;
+    const next = barterRollsToThrow(state.attempts, knownRolls.current, requestedRolls);
+    knownRolls.current = next.known;
+    for (const a of next.throwNow) {
+      if (!a.roll) continue;
+      const bonus = a.quote.bonus;
+      // The DM's own screen only (origin "own"): the TV display never shows the DM's rolls.
+      showDice({
+        id: `npc-barter-${a.id}`,
+        formula: `1d20${bonus ? (bonus > 0 ? "+" : "") + bonus : ""}`,
+        dice: a.roll.dice,
+        mode: a.roll.dice.length === 2 ? a.quote.advantage : "normal",
+        modifier: bonus,
+        total: a.roll.total,
+        source: a.roll.source,
+        character: characterName(table, a.purseId),
+        label: `Persuasion vs DC ${a.quote.dc}`,
+      });
+    }
+  }, [ready, state.attempts, table]);
   const waiting = state.attempts.filter((a) => a.status === "queued" || a.status === "confirm");
   return (
     <div className="npc-barter-queue">
@@ -242,6 +277,7 @@ function QueueItem({ table, attempt: a, npc }: { table: CloudTable; attempt: Bar
     setBusy(true);
     setError("");
     try {
+      if (body.action === "roll") requestedRolls.add(a.id);
       await commandOutcome({
         ...body,
         kind: "npc-barter-resolve",
@@ -251,6 +287,7 @@ function QueueItem({ table, attempt: a, npc }: { table: CloudTable; attempt: Bar
       } as never);
       action.renew();
     } catch (e) {
+      requestedRolls.delete(a.id);
       setError(e instanceof Error ? e.message : "The action failed.");
     } finally {
       setBusy(false);
@@ -332,9 +369,12 @@ function NpcBarterActivity({ table }: { table: CloudTable }) {
   const pages = Math.max(1, Math.ceil(all.length / 50));
   const rows = all.slice(page * 50, page * 50 + 50);
   const { commandOutcome } = useEconomy();
+  // Clear wait used to fail silently (audit 2026-11-10 D7): say why, and which attempt.
+  const [clearError, setClearError] = useState("");
   if (!all.length) return null;
   return (
     <Fold title="NPC barter activity" hint={`${all.length} attempts · DM only`}>
+      {clearError && <p role="alert">{clearError}</p>}
       <div className="scroll">
         <table className="npc-barter-table">
           <thead>
@@ -369,9 +409,14 @@ function NpcBarterActivity({ table }: { table: CloudTable }) {
                   {attemptFailed(a) && (
                     <Button
                       variant="ghost"
-                      onClick={() =>
-                        void commandOutcome({ kind: "npc-barter-clear-wait", attemptId: a.id, revision: a.revision, id: `clear-${a.id}-${a.revision}` }).catch(() => undefined)
-                      }
+                      onClick={() => {
+                        setClearError("");
+                        void commandOutcome({ kind: "npc-barter-clear-wait", attemptId: a.id, revision: a.revision, id: `clear-${a.id}-${a.revision}` }).catch((e) =>
+                          setClearError(
+                            `The wait for ${characterName(table, a.purseId)} was not cleared: ${e instanceof Error ? e.message : "try again."}`,
+                          ),
+                        );
+                      }}
                     >
                       Clear wait
                     </Button>
@@ -438,7 +483,10 @@ function NpcBarterHistory({ table }: { table: CloudTable }) {
 export function NpcBarterConfigForm({ npc, table }: { npc: Npc; table: CloudTable }) {
   const rules = readNpcBarter(readWorld(table.journal?.world)).rules;
   const before: NpcBarterConfig | null = npc.barter ?? null;
-  const [draft, setDraft] = useState<NpcBarterConfig>(npc.barter ?? {});
+  // Keyed by the NPC, not its config: saving keeps the section open with its notice (audit D5).
+  const form = useFormDraft<NpcBarterConfig>(npc.barter ?? {}),
+    draft = form.value,
+    setDraft = form.set;
   const categories = Array.from(
     new Set([
       "provisions",
@@ -472,7 +520,8 @@ export function NpcBarterConfigForm({ npc, table }: { npc: Npc; table: CloudTabl
       )}
       <CommandForm
         label={`Save ${npc.name} barter answers`}
-        dirty={JSON.stringify(clean(draft)) !== JSON.stringify(before)}
+        dirty={form.dirty && JSON.stringify(clean(draft)) !== JSON.stringify(before)}
+        onDone={form.settle}
         submit={() => ({ kind: "npc-barter-npc", npcId: npc.id, before, config: clean(draft) })}
       >
         <label>

@@ -31,6 +31,8 @@ export type Purse = {
   /** Character only. Missing means a player character, so older saves stay usable. */
   control?: "player" | "npc";
   coins: Coins;
+  /** Character only: the DM's attunement limit, 0 to 10 (attunement.ts). Absent: 3. */
+  attunementLimit?: number;
 };
 
 export function characterControl(purse: Purse): "player" | "npc" | null {
@@ -39,6 +41,17 @@ export function characterControl(purse: Purse): "player" | "npc" | null {
 }
 
 export type Holding = {
+  /**
+   * Item identification (phase 5): while present, everyone but the DM is told this presented
+   * record in place of the true name, notes and value (item-identity.ts). Absent: identified.
+   */
+  unidentified?: import("./item-identity.ts").Unidentified;
+  /** Items only: the attunement requirement's text, e.g. "Requires attunement: by a wizard" (attunement.ts). */
+  requiresAttunement?: string;
+  /** The holding character is attuned to this item (one of a stack). Changed only by item-attune. */
+  attuned?: true;
+  /** Charges or uses of the current item (loot phase 5, item-uses.ts). Absent: not tracked. */
+  uses?: import("./item-uses.ts").HoldingUses;
   /** In the party treasure pool (a party-fund holding the party can claim). Absent otherwise. */
   pool?: import("./loot-claims-schema.ts").LootPoolMarker;
   /** "player": a player set this value through a sheet edit, so NPC barter treats it as unreferenced. */
@@ -89,6 +102,20 @@ export type Shop = {
   schedule?: import("./shop-schedule.ts").ShopSchedule;
   acceptedCategories?: string[];
   acceptAnyCategory?: boolean;
+  /** Merchant purse (merchant.ts): whole copper the shop can pay out. Unset = unlimited. DM-only unless `showPurse`. */
+  merchantPurse?: number;
+  /** Restock tops the purse up to this amount (never reduces it). DM-only unless `showPurse`. */
+  merchantPurseRefill?: number;
+  /** "Show the shop's purse to players" (off by default). */
+  showPurse?: boolean;
+  /** The most the shop pays for one item, in whole copper (PF1-style purchase limit). */
+  purchaseLimit?: number;
+  /** Buys categories outside its buy list at this % (1–100) of its normal buy rate; 0/unset refuses them. */
+  offListPercent?: number;
+  /** Player projection only: the shop has a purse the DM keeps hidden. */
+  purseLimited?: boolean;
+  /** Player projection only: whether the hidden purse covers each readable lot. */
+  merchantAffords?: Record<string, "all" | "some" | "none">;
   closed?: boolean;
   image?: string;
   id: string;
@@ -162,6 +189,11 @@ export type LedgerLine = {
   loot?: import("./loot-claims-schema.ts").LootLedgerLink;
   /** Encounter award (phase 3): the award receipt and the value the DM reviewed. Absent on older lines. */
   award?: import("./award-tag.ts").AwardTag;
+  /**
+   * Hidden activity lines (B1 follow-up): the DM traded at a shop this purse's players could not
+   * see. Players read the shop as "a merchant" while it stays out of their view (session-records.ts).
+   */
+  hiddenShop?: true;
   id: string;
   at: number;
   purseId: string;

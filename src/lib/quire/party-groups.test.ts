@@ -426,7 +426,7 @@ test("privacy: a hidden group is 'Elsewhere' for other groups' players; its own 
 
 test("protocol 10: older apps get one party at the main group's place and keep groups on write", () => {
   assert.equal(PARTY_GROUPS_PROTOCOL, 10);
-  assert.equal(CURRENT_TABLETOP_PROTOCOL, 10);
+  assert.ok(CURRENT_TABLETOP_PROTOCOL >= 10);
   let t = splitFixture();
   t = run(t, {
     kind: "character-downtime-start",
@@ -476,7 +476,7 @@ test("protocol 10: older apps get one party at the main group's place and keep g
   );
   // Pending drafts with group commands ask older apps to finish on the updated website.
   const draft = JSON.stringify([{ id: "x", kind: "party-merge", before: "", groupIds: ["main", "riders"], intoLocationId: null }]);
-  assert.throws(() => tabletopResponse({ table: t, draft }, 9), /unfinished map actions/);
+  assert.throws(() => tabletopResponse({ table: t, draft }, 9), /unfinished actions/);
   assert.equal(tabletopResponse({ table: t, draft }, 10).table, t);
 });
 

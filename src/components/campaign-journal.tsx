@@ -1,4 +1,6 @@
+import { LedgerCoverage, LoadArchivedSession, LoadEarlierEntries, SearchEarlierEntries } from "./history-loader";
 import { ServiceRequests } from "./service-providers";
+import { LedgerCsvButton } from "./ledger-csv-button";
 import { LoanReviewCard, PaymentReviewCard } from "./review-cards-finance";
 import { GroupRequestInbox } from "./party-groups";
 import { useDraftGuard } from "@/lib/quire/use-draft-guard";
@@ -13,7 +15,7 @@ import { toast } from "sonner";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { useSeat } from "@/lib/quire/seat";
 import { selectSessionLedgerRows, type Journal } from "@/lib/quire/journal";
-import { splitActivity, type SplitActivity } from "@/lib/quire/split-activity";
+import { saleSplitId, splitActivity, type SplitActivity } from "@/lib/quire/split-activity";
 import { lootActivity, type LootActivity } from "@/lib/quire/loot-activity";
 import {
   readArchiveResult,
@@ -24,6 +26,7 @@ import {
 import { formatCopper } from "@/lib/quire/money";
 import { Button, Fold, Modal } from "./ui";
 import { SessionReportReader } from "./session-report-reader";
+import { SessionRecapButton } from "./session-recap";
 import { CoinAmountInput, FinanceReadiness } from "./finance-input";
 import { useFinanceReadiness } from "@/lib/quire/use-finance-readiness";
 import { useArchiveReaderSeat } from "@/lib/quire/use-archive-reader-seat";
@@ -81,9 +84,18 @@ function ArchivedReportDownload({
     <div className="journal-entry">
       <strong>{report.name}</strong>
       <small>{new Date(report.at).toLocaleString()}</small>
-      {!result.available && <p role="alert">{result.error}</p>}
+      {!result.available &&
+        ("deferred" in result && result.deferred ? (
+          <LoadArchivedSession id={report.id} name={report.name} />
+        ) : (
+          <p role="alert">{result.error}</p>
+        ))}
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={() => setOpen(true)}>
+        <Button
+          variant="secondary"
+          disabled={"deferred" in result && !!result.deferred}
+          onClick={() => setOpen(true)}
+        >
           Read session report
         </Button>
         <Button
@@ -110,7 +122,7 @@ export function CampaignJournal({
 }) {
   const navigate = useNavigate();
   const reviewRef = useDisclosureAnchor("review-inbox");
-  const { journal, ledger, purses, command, commandOutcome, loans } = useEconomy();
+  const { journal, ledger, purses, command, commandOutcome, commandBatch, loans } = useEconomy();
   const seat = useSeat();
   const archiveSeat = useArchiveReaderSeat(seat);
   const dm = seat.role === "dm";
@@ -183,6 +195,10 @@ export function CampaignJournal({
   const downtime = journal.finance?.downtime.find((d) => d.status === "pending");
   const [approveDowntime, setApproveDowntime] = useState("");
   const active = journal.sessions.find((x) => !x.endedAt);
+  const queuedSplits = dm
+    ? (journal.world?.zoneRequests ?? []).filter((r) => r.status === "open" && (r.mode === "session-end" || r.deadline === undefined))
+    : [];
+  const [splitChoices, setSplitChoices] = useState<Record<string, boolean>>({});
   const accounts = dm ? purses : purses.filter((x) => seat.purseIds.includes(x.id));
   const run = async (work: () => Promise<unknown>) => {
     setBusy(true);
@@ -195,12 +211,25 @@ export function CampaignJournal({
     }
   };
   async function saveSession(end = false) {
-    const outcome = await commandOutcome({
-      kind: "session",
+    const session = {
+      kind: "session" as const,
       name: end ? active!.name : name,
       end,
       ...(!end && downtime && approveDowntime === downtime.id ? { downtimeId: downtime.id } : {}),
-    });
+    };
+    // Party-split requests waiting for the session's end (map tokens PR 7A) are applied or
+    // declined in the same batch, before the session ends.
+    const outcome =
+      active && queuedSplits.length
+        ? await commandBatch(crypto.randomUUID(), [
+            ...queuedSplits.map((r) => ({
+              kind: "zone-request-resolve" as const,
+              requestId: r.id,
+              action: splitChoices[r.id] === false ? (r.mode === "vote" ? ("reject" as const) : ("decline" as const)) : ("approve" as const),
+            })),
+            session,
+          ])
+        : await commandOutcome(session);
     if (!end) {
       forgetSessionName(draftScope);
       setName("");
@@ -266,7 +295,10 @@ export function CampaignJournal({
     ...ledger
       .filter(
         (x) =>
-          !x.split && x.loot?.role !== "award" && (dm || seat.purseIds.includes(x.purseId)),
+          !x.split &&
+          x.loot?.role !== "award" &&
+          !(saleSplitId(x) && splits.some((row) => row.lines.includes(x))) &&
+          (dm || seat.purseIds.includes(x.purseId)),
       )
       .map((x) => ({ ...x, kind: "transaction" })),
     ...journal.events.filter(
@@ -397,6 +429,25 @@ export function CampaignJournal({
                     End recorded session
                   </Button>
                 ) : null}
+                {active && queuedSplits.length > 0 && (
+                  <fieldset className="session-split-requests">
+                    <legend>
+                      {queuedSplits.length} party-split {queuedSplits.length === 1 ? "request" : "requests"} for the session's end
+                    </legend>
+                    {queuedSplits.map((r) => (
+                      <label key={r.id}>
+                        <input
+                          type="checkbox"
+                          checked={splitChoices[r.id] !== false}
+                          onChange={(e) => setSplitChoices((c) => ({ ...c, [r.id]: e.target.checked }))}
+                        />{" "}
+                        Apply: {purses.find((p) => p.id === r.purseId)?.name ?? "A character"} →{" "}
+                        {journal.world?.maps.find((m) => m.id === r.toMapId)?.name ?? "another map"}
+                        <small> · {r.mode === "vote" ? "party vote" : "wait until end of session"} · unticked: declined</small>
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
               </form>
             ) : null}
             {!journal.sessions.length ? (
@@ -441,14 +492,22 @@ export function CampaignJournal({
                       Received {formatCopper(result.summary.received)} · Spent{" "}
                       {formatCopper(result.summary.spent)} · Net {formatCopper(result.summary.net)}
                     </p>
+                  ) : "deferred" in result && result.deferred && archived ? (
+                    <LoadArchivedSession id={archived.id} name={session.name} />
                   ) : (
                     <p role="alert">{result.error}</p>
                   )}
-                  {archived && (
-                    <Button variant="secondary" onClick={() => setOpenedReportId(archived.id)}>
-                      Read session report
-                    </Button>
+                  {result.available && !session.endedAt && (
+                    <LedgerCoverage since={session.startedAt} ledger={ledger} />
                   )}
+                  <div className="flex flex-wrap gap-2">
+                    <SessionRecapButton session={session} archived={archived} />
+                    {archived && !archived.deferred && (
+                      <Button variant="secondary" onClick={() => setOpenedReportId(archived.id)}>
+                        Read session report
+                      </Button>
+                    )}
+                  </div>
                   {sessionLoot(session).map((row) => (
                     <p className="coin-split-session" key={row.id}>
                       <strong>{row.title}</strong> ·{" "}
@@ -842,10 +901,15 @@ export function CampaignJournal({
                 </option>
               ))}
             </select>
+            <LedgerCsvButton seat={archiveSeat} />
           </div>
           <p className="text-sm text-muted">
             {shownEvents.length} of {events.length} records
           </p>
+          <SearchEarlierEntries
+            list="ledger"
+            active={!!activitySearch.trim() || activityFilter !== "all"}
+          />
           {shownEvents.map((x, i) =>
             x.kind === "treasure pool" && "lines" in x ? (
               <LootActivityRow key={`${x.id}-${i}`} row={x as LootActivity} />
@@ -866,6 +930,8 @@ export function CampaignJournal({
           {!!events.length && !shownEvents.length && (
             <p>No activity matches. Clear the search or choose All activity.</p>
           )}
+          {/* The oldest end of the list: earlier ledger entries load here (history on demand). */}
+          <LoadEarlierEntries list="ledger" />
         </Fold>
       )}
       {openedReport && (

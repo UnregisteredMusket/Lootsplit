@@ -13,7 +13,16 @@ import { readMarketLocations, locationLabel } from "@/lib/quire/shop-locations";
 import { useDraftGuard } from "@/lib/quire/use-draft-guard";
 import { FinanceReadiness } from "@/components/finance-input";
 import { mutationNotice } from "@/lib/quire/mutation-outcome";
-import { assertMerchantSale } from "@/lib/quire/merchant";
+import {
+  assertMerchantSale,
+  hasMerchantPurse,
+  merchantName,
+  merchantSaleNotice,
+  offListPercent,
+  onBuyList,
+  revealPurse,
+} from "@/lib/quire/merchant";
+import { knownUnitCopper } from "@/lib/quire/item-identity";
 import { AppLink } from "@/components/app-link";
 import { FantasyIcon } from "@/components/fantasy-icon";
 import { getServerCloudTable } from "@/lib/quire/cloud-client";
@@ -26,10 +35,23 @@ import {
   charismaOffPercent,
   formatCopper,
   parsePrice,
-  priceAfterCharisma,
   toCopper,
 } from "@/lib/quire/money";
-import { charismaScore } from "@/lib/quire/sheet";
+import {
+  charismaFor,
+  listPriceDerivation,
+  negotiatorFor,
+  shopBuyBreakdown,
+  type Negotiator,
+  type SettlementSaleLimit,
+} from "@/lib/quire/price-breakdown";
+import { shopSale } from "@/lib/quire/sale-split";
+import { settlementSaleLimit } from "@/lib/quire/settlements";
+import { shopAsking } from "@/lib/quire/vendors";
+import { eventRate, lineEvents } from "@/lib/quire/market-events";
+import { factionBuyRate, factionEffects } from "@/lib/quire/factions";
+import { blackMarketPremium, markupDisplay, shopMarkupNote } from "@/lib/quire/market-markup";
+import { PriceWhy } from "@/components/price-why";
 import { useDollarText, useShowDollars } from "@/lib/quire/prefs";
 import { useSeat } from "@/lib/quire/seat";
 import { getSeat } from "@/lib/quire/table";
@@ -40,6 +62,7 @@ import type { Holding, Shop, StockLine } from "@/lib/quire/types";
 import { activeCampaignId } from "@/lib/quire/campaign-context";
 import { initialPayer, rememberPayer, rememberedPayer } from "@/lib/quire/shop-counter-memory";
 import { RemoveButton } from "@/components/quire-ui";
+import { ShopStockLists } from "@/components/shop-lists";
 import { CatalogStockPicker, ShopStockList } from "@/components/shop-stock-manager";
 import { Button, Confirm, Field, Segmented, TextInput } from "@/components/ui";
 import { requestConfirm } from "@/lib/quire/confirm-store";
@@ -194,7 +217,7 @@ export function ShopContent({
   return (
     <>
       <header className="shop-header">
-        <Link to="/market" search={{ book: "" }} className="shop-header-back">
+        <Link to="/market" search={{ book: "" }} className="shop-header-back tap-link">
           <span aria-hidden="true">← </span>Market
         </Link>
         <div className="shop-header-title">
@@ -209,8 +232,16 @@ export function ShopContent({
             </p>
             <p className="text-sm text-muted">
               Sells at {Math.round(shop.sellRate * 100)}%, buys at {Math.round(shop.buyRate * 100)}%
-              {shop.blackMarket ? " · black market" : ""}
+              {shop.blackMarket ? (
+                <span data-testid="shop-markup">
+                  {" · black market: "}
+                  {shopMarkupNote(blackMarketPremium(shop), markupDisplay(economy.journal), dm)}
+                </span>
+              ) : (
+                ""
+              )}
             </p>
+            <MerchantTerms shop={shop} dm={dm} limit={settlementSaleLimit(economy.journal, shop)} />
           </div>
           {dm ? (
             <OpenSwitch shop={shop} />
@@ -286,7 +317,7 @@ export function ShopContent({
               <label className="shop-paybar-mode">
                 <input
                   type="checkbox"
-                  className="size-5"
+                  className="size-6"
                   checked={sellTo}
                   onChange={(event) => {
                     setSellTo(event.target.checked);
@@ -319,8 +350,9 @@ export function ShopContent({
             sellToName={dm && sellTo ? (payer?.name ?? "") : ""}
             active={activeRow === line.id}
             onActivate={() => setActiveRow(line.id)}
-            sellRate={shop.sellRate * (shop.blackMarket ? (shop.blackMarketPremium ?? 1.5) : 1)}
-            charisma={charismaScore(economy.sheets.find((sheet) => sheet.purseId === purseId))}
+            shop={shop}
+            negotiator={negotiatorFor(economy.purses.find((p) => p.id === purseId), economy.sheets)}
+            dm={dm}
             locked={!!shop.closed || (viewing === "counter" && turnIsLocked())}
           />
         )}
@@ -336,6 +368,7 @@ export function ShopContent({
           {pdf}
         </div>
       ) : null}
+      {viewing === "edit" ? <ShopStockLists shop={shop} disabled={editDirty} /> : null}
       {viewing === "edit" ? (
         <Button
           variant="secondary"
@@ -429,7 +462,7 @@ function CharismaNote({ purseId, dm }: { purseId: string; dm: boolean }) {
   if (!purse) return null;
   if (purse.kind !== "character")
     return <>The party fund pays the listed price from the shared account.</>;
-  const score = charismaScore(sheets.find((sheet) => sheet.purseId === purseId));
+  const score = charismaFor(purse, sheets);
   // Importing a sheet is the DM's setup step; players are not shown it.
   if (score === null)
     return dm ? <>Import this character's 2014 sheet to take the Charisma discount.</> : null;
@@ -449,8 +482,9 @@ function StockRow({
   sellToName = "",
   active = false,
   onActivate,
-  sellRate,
-  charisma,
+  shop,
+  negotiator,
+  dm,
   locked = false,
 }: {
   line: StockLine;
@@ -461,17 +495,21 @@ function StockRow({
   /** This row is being edited, so it shows the cost and afterward balance. */
   active?: boolean;
   onActivate?: () => void;
-  sellRate: number;
-  charisma: number | null;
+  shop: Shop;
+  /** The paying account; its Charisma is the one the `buy` command uses. */
+  negotiator: Negotiator | undefined;
+  dm: boolean;
   locked?: boolean;
 }) {
-  const { buy, updateStock, deleteStock, purses, undoPurchase } = useEconomy();
+  const { buy, editStock, deleteStock, purses, undoPurchase, realm, journal } = useEconomy();
   const stockSaved = useSavedTick();
   const dollars = useDollarText();
   const [qty, setQty] = useState("1");
   const oneTap = !!sellToName;
   const pending = useRef(false);
-  // One command ID per purchase, reused if the same purchase is retried.
+  // One command ID per purchase, reused if the same purchase is retried. It stays the same when
+  // the shown price changes: a retry after an uncertain result is then refused as a different
+  // action instead of charged twice, and a refused stale purchase stored nothing under it.
   const action = useCommandId(`${purseId}|${oneTap ? "1" : qty}`);
   const asked = oneTap ? 1 : Number(qty);
   const [busy, setBusy] = useState(false),
@@ -481,9 +519,22 @@ function StockRow({
   const available = toCopper(
     purses.find((p) => p.id === purseId)?.coins || { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
   );
-  const asking = Math.round(line.copper * sellRate);
+  // The `buy` command's own price: list × markup (× black-market premium), then Charisma.
+  const charisma = negotiator?.cha ?? null;
+  // Named market events active today (market-events.ts), exactly as the `buy` command applies them.
+  const events = lineEvents(journal, shop, line);
+  // Factions controlling this shop, by the party's tier (factions.ts), as the `buy` command applies them.
+  const factions = factionEffects(journal, purses, shop);
+  const breakdown = shopBuyBreakdown(shop, line.copper, charisma, Number.isSafeInteger(asked) && asked > 0 ? asked : 1, {
+    negotiator,
+    markup: markupDisplay(journal),
+    events,
+    factions,
+    ...(dm ? { listDerivation: listPriceDerivation(shop, line, realm) } : {}),
+  });
+  const asking = shopAsking(shop, line.copper, eventRate(events), factionBuyRate(factions));
   const percent = charisma === null ? 0 : charismaOffPercent(charisma);
-  const unit = priceAfterCharisma(asking, charisma);
+  const unit = breakdown.unit;
   const price = unit * asked;
   const reduced = unit !== asking;
   const modern = dollars(unit);
@@ -508,7 +559,8 @@ function StockRow({
       let settle = 0;
       try {
         const commandId = action.commandId;
-        const outcome = await buy(line.id, purseId, asked, { commandId });
+        // The price and item shown: a reprice or a swapped line is refused with nothing charged.
+        const outcome = await buy(line.id, purseId, asked, { commandId, expect: { unit, name: line.name } });
         action.renew();
         const done = mutationNotice(outcome, oneTap ? `Sold 1 to ${sellToName}.` : "Purchase recorded.");
         setNotice(done);
@@ -567,6 +619,10 @@ function StockRow({
             </Button>
           </>
         )}
+        {/* Its own full-width line, so the breakdown never shares the narrow name column. */}
+        <div className="w-full min-w-0">
+          <PriceWhy breakdown={breakdown} dm={dm} />
+        </div>
         {active && !oneTap ? (
           <p className="w-full text-sm" aria-live="polite">
             {Number.isSafeInteger(asked) && asked > 0
@@ -577,45 +633,57 @@ function StockRow({
         {error && <p role="alert">{error}</p>}
         {notice && (
           <p role="status">
-            {notice} <AppLink href="/party?section=funds">Open inventory & ledger</AppLink>
+            {notice}{" "}
+            <AppLink className="tap-link" href="/party?section=funds">
+              Open inventory & ledger
+            </AppLink>
           </p>
         )}
       </li>
     );
   }
 
+  const track = (result: Promise<boolean>) => {
+    stockSaved.track(result);
+    return result;
+  };
   return (
     <li className="flex flex-col gap-2 py-3">
       <FantasyIcon entry={line} size={32} />
-      <TextInput
-        aria-label="Good"
-        defaultValue={line.name}
-        onBlur={(event) => {
-          const name = event.target.value.trim();
-          if (name && name !== line.name) stockSaved.track(updateStock({ ...line, name }));
+      <StockText
+        ariaLabel="Good"
+        shown={line.name}
+        value={line.name}
+        save={(typed, base) => {
+          const name = typed.trim();
+          if (name && name !== base)
+            return track(editStock(line.id, { field: "name", shown: base, value: name }));
         }}
       />
       <div className="grid grid-cols-2 gap-2">
         <Field label="Price">
-          <TextInput
-            aria-label="Price"
-            defaultValue={formatCopper(line.copper)}
-            onBlur={(event) => {
-              const copper = parsePrice(event.target.value);
-              if (copper !== null && copper !== line.copper)
-                stockSaved.track(updateStock({ ...line, copper }));
+          <StockText
+            ariaLabel="Price"
+            shown={formatCopper(line.copper)}
+            value={line.copper}
+            save={(typed, base) => {
+              const copper = parsePrice(typed);
+              if (copper !== null && copper !== base)
+                return track(editStock(line.id, { field: "copper", shown: base, value: copper }));
             }}
           />
         </Field>
         <Field label="Quantity" hint="Blank if unlimited.">
-          <TextInput
-            aria-label="Quantity, blank if unlimited"
-            defaultValue={line.quantity === null ? "" : String(line.quantity)}
-            onBlur={(event) => {
-              const raw = event.target.value.trim();
+          <StockText
+            ariaLabel="Quantity, blank if unlimited"
+            shown={line.quantity === null ? "" : String(line.quantity)}
+            value={line.quantity}
+            save={(typed, base) => {
+              const raw = typed.trim();
               const quantity = raw === "" ? null : Math.max(0, Math.floor(Number(raw)));
               if (raw !== "" && Number.isNaN(quantity)) return;
-              if (quantity !== line.quantity) stockSaved.track(updateStock({ ...line, quantity }));
+              if (quantity !== base)
+                return track(editStock(line.id, { field: "quantity", shown: base, value: quantity }));
             }}
           />
         </Field>
@@ -629,6 +697,51 @@ function StockRow({
         onRemove={() => void deleteStock(line.id)}
       />
     </li>
+  );
+}
+
+/**
+ * A stock box in the shop's Edit mode (audit 2026-11-10 D3). Until the DM types it shows the
+ * stored value, so a sale or reprice from another seat appears at once; tabbing through without
+ * typing saves nothing. The first keystroke records the value the box showed, and the save sends
+ * it as the edit's baseline, so an edit made against an old value is refused rather than writing
+ * sold stock or an old price back. Derived in render, not copied in an effect (PR 465, PR 474).
+ */
+function StockText<T>({
+  ariaLabel,
+  shown,
+  value,
+  save,
+}: {
+  ariaLabel: string;
+  /** The stored value as text. */
+  shown: string;
+  /** The stored value itself, recorded as the baseline when typing starts. */
+  value: T;
+  /** Saves what was typed; a returned promise keeps the typed text shown until it settles. */
+  save: (typed: string, base: T) => Promise<unknown> | void;
+}) {
+  const [draft, setDraft] = useState<{ text: string; base: T; saving?: boolean } | null>(null);
+  return (
+    <TextInput
+      aria-label={ariaLabel}
+      value={draft ? draft.text : shown}
+      // While a save is on its way the box keeps the typed text and takes no new edit, so the next
+      // edit starts from the saved value rather than the old one.
+      readOnly={!!draft?.saving}
+      onChange={(event) => {
+        const text = event.target.value;
+        setDraft((current) => ({ text, base: current ? current.base : value }));
+      }}
+      onBlur={() => {
+        if (!draft || draft.saving) return;
+        const saving = save(draft.text, draft.base);
+        if (!saving) return setDraft(null);
+        const pending = { ...draft, saving: true };
+        setDraft(pending);
+        void saving.finally(() => setDraft((current) => (current === pending ? null : current)));
+      }}
+    />
   );
 }
 
@@ -703,8 +816,25 @@ function AddGood({ shopId }: { shopId: string }) {
   );
 }
 
+/** The shop's buying terms: purse (where this seat may read it), per-item limit, off-list rate. */
+function MerchantTerms({ shop, dm, limit }: { shop: Shop; dm: boolean; limit?: SettlementSaleLimit }) {
+  const parts: string[] = [];
+  if (hasMerchantPurse(shop) && revealPurse(shop, dm ? "dm" : "player"))
+    parts.push(`Purse ${formatCopper(shop.merchantPurse)}${dm && !shop.showPurse ? " (DM only)" : ""}`);
+  else if (hasMerchantPurse(shop) || shop.purseLimited) parts.push("Limited purse");
+  if (shop.purchaseLimit !== undefined) parts.push(`pays at most ${formatCopper(shop.purchaseLimit)} per item`);
+  // Settlement limits (S2): the place's per-item cap, which players may see for this shop.
+  if (limit && (shop.purchaseLimit === undefined || shop.purchaseLimit > limit.copper))
+    parts.push(
+      `shops in ${limit.place} ${limit.mode === "refuse" ? "won't buy an item worth more than" : "pay at most"} ${formatCopper(limit.copper)} per item`,
+    );
+  if (offListPercent(shop) && !shop.acceptAnyCategory && shop.category !== "mixed")
+    parts.push(`buys anything else at ${offListPercent(shop)}% of its rate`);
+  return parts.length ? <p className="text-sm text-muted">{parts.join(" · ")}</p> : null;
+}
+
 function SellBox({ shopId, initialHoldingId }: { shopId: string; initialHoldingId?: string }) {
-  const { holdings, sell, shops } = useEconomy();
+  const { holdings, sell, shops, journal, purses, sheets } = useEconomy();
   const closed = shops.find((s) => s.id === shopId)?.closed;
   const turnLocked = turnIsLocked();
   const seat = useSeat();
@@ -743,8 +873,28 @@ function SellBox({ shopId, initialHoldingId }: { shopId: string; initialHoldingI
     }
   }
   const asked = Number(qty),
-    payout =
-      holding && shop ? Math.max(0, Math.round(holding.unitCopper * shop.buyRate)) * asked : 0;
+    // Item identification: shopSale prices an unidentified item as presented; today's
+    // market events for its category apply exactly as the `sell` command applies them.
+    // Settlement limits (S2): the same shopSale every sale path charges, so a refusal or a capped
+    // payout shows before confirming. The DM is exempt from the cap (owner decision 2026-11-10)
+    // and sees a warning instead; the server decides the exemption from the seat.
+    sale =
+      holding && shop
+        ? shopSale(holding, shop, Number.isSafeInteger(asked) && asked > 0 ? asked : 1, journal, purses, seat.role === "dm" ? "dm" : "player", sheets)
+        : null,
+    refused = !eligibility && sale?.refused ? sale.refused : "",
+    capWarning = !eligibility && sale?.warning ? sale.warning : "",
+    unitOffer = sale ? sale.unit : 0,
+    payout = unitOffer * asked;
+  // Merchant purse: the refusal shows before confirming (the amount only where this seat may read it).
+  const purseNotice =
+    holding && shop && !eligibility && Number.isSafeInteger(asked) && asked > 0
+      ? merchantSaleNotice(shop, holding, payout, asked, seat.role)
+      : null;
+  const purseRefuses =
+    !!purseNotice && !!shop && (hasMerchantPurse(shop) || shop.merchantAffords?.[holding?.id ?? ""] === "none");
+  const affordable =
+    shop && hasMerchantPurse(shop) && unitOffer > 0 ? Math.floor(shop.merchantPurse / unitOffer) : null;
 
   useEffect(() => {
     if (!mine.some((item) => item.id === holdingId) && mine[0]) setHoldingId(mine[0].id);
@@ -760,13 +910,14 @@ function SellBox({ shopId, initialHoldingId }: { shopId: string; initialHoldingI
       style={{ scrollMarginTop: "6rem" }}
       onSubmit={async (event) => {
         event.preventDefault();
-        if (!holding || closed || turnLocked || locked || busy || eligibility) return;
+        if (!holding || closed || turnLocked || locked || busy || eligibility || refused || purseRefuses) return;
         setBusy(true);
         setError("");
         setNotice("");
         try {
           const commandId = action.commandId;
-          const result = await sell(holding.id, shopId, asked, { commandId });
+          // The payout shown: a changed rate or price is refused with nothing sold.
+          const result = await sell(holding.id, shopId, asked, { commandId, expect: { unit: unitOffer } });
           action.renew();
           const done = mutationNotice(result, "Sale recorded.");
           setNotice(done);
@@ -785,14 +936,32 @@ function SellBox({ shopId, initialHoldingId }: { shopId: string; initialHoldingI
       <FinanceReadiness />
       {holding && shop && (
         <p>
-          Lot value each {formatCopper(holding.unitCopper)} · merchant rate{" "}
-          {Math.round(shop.buyRate * 100)}%.{" "}
+          Lot value each {formatCopper(knownUnitCopper(holding) ?? 0)} · merchant rate{" "}
+          {Math.round(shop.buyRate * 100)}%
+          {!eligibility && !onBuyList(holding, shop) && offListPercent(shop)
+            ? ` × ${offListPercent(shop)}% (not on its buy list)`
+            : ""}
+          {!eligibility && shop.purchaseLimit !== undefined && sale?.factors.some((f) => f.key === "purchase-limit")
+            ? ` · pays at most ${formatCopper(shop.purchaseLimit)} for one item`
+            : ""}
+          .{" "}
           {Number.isSafeInteger(asked) && asked > 0
             ? `Preview payout ${formatCopper(payout)}; quantity remaining ${holding.quantity - asked}.`
             : "Choose a whole quantity of at least one."}
+          <PriceWhy breakdown={sale} dm={seat.role === "dm"} label="Why this payout?" />
         </p>
       )}
       {eligibility && <p role="status">{eligibility}</p>}
+      {refused && <p role="status" data-testid="settlement-sale-refused">{refused}</p>}
+      {capWarning && <p role="status" data-testid="settlement-sale-dm-warning">{capWarning}</p>}
+      {purseNotice && (
+        <p role="status">
+          {purseNotice}
+          {purseRefuses && affordable !== null && affordable > 0 && revealPurse(shop!, seat.role)
+            ? ` ${merchantName(shop!)} can buy up to ${affordable}.`
+            : ""}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       {notice && (
         <p role="status">
@@ -827,6 +996,8 @@ function SellBox({ shopId, initialHoldingId }: { shopId: string; initialHoldingI
             locked ||
             busy ||
             !!eligibility ||
+            !!refused ||
+            purseRefuses ||
             !Number.isSafeInteger(asked) ||
             asked < 1 ||
             asked > (holding?.quantity || 0)

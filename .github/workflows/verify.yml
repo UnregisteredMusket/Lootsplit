@@ -40,7 +40,9 @@ jobs:
   build:
     name: Code checks and immutable builds
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 15, not 10 (2026-11-10): main also stamps and builds the website (web-build ~2.5–3.5 min), and
+    # on slow runners the whole job ran 10–10.5 min (main 79f7eb7, twice) against ~7.5 on a normal day.
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write
@@ -246,6 +248,78 @@ jobs:
       - name: dev-coin-split
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-coin-split 240 node scripts/coin-split-browser-audit.mjs
+      - name: dev-make-change
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-make-change 180 node scripts/make-change-browser-audit.mjs
+      - name: dev-attunement
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-attunement 180 node scripts/attunement-browser-audit.mjs
+      - name: dev-sell-and-split
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-sell-and-split 240 node scripts/sell-and-split-browser-audit.mjs
+      - name: dev-departed-holdings
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-departed-holdings 240 node scripts/departed-holdings-browser-audit.mjs
+      - name: dev-economy-health
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-economy-health 240 node scripts/economy-health-browser-audit.mjs
+      - name: dev-item-identification
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-item-identification 240 node scripts/item-identification-browser-audit.mjs
+      - name: dev-award-item-details
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-award-item-details 240 node scripts/award-item-details-browser-audit.mjs
+      - name: dev-merchant-purse
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-merchant-purse 240 node scripts/merchant-purse-browser-audit.mjs
+      - name: dev-price-breakdown
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-price-breakdown 240 node scripts/price-breakdown-browser-audit.mjs
+      - name: dev-event-modifiers
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-event-modifiers 240 node scripts/event-modifiers-browser-audit.mjs
+      - name: dev-factions
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-factions 240 node scripts/factions-browser-audit.mjs
+      - name: dev-favor-market
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-favor-market 240 node scripts/favor-market-browser-audit.mjs
+      - name: dev-quest-renown
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-quest-renown 240 node scripts/quest-renown-browser-audit.mjs
+      - name: dev-settlement-tiers
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-settlement-tiers 240 node scripts/settlement-tiers-browser-audit.mjs
+      - name: dev-shop-lists
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-shop-lists 240 node scripts/shop-lists-browser-audit.mjs
+      - name: dev-dice-3d
+        if: matrix.group == 'economy'
+        run: node scripts/recovery-step.mjs dev-dice-3d 240 node scripts/dice-3d-browser-audit.mjs
+      - name: dev-dice-3d-table
+        if: matrix.group == 'economy'
+        run: node scripts/recovery-step.mjs dev-dice-3d-table 240 node scripts/dice-3d-table-browser-audit.mjs
+      - name: dev-preview-as-player
+        if: matrix.group == 'economy'
+        run: node scripts/recovery-step.mjs dev-preview-as-player 240 node scripts/preview-as-player-browser-audit.mjs
+      - name: dev-visibility-center
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-visibility-center 240 node scripts/visibility-center-browser-audit.mjs
+      - name: dev-ledger-export
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-ledger-export 240 node scripts/ledger-export-browser-audit.mjs
+      - name: dev-item-charges
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-item-charges 180 node scripts/item-charges-browser-audit.mjs
+      - name: dev-xp-milestones
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-xp-milestones 240 node scripts/xp-milestones-browser-audit.mjs
+      - name: dev-encounter-xp
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-encounter-xp 240 node scripts/encounter-xp-browser-audit.mjs
+      - name: dev-session-recap
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-session-recap 240 node scripts/session-recap-browser-audit.mjs
       - name: dev-loot-review
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-loot-review 300 node scripts/loot-review-browser-audit.mjs
@@ -261,6 +335,9 @@ jobs:
       - name: dev-party-inventory
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-party-inventory 300 node --experimental-strip-types scripts/party-inventory-browser-audit.mjs
+      - name: dev-lost-edits
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-lost-edits 240 node scripts/lost-edits-browser-audit.mjs
       - name: dev-tracker-time
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-tracker-time 240 node scripts/tracker-time-browser-audit.mjs
@@ -279,6 +356,15 @@ jobs:
       - name: dev-command-palette
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-command-palette 240 node scripts/command-palette-browser-audit.mjs
+      - name: dev-session-chip
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-session-chip 240 node scripts/session-chip-browser-audit.mjs
+      - name: dev-campaign-loading
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-campaign-loading 240 node scripts/campaign-loading-browser-audit.mjs
+      - name: dev-history-on-demand
+        if: matrix.group == 'gameplay'
+        run: node scripts/recovery-step.mjs dev-history-on-demand 240 node scripts/history-browser-audit.mjs
       - name: dev-finance
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-finance 240 node scripts/finance-browser-audit.mjs
@@ -351,6 +437,36 @@ jobs:
       - name: dev-map-controls
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-map-controls 240 node --experimental-strip-types scripts/map-controls-browser-audit.mjs
+      - name: dev-map-tokens-footprint
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-map-tokens-footprint 240 node scripts/map-tokens-footprint-browser-audit.mjs
+      - name: dev-map-grid-mode
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-map-grid-mode 240 node scripts/map-grid-mode-browser-audit.mjs
+      - name: dev-map-player-move
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-map-player-move 240 node scripts/map-player-move-browser-audit.mjs
+      - name: dev-map-group-place
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-map-group-place 240 node scripts/map-group-place-browser-audit.mjs
+      - name: dev-map-context-menu
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-map-context-menu 240 node scripts/map-context-menu-browser-audit.mjs
+      - name: dev-map-radial
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-map-radial 300 node scripts/map-radial-browser-audit.mjs
+      - name: dev-map-party-move
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-map-party-move 300 node scripts/map-party-move-browser-audit.mjs
+      - name: dev-map-follow-view
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-map-follow-view 240 node scripts/map-follow-view-browser-audit.mjs
+      - name: dev-map-zones
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-map-zones 300 node scripts/map-zones-browser-audit.mjs
+      - name: dev-map-move-approval
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-map-move-approval 240 node scripts/map-move-approval-browser-audit.mjs
       - name: dev-quest-log
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-quest-log 300 node scripts/quest-log-browser-audit.mjs

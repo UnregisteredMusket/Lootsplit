@@ -1,3 +1,4 @@
+import { readBackupPayload } from "./backup-parts.mjs";
 import { restoredCampaignName } from "./library-member-room.mjs";
 import { readCloudTableForImport } from "../src/lib/quire/cloud.ts";
 import { encounterSchema } from "../src/lib/encounters/model.mjs";
@@ -7,13 +8,16 @@ import {
   encodedRoomBytes,
   roomImageStatements,
   ROOM_BODY_LIMIT,
+  ROOM_ROW_LIMIT,
 } from "./room-images.mjs";
+import { ROOM_LIVE_LIMIT, ROOM_TOTAL_LIMIT } from "../src/lib/quire/room-size.ts";
 import {
   assertCanHost,
   hostedCampaignGuardArgs,
   hostedCampaignGuardSql,
   hostedCampaignLimit,
 } from "./hosted-campaigns.mjs";
+import { readRoomCore, roomStorageSizes, roomWriteStatements } from "./room-storage.mjs";
 
 const fail = (message, status = 400) => {
   throw Object.assign(new Error(message), { status });
@@ -160,7 +164,7 @@ export const deletionRecoverySql = `json_object(
  'encounterRolls',json((SELECT COALESCE(json_group_array(json_object('seq',r.seq,'encounter_id',r.encounter_id,'request_key',r.request_key,'body',json(r.body),'created_at',r.created_at)),'[]') FROM (SELECT * FROM dm_encounter_rolls ORDER BY seq) r JOIN dm_encounters e ON e.id=r.encounter_id WHERE e.code=? AND e.user_id=?)),
  'characterRolls',json((SELECT COALESCE(json_group_array(json_object('id',id,'user_id',user_id,'character_id',character_id,'request_key',request_key,'body',json(body),'created_at',created_at)),'[]') FROM (SELECT * FROM play_rolls WHERE code=? ORDER BY seq))),
  'imports',json((SELECT COALESCE(json_group_array(json_object('id',id,'user_id',user_id,'character_id',character_id,'purse_id',purse_id,'source_revision',source_revision,'target_revision',target_revision,'seat_id',seat_id,'session_id',session_id,'body',json(body),'status',status,'created_at',created_at,'reviewed_at',reviewed_at,'reviewed_by',reviewed_by)),'[]') FROM character_imports WHERE code=?)),
- 'assignments',json((SELECT COALESCE(json_group_array(json_object('id',c.id,'user_id',c.user_id,'purse_id',c.purse_id,'revision',c.revision,'updated_at',c.updated_at,'body',json(json_set(json_extract(p.value,'$.sheet'),'$.coins',json('{"cp":0,"sp":0,"ep":0,"gp":0,"pp":0}'),'$.equipment',json('[]'))))),'[]') FROM play_characters c JOIN campaign_rooms r ON r.code=c.campaign_code LEFT JOIN json_each(r.body,'$.table.purses') p ON json_extract(p.value,'$.id')=c.purse_id WHERE c.campaign_code=?))
+ 'assignments',json((SELECT COALESCE(json_group_array(json_object('id',c.id,'user_id',c.user_id,'purse_id',c.purse_id,'revision',c.revision,'updated_at',c.updated_at,'body',json(json_set(json_extract(p.value,'$.sheet'),'$.coins',json('{"cp":0,"sp":0,"ep":0,"gp":0,"pp":0}'),'$.equipment',json('[]'))))),'[]') FROM play_characters c LEFT JOIN json_each(?) p ON json_extract(p.value,'$.id')=c.purse_id WHERE c.campaign_code=?))
 )`;
 
 export function deletionRecoveryArgs(room, seat, name, userId) {
@@ -188,18 +192,20 @@ export function deletionRecoveryArgs(room, seat, name, userId) {
     userId,
     room.code,
     room.code,
+    // The stored purses as read: the deletion batch writes only while the room is still at that
+    // version (roomVersionSql), so they are the room's purses inside the transaction too.
+    room.table?.purses == null ? null : JSON.stringify(room.table.purses),
     room.code,
   ];
 }
 
 async function restoredMembership(db, userId, code) {
   const row = await db
-    .prepare(
-      "SELECT m.*,r.body FROM library_members m JOIN campaign_rooms r ON r.code=m.code WHERE m.user_id=? AND m.code=?",
-    )
+    .prepare("SELECT * FROM library_members WHERE user_id=? AND code=?")
     .bind(userId, code)
     .first();
-  const room = row && JSON.parse(row.body);
+  // Seats and owner only: the light read (room-storage.mjs) never loads the campaign table.
+  const room = row && (await readRoomCore(db, code));
   const seat = room?.seats.find(
     (s) => s.id === row.seat_id && s.token === row.token && s.userId === userId && s.role === "dm",
   );
@@ -244,7 +250,8 @@ export async function restoreDeletedCampaign(db, userId, body, actor, limit = ho
     .bind(body.id, userId)
     .first();
   if (!row) fail("Shared recovery backup not found.", 404);
-  const payload = JSON.parse(row.body),
+  // A large campaign's backup is stored in parts (backup-parts.mjs), read back verified.
+  const payload = await readBackupPayload(db, body.id, row.body),
     recovery = payload.campaignRecovery;
   const table = readCloudTableForImport(payload);
   if (!table)
@@ -318,14 +325,35 @@ export async function restoreDeletedCampaign(db, userId, body, actor, limit = ho
   // Store the restored room exactly as every other room write does: archived session snapshots
   // (and map images/resource packs) go to their own tables, so a backup with large history fits
   // D1's row limit and the restored row is already in its current shape.
-  const encoded = await encodeRoomImages(room);
-  const { bytes, largestReport } = encodedRoomBytes(encoded);
-  if (bytes > ROOM_BODY_LIMIT || largestReport > ROOM_BODY_LIMIT)
+  delete room.storageWarning;
+  let encoded = await encodeRoomImages(room);
+  // The limits of every room write (room-size.ts; step 4): working set, room row and live campaign
+  // (with its history pages). The total with archived sessions is never refused: past
+  // ROOM_TOTAL_LIMIT the restored room carries the DM's notice recommending Download a copy.
+  const { largestReport } = encodedRoomBytes(encoded);
+  const sizes = roomStorageSizes(encoded.body);
+  const total = sizes.liveBytes + (encoded.reports ?? []).reduce((sum, r) => sum + new TextEncoder().encode(r.body).length, 0);
+  if (
+    sizes.workingBytes > ROOM_BODY_LIMIT ||
+    sizes.rowBytes > ROOM_ROW_LIMIT ||
+    sizes.liveBytes > ROOM_LIVE_LIMIT ||
+    largestReport > ROOM_LIVE_LIMIT
+  )
     fail(
-      `This campaign is too large to restore online (${(Math.max(bytes, largestReport) / 1e6).toFixed(2)} MB; the limit is ${(ROOM_BODY_LIMIT / 1e6).toFixed(1)} MB). No campaign was created and your backup is still safe; download it for recovery.`,
+      `This campaign is too large to restore online (${(Math.max(sizes.workingBytes, sizes.liveBytes, largestReport) / 1e6).toFixed(2)} MB; online campaigns hold up to ${(ROOM_BODY_LIMIT / 1e6).toFixed(1)} MB of current records and ${(ROOM_LIVE_LIMIT / 1e6).toFixed(1)} MB with the current session's history). No campaign was created and your backup is still safe; download it for recovery.`,
       413,
     );
+  if (total > ROOM_TOTAL_LIMIT) {
+    room.storageWarning = { totalBytes: total, limit: ROOM_TOTAL_LIMIT };
+    encoded = await encodeRoomImages(room);
+  }
   const committed = "EXISTS(SELECT 1 FROM campaign_recoveries WHERE id=? AND user_id=?)";
+  const roomWrite = roomWriteStatements(db, room, {
+    create: true,
+    body: encoded.body,
+    extraWhere: committed,
+    extraArgs: [id, userId],
+  });
   const statements = [
     db
       .prepare(
@@ -344,12 +372,10 @@ export async function restoreDeletedCampaign(db, userId, body, actor, limit = ho
         ...accountGuardArgs,
         ...hostedCampaignGuardArgs(userId, limit),
       ),
-    db
-      .prepare(`INSERT INTO campaign_rooms(code,revision,body) SELECT ?,1,? WHERE ${committed}`)
-      .bind(code, encoded.body, id, userId),
-    // Guarded by the row just inserted (code, revision 1, exact body): nothing is stored unless
-    // the restore commits, and the whole batch is one atomic D1 transaction.
-    ...(await roomImageStatements(db, { code, revision: 1 }, encoded)),
+    ...roomWrite.statements,
+    // Guarded by the row just inserted (its write_id): nothing is stored unless the restore
+    // commits, and the whole batch is one atomic D1 transaction.
+    ...(await roomImageStatements(db, { code, revision: 1 }, encoded, roomWrite.writeId)),
     db
       .prepare(
         `INSERT INTO library_members(user_id,code,seat_id,token,name,archived,updated_at) SELECT ?,?,?,?,?,0,? WHERE ${committed}`,

@@ -1,16 +1,20 @@
+import { HistoryCoverage, useRoomHistory } from "./history-loader";
+import { historyIncomplete, loadAllHistory } from "@/lib/quire/room-history";
 /**
  * Party treasure pool and item claims (future-development prompt 2, phase 2; mockups approved
  * by the owner on 2026-10-23). The Party → Treasure pool tab, the Review Inbox section and the
  * pool history. Every change goes through one `loot-*` command (economy-context.tsx); claims
  * never move items, and only the DM's resolution does.
  */
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AppLink } from "@/components/app-link";
+import { showDice } from "@/lib/dice/dice-events";
 import { Button } from "@/components/ui";
 import { toast } from "sonner";
 import { requestConfirm } from "@/lib/quire/confirm-store";
 import { LedgerArt } from "@/components/ledger-art";
 import { useCommandId, useEconomy } from "@/lib/quire/economy-context";
+import { subCommandId } from "@/lib/quire/command-id";
 import { useSeat } from "@/lib/quire/seat";
 import { usePrefs } from "@/lib/quire/prefs";
 import { getCloudTable, getServerCloudTable, subscribeCloudTable } from "@/lib/quire/cloud-client";
@@ -83,7 +87,16 @@ export function usePoolCount(): number {
 }
 
 /** Party → Treasure pool. */
-export function TreasurePool({ onAddLoot, onAddFund }: { onAddLoot?: () => void; onAddFund?: () => void }) {
+export function TreasurePool({
+  onAddLoot,
+  onAddFund,
+  onSellSplit,
+}: {
+  onAddLoot?: () => void;
+  onAddFund?: () => void;
+  /** Sell and split (loot phase 4): sell pool or fund items at one open shop and split the proceeds. */
+  onSellSplit?: () => void;
+}) {
   const t = useLootTable();
   const seat = useSeat();
   const cloud = useSyncExternalStore(subscribeCloudTable, getCloudTable, getServerCloudTable);
@@ -190,6 +203,11 @@ export function TreasurePool({ onAddLoot, onAddFund }: { onAddLoot?: () => void;
                       Add loot
                     </Button>
                   )}
+                  {onSellSplit && lots.length > 0 && (
+                    <Button variant="secondary" onClick={onSellSplit}>
+                      Sell &amp; split…
+                    </Button>
+                  )}
                 </div>
               </>
             ) : (
@@ -292,7 +310,7 @@ function ClaimAllPass({ t, lots, options, dm }: { t: LootTable; lots: Holding[];
             for (const [i, { h, p }] of todo.entries()) {
               const refusal = await economy.lootClaim(
                 { holdingId: h.id, purseId: p.id, choice: "pass", before: null },
-                { commandId: `${action.commandId}-${i}` },
+                { commandId: subCommandId(action.commandId, String(i)) },
               );
               if (refusal) {
                 toast.error(`${h.name}: ${refusal}`);
@@ -339,7 +357,7 @@ function LotCard({ t, h, mine, readOnly }: { t: LootTable; h: Holding; mine: Pur
     try {
       const refusal = await economy.lootClaim(
         { holdingId: h.id, purseId: who.id, choice, before: current?.choice ?? null },
-        { commandId: `${action.commandId}-${choice}` },
+        { commandId: subCommandId(action.commandId, choice) },
       );
       if (refusal) setError(refusal);
       else action.renew();
@@ -717,7 +735,20 @@ export function LootClaimsReview() {
         }
       : undefined;
   const favouring = favourOn && assist;
+  // Favour compares totals over every archived session: in a shared room that loads the whole
+  // history first (history on demand), so the totals and the room's agree.
+  useRoomHistory();
+  const historyMissing = favouring && historyIncomplete();
+  useEffect(() => {
+    if (historyMissing) void loadAllHistory().catch(() => undefined);
+  }, [historyMissing]);
+  // The plan and its receipt use what players read (unidentified items at their presented
+  // value, as the server does); the comparison shown to the DM uses the true totals.
   const totals = useMemo(
+    () => (favouring ? fairnessStandings(fair.table, favourBasis, { presented: true }) : null),
+    [favouring, fair.table, favourBasis],
+  );
+  const dmTotals = useMemo(
     () => (favouring ? fairnessStandings(fair.table, favourBasis) : null),
     [favouring, fair.table, favourBasis],
   );
@@ -739,13 +770,33 @@ export function LootClaimsReview() {
   const action = useCommandId(
     `${method}|${rolls}|${expect}|${JSON.stringify(input.lots)}|${JSON.stringify(entered)}|${favouring ? favourBasis : ""}`,
   );
+  const receipt = done ? (t.journal?.events ?? []).find((e) => e.lootResolution?.id === done) : undefined;
+  // The DM's own screen throws the d100s of the first lot that needed dice (never the TV display).
+  const resolution = receipt?.lootResolution;
+  useEffect(() => {
+    if (!resolution || resolution.rolls === "manual") return;
+    const lot = resolution.lots.find((l) => l.rolls.length > 0);
+    if (!lot) return;
+    const dice = lot.rolls.map((r) => r.d100.at(-1)!);
+    showDice({
+      id: `loot-${resolution.id}`,
+      formula: `${dice.length}d100`,
+      dice,
+      mode: "highest",
+      modifier: 0,
+      total: Math.max(...dice),
+      source: resolution.rolls,
+      label: `${lot.name}: highest d100${resolution.lots.filter((l) => l.rolls.length).length > 1 ? " (first item)" : ""}`,
+    });
+  }, [resolution]);
   if (seat.role !== "dm" || !t.ready) return null;
   const rolling = method === "random" && plan?.lots.some((l) => l.needsRolls);
   const unmarkedNames = plan
     ? [...new Set(plan.lots.flatMap((l) => l.unmarked))].map((id) => nameOf(t, id))
     : [];
   const unmarkedLots = plan ? plan.lots.filter((l) => l.unmarked.length) : [];
-  const canResolve = !!plan && !blocked && !busy && (method !== "random" || rolls === "server" || plan.missing === 0);
+  const canResolve =
+    !!plan && !blocked && !busy && !historyMissing && (method !== "random" || rolls === "server" || plan.missing === 0);
   async function resolve() {
     if (!plan || !canResolve) return;
     setBusy(true);
@@ -779,7 +830,6 @@ export function LootClaimsReview() {
       setBusy(false);
     }
   }
-  const receipt = done ? (t.journal?.events ?? []).find((e) => e.lootResolution?.id === done) : undefined;
   return (
     <details className="loot-pool-fold" open={lots.length > 0 || !!receipt} id="treasure-pool-claims">
       <summary>
@@ -904,7 +954,7 @@ export function LootClaimsReview() {
                 entered={entered}
                 setEntered={setEntered}
                 keyOf={key}
-                favour={totals && plain ? { totals, plain } : null}
+                favour={totals && plain ? { totals: dmTotals ?? totals, plain } : null}
               />
             ) : (
               <p className="coin-split-hint" role="status">
@@ -948,6 +998,11 @@ export function LootClaimsReview() {
                     </li>
                   )}
                   {rolling && rolls === "manual" && <li>Your Pen &amp; Paper totals are recorded as entered by the DM.</li>}
+                  {historyMissing && (
+                    <li>
+                      <HistoryCoverage what="Favour totals" />
+                    </li>
+                  )}
                   {favouring && (
                     <li>
                       Favour whoever is behind is on ({favourBasis === "session" ? "this session" : "campaign to date"}); the totals it

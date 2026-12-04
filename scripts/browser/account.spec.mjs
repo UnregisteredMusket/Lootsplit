@@ -19,6 +19,7 @@ import {
 } from "./account-fixtures.mjs";
 import { continueIntoApp, prepareDmFixture, afterJoining } from "../title-screen-navigation.mjs";
 import { answerThemedDialog, autoAnswerThemedDialogs } from "../themed-dialogs.mjs";
+import { getWithReset } from "./request-retry.mjs";
 
 test("network-boundary", async ({ devices, baseURL: origin }) => {
   let connections = 0;
@@ -752,7 +753,8 @@ test("portrait-resume", async ({ devices, baseURL: origin }) => {
     buffer: Buffer.from(picture, "base64"),
   });
   await phone.getByRole("button", { name: "Save character", exact: true }).click();
-  await expect(phone.getByRole("button", { name: "Save character", exact: true })).toBeDisabled();
+  // The save bar shows only while there are unsaved edits (plan P5); then "Saved character".
+  await expect(phone.getByText("Saved character", { exact: true })).toBeVisible();
   portrait = `data:image/png;base64,${picture}`;
   // Save is complete before either device reads it. Preserve the server check
   // and both actual Party card/decoded-image assertions without serializing
@@ -896,28 +898,30 @@ test("recovery", async ({ devices, baseURL: origin }) => {
 
 // Split from ownership, which had reached 59s of its 60s case limit on CI (2026-10-22).
 // Ownership keeps the legacy claim, anonymous guest memory, policy retry and revocation.
-// This case keeps the rest of that journey unchanged: a revoked anonymous guest device,
-// the reopened room's expired invitation, the same device returning with an account,
-// account resume on a second device, and a cold reload after the DM's tab closes.
-// It runs first in the second shard so it has the full suite budget.
-test("returning-player", async ({ devices, baseURL: origin }, testInfo) => {
-  const dm = devices.page;
-  // Elapsed-time marks for the per-case duration annotation (account-durations.mjs).
+// The rest of that journey was one case, returning-player, until it took 55.0s of the same
+// limit on CI (main run 42802130504, 2026-11-10). It is split at its "reopened" phase with
+// every assertion, cold entry and deadline kept:
+// - revoked-guest: a revoked anonymous guest device and the reopened room's expired invitation.
+//   It runs first in the second shard so it has the full suite budget.
+// - returning-player: rebuilds that revoked anonymous guest, then the same device returns with
+//   an account, account resume on a second device, and a cold reload after the DM's tab closes.
+//   It is the last case of the first shard (Playwright shards in file order, 8 of 15 cases), on
+//   a server that earlier cases have already compiled.
+
+/** Elapsed-time marks for the per-case duration annotation (account-durations.mjs). */
+function phaseMarks(testInfo) {
   const started = Date.now();
-  const phase = (name) =>
+  return (name) =>
     testInfo.annotations.push({
       type: "phase",
       description: `${name} ${((Date.now() - started) / 1000).toFixed(1)}s`,
     });
-  const guidePreference = () => localStorage.setItem("quire.guide.offer.v3", "seen");
-  await devices.context.addInitScript(guidePreference);
-  // A signed-in DM with a saved room: real cold account entry, app link and room creation.
-  await accountPost(devices.context, origin, "auth/sign-up/email", credentials());
-  await visitPage(dm, origin, "/account");
-  await expect(dm.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
-  await prepareDmFixture(dm, origin, { useAccountLink: true });
-  await createRoom(dm, origin, navigateAccountScenario);
-  phase("room created");
+}
+
+const guidePreference = () => localStorage.setItem("quire.guide.offer.v3", "seen");
+
+/** Captures the next join link the DM shares from Multiplayer. */
+async function shareJoinLink(dm) {
   await dm.evaluate(() =>
     Object.defineProperty(navigator, "share", {
       configurable: true,
@@ -927,6 +931,23 @@ test("returning-player", async ({ devices, baseURL: origin }, testInfo) => {
     }),
   );
   await dm.getByRole("button", { name: "Share join link", exact: true }).click();
+}
+
+/**
+ * A signed-in DM's saved room, an anonymous guest who joined it without persistent storage, and
+ * End session revoking that guest. Shared by revoked-guest and returning-player.
+ */
+async function revokedAnonymousGuest(devices, origin, phase) {
+  const dm = devices.page;
+  await devices.context.addInitScript(guidePreference);
+  // A signed-in DM with a saved room: real cold account entry, app link and room creation.
+  await accountPost(devices.context, origin, "auth/sign-up/email", credentials());
+  await visitPage(dm, origin, "/account");
+  await expect(dm.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  await prepareDmFixture(dm, origin, { useAccountLink: true });
+  await createRoom(dm, origin, navigateAccountScenario);
+  phase("room created");
+  await shareJoinLink(dm);
   const link = await dm.evaluate(() => window.invitationForTest);
   expect(new URL(link).searchParams.get("session")).toBeTruthy();
   // As in ownership: the anonymous cold read runs beside the DM's membership save.
@@ -964,32 +985,21 @@ test("returning-player", async ({ devices, baseURL: origin }, testInfo) => {
   phase("session ended");
   await dm.getByRole("button", { name: "Reopen as DM", exact: true }).click();
   await dm.waitForURL((u) => u.pathname === "/");
-  // Reopen has acknowledged the new session. The old anonymous invitation read
-  // and the DM's fresh invitation read can run together. Finish expiry proof
-  // before signing up the guest, and keep all cold entries/title checks.
-  await Promise.all([
-    (async () => {
-      await visitPage(guest, origin, new URL(link).pathname + new URL(link).search);
-      // The join link looks up its characters by itself (plan Q15); the expired session is
-      // reported once, without a Find characters tap.
-      await expect(
-        guest.locator("[data-sonner-toast]").filter({ hasText: "invitation has expired" }),
-      ).toBeVisible();
-    })(),
-    (async () => {
-      await continueIntoApp(dm);
-      await navigateAccountScenario(dm, origin, "/share");
-      await dm.evaluate(() =>
-        Object.defineProperty(navigator, "share", {
-          configurable: true,
-          value: async (data) => {
-            window.invitationForTest = data.url;
-          },
-        }),
-      );
-      await dm.getByRole("button", { name: "Share join link", exact: true }).click();
-    })(),
-  ]);
+  return { dm, guest, link, code };
+}
+
+/** After Reopen as DM: the DM enters the app again and shares a fresh join link. */
+async function shareFreshLink(dm, origin) {
+  await continueIntoApp(dm);
+  await navigateAccountScenario(dm, origin, "/share");
+  await shareJoinLink(dm);
+}
+
+test("returning-player", async ({ devices, baseURL: origin }, testInfo) => {
+  const phase = phaseMarks(testInfo);
+  const { dm, guest, code } = await revokedAnonymousGuest(devices, origin, phase);
+  // The old invitation's expiry is revoked-guest's proof; this case needs the fresh link.
+  await shareFreshLink(dm, origin);
   phase("reopened");
   const returning = credentials();
   const { page: secondPlayer, context: playerContext } = await devices.newDevice();
@@ -1038,6 +1048,28 @@ test("returning-player", async ({ devices, baseURL: origin }, testInfo) => {
   await expect(secondPlayer.locator(".room-code")).toHaveText(code);
 });
 
+test("revoked-guest", async ({ devices, baseURL: origin }, testInfo) => {
+  const phase = phaseMarks(testInfo);
+  const { dm, guest, link } = await revokedAnonymousGuest(devices, origin, phase);
+  // Reopen has acknowledged the new session. The old anonymous invitation read
+  // and the DM's fresh invitation read can run together. Finish expiry proof
+  // before the DM's link is used, and keep all cold entries/title checks.
+  await Promise.all([
+    (async () => {
+      await visitPage(guest, origin, new URL(link).pathname + new URL(link).search);
+      // The join link looks up its characters by itself (plan Q15); the expired session is
+      // reported once, without a Find characters tap.
+      await expect(
+        guest.locator("[data-sonner-toast]").filter({ hasText: "invitation has expired" }),
+      ).toBeVisible();
+    })(),
+    shareFreshLink(dm, origin),
+  ]);
+  phase("reopened");
+  const freshLink = new URL(await dm.evaluate(() => window.invitationForTest));
+  expect(freshLink.searchParams.get("session")).toBeTruthy();
+});
+
 test("campaign-choice", async ({ devices, baseURL: origin }, testInfo) => {
   const desktop = devices.page;
   const { other: phone } = await signedInDevices(devices, origin);
@@ -1047,7 +1079,7 @@ test("campaign-choice", async ({ devices, baseURL: origin }, testInfo) => {
   const visit = (p, path) => navigateAccountScenario(p, origin, path);
   await phone.setViewportSize({ width: 390, height: 844 });
   const members = async () => {
-    const response = await desktop.context().request.get(`${origin}/api/account/library`);
+    const response = await getWithReset(desktop.context().request, `${origin}/api/account/library`);
     expect(response.ok()).toBeTruthy();
     return (await response.json()).members;
   };
@@ -1549,6 +1581,14 @@ test("shared-recovery", async ({ devices, baseURL: origin }, testInfo) => {
   });
   await page.setViewportSize({ width: 390, height: 900 });
   await page.getByRole("button", { name: "Delete shared campaign", exact: true }).click();
+  // Deleting first offers a downloaded copy of the campaign (owner decision 2026-10-28), in the
+  // device backup format Import reads.
+  const campaignDownload = page.waitForEvent("download");
+  const offered = await answerThemedDialog(page);
+  assert.match(offered, /safest long-term copy/);
+  const campaignFile = JSON.parse(await readFile(await (await campaignDownload).path(), "utf8"));
+  assert.equal(campaignFile.kind, "quire");
+  assert.equal(campaignFile.campaignRecovery, undefined);
   await answerThemedDialog(page, { value: member.code });
   await expect(
     page.getByRole("status").filter({ hasText: "Shared campaign deleted" }),
@@ -1560,7 +1600,7 @@ test("shared-recovery", async ({ devices, baseURL: origin }, testInfo) => {
   await page.waitForURL((url) => url.pathname === "/");
   await expect(page.getByRole("heading", { name: "Desk", exact: true, level: 1 })).toBeVisible();
   await expect(page.locator(".loot-opening")).toHaveCount(0);
-  const libraryResponse = await page.context().request.get(origin + "/api/account/library");
+  const libraryResponse = await getWithReset(page.context().request, origin + "/api/account/library");
   expect(libraryResponse.ok()).toBeTruthy();
   const library = await libraryResponse.json();
   const restored = library.members.find((m) => m.has_recovery);
@@ -1599,4 +1639,63 @@ test("shared-recovery", async ({ devices, baseURL: origin }, testInfo) => {
     fullPage: true,
   });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+});
+
+// Online backups per campaign (owner decision 2026-10-28): the Backups section states the limit
+// and offers Download a copy; once the open campaign has 3 online backups it names the one the
+// next save replaces, with Download it first, and Save asks before replacing it.
+test("backup-limit", async ({ devices, baseURL: origin }, testInfo) => {
+  const { page } = devices;
+  await accountPost(devices.context, origin, "auth/sign-up/email", credentials());
+  await visitPage(page, origin, "/account");
+  await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  await prepareDmFixture(page, origin, { useAccountLink: true });
+  await navigateAccountScenario(page, origin, "/account");
+  await page.getByRole("tab", { name: "Backups", exact: true }).click();
+  const note = page.getByTestId("backup-limit-note");
+  await expect(note).toContainText("Online backups are limited to 3 per campaign");
+  await expect(note).toContainText("has not downloaded");
+  const restoreButtons = page.getByRole("button", { name: "Restore as new", exact: true });
+  for (let saved = 1; saved <= 3; saved++) {
+    await expect(page.getByTestId("backup-rotation-notice")).toHaveCount(0);
+    await page.getByRole("button", { name: "Save current campaign", exact: true }).click();
+    await expect(restoreButtons).toHaveCount(saved);
+  }
+  const rotation = page.getByTestId("backup-rotation-notice");
+  await expect(rotation).toContainText("This replaces your oldest online backup of");
+  await expect(page.locator(".portal-backup-tag")).toHaveCount(1);
+  for (const [width, name] of [
+    [320, "backup-limit-320.png"],
+    [1280, "backup-limit-desktop.png"],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(rotation).toBeVisible();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `no sideways scroll at ${width}px`);
+    await page.screenshot({ path: testInfo.outputPath(name), fullPage: true });
+  }
+  // Download it first saves the backup that would be replaced, in the format Import reads.
+  const firstDownload = page.waitForEvent("download");
+  await rotation.getByRole("button", { name: "Download it first", exact: true }).click();
+  const oldest = JSON.parse(await readFile(await (await firstDownload).path(), "utf8"));
+  assert.equal(oldest.kind, "quire");
+  // Download a copy saves the open campaign and updates the reminder.
+  const copyDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download a copy", exact: true }).click();
+  const copy = JSON.parse(await readFile(await (await copyDownload).path(), "utf8"));
+  assert.equal(copy.kind, "quire");
+  await expect(note).toContainText("This device last downloaded");
+  // Saving again asks first, then replaces only the oldest: still 3 online backups.
+  await page.getByRole("button", { name: "Save current campaign", exact: true }).click();
+  const asked = await answerThemedDialog(page, { accept: false });
+  assert.match(asked, /This replaces your oldest online backup of/);
+  await expect(restoreButtons).toHaveCount(3);
+  await page.getByRole("button", { name: "Save current campaign", exact: true }).click();
+  await answerThemedDialog(page);
+  await expect(page.getByRole("status").filter({ hasText: "It replaced" })).toBeVisible();
+  await expect(restoreButtons).toHaveCount(3);
+  const library = await (await getWithReset(page.context().request, origin + "/api/account/library")).json();
+  assert.equal(library.backups.length, 3);
+  assert.equal(new Set(library.backups.map((b) => b.campaign_key)).size, 1, "one campaign");
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.screenshot({ path: testInfo.outputPath("backup-limit-after-320.png"), fullPage: true });
 });

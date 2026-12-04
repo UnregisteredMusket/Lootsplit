@@ -13,6 +13,27 @@ export type Resource = {
 
 export const resources: Resource[] = [
   {
+    name: "3D dice: dice-box-threejs, three.js and cannon-es",
+    description:
+      "The 3D dice thrown for character rolls use @3d-dice/dice-box-threejs by Frank Ali (based on Major's 3D Dice by MajorVictory, itself based on Teall's online 3D dice roller), rendered with three.js and simulated with cannon-es. Dice are forced to land on the result Lootsplitter already recorded. Only the code is used: the dice colours are Lootsplitter's own, and no third-party textures or sounds are bundled.",
+    license:
+      "dice-box-threejs MIT; Major's 3D Dice released into the public domain (Unlicense); three.js MIT; cannon-es MIT.",
+    links: [
+      { label: "dice-box-threejs", url: "https://github.com/3d-dice/dice-box-threejs" },
+      { label: "Major's 3D Dice", url: "https://github.com/MajorVictory/3DDiceRoller" },
+      { label: "Teall's 3D dice roller", url: "http://www.teall.info/2014/01/online-3d-dice-roller.html" },
+      { label: "three.js", url: "https://github.com/mrdoob/three.js" },
+      { label: "cannon-es", url: "https://github.com/pmndrs/cannon-es" },
+    ],
+  },
+  {
+    name: "Capacitor Haptics",
+    description:
+      "The Android app's short tick when the map actions wheel opens, and when a finger moves onto a slice, uses the Capacitor Haptics plugin by Ionic. The website keeps the browser's own vibrate call.",
+    license: "MIT.",
+    links: [{ label: "@capacitor/haptics", url: "https://github.com/ionic-team/capacitor-plugins/tree/main/haptics" }],
+  },
+  {
     name: "Android home-screen widget platform references",
     kind: "reference",
     description:
@@ -308,7 +329,7 @@ export const resources: Resource[] = [
   },
   ...["5.1", "5.2"].map((version) => ({
     name: `System Reference Document ${version}`,
-    description: `This work includes material from the System Reference Document ${version} (“SRD ${version}”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD ${version} is licensed under the Creative Commons Attribution 4.0 International License. Retrieved through Open5e; formatting adapted. Prices and categories may be customized in Lootsplitter.${version === "5.2" ? " Service price presets (spellcasting services and their material components, including Identify, lodging and meals, spell scroll scribing, potion brewing, the crafting rule used for tailoring, and hireling wages, also used as the price of a training day, the messenger rate per mile for courier letters, and stabling and feed) are taken from SRD 5.2.1, the current release of SRD 5.2, and may be customized. A fence's 30% buy rate and a bank's starting loan terms are house defaults, not SRD rules." : " SRD 5.1 service price presets (spellcasting services, including Identify, lodging and food per day, the crafting pace for brews and clothes, clothing prices and weights, and hireling wages, also used as the price of a training day, the messenger rate per mile for courier letters, stabling and feed, and the coach fare per mile between towns, which the SRD 5.2.1 preset also uses) are taken from SRD 5.1 and may be customized."}`,
+    description: `This work includes material from the System Reference Document ${version} (“SRD ${version}”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD ${version} is licensed under the Creative Commons Attribution 4.0 International License. Retrieved through Open5e; formatting adapted. Prices and categories may be customized in Lootsplitter.${version === "5.2" ? " Service price presets (spellcasting services and their material components, including Identify, lodging and meals, spell scroll scribing, potion brewing, the crafting rule used for tailoring, and hireling wages, also used as the price of a training day, the messenger rate per mile for courier letters, and stabling and feed) are taken from SRD 5.2.1, the current release of SRD 5.2, and may be customized. A fence's 30% buy rate and a bank's starting loan terms are house defaults, not SRD rules. The experience-point thresholds behind Ready to level up are the SRD 5.2.1 Character Advancement table, and the XP an encounter suggests for a creature without its own XP value comes from the SRD 5.2.1 Experience Points by Challenge Rating table. The advisory wealth-by-level note in Economy health uses the gold of the SRD 5.2.1 Starting at Higher Levels table (Starting Equipment), the average of its dice, without its magic items." : " SRD 5.1 service price presets (spellcasting services, including Identify, lodging and food per day, the crafting pace for brews and clothes, clothing prices and weights, and hireling wages, also used as the price of a training day, the messenger rate per mile for courier letters, stabling and feed, and the coach fare per mile between towns, which the SRD 5.2.1 preset also uses) are taken from SRD 5.1 and may be customized."}`,
     links: [
       { label: "Original SRD", url: "https://www.dndbeyond.com/srd" },
       { label: "CC BY 4.0 license", url: "https://creativecommons.org/licenses/by/4.0/legalcode" },

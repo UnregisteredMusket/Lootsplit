@@ -1,4 +1,6 @@
+import { historyWindow } from "./history-window.ts";
 import { shopScheduleSchema } from "./shop-schedule.ts";
+import { MAX_MERCHANT_PURSE } from "./merchant.ts";
 import { characterPermissionsSchema } from "../characters/permissions.mjs";
 import { z } from "zod";
 import { artworkSchema } from "./artwork.ts";
@@ -12,6 +14,14 @@ import { custodySchema, estateKey } from "./estate-schema.ts";
 import { tradeLedgerLinkSchema } from "./trade-economy-schema.ts";
 import { lootLedgerSchema, lootPoolMarkerSchema } from "./loot-claims-schema.ts";
 import { awardTagSchema } from "./award-tag.ts";
+import { presentedHolding, unidentifiedSchema } from "./item-identity.ts";
+import {
+  attunementLimitSchema,
+  attunementProblem,
+  purseAttunementProblem,
+  requiresAttunementSchema,
+} from "./attunement.ts";
+import { holdingUsesSchema, usesProblem } from "./item-uses.ts";
 const id = z.string().min(1);
 const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 export const coinsSchema = z
@@ -34,6 +44,7 @@ const purse = z.object({
   portrait: artworkSchema.optional(),
   coins: coinsSchema,
   control: z.enum(["player", "npc"]).optional(),
+  attunementLimit: attunementLimitSchema.optional(),
 });
 export const holdingSchema = z.object({
   valueSource: z.literal("player").optional(),
@@ -51,6 +62,10 @@ export const holdingSchema = z.object({
   weight: z.number().min(0).max(9999).optional(),
   equipped: z.boolean().optional(),
   pool: lootPoolMarkerSchema.optional(),
+  unidentified: unidentifiedSchema.optional(),
+  requiresAttunement: requiresAttunementSchema.optional(),
+  attuned: z.literal(true).optional(),
+  uses: holdingUsesSchema.optional(),
 });
 
 const shop = z.object({
@@ -60,6 +75,11 @@ const shop = z.object({
   schedule: shopScheduleSchema.optional(),
   acceptedCategories: z.array(z.string().max(80)).max(20).optional(),
   acceptAnyCategory: z.boolean().optional(),
+  merchantPurse: z.number().int().min(0).max(MAX_MERCHANT_PURSE).optional(),
+  merchantPurseRefill: z.number().int().min(0).max(MAX_MERCHANT_PURSE).optional(),
+  showPurse: z.boolean().optional(),
+  purchaseLimit: amount.optional(),
+  offListPercent: z.number().int().min(0).max(100).optional(),
   id,
   closed: z.boolean().optional(),
   image: artworkSchema.optional(),
@@ -97,6 +117,7 @@ const ledger = z.object({
     .optional(),
   loot: lootLedgerSchema.optional(),
   award: awardTagSchema.optional(),
+  hiddenShop: z.literal(true).optional(),
   transactionType: z
     .enum(["transfer", "purchase", "sale", "loan", "payment", "adjustment", "void"])
     .optional(),
@@ -116,7 +137,13 @@ export function validateEconomyRows(value: {
 }): void {
   const schemas = { purses: purse, holdings: holdingSchema, shops: shop, stock, ledger };
   for (const key of Object.keys(schemas) as (keyof typeof schemas)[]) {
-    const rows = value[key];
+    // History on demand (Worker command batches only, history-window.ts): the older lines of a
+    // windowed ledger are stored, immutable pages that were validated when they were added, so
+    // the loaded lines are validated here, and IDs added since are recorded for the Worker to check
+    // against the stored pages before it writes (a duplicate there reruns the batch on the whole
+    // ledger, where this check refuses it exactly as before).
+    const window = historyWindow(value[key]);
+    const rows = window ? window.tail : value[key];
     if (!z.array(schemas[key]).safeParse(rows).success)
       throw new Error(
         `The ${key} contain invalid or missing data. The current campaign was not changed.`,
@@ -124,8 +151,21 @@ export function validateEconomyRows(value: {
     const ids = (rows as { id: string }[]).map((row) => row.id);
     if (new Set(ids).size !== ids.length)
       throw new Error(`The ${key} contain duplicate IDs. The current campaign was not changed.`);
+    if (window) for (const id of ids) if (!window.initialIds.has(id)) window.pendingIds.add(id);
     if (key === "holdings" && (rows as import("./types.ts").Holding[]).some(holding => holding.deed && (holding.kind !== "property" || holding.deed.ownerId !== holding.purseId)))
       throw Error("A deed must belong to its property owner. The current campaign was not changed.");
+    if (key === "holdings" && (rows as import("./types.ts").Holding[]).some((h) => h.unidentified && (h.kind !== "item" || h.deed || h.property || h.service)))
+      throw Error("Only an item can be unidentified. The current campaign was not changed.");
+    if (key === "holdings")
+      for (const holding of rows as import("./types.ts").Holding[]) {
+        const problem = usesProblem(holding) ?? attunementProblem(holding);
+        if (problem) throw Error(`${presentedHolding(holding).name}: ${problem} The current campaign was not changed.`);
+      }
+    if (key === "purses")
+      for (const purse of rows as import("./types.ts").Purse[]) {
+        const problem = purseAttunementProblem(purse);
+        if (problem) throw Error(`${purse.name}: ${problem} The current campaign was not changed.`);
+      }
   }
 }
 

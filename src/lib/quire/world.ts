@@ -17,10 +17,16 @@ import { advanceSessionTime } from "./session-time.ts";
 import { applyCharacterPosition } from "./character-position.ts";
 import { readFleet } from "./ships-schema.ts";
 import { legacyServiceKinds, serviceKinds } from "./services-schema.ts";
-import { applyTabletopCommand, validateTabletop, readTabletopSession } from "./tabletop.ts";
+import { applyMoveRequestCommand, MOVE_REQUEST_KINDS, type MoveRequestCommand } from "./move-requests.ts";
+import { applyZoneCommand, ZONE_COMMAND_KINDS, type ZoneCommand } from "./zone-commands.ts";
+import { applyTabletopCommand, applyTokenFollow, keepMovement, validateTabletop, readTabletopSession, type TabletopExecution } from "./tabletop.ts";
 import { tabletopCommands, type TabletopCommand } from "./tabletop-schema.ts";
+import { tokenInsideGrid } from "./tabletop-geometry.ts";
 import { fogSnapshotMap, legacyDiagonals, legacyTabletopMap, legacyTabletopToken, previousTabletopMap, withoutMapScale, withoutPlacementStyles } from "./tabletop-protocol.ts";
 import { compactTabletopHistory } from "./fog-history.ts";
+import { snapshotText } from "./item-identity.ts";
+import { itemDetailsFor } from "./item-details.ts";
+import { markupDisplay } from "./market-markup.ts";
 import { actingGroups, groupPlace, groupRefs, MAIN_GROUP, resolveGroup } from "./party-groups.ts";
 import { applyGroupMapPosition } from "./party-groups-command.ts";
 import { validatePartyGroups } from "./party-groups-validation.ts";
@@ -37,7 +43,7 @@ export function npcAvailableHere(
 ) {
   const market = readMarketLocations(table.journal?.market);
   const s = table.journal?.world?.characterPositions?.find((s) => s.purseId === npc.id);
-  if (!npc.visible || !(s?.visible ?? true)) return false;
+  if (!npcVisible(npc, table)) return false;
   if (s?.inParty) return groups.includes(resolveGroup(table, s.groupId));
   return groups.some((g) => {
     const here = groupPlace(table, g).locationId;
@@ -45,10 +51,40 @@ export function npcAvailableHere(
   });
 }
 export { shopVisible, shopAsking } from "./vendors.ts";
+/** The NPC and its placement are both visible to players. */
+function npcVisible(npc: Npc, table: Pick<CloudTable, "journal">) {
+  const s = table.journal?.world?.characterPositions?.find((s) => s.purseId === npc.id);
+  return npc.visible && (s?.visible ?? true);
+}
+/**
+ * A player gets one refusal whatever the reason an NPC can't be reached: its ID doesn't exist, it
+ * is hidden or it is elsewhere, so a guessed ID can't confirm a hidden NPC (privacy review of
+ * PR 479). The DM keeps the detailed reasons.
+ */
+const NPC_NOT_HERE = "This NPC is not available at the current location.";
+const NPC_NO_BARTER = "This NPC is not available for bartering at the current location.";
 export function npcController(npc: Npc, seat: Pick<CloudSeat, "role" | "purseIds">) {
   return (
     seat.role === "dm" || (!!npc.controllerPurseId && seat.purseIds.includes(npc.controllerPurseId))
   );
+}
+/**
+ * An imported NPC's ID (audit 2026-11-10, B3): a hash of the import command's ID, the NPC's
+ * position and the reviewed document (which players never see), so one visible NPC's ID gives
+ * no way to the others'. The same command always gives the same IDs. NPCs imported before keep
+ * their `<command>-npc-<n>` IDs.
+ */
+export function importedNpcId(commandId: string, index: number, document: unknown) {
+  const text = canonicalJson({ commandId, index, document });
+  const lanes = [0x811c9dc5, 0x01000193 ^ text.length, 0x9e3779b9, 0x85ebca6b];
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    lanes[0] = Math.imul(lanes[0] ^ c, 0x01000193) >>> 0;
+    lanes[1] = Math.imul(lanes[1] ^ (c + i), 0x01000193) >>> 0;
+    lanes[2] = Math.imul(lanes[2] ^ c, 0x5bd1e995) >>> 0;
+    lanes[3] = Math.imul((lanes[3] ^ c) + i, 0x27d4eb2d) >>> 0;
+  }
+  return "npc-" + lanes.map((x) => x.toString(16).padStart(8, "0")).join("");
 }
 export function worldImportFingerprint(t: CloudTable) {
   return canonicalJson({
@@ -142,7 +178,7 @@ export function validateWorld(t: CloudTable, projected = false) {
       "combat entity",
     );
     for (const token of map.tokens ?? []) {
-      if (!map.grid || token.column >= map.grid.columns || token.row >= map.grid.rows)
+      if (!map.grid || !tokenInsideGrid(map.grid, token))
         throw Error("Combat tokens must fit inside the configured grid.");
       if (
         !projected &&
@@ -270,28 +306,34 @@ export function recognizedAnchors(
 function participant(t: CloudTable, seat: CloudSeat, id: string) {
   const npc = readWorld(t.journal?.world).npcs.find((n) => n.id === id);
   const p = t.purses.find((p) => p.id === id);
-  if (!p) throw Error("This trade account no longer exists.");
+  const notYours = "Only this participant or the DM can decide their side of the trade.";
+  // A player is told an unknown ID the same as someone else's (hidden NPC included).
+  if (!p) throw Error(seat.role === "dm" ? "This trade account no longer exists." : notYours);
   if (npc ? !npcController(npc, seat) : seat.role !== "dm" && !seat.purseIds.includes(id))
-    throw Error("Only this participant or the DM can decide their side of the trade.");
+    throw Error(notYours);
   return p;
 }
 /** Rechecks both sides of a barter: participants, NPC presence, exact lots, custody and deeds. */
 export function barterEligible(t: CloudTable, trade: Pick<Trade, "left" | "right">) {
   eligible(t, trade);
 }
-function eligible(t: CloudTable, trade: Pick<Trade, "left" | "right">) {
+/** `seat`: who makes the offer; a player is told an unknown account the same as an absent NPC. */
+function eligible(t: CloudTable, trade: Pick<Trade, "left" | "right">, seat?: Pick<CloudSeat, "role">) {
   const w = readWorld(t.journal?.world);
   for (const side of [trade.left, trade.right]) {
     if (!t.purses.some((p) => p.id === side.purseId))
-      throw Error("Trade account no longer exists.");
+      throw Error(seat && seat.role !== "dm" ? NPC_NO_BARTER : "Trade account no longer exists.");
     const npc = w.npcs.find((n) => n.id === side.purseId);
     // Split the party: the NPC must be where the other participant's group is.
     const other = side === trade.left ? trade.right : trade.left;
     if (npc && (!npc.barterAllowed || !npcAvailableHere(npc, t, actingGroups(t, other.purseId))))
-      throw Error("This NPC is not available for bartering at the current location.");
+      throw Error(NPC_NO_BARTER);
     for (const item of side.items) {
       const h = t.holdings.find((h) => h.id === item.holdingId && h.purseId === side.purseId);
-      if (!h || canonicalJson(h) !== item.before || h.quantity < item.quantity)
+      // Item identification: a player offered the item as presented (item-identity.ts).
+      // Item identification: an unidentified item is offered in its presented form only, by
+      // anyone, so an offer can't test a guess at the true item.
+      if (!h || (h.unidentified ? snapshotText(h) : canonicalJson(h)) !== item.before || h.quantity < item.quantity)
         throw Error("An offered lot changed. Review a fresh offer before accepting.");
       assertCarried(h);
       if (h.service) throw Error("Services cannot be transferred.");
@@ -363,11 +405,23 @@ export function settleExchange(
   moveItems(t, leftSide, right.id, receipt + "-left", at);
   moveItems(t, rightSide, left.id, receipt + "-right", at);
 }
-export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldCommand, at: number) {
+export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldCommand, at: number, execution: TabletopExecution = {}) {
   const journal = t.journal!,
     w = (journal.world = readWorld(journal.world));
   if (tabletopCommands.some(schema => schema.shape.kind.value === cmd.kind)) {
-    applyTabletopCommand(t, seat, cmd as TabletopCommand, at);
+    applyTabletopCommand(t, seat, cmd as TabletopCommand, at, execution);
+    return;
+  }
+  if (cmd.kind === "map-token-follow") {
+    applyTokenFollow(t, seat, cmd, at, false, execution);
+    return;
+  }
+  if (MOVE_REQUEST_KINDS.has(cmd.kind)) {
+    applyMoveRequestCommand(t, seat, cmd as MoveRequestCommand, at, execution);
+    return;
+  }
+  if (ZONE_COMMAND_KINDS.has(cmd.kind)) {
+    applyZoneCommand(t, seat, cmd as ZoneCommand, at, execution);
     return;
   }
   if (applyCharacterPosition(t, seat, cmd, at)) return;
@@ -473,12 +527,7 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
         if (crew.kind === "character" && aboard.has(crew.entityId!)) {
           crew.column += cmd.token.column - current.column;
           crew.row += cmd.token.row - current.row;
-          if (
-            crew.column < 0 ||
-            crew.row < 0 ||
-            crew.column >= cmd.grid.columns ||
-            crew.row >= cmd.grid.rows
-          )
+          if (!tokenInsideGrid(cmd.grid, crew))
             throw Error("Moving this ship would place an aboard character outside the grid.");
         }
     }
@@ -488,6 +537,57 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
     ];
     if (map.tabletop && map.tabletop.vision !== "off") map.tabletop.revision++;
     event("Combat map tokens updated");
+  } else if (cmd.kind === "map-tokens-place") {
+    dm();
+    if (!cmd.place.length && !cmd.remove?.length) throw Error("Choose tokens to place.");
+    const map = w.maps.find((m) => m.id === cmd.mapId);
+    if (!map || !same(map.grid, cmd.grid)) throw Error("The combat grid changed. Reload before placing tokens.");
+    if (new Set(cmd.place.map((p) => p.tokenId)).size !== cmd.place.length)
+      throw Error("Place each token only once.");
+    // Removals first (Send to map / Move party to), so a token can change maps in one action.
+    for (const r of cmd.remove ?? []) {
+      const from = w.maps.find((m) => m.id === r.mapId);
+      if (!from || !same(from.grid, r.grid)) throw Error("A map's combat grid changed. Reload before moving tokens.");
+      const current = from.tokens?.find((t) => t.id === r.tokenId);
+      if (!current || !same(current, r.before))
+        throw Error("A token moved or changed. Refresh before placing.");
+      from.tokens = from.tokens!.filter((t) => t.id !== r.tokenId);
+      if (from.tabletop && from.tabletop.vision !== "off") from.tabletop.revision++;
+    }
+    const next = [...(map.tokens ?? [])];
+    for (const p of cmd.place) {
+      if (p.token.id !== p.tokenId) throw Error("Token identity cannot change.");
+      const index = next.findIndex((t) => t.id === p.tokenId);
+      const current = index >= 0 ? next[index] : null;
+      if (!same(current, p.before)) throw Error("A token moved or changed. Refresh before placing.");
+      if (current && (current.kind !== p.token.kind || current.entityId !== p.token.entityId))
+        throw Error("Token identity cannot change.");
+      if (index >= 0) next[index] = p.token;
+      else next.push(p.token);
+    }
+    map.tokens = next;
+    if (map.tabletop && map.tabletop.vision !== "off") map.tabletop.revision++;
+    // Generic, like "Combat map tokens updated": players see every event without a purse, so it
+    // never names a map or counts tokens they may not see (privacy review, 2026-10-29).
+    event("Map tokens updated");
+  } else if (cmd.kind === "map-tokens-edit") {
+    dm();
+    const map = w.maps.find((m) => m.id === cmd.mapId);
+    if (!map) throw Error("This map is unavailable.");
+    if (new Set(cmd.edits.map((e) => e.tokenId)).size !== cmd.edits.length)
+      throw Error("Choose each token only once.");
+    const next = [...(map.tokens ?? [])];
+    for (const e of cmd.edits) {
+      const index = next.findIndex((t) => t.id === e.tokenId);
+      if (index < 0 || !same(next[index], e.before))
+        throw Error("A token moved or changed. Refresh before changing it.");
+      if (e.token.id !== e.tokenId || e.token.kind !== e.before.kind || e.token.entityId !== e.before.entityId)
+        throw Error("Token identity cannot change.");
+      next[index] = e.token;
+    }
+    map.tokens = next;
+    if (map.tabletop && map.tabletop.vision !== "off") map.tabletop.revision++;
+    event("Map tokens updated");
   } else if (cmd.kind === "map-save") {
     dm();
     const current = w.maps.find((m) => m.id === cmd.mapId) ?? null;
@@ -553,6 +653,8 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
       if (w.tabletop.activeMapId === cmd.mapId) w.tabletop.activeMapId = null;
       if (w.tabletop.camera?.mapId === cmd.mapId) w.tabletop.camera = null;
     }
+    // Player movement (protocol 15): a save without the movement choice keeps the stored one.
+    if (cmd.map) keepMovement(cmd.map, current?.tabletop);
     w.maps = w.maps.filter((m) => m.id !== cmd.mapId);
     if (cmd.map) w.maps.push(cmd.map);
     event(cmd.map ? "Campaign map saved" : "Campaign map removed");
@@ -577,7 +679,7 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
       throw Error("Locations or NPCs changed. Review a fresh import.");
     cmd.document.npcs.forEach((n, i) => {
       const { copper, inventory, ...config } = n;
-      addNpc({ ...config, id: `${cmd.id}-npc-${i}` }, copper, inventory);
+      addNpc({ ...config, id: importedNpcId(cmd.id, i, cmd.document) }, copper, inventory);
     });
     event(`Imported ${cmd.document.npcs.length} non-party NPCs.`);
   } else if (cmd.kind === "npc-save") {
@@ -653,7 +755,8 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
     dm();
     if (!w.npcs.some((n) => n.id === cmd.npcId)) throw Error("NPC no longer exists.");
     if (cmd.kind === "npc-item")
-      t.holdings.push({ ...cmd.item, id: cmd.id + "-item", purseId: cmd.npcId, kind: "item" });
+      // Charges, attunement and the presented record in this same command (item-details.ts).
+      t.holdings.push({ ...cmd.item, ...itemDetailsFor(cmd.item), id: cmd.id + "-item", purseId: cmd.npcId, kind: "item" });
     else {
       const h = t.holdings.find(
         (h) => h.id === cmd.holdingId && h.purseId === cmd.npcId && h.kind === "item",
@@ -666,7 +769,9 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
     event("NPC inventory updated.");
   } else if (cmd.kind === "npc-message") {
     const npc = w.npcs.find((n) => n.id === cmd.npcId);
-    if (!npc) throw Error("NPC no longer exists.");
+    if (!npc) throw Error(seat.role === "dm" ? "NPC no longer exists." : NPC_NOT_HERE);
+    // Before any check of the character, so its answer can't tell a hidden NPC from a guess.
+    if (seat.role !== "dm" && !npcVisible(npc, t)) throw Error(NPC_NOT_HERE);
     if (!t.purses.some((p) => p.id === cmd.purseId && p.kind === "character" && !p.nonParty))
       throw Error("Choose an existing party character.");
     if (cmd.asNpc) {
@@ -676,8 +781,7 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
       if (t.purses.find((p) => p.id === cmd.purseId)?.nonParty)
         throw Error("Choose a party character.");
     }
-    if (!npcAvailableHere(npc, t, actingGroups(t, cmd.purseId)))
-      throw Error("This NPC is not available at the current location.");
+    if (!npcAvailableHere(npc, t, actingGroups(t, cmd.purseId))) throw Error(NPC_NOT_HERE);
     const conversationId = `${npc.id}:${cmd.purseId}`;
     let c = w.conversations.find((c) => c.id === conversationId);
     if (!c) {
@@ -712,6 +816,8 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
       const other = cmd.actorId === cmd.left.purseId ? cmd.right : cmd.left,
         prior =
           existing && (cmd.actorId === existing.left.purseId ? existing.right : existing.left);
+      // Before the inventory check, so quoting goods can't tell a guessed ID from a hidden NPC.
+      if (!t.purses.some((p) => p.id === other.purseId)) throw Error(NPC_NO_BARTER);
       // A request may quote visible NPC goods or the previously disclosed offer, never private guessed inventory.
       if (
         !w.npcs.some((n) => n.id === other.purseId) &&
@@ -721,7 +827,7 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
       )
         throw Error("Ask the other player to add their own inventory in a counteroffer.");
     }
-    eligible(t, cmd);
+    eligible(t, cmd, seat);
     if (!cmd.left.copper && !cmd.right.copper && !cmd.left.items.length && !cmd.right.items.length)
       throw Error("Offer at least one item, property or some coins.");
     const offer: Trade = {
@@ -762,6 +868,13 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
     if (cmd.visible) w.companionFundsVisible = true;
     else delete w.companionFundsVisible;
     event(`Party companion NPC funds ${cmd.visible ? "shown to the party" : "kept private"}`);
+  } else if (cmd.kind === "black-market-markup") {
+    dm();
+    if (markupDisplay(journal) !== cmd.before)
+      throw Error("Black-market markup display changed. Refresh before changing it.");
+    if (cmd.display === "percentages") journal.blackMarketMarkup = "percentages";
+    else delete journal.blackMarketMarkup;
+    event(`Players see black-market markup as ${cmd.display === "percentages" ? "percentages" : "descriptions"}`);
   } else if (cmd.kind === "shop-black-market") {
     dm();
     const shop = t.shops.find((s) => s.id === cmd.shopId);

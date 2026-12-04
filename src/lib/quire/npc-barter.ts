@@ -1,9 +1,11 @@
 import { assertNotPooled } from "./custody.ts";
 import type { CloudSeat, CloudTable } from "./cloud.ts";
 import type { Holding } from "./types.ts";
+import { knownUnitCopper, presentedHolding } from "./item-identity.ts";
 import { readWorld, type Npc } from "./world-schema.ts";
 import { readFinance } from "./finance.ts";
 import { toCopper, formatCopper } from "./money.ts";
+import { sweetenCopper } from "./price-breakdown.ts";
 import { barterEligible, npcAvailableHere, settleExchange } from "./world.ts";
 import { actingGroups } from "./party-groups.ts";
 import { characterSheet } from "../characters/campaign-sheet.mjs";
@@ -239,6 +241,8 @@ export function publicQuote(q: BarterQuote): PublicBarterQuote {
  * The authoritative quote. Throws for an offer that cannot be made at all.
  * `values` are DM per-deal valuations (copper per unit) for goods without a reference price.
  */
+/** The one refusal a player gets for an NPC that is unknown, hidden or not here. */
+const NPC_GONE = "This NPC is no longer here.";
 export function quoteNpcBarter(
   t: CloudTable,
   seat: Pick<CloudSeat, "role" | "id" | "userId">,
@@ -249,9 +253,10 @@ export function quoteNpcBarter(
   const state = readNpcBarter(world);
   const rules = state.rules;
   const npc = world.npcs.find((n) => n.id === input.npcId);
-  if (!npc) throw Error("This NPC is no longer here.");
+  // A player learns nothing about an NPC they cannot see (audit 2026-11-10, B3): presence first,
+  // with one generic refusal, before any reason that names the NPC.
+  if (!npc || (seat.role !== "dm" && !npcAvailableHere(npc, t, actingGroups(t, input.purseId)))) throw Error(NPC_GONE);
   if (!npcAnswersBarter(npc)) throw Error(`${npc.name} doesn't trade on their own. Use Trading & Barter.`);
-  if (seat.role !== "dm" && !npcAvailableHere(npc, t, actingGroups(t, input.purseId))) throw Error(`${npc.name} isn't here right now.`);
   const character = t.purses.find((p) => p.id === input.purseId);
   if (!character || character.kind !== "character" || character.nonParty || character.control === "npc")
     throw Error("Choose one of the party's characters.");
@@ -268,8 +273,11 @@ export function quoteNpcBarter(
     unreferenced: string[] = [];
   let given = input.ask.copper;
   for (const item of input.ask.items) {
-    const h = t.holdings.find((h) => h.id === item.holdingId && h.purseId === npc.id);
-    if (!h) throw Error("An item you asked for is no longer available. Review the offer.");
+    const found = t.holdings.find((h) => h.id === item.holdingId && h.purseId === npc.id);
+    if (!found) throw Error("An item you asked for is no longer available. Review the offer.");
+    // Item identification: an unidentified item counts at its presented value; none is unknown.
+    const h = presentedHolding(found);
+    if (knownUnitCopper(h) === null) unreferenced.push(h.name);
     given += h.unitCopper * item.quantity;
   }
   // Units of each good already received from the party in the window count toward the cap.
@@ -287,15 +295,16 @@ export function quoteNpcBarter(
   let received = input.give.copper;
   const wants = npc.barter?.wants;
   for (const item of input.give.items) {
-    const h = t.holdings.find((h) => h.id === item.holdingId && h.purseId === input.purseId);
-    if (!h) throw Error("An item you offered is no longer in your inventory. Review the offer.");
+    const found = t.holdings.find((h) => h.id === item.holdingId && h.purseId === input.purseId);
+    if (!found) throw Error("An item you offered is no longer in your inventory. Review the offer.");
+    const h = presentedHolding(found);
     assertNotPooled(h);
     if (wants && !wants.includes(h.category ?? "")) {
       unwanted.push(h.name);
       continue;
     }
     const override = options.values?.find((v) => v.holdingId === h.id);
-    if (h.valueSource === "player" && !override) {
+    if ((h.valueSource === "player" || knownUnitCopper(h) === null) && !override) {
       unreferenced.push(h.name);
       continue;
     }
@@ -346,8 +355,7 @@ export function quoteNpcBarter(
   else if (ratio < rules.refusePercent * 10) kind = "refuse";
   else kind = "check";
   if (unwanted.length) reasons.push(`${npc.name} shows no interest in ${unwanted.join(", ")}.`);
-  const target = Math.ceil((given * rules.acceptPercent) / 100);
-  const addCopper = kind === "check" || kind === "refuse" ? Math.ceil(Math.max(0, target - received) / 10) * 10 : 0;
+  const addCopper = kind === "check" || kind === "refuse" ? sweetenCopper(given, received, rules.acceptPercent) : 0;
   return {
     mode: npcBarterMode(npc, rules),
     kind,
@@ -408,9 +416,11 @@ export function applyNpcBarterCommand(
   };
   const npcOf = (id: string) => {
     const npc = world.npcs.find((n) => n.id === id);
-    if (!npc) throw Error("This NPC is no longer here.");
+    if (!npc) throw Error(NPC_GONE);
     return npc;
   };
+  // The DM is told which NPC is away; a player gets the same text as for an unknown NPC.
+  const notHere = (npc: Npc) => (seat.role === "dm" ? `${npc.name} isn't here right now.` : NPC_GONE);
   let attemptPurse = "";
   const line = (npc: Npc, key: BarterLineKey, vars: Parameters<typeof fillLine>[1] = {}) => ({
     key,
@@ -480,7 +490,11 @@ export function applyNpcBarterCommand(
       throw Error("Only this character's player or the DM can make this offer.");
     if (state.attempts.some((a) => a.id === cmd.id)) throw Error("This offer was already made.");
     const npc = npcOf(cmd.npcId);
-    if (!npcAvailableHere(npc, t, actingGroups(t, cmd.purseId))) throw Error(`${npc.name} isn't here right now.`);
+    if (!npcAvailableHere(npc, t, actingGroups(t, cmd.purseId))) throw Error(notHere(npc));
+    // Before barterEligible, which tells a missing account from a hidden NPC (privacy review of
+    // PR 489): a guessed ID on either side gets this one answer.
+    if (cmd.give.purseId !== cmd.purseId || cmd.ask.purseId !== cmd.npcId)
+      throw Error("The offer's sides don't match this conversation.");
     barterEligible(t, { left: cmd.give, right: cmd.ask });
     const payer = t.purses.find((p) => p.id === cmd.purseId)!;
     if (toCopper(payer.coins) < cmd.give.copper) throw Error("You can't afford those coins right now.");
@@ -560,7 +574,7 @@ export function applyNpcBarterCommand(
       if (state.rules.cooldownMinutes > 0 && campaignMinute(t) > a.minute + state.rules.cooldownMinutes)
         throw Error("This counter-offer has lapsed. Make a fresh offer.");
       if (cmd.decision === "accept-counter") {
-        if (!npcAvailableHere(npc, t, actingGroups(t, a.purseId))) throw Error(`${npc.name} isn't here right now.`);
+        if (!npcAvailableHere(npc, t, actingGroups(t, a.purseId))) throw Error(notHere(npc));
         settle(a, cmd.id, a.counterCopper);
         a.lines.push(line(npc, "accept"));
       } else a.status = "declined";

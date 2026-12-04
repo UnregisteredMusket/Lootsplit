@@ -1,17 +1,13 @@
 import { useEffect, useId, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { HELP_GROUPS, topicMatches } from "@/lib/help/content";
-import { PLAYER_HELP_GROUPS } from "@/lib/help/player-content";
+import { topicMatches } from "@/lib/help/content";
+import { HELP_GUIDE_GROUPS } from "@/lib/help/guides";
 import { guideForHash, guideFromSearch, type HelpGuide } from "@/lib/help/guide-choice";
 import { useSeat, useSeatKnown } from "@/lib/quire/seat";
 import { AppLink } from "./app-link";
 import "./help-content.css";
 
-const GUIDE_SOURCES: Record<HelpGuide, typeof HELP_GROUPS> = {
-  // The player guide carries no DM setup links; only the shared install topics join it.
-  player: [...PLAYER_HELP_GROUPS, ...HELP_GROUPS.filter((g) => g.id === "install")],
-  dm: HELP_GROUPS,
-};
+const GUIDE_SOURCES = HELP_GUIDE_GROUPS;
 
 export function HelpContent({
   embedded = false,
@@ -28,9 +24,13 @@ export function HelpContent({
   // In the app the guide follows the seat; the public Help page defaults to the DM guide, and
   // `?guide=player|dm` (or a link to a player-only topic) picks one (W-3).
   const [embeddedChoice, setEmbeddedChoice] = useState<HelpGuide | null>(null);
+  // The public Help page is in the server HTML, which has no URL hash: a guide picked by the hash
+  // applies once the page is interactive, so the first render matches the server's.
+  const [interactive, setInteractive] = useState(false);
+  useEffect(() => setInteractive(true), []);
   const guide: HelpGuide | null = embedded
     ? (embeddedChoice ?? (known ? (seat.role === "player" ? "player" : "dm") : null))
-    : (searchGuide ?? guideForHash(hash, GUIDE_SOURCES) ?? "dm");
+    : (searchGuide ?? (interactive ? guideForHash(hash, GUIDE_SOURCES) : null) ?? "dm");
   function choose(next: HelpGuide) {
     if (next === guide) return;
     if (embedded) setEmbeddedChoice(next);
@@ -45,8 +45,6 @@ export function HelpContent({
   }
   const source = GUIDE_SOURCES[guide ?? "dm"];
   const [query, setQuery] = useState("");
-  const [interactive, setInteractive] = useState(false);
-  useEffect(() => setInteractive(true), []);
   const inputId = useId();
   const prefix = embedded ? "guide-" : "";
   useEffect(() => {

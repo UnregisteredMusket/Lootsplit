@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
+import { readStoredRoom } from "../cloudflare/room-storage.mjs";
 import test from "node:test";
 import { localAccountDb } from "./account-dev-db.mjs";
 import { openRoom, joinRoom, roomState, submitCommands, choosePace } from "../src/lib/quire/cloud.server.ts";
-import { readRoom, updateRoom, ROOM_BODY_LIMIT } from "../src/lib/quire/room-store.server.ts";
+import { readRoom, updateRoom, ROOM_BODY_LIMIT, ROOM_ROW_LIMIT } from "../src/lib/quire/room-store.server.ts";
 import { archiveSession } from "../src/lib/quire/session-records.ts";
 import { tradeFixture } from "../src/lib/quire/test-fixtures/trade-economy.ts";
 import { ROOM_SUBMIT_LIMITS, takeSubmitAllowance } from "../src/lib/quire/room-submit-limit.ts";
@@ -116,7 +117,8 @@ test("an old room with inline snapshots still loads, projects, and moves them ou
   const { dm, a, b } = await liveRoom();
   await submitCommands({ ...a, batchId: "legacy-chat", commands: [message("legacy-1", "a", "Legacy party line"), message("legacy-dm", "a", "Legacy DM line", "dm")] });
   // Write a pre-change room directly: the archived snapshot is inline in the room body.
-  const legacy = JSON.parse((await raw(dm.code)).body);
+  // Read through the storage API (assembled when sectioned); written back as one inline row.
+  const legacy = (await readStoredRoom(db, dm.code)).room;
   archiveSession(legacy.table, "legacy-session", "Legacy session");
   legacy.table.journal.reports[0].seatIds = legacy.seats.map((s) => s.id);
   legacy.revision++;
@@ -131,7 +133,7 @@ test("an old room with inline snapshots still loads, projects, and moves them ou
 
   // Lazy migration: the next ordinary write moves the snapshot out; nothing is lost.
   await submitCommands({ ...a, batchId: "legacy-next", commands: [message("legacy-2", "a", "Next line")] });
-  const migrated = await raw(dm.code);
+  const migrated = await readStoredRoom(db, dm.code);
   assert.equal(migrated.body.includes('"snapshot"'), false);
   assert.equal((await roomState(dm)).table.journal .reports [0].snapshot, before, "snapshot restored byte for byte");
   // And it still archives new sessions alongside the old one.
@@ -229,16 +231,18 @@ test("the size guard refuses an oversized room write, logs it to monitoring and 
   const { dm } = await liveRoom();
   const before = await raw(dm.code);
   const room = (await readRoom(dm.code));
-  room.table.notes.push(
-    ...Array.from({ length: 4000 }, (_, i) => ({
-      id: `bulk-${i}`,
-      at: i,
-      from: "dm",
-      to: "party",
-      purseId: "party",
-      text: "w".repeat(500),
-    })),
-  );
+  // Above the working-set cap (room-size.ts), whatever it is, in a part every read loads (journal
+  // notes; the ledger and chat are paged since step 4 and checked against the live cap instead).
+  room.table.journal.entries = Array.from({ length: Math.ceil(ROOM_BODY_LIMIT / 500) + 200 }, (_, i) => ({
+    id: `bulk-${i}`,
+    at: i,
+    authorId: "dm",
+    purseId: "",
+    visibility: "party",
+    title: "Bulk",
+    text: "w".repeat(500),
+    reportIds: [],
+  }));
   room.revision++;
   await assert.rejects(updateRoom(room, before.revision), (error) => {
     assert.match(error.message, /too large to save online/);
@@ -252,8 +256,10 @@ test("the size guard refuses an oversized room write, logs it to monitoring and 
     .all());
   assert.equal(logs.results.length, 1);
   const body = JSON.parse(logs.results[0].body);
-  assert.ok(body.bytes > ROOM_BODY_LIMIT && body.limit === ROOM_BODY_LIMIT);
-  assert.ok(body.parts.notes > 1_900_000);
+  assert.ok(body.workingBytes > ROOM_BODY_LIMIT && body.limit === ROOM_BODY_LIMIT && body.refusal === "working");
+  assert.ok(body.parts.journal > ROOM_BODY_LIMIT);
+  assert.equal(body.rowLimit, ROOM_ROW_LIMIT);
+  assert.equal(body.storage.sectioned, true, "the refused room would have been stored sectioned");
   assert.equal(JSON.stringify(logs.results[0]).includes(dm.code), false, "the join code is not logged");
   // A repeated refusal in the same half-hour shares the entry instead of flooding monitoring.
   await assert.rejects(updateRoom(room, before.revision), /too large/);

@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readStoredRoom, roomWriteStatements } from "../cloudflare/room-storage.mjs";
 import assert from "node:assert/strict";
 import { localAccountDb } from "./account-dev-db.mjs";
 import { blankSheet } from "../src/lib/characters/model.mjs";
@@ -335,8 +336,14 @@ test("leaving releases the seat; kick requires a fresh invite; ban blocks altern
     });
     await manageRoom({ code, token, action: "kick", seatId: rejoined.seatId });
     assert.equal((await campaignRecords(db, "player")).reports.length, 1);
+    // Kick and ban rotate the invitation link (audit 2026-11-10 B4); the old link is refused.
     await assert.rejects(
       joinRoom({ code, purseId: "other", name: "Player", userId: "player" }),
+      /invitation has expired/,
+    );
+    let sessionId = (await readRoom(code)).invitationSession;
+    await assert.rejects(
+      joinRoom({ code, purseId: "other", name: "Player", userId: "player", sessionId }),
       /fresh invitation/,
     );
     await manageRoom({ code, token, action: "invite", seatId: rejoined.seatId });
@@ -347,14 +354,16 @@ test("leaving releases the seat; kick requires a fresh invite; ban blocks altern
       name: "Player",
       invitation: invite,
       userId: "player",
+      sessionId,
     });
     await db
       .prepare("UPDATE library_members SET seat_id=?,token=? WHERE user_id=?")
       .bind(latest.seatId, latest.token, "player")
       .run();
     await manageRoom({ code, token, action: "ban", seatId: latest.seatId });
+    sessionId = (await readRoom(code)).invitationSession;
     await assert.rejects(
-      joinRoom({ code, purseId: "other", name: "Player", userId: "player" }),
+      joinRoom({ code, purseId: "other", name: "Player", userId: "player", sessionId }),
       /banned/,
     );
     assert.equal((await campaignRecords(db, "player")).reports.length, 0);
@@ -439,9 +448,8 @@ test("owner Test mode rejects other accounts, excludes analytics, and resets onl
       },
       session.session.id,
     );
-    let room = JSON.parse(
-      (await db.prepare("SELECT body FROM campaign_rooms WHERE code=?").bind(m.code).first()).body,
-    );
+    const stored = await readStoredRoom(db, m.code);
+    let room = stored.room;
     assert.equal(room.table.purses.length, 2);
     assert.equal(room.testMode, true);
     room.table.ledger.push({
@@ -454,10 +462,7 @@ test("owner Test mode rejects other accounts, excludes analytics, and resets onl
       transactionType: "purchase",
     });
     room.revision++;
-    await db
-      .prepare("UPDATE campaign_rooms SET body=?,revision=? WHERE code=?")
-      .bind(JSON.stringify(room), room.revision, room.code)
-      .run();
+    await db.batch(roomWriteStatements(db, room, { expect: stored.version }).statements);
     assert.equal((await siteGameAnalytics(db)).sharedCampaigns, 0);
     assert.equal((await siteGameAnalytics(db)).metrics.spentCopper, 0);
     await ownerTestMode(
@@ -466,9 +471,7 @@ test("owner Test mode rejects other accounts, excludes analytics, and resets onl
       { action: "reset", code: m.code, revision: room.revision },
       session.session.id,
     );
-    room = JSON.parse(
-      (await db.prepare("SELECT body FROM campaign_rooms WHERE code=?").bind(m.code).first()).body,
-    );
+    room = (await readStoredRoom(db, m.code)).room;
     assert.equal(room.table.ledger.length, 0);
     assert.equal(room.table.purses[0].coins.gp, 20);
   } finally {

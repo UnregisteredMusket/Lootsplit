@@ -5,6 +5,7 @@ import { SoundSettings } from "@/components/sound-settings";
 import { TestModeSettings } from "@/components/test-mode";
 import { RollModeSetting } from "@/components/roll-mode-setting";
 import { Link } from "@tanstack/react-router";
+import { AppLink } from "@/components/app-link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Shell } from "@/components/shell";
@@ -18,6 +19,8 @@ import { useLibrary } from "@/lib/quire/library";
 import { CATEGORIES, RARITIES, WEALTHS } from "@/lib/quire/labels";
 import { usePrefs, useShowDollars, type AppPrefs } from "@/lib/quire/prefs";
 import { useSeat } from "@/lib/quire/seat";
+import { MarkupDisplaySetting } from "@/components/black-market";
+import { MarketEventsManager } from "@/components/market-events";
 import { APP_VERSION } from "@/lib/quire/version";
 import { basketNote, DEFAULT_REALM, realmNote, scalePrice, SEASON_NAMES } from "@/lib/quire/scale";
 import { DEFAULT_ACCENT, DEFAULT_GROUND, FANTASY_LOOKS, LOOKS, luminance } from "@/lib/quire/theme";
@@ -77,8 +80,8 @@ export function SettingsPage({ financial = false }: { financial?: boolean } = {}
 
   if (seat.role === "player") return (
     <SettingsFrame financial={financial}>
-      <h1 className="font-display text-4xl tracking-tight">Device backups</h1>
-      <p className="mt-2 text-sm text-muted">Keep a copy of the campaign data available on this device. Full campaign restoration is a DM action in Local Mode.</p>
+      <h1 className="font-display text-4xl tracking-tight">Settings</h1>
+      <p className="mt-2 text-sm text-muted">Manage sound, roll mode, device backups and diagnostics. Device backups keep a copy of the campaign data available on this device; full campaign restoration is a DM action in Local Mode.</p>
       <Fold title="Sound effects"><SoundSettings /></Fold>
       <Fold anchorId="gameplay" title="Roll mode" defaultOpen><RollModeSetting /></Fold>
       {ready ? <><MigrationReadiness /><div id="backups"><SaveFolder /></div></> : <p>Loading…</p>}
@@ -99,6 +102,7 @@ export function SettingsPage({ financial = false }: { financial?: boolean } = {}
       {ready ? (
         <>
           {!financial && <><Link to="/share" className="quick-action mt-5">Multiplayer — rooms, players & notifications →</Link>
+          <AppLink href="/features/visibility" className="quick-action mt-3">What players can see — visibility settings & preview →</AppLink>
           <Fold title="Sound effects"><SoundSettings /></Fold>
       <Fold anchorId="gameplay" title="Roll mode" hint="Physical dice or in-app dice."><RollModeSetting /></Fold>
           <PasswordSettings />
@@ -253,6 +257,14 @@ export function SettingsPage({ financial = false }: { financial?: boolean } = {}
             <Button className="mt-2" variant="secondary" onClick={() => void setRealm(draftRef.current, { reprice: true })}>
               Reprice open shops now
             </Button>
+          </Fold>
+
+          <Fold anchorId="market-events" title="Market events" hint="Named, timed price changes: a blight, a festival.">
+            <MarketEventsManager />
+          </Fold>
+
+          <Fold anchorId="black-market-markup" title="Black-market markup" hint="Descriptions or percentages for players.">
+            <MarkupDisplaySetting />
           </Fold>
 
           <Fold title="Defaults for the next shop" hint="Wealth, stock, and prices used when you create a shop.">

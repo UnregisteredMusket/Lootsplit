@@ -9,6 +9,16 @@ import { ensureCityExchanges, removeUnusedCityExchange, renameUnusedCityExchange
 import { worldCommands, readWorld, type WorldCommand } from "./world-schema.ts";
 import { journeyCommands, journeyKinds, type JourneyCommand } from "./journey-schema.ts";
 import {
+  identifyHolding,
+  isUnidentified,
+  knownUnitCopper,
+  presentedHolding,
+  identityLineage,
+  redactWritten,
+  unidentifiedSchema,
+  writtenBaseline,
+} from "./item-identity.ts";
+import {
   applyJourneyCommand,
   prepareJourneyPlan,
   quoteHash,
@@ -20,19 +30,33 @@ import { applyNpcBarterCommand, validateNpcBarter } from "./npc-barter.ts";
 import { resourcePackSchema, resourceFingerprint, previewResourcePack } from "./resource-packs.ts";
 import { tradeCommands, type TradeCommand, type TradeExecution } from "./trade-economy-schema.ts";
 import { applyTradeCommand, prepareTradeSeason, recordShopTrade, validateTradeEconomy } from "./trade-economy.ts";
-import { applyWorldCommand, validateWorld, shopVisible, shopAsking } from "./world.ts";
+import { applyWorldCommand, validateWorld, shopVisible } from "./world.ts";
+import { cancelStaleZoneRequests } from "./zone-commands.ts";
 import { shopScheduleSchema } from "./shop-schedule.ts";
 import { estateCommands } from "./estate-schema.ts";
 import { estateImportCommand, estateImportFingerprint, previewEstateImport } from "./estate-import.ts";
 import { applyEstateCommand, assertCarried, assertEstateDisposable, initializeEstatePurchase, removeEstateSite, validateEstate } from "./estate.ts";
 import { marketLocationSchema, readMarketLocations, validateShopLocations } from "./shop-locations.ts";
 import { canonicalJson } from "./canonical-json.ts";
+import { planSaleSplit, MAX_SALE_LOTS, lotLabel, shopSale } from "./sale-split.ts";
+import { creditCoins, isNpc } from "./coin-split.ts";
 import { applyFundSplit, planCoinSplit, remainderText, SPLIT_RULES, MAX_SPLIT_RECIPIENTS, partyFunds } from "./coin-split.ts";
 import { lootCommands, lootKinds, type LootCommand } from "./loot-claims-schema.ts";
 import { applyLootCommand, validateLootPool } from "./loot-claims.ts";
+import { applyLootReturn, lootReturnCommand } from "./loot-return.ts";
 import { questCommands, questKinds, type QuestCommand } from "./quests-schema.ts";
+import { applyXpAward, keepPurseAdvancement, xpAwardCommand, xpAwardSummary } from "./xp.ts";
 import { applyQuestCommand, questReadable, questsOf } from "./quests.ts";
 import { POOL_GUARD } from "./custody.ts";
+import { applyAttunementCommand, attunedBefore, attunementFromNotes, attunementCommands, attunementKinds, settleAttunement, type AttunementCommand } from "./attunement.ts";
+import { applyItemUseCommand, itemUseCommands, movedUses } from "./item-uses.ts";
+import { applyMarketEventCommand, lineEvents, OLD_CLIENT_EVENT_PRICE, saleEvents, marketEventCommands, marketEventKinds, type MarketEventCommand } from "./market-events.ts";
+import { applyFactionCommand, factionCommands, factionEffects, factionKinds, OLD_CLIENT_FACTION_PRICE, type FactionCommand } from "./factions.ts";
+import { settlementCommands, settlementKinds, type SettlementCommand } from "./settlements-schema.ts";
+import { applySettlementCommand, dropSettlementProfile, newShopDefaults, OLD_CLIENT_SETTLEMENT_PRICE, settlementKind, settlementSaleLimit } from "./settlements.ts";
+import { shopListCommands, shopListKinds, type ShopListCommand } from "./shop-lists-schema.ts";
+import { applyShopListCommand } from "./shop-lists.ts";
+import { applyFavorCommand, favorCommands, favorKinds, type FavorCommand } from "./favor-market.ts";
 import { applyLedgerVoid, assertNoPartialTradeVoid, ledgerVoidCommandSchema } from "./ledger-reversal.ts";
 import { marketNameRowsSchema, marketNameFingerprint, previewMarketNames } from "./market-name-import.ts";
 import {
@@ -50,9 +74,9 @@ import {
   applyDowntime,
   financeMove,
 } from "./finance.ts";
-import { assertMerchantSale, isService, stockCategory } from "./merchant.ts";
-import { archiveSession } from "./session-records.ts";
-import { readJournal, preserveJournalMetadata, encounterLootProvenanceSchema, encounterLootEntryId } from "./journal.ts";
+import { assertMerchantSale, creditMerchant, isService, merchantRefill, merchantShortfall, payFromMerchant, revealPurse, stockCategory } from "./merchant.ts";
+import { archiveSession, projectRecord } from "./session-records.ts";
+import { readJournal, preserveJournalMetadata, eventSubject, type EventSubject, encounterLootProvenanceSchema, encounterLootEntryId } from "./journal.ts";
 import { z } from "zod";
 import { referencePolicySchema, referencePolicy } from "./reference-access.ts";
 import { artworkSchema } from "./artwork.ts";
@@ -63,9 +87,11 @@ import {
   editLegacyCharacter,
 } from "../characters/campaign-sheet.mjs";
 import type { CloudTable, CloudSeat } from "./cloud.ts";
-import { formatCopper, fromCopper, toCopper, spendCoins, priceAfterCharisma } from "./money.ts";
-import { charismaScore, readSheets } from "./sheet.ts";
-import { validateEconomyRows } from "./validation.ts";
+import { editedStockFields, staleStockMessage, type StockFields } from "./stock-edit.ts";
+import { assertCoinEditWithinLimit, formatCopper, fromCopper, toCopper, spendCoins, sameCoins, exchangeSummary } from "./money.ts";
+import { charismaFor, listingBreakdown, shopBuyBreakdown, shopSellBreakdown } from "./price-breakdown.ts";
+import { readSheets } from "./sheet.ts";
+import { coinsSchema, validateEconomyRows } from "./validation.ts";
 import { listingSchema, propertyProfileSchema, propertyAvailableToGroups, validatePropertyLocations } from "./property.ts";
 import { actingGroups, activeGroups, groupInfo, MAIN_GROUP, partySplit, purseGroup } from "./party-groups.ts";
 import { partyGroupCommands, partyGroupKinds, type PartyGroupCommand } from "./party-groups-schema.ts";
@@ -79,11 +105,23 @@ import { applyServiceCommand } from "./services-command.ts";
 // After services-command: finance must load after journal here (see services-lessons.ts).
 import { chargeLesson } from "./services-lessons.ts";
 import { validateServices } from "./services-validation.ts";
+import { isRecapEntryId, recapEntryId } from "./session-recap.ts";
 import { diffJournal, journalChangeId, journalChangePath, LEGACY_JOURNAL_CHANGE_ID, writeJournalPath } from "./journal-patch.ts";
 const id = z.string().min(1).max(150),
   amount = z.number().int().nonnegative().max(1e12),
   qty = amount.min(1).max(100000);
 const base = { id };
+/** A `buy` or `sell` whose price (or, for a purchase, item) differs from what the seat showed. */
+export const PRICE_CHANGED = "The price changed. Review it again; nothing was charged.";
+const buyExpectSchema = z.object({ unit: amount, name: z.string().max(2000) }).strict(),
+  sellExpectSchema = z.object({ unit: amount }).strict();
+export type BuyExpect = z.infer<typeof buyExpectSchema>;
+export type SellExpect = z.infer<typeof sellExpectSchema>;
+/** The expected-price check shared by the room engine and the player link (economy.ts). */
+export function assertExpectedPrice(expect: { unit: number; name?: string } | undefined, unit: number, name?: string): void {
+  if (!expect) return;
+  if (expect.unit !== unit || (expect.name !== undefined && expect.name !== name)) throw Error(PRICE_CHANGED);
+}
 export const commandSchema = z.discriminatedUnion("kind", [
   z.object({ ...base, kind: z.literal("reference-policy"), before: referencePolicySchema, policy: referencePolicySchema }).strict(),
   ledgerVoidCommandSchema,
@@ -114,8 +152,41 @@ export const commandSchema = z.discriminatedUnion("kind", [
     /** Split the party: move this group (absent or "main" = the main group, as before). */
     groupId: id.optional() }),
   z.object({ ...base, kind: z.literal("bank-repay"), loanId: id, copper: amount.min(1) }),
+  /** Make change (loot phase 4): coins exchanged inside one purse at book rates; the worth never changes. */
+  z.object({ ...base, kind: z.literal("coin-exchange"), purseId: id, before: coinsSchema, after: coinsSchema }).strict(),
+  /** XP and milestones (loot phase 6): the DM awards experience to chosen party characters (xp.ts). */
+  xpAwardCommand,
+  // DM coin postings and direct coin edits (audit 2026-10-21, finding 3): shared rooms record them
+  // as commands, so a retried command ID applies once. The device runs the same commands.
+  z
+    .object({
+      ...base,
+      kind: z.literal("post"),
+      purseId: id,
+      copper: z.number().int().min(-1e12).max(1e12).refine((n) => n !== 0, "Enter a valid amount in whole copper."),
+      summary: z.string().trim().min(1, "Write what the money was for.").max(500),
+    })
+    .strict(),
+  z
+    .object({
+      ...base,
+      kind: z.literal("set-coins"),
+      purseId: id,
+      // The coins the DM edited from; a purse that changed meanwhile is refused.
+      before: coinsSchema,
+      coins: coinsSchema,
+      summary: z.string().max(500).optional(),
+    })
+    .strict(),
   z.object({ ...base, kind: z.literal("property-details"), holdingId: id, before: z.object({name:z.string(),notes:z.string()}), name: z.string().trim().min(1).max(160), notes: z.string().max(4000) }),
   z.object({ ...base, kind: z.literal("shop-schedule"), shopId: id, schedule: shopScheduleSchema.nullable() }),
+  /**
+   * Item identification (phase 5, DM only): set or edit what players are told about an item
+   * (`before` is the presented record the DM edited from, null for an identified item)...
+   */
+  z.object({ ...base, kind: z.literal("item-unidentify"), holdingId: id, before: unidentifiedSchema.nullable(), unidentified: unidentifiedSchema }).strict(),
+  /** ...and reveal it: one logged event, after which everyone sees the true item. */
+  z.object({ ...base, kind: z.literal("item-identify"), holdingId: id, before: unidentifiedSchema }).strict(),
   z.object({ ...base, kind: z.literal("property-plan"), holdingId: id, income: amount, upkeep: amount, periodDays: z.number().int().min(1).max(3650), active: z.boolean() }),
   z.object({
     ...base,
@@ -207,8 +278,11 @@ export const commandSchema = z.discriminatedUnion("kind", [
       .max(100000)
       .regex(/^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+|\/art\/[a-z0-9-]+\.webp)$/),
   }),
-  z.object({ ...base, kind: z.literal("buy"), stockId: id, purseId: id, quantity: qty }),
-  z.object({ ...base, kind: z.literal("sell"), holdingId: id, shopId: id, quantity: qty }),
+  // `expect` (tabletop protocol 34; audit 2026-11-10, C2): the unit price the seat showed, in whole
+  // copper, and for a purchase the item's name. Any difference is refused (PRICE_CHANGED); older
+  // apps send none and are charged as before.
+  z.object({ ...base, kind: z.literal("buy"), stockId: id, purseId: id, quantity: qty, expect: buyExpectSchema.optional() }),
+  z.object({ ...base, kind: z.literal("sell"), holdingId: id, shopId: id, quantity: qty, expect: sellExpectSchema.optional() }),
   z.object({ ...base, kind: z.literal("listing"), listingId: id, purseId: id, quantity: qty, before: listingSchema.optional() }),
   z.object({
     ...base,
@@ -232,6 +306,21 @@ export const commandSchema = z.discriminatedUnion("kind", [
       // What the reviewed preview showed; a split that would now differ is refused.
       expect: z.object({ share: amount.min(1), remainderTo: id.nullable() }).strict(),
       makeDefault: z.boolean().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ...base,
+      kind: z.literal("sale-split"),
+      fundId: id,
+      shopId: id,
+      lots: z.array(z.object({ holdingId: id, quantity: qty }).strict()).min(1).max(MAX_SALE_LOTS),
+      recipientIds: z.array(id).min(1).max(MAX_SPLIT_RECIPIENTS),
+      remainder: z
+        .object({ rule: z.enum(SPLIT_RULES), purseId: id.optional() })
+        .strict(),
+      // What the reviewed preview showed; a sale or split that would now differ is refused.
+      expect: z.object({ proceeds: amount.min(1), share: amount.min(1), remainderTo: id.nullable() }).strict(),
     })
     .strict(),
   z.object({
@@ -288,7 +377,23 @@ export const commandSchema = z.discriminatedUnion("kind", [
       .max(10000),
   }),
   ...lootCommands,
+  // Return to party (loot-return.ts): a departed character's items and coins back to the party.
+  lootReturnCommand,
   ...questCommands,
+  // Attunement (loot phase 5, attunement.ts): attune or end it, and the DM's per-character limit.
+  ...attunementCommands,
+  // Charges and consumables (loot phase 5, item-uses.ts): Use and the DM's Recharge.
+  ...itemUseCommands,
+  // Named market events (market-events.ts; tabletop protocol 26): the DM's timed price multipliers.
+  ...marketEventCommands,
+  // Factions, Renown and Favor (factions.ts; tabletop protocol 29): DM-only.
+  ...factionCommands,
+  // The favor market (favor-market.ts; tabletop protocol 30): players ask, the DM decides.
+  ...favorCommands,
+  // Settlement tiers (settlements.ts, phase S1): DM-only; outside every strict schema, no protocol bump.
+  ...settlementCommands,
+  // Alternative shop lists (shop-lists.ts; tabletop protocol 33): DM-only library and stock swaps.
+  ...shopListCommands,
 ]);
 export type Command = z.infer<typeof commandSchema>;
 export type CommandInput = Command extends infer C
@@ -303,20 +408,49 @@ export type CommandInput = Command extends infer C
  * Without an `id` a fresh one is generated and no duplicate check is possible.
  */
 export type CommandRequest = CommandInput & { id?: string };
+/**
+ * True when a player's own view (projectRecord with the party directory, as roomState sends it)
+ * lists this purse under its real name. `projected` is a player's client previewing on the
+ * table it already received. The ledger, chat and archived sessions name no purse the view
+ * lists, so they are left out of the copy that is projected.
+ */
+function recipientListed(t: CloudTable, seat: CloudSeat, purseId: string, projected: boolean) {
+  const listed = (table: CloudTable) => {
+    const p = table.purses.find((x) => x.id === purseId);
+    return !!p && characterVisible(table, p);
+  };
+  if (projected) return listed(t);
+  const journal = t.journal ? { ...t.journal, reports: [], editReports: [], entries: [] } : t.journal;
+  const view = projectRecord({ ...t, ledger: [], notes: [], journal }, seat, { directory: true });
+  return listed(view) && view.purses.find((x) => x.id === purseId)!.name === t.purses.find((x) => x.id === purseId)?.name;
+}
+/** Players never read this account's balance or name it in chat: NPCs, exchange treasuries, hidden characters. */
+function recipientPrivate(t: CloudTable, p: import("./types.ts").Purse) {
+  return isNpc(t, p) || !!t.journal?.tradeEconomy?.exchanges.some((e) => e.purseId === p.id) || !characterVisible(t, p);
+}
 export function applyCommand(input: CloudTable, seat: CloudSeat, raw: Command, execution: TradeExecution = {}): CloudTable {
   return applyOwnedCommand(structuredClone(input), seat, raw, execution);
 }
 /** One private working copy per atomic batch. Every command retains its full validation. */
 export function applyCommandBatch(input: CloudTable, seat: CloudSeat, commands: Command[], executionFor: (command: Command) => TradeExecution = () => ({})): CloudTable {
   let table = structuredClone(input);
-  for (const command of commands) table = applyOwnedCommand(table, seat, command, executionFor(command));
+  // Hidden merchant purses: refused last, after every other command in the batch validated.
+  const merchantShortfalls: string[] = [];
+  for (const command of commands)
+    table = applyOwnedCommand(table, seat, command, { ...executionFor(command), merchantShortfalls });
+  if (merchantShortfalls.length) throw Error(merchantShortfalls[0]);
   return table;
 }
 function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, execution: TradeExecution): CloudTable {
   const originalLocations = structuredClone(t.journal?.market?.locations);
   const cmd = commandSchema.parse(raw);
   const at = Date.now();
-  const journal = (t.journal = readJournal(t.journal));
+  // `let`: archiveSession replaces t.journal, and everything after it must write to the new one.
+  let journal = (t.journal = readJournal(t.journal));
+  // Item identification: what this command writes names unidentified items as presented.
+  const written = t.holdings.some(isUnidentified) ? writtenBaseline(t) : null;
+  // Attunement ends when an attuned item leaves its character in this command (settleAttunement).
+  const attuned = attunedBefore(t.holdings);
   // Exchange editors can address a legacy city's default before its first save.
   // Other commands retain their original financial/patch preview baselines.
   if (cmd.kind.startsWith("trade-")) ensureCityExchanges(t);
@@ -333,6 +467,8 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     kind: "management" | "prices" | "request" | "session" = "management",
     purseId?: string,
     change?: NonNullable<CloudTable["journal"]>["events"][number]["change"],
+    /** The shop, place, listing or NPC the line names (hidden activity lines, audit 2026-11-10 B1). */
+    subject?: EventSubject,
   ) => {
     if (cmd.kind === "patch" && cmd.changes.some((c) => c.store === "journal")) return;
     journal.events.push({
@@ -342,6 +478,7 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
       kind,
       ...(purseId ? { purseId } : {}),
       ...(change ? { change } : {}),
+      ...(subject ? eventSubject(subject) : {}),
     });
   };
   if (seat.role !== "dm" && cmd.kind === "character") {
@@ -355,6 +492,20 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     const p = t.purses.find((p) => p.id === purseId);
     if (!p) throw new Error("Account no longer exists.");
     return p;
+  };
+  // Merchant purse (merchant.ts). A seat that can't read the purse never learns from the order of
+  // errors whether a sale fit: in a batch the shortfall is refused only after every other command
+  // validated (applyCommandBatch), and a staged batch is checked again at final submit.
+  const merchantPays = (shop: import("./types.ts").Shop, copper: number) => {
+    const reveal = revealPurse(shop, seat.role);
+    if (!reveal && (execution.staged || execution.merchantShortfalls)) {
+      const short = merchantShortfall(shop, copper, false);
+      if (short) {
+        if (!execution.staged) execution.merchantShortfalls!.push(short);
+        return;
+      }
+    }
+    payFromMerchant(shop, copper, reveal);
   };
   const dm = () => {
     if (seat.role !== "dm") throw new Error("Only the DM can perform this action.");
@@ -372,7 +523,9 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     const total = toCopper(p.coins) + delta;
     if (!Number.isSafeInteger(total) || total < 0 || total > 1e12)
       throw new Error("Insufficient funds or invalid amount.");
-    p.coins = delta < 0 ? spendCoins(p.coins, -delta)! : fromCopper(total);
+    // A credit adds coins on top of those held (as `post` and coin splits do); it never
+    // changes the purse's platinum or electrum into other coins.
+    p.coins = delta < 0 ? spendCoins(p.coins, -delta)! : creditCoins(p.coins, delta);
   };
   const log = (
     purseId: string,
@@ -399,11 +552,13 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
                 ? "loan"
                 : "payment",
     });
+  // Hidden activity lines (B1 follow-up): the DM may trade for a purse at a shop its players
+  // can't see (players can't). The line is kept whole; players read the shop as "a merchant".
+  const markHiddenShop = (line: CloudTable["ledger"][number], shop: import("./types.ts").Shop, purseId: string) => {
+    if (!shopVisible(shop, t, actingGroups(t, purseId))) line.hiddenShop = true;
+  };
   const score = (purseId: string) =>
-    t.purses.find((p) => p.id === purseId)?.kind === "party"
-      ? null
-      : (t.purses.find((p) => p.id === purseId)?.sheet?.scores.cha ??
-        charismaScore(t.sheets.find((s) => s.purseId === purseId)));
+    charismaFor(t.purses.find((p) => p.id === purseId) ?? { id: purseId, kind: "character" }, t.sheets);
   const finance = () => (journal.finance ??= readFinance());
   const editableFinance = () => {
     dm();
@@ -424,12 +579,14 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     applyTradeCommand(t, seat, cmd as TradeCommand, at, execution);
   } else if (lootKinds.has(cmd.kind)) {
     applyLootCommand(t, seat, cmd as LootCommand, at, execution, event);
+  } else if (cmd.kind === "loot-return") {
+    applyLootReturn(t, seat, cmd, at, event);
   } else if (questKinds.has(cmd.kind)) {
     applyQuestCommand(t, seat, cmd as QuestCommand, at);
   } else if (journeyKinds.has(cmd.kind)) {
     journal.world = readWorld(journal.world);
-    applyJourneyCommand(t, seat, cmd as JourneyCommand, at, (summary, purseId) =>
-      event(summary, "management", purseId),
+    applyJourneyCommand(t, seat, cmd as JourneyCommand, at, (summary, purseId, subject) =>
+      event(summary, "management", purseId, undefined, subject),
     );
   } else if (partyGroupKinds.has(cmd.kind)) {
     applyPartyGroupCommand(t, seat, cmd as PartyGroupCommand, at, (summary, purseId, dmOnly) =>
@@ -445,7 +602,7 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
   } else if (npcBarterKinds.has(cmd.kind)) {
     applyNpcBarterCommand(t, seat, cmd as NpcBarterCommand, at, execution);
   } else if (worldCommands.some((schema) => schema.shape.kind.value === cmd.kind)) {
-    applyWorldCommand(t, seat, cmd as WorldCommand, at);
+    applyWorldCommand(t, seat, cmd as WorldCommand, at, execution);
   } else if (cmd.kind === "estate-import") {
     dm();
     if (finance().downtime.some((d) => d.status === "pending"))
@@ -468,6 +625,23 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     applyShipCommand(t, seat, cmd as ShipCommand, at);
   } else if (cmd.kind.startsWith("estate-")) {
     finance();
+    if ((execution.marketEventsUnsupported || execution.factionsUnsupported) && cmd.kind === "estate-delivery") {
+      // An older app quoted the supplier's price without market events or factions (estate.ts `delivery`).
+      const line = t.stock.find((x) => x.id === cmd.stockId),
+        vendor = line && t.shops.find((x) => x.id === line.shopId),
+        payer = t.purses.find((p) => p.id === cmd.purseId);
+      if (line && vendor && payer) {
+        const events = lineEvents(journal, vendor, line),
+          factions = factionEffects(journal, t.purses, vendor),
+          cha = charismaFor(payer, t.sheets);
+        const unit = shopBuyBreakdown(vendor, line.copper, cha, 1, { events, factions }).unit;
+        if (execution.marketEventsUnsupported && events.length && unit !== shopBuyBreakdown(vendor, line.copper, cha, 1, { factions }).unit)
+          throw Error(OLD_CLIENT_EVENT_PRICE);
+        const seen = execution.marketEventsUnsupported ? [] : events;
+        if (execution.factionsUnsupported && factions.length && unit !== shopBuyBreakdown(vendor, line.copper, cha, 1, { events: seen }).unit)
+          throw Error(OLD_CLIENT_FACTION_PRICE);
+      }
+    }
     applyEstateCommand(t, seat, cmd as import("./estate-schema.ts").EstateCommand, at);
   } else if (cmd.kind === "listing-edit") {
     dm();
@@ -487,6 +661,10 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
       cmd.after
         ? `Listing saved: ${cmd.after.name}`
         : `Listing removed: ${current?.name || cmd.listingId}`,
+      "management",
+      undefined,
+      undefined,
+      { listingId: cmd.listingId },
     );
   } else if (cmd.kind === "property-profile") {
     dm();
@@ -514,7 +692,11 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     dm();
     const market = readMarketLocations(journal.market);
     if (marketNameFingerprint(market, t.shops) !== cmd.before) throw Error("Location or shop names changed elsewhere. Review a fresh import preview.");
-    const plan = previewMarketNames(market, t.shops, cmd.rows, cmd.id);
+    // Settlement tiers: a new shop at a place with a profile (or in an area of one, including an
+    // area this import adds) starts with its defaults. New cities and towns have no profile yet.
+    const plan = previewMarketNames(market, t.shops, cmd.rows, cmd.id, (locationId, names) =>
+      newShopDefaults({ settlements: journal.settlements, market: names }, locationId),
+    );
     if (plan.locations.length || plan.shops.length) {
       journal.market = readMarketLocations({ ...market, locations: [...market.locations, ...plan.locations] });
       t.shops.push(...plan.shops);
@@ -527,7 +709,7 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     if (!same({ locationId: shop.locationId ?? null, image: shop.image ?? null }, cmd.before)) throw Error("This shop's location or image changed elsewhere. Refresh before saving.");
     if (cmd.locationId) shop.locationId = cmd.locationId; else delete shop.locationId;
     if (cmd.image) shop.image = cmd.image; else delete shop.image;
-    event(`Shop location and image saved: ${shop.name}`);
+    event(`Shop location and image saved: ${shop.name}`, "management", undefined, undefined, { shopId: shop.id });
   } else if (cmd.kind === "market-location") {
     dm();
     const market = readMarketLocations(journal.market);
@@ -566,7 +748,10 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
       ...(cmd.after ? [cmd.after] : []),
     ];
     journal.market = readMarketLocations(market);
-    event(cmd.after ? `Location saved: ${cmd.after.name}` : "Location removed");
+    // Settlement tiers: a removed place, or one that is no longer a city or town, keeps no profile.
+    if ((!cmd.after || !settlementKind(cmd.after)) && dropSettlementProfile(journal, cmd.locationId))
+      journal.events.push({ id: cmd.id + "-event-" + journal.events.length, at, summary: `Settlement profile cleared: ${current?.name ?? "a removed place"}`, kind: "management", dmOnly: true });
+    event(cmd.after ? `Location saved: ${cmd.after.name}` : "Location removed", "management", undefined, undefined, cmd.after ? { locationId: cmd.locationId } : undefined);
   } else if (cmd.kind === "party-location" && cmd.groupId && cmd.groupId !== MAIN_GROUP) {
     dm();
     applyGroupLocation(
@@ -611,6 +796,24 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
         ? `Party location: ${market.locations.find((location) => location.id === cmd.locationId)?.name}${cmd.journeyId ? " (journey arrived)" : ""}`
         : "Party location cleared; all shops available",
     );
+  } else if (cmd.kind === "item-unidentify") {
+    dm();
+    const h = t.holdings.find((x) => x.id === cmd.holdingId);
+    if (!h) throw Error("This item no longer exists.");
+    if (h.kind !== "item" || h.deed || h.property || h.service) throw Error("Only an item can be unidentified.");
+    if (!same(h.unidentified ?? null, cmd.before)) throw Error("What players are told about this item changed. Review it again.");
+    if (same(h.unidentified ?? null, cmd.unidentified)) return t;
+    // The server's lineage IDs stay with the item (identityLineage).
+    h.unidentified = { ...cmd.unidentified, ...(h.unidentified?.ids ? { ids: h.unidentified.ids } : {}) };
+    event(`${cmd.before ? "Unidentified item updated" : "Marked unidentified"}: ${h.name} (players see ${cmd.unidentified.name})`, "management", h.purseId);
+    journal.events[journal.events.length - 1]!.dmOnly = true;
+  } else if (cmd.kind === "item-identify") {
+    dm();
+    const h = t.holdings.find((x) => x.id === cmd.holdingId);
+    if (!h) throw Error("This item no longer exists.");
+    if (!isUnidentified(h)) throw Error("This item is already identified.");
+    if (!same(h.unidentified, cmd.before)) throw Error("What players are told about this item changed. Review it again.");
+    identifyHolding(t, h, cmd.id, at);
   } else if (cmd.kind === "property-details") {
     const h = t.holdings.find(
       (h) => h.id === cmd.holdingId && h.kind === "property" && h.quantity > 0,
@@ -628,7 +831,7 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
       shop.schedule = { ...cmd.schedule, lastRestockDay: f.day };
       shop.closed = !shop.schedule.openDays.includes(f.day % shop.schedule.cycleDays);
     } else delete shop.schedule;
-    event(`Shop schedule ${cmd.schedule ? "updated" : "disabled"}: ${shop.name}`);
+    event(`Shop schedule ${cmd.schedule ? "updated" : "disabled"}: ${shop.name}`, "management", undefined, undefined, { shopId: shop.id });
   } else if (cmd.kind === "property-plan") {
     const f = editableFinance();
     const holding = t.holdings.find((h) => h.id === cmd.holdingId && h.kind === "property" && h.quantity > 0);
@@ -829,9 +1032,118 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
       active.endedAt = at;
       active.endLedgerIds = t.ledger.map((l) => l.id);
       archiveSession(t, active.id, active.name, at);
+      journal = t.journal!;
     }
+  } else if (cmd.kind === "post") {
+    // The DM's ledger posting (Party → Record a payment, Activity adjustments): one payment line.
+    dm();
+    const p = t.purses.find((x) => x.id === cmd.purseId);
+    if (!p) throw new Error("This account no longer exists.");
+    const next = toCopper(p.coins) + cmd.copper;
+    if (!Number.isSafeInteger(next) || next < 0 || next > 1e12) throw new Error("Insufficient funds.");
+    const add = fromCopper(Math.max(0, cmd.copper));
+    p.coins =
+      cmd.copper < 0
+        ? spendCoins(p.coins, -cmd.copper)!
+        : { cp: p.coins.cp + add.cp, sp: p.coins.sp + add.sp, ep: p.coins.ep + add.ep, gp: p.coins.gp + add.gp, pp: p.coins.pp + add.pp };
+    t.ledger.push({ id: cmd.id, at, purseId: p.id, shopId: null, summary: cmd.summary, copper: cmd.copper, transactionType: "payment" });
+  } else if (cmd.kind === "set-coins") {
+    // The DM's direct coin edit: the new coins, and one adjustment line for any change of worth.
+    dm();
+    const p = t.purses.find((x) => x.id === cmd.purseId);
+    if (!p) throw new Error("This account no longer exists.");
+    if (!sameCoins(p.coins, cmd.before)) throw new Error("These coins changed. Review the purse and try again.");
+    assertCoinEditWithinLimit(p.coins, cmd.coins);
+    const delta = toCopper(cmd.coins) - toCopper(p.coins);
+    p.coins = { cp: cmd.coins.cp, sp: cmd.coins.sp, ep: cmd.coins.ep, gp: cmd.coins.gp, pp: cmd.coins.pp };
+    if (delta !== 0)
+      t.ledger.push({
+        id: cmd.id,
+        at,
+        purseId: p.id,
+        shopId: null,
+        summary: cmd.summary?.trim() || `Adjusted coin in ${p.name}`,
+        copper: delta,
+        transactionType: "adjustment",
+      });
+  } else if (attunementKinds.has(cmd.kind)) {
+    // The controlling player or the DM; past the limit and the limit itself: the DM. One journal
+    // event for the character's purse, which players see only for purses they hold (projectRecord).
+    applyAttunementCommand(t, cmd as AttunementCommand, seat, { dm, own, assertCarried }, event);
+  } else if (cmd.kind === "xp-award") {
+    // DM only (checked in applyXpAward). One journal entry lists who got what; like a coin split,
+    // it is DM-only text when an NPC is among the recipients.
+    const plan = applyXpAward(t, seat, cmd);
+    event(xpAwardSummary(plan, cmd.reason), "management");
+    if (plan.npc) journal.events[journal.events.length - 1]!.dmOnly = true;
+  } else if (cmd.kind === "coin-exchange") {
+    // Owner or DM; the same rule as spending from the purse. Recorded as the purse's own activity,
+    // which players see only for purses they hold (projectRecord).
+    const p = own(cmd.purseId);
+    if (!sameCoins(p.coins, cmd.before)) throw Error("These coins changed. Review the purse and try again.");
+    if (toCopper(cmd.after) !== toCopper(cmd.before)) throw Error("Making change can't change what the coins are worth.");
+    if (sameCoins(cmd.before, cmd.after)) throw Error("Choose coins to exchange.");
+    p.coins = { cp: cmd.after.cp, sp: cmd.after.sp, ep: cmd.after.ep, gp: cmd.after.gp, pp: cmd.after.pp };
+    event(`${p.name} made change: ${exchangeSummary(cmd.before, cmd.after)}`, "management", p.id);
+  } else if (factionKinds.has(cmd.kind)) {
+    // DM only; definitions are revision-checked; one history event per character changed.
+    applyFactionCommand(t, seat, cmd as FactionCommand, (summary, options) =>
+      journal.events.push({
+        id: cmd.id + "-event-" + journal.events.length,
+        at,
+        summary,
+        kind: "management",
+        ...(options.purseId ? { purseId: options.purseId } : {}),
+        ...(options.dmOnly ? { dmOnly: true } : {}),
+        ...(options.factionId ? { factionId: options.factionId } : {}),
+      }),
+    );
+  } else if (settlementKinds.has(cmd.kind)) {
+    // DM only; checked against what the DM saw; one DM-only history line. Shops are never touched.
+    applySettlementCommand(t, seat, cmd as SettlementCommand, (summary) =>
+      journal.events.push({ id: cmd.id + "-event-" + journal.events.length, at, summary, kind: "management", dmOnly: true }),
+    );
+  } else if (shopListKinds.has(cmd.kind)) {
+    // DM only; checked against the stock and list the DM saw; one DM-only history line. A swap
+    // replaces only the shop's stock lines (and saves the outgoing stock) — never coins or purses.
+    applyShopListCommand(t, seat, cmd as ShopListCommand, (summary) =>
+      journal.events.push({ id: cmd.id + "-event-" + journal.events.length, at, summary, kind: "management", dmOnly: true }),
+    );
+  } else if (favorKinds.has(cmd.kind)) {
+    // Spending Favor: players ask for their own characters; the DM approves (spends once, never
+    // below 0), declines or records a purchase. One history event on the character's purse.
+    applyFavorCommand(t, seat, cmd as FavorCommand, at, (summary, options) =>
+      journal.events.push({
+        id: cmd.id + "-event-" + journal.events.length,
+        at,
+        summary,
+        kind: options.purseId ? "request" : "management",
+        ...(options.purseId ? { purseId: options.purseId } : {}),
+        ...(options.dmOnly ? { dmOnly: true } : {}),
+        ...(options.factionId ? { factionId: options.factionId } : {}),
+      }),
+    );
+  } else if (marketEventKinds.has(cmd.kind)) {
+    // DM only; stale-checked; one DM-only journal event (upcoming events are not spoiled).
+    applyMarketEventCommand(t, cmd as MarketEventCommand, dm, (summary) =>
+      journal.events.push({ id: cmd.id + "-event-" + journal.events.length, at, summary, kind: "prices", dmOnly: true }),
+    );
+  } else if (cmd.kind === "item-use" || cmd.kind === "item-recharge") {
+    // The controlling player or the DM (pooled items and Recharge: the DM); one journal event
+    // keyed by the command ID, which players see only for purses they hold (projectRecord).
+    applyItemUseCommand(t, cmd, { dm, own, assertCarried }, event);
   } else if (cmd.kind === "journal-note") {
     if (cmd.provenance || cmd.visibility === "dm") dm();
+    // A shared session recap (session-recap.ts): the DM's own words, posted once per session.
+    if (isRecapEntryId(cmd.id)) {
+      dm();
+      if (cmd.visibility !== "party" || cmd.purseId || cmd.reportIds.length || cmd.questId || cmd.provenance)
+        throw Error("A session recap is shared as a party journal entry.");
+      if (!journal.sessions.some((session) => recapEntryId(session.id) === cmd.id))
+        throw Error("Choose an existing campaign session for this recap.");
+      if (journal.entries?.some((entry) => entry.id === cmd.id))
+        throw Error("This session's recap is already shared.");
+    }
     if (seat.role !== "dm" || cmd.visibility === "player") {
       const p = own(cmd.purseId);
       if (p.kind !== "character") throw Error("Choose your character.");
@@ -925,6 +1237,7 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
       active.endedAt = at;
       active.endLedgerIds = t.ledger.map((x) => x.id);
       archiveSession(t, active.id, active.name, at);
+      journal = t.journal!;
     }
     if (
       !cmd.end &&
@@ -952,6 +1265,9 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     );
   } else if (cmd.kind === "payment-request") {
     const p = own(cmd.purseId);
+    // One row per ID: a duplicate would stay pending for good (decisions find the first; audit A2).
+    if (journal.requests.some((r) => r.id === cmd.id))
+      throw new Error("That payment request ID already identifies a different request.");
     journal.requests.push({
       id: cmd.id,
       at,
@@ -980,20 +1296,49 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
       if (line.quantity! + cmd.quantity > 100000) throw new Error("Stock quantity is too large.");
       line.quantity! += cmd.quantity;
     }
-    event(`Restocked ${shop.name}: +${cmd.quantity} per finite stock line`);
+    event(`Restocked ${shop.name}: +${cmd.quantity} per finite stock line`, "management", undefined, undefined, { shopId: shop.id });
+    // The DM's Restock also refills a merchant purse to its refill amount (DM-only event).
+    const refill = merchantRefill(shop);
+    if (refill) {
+      shop.merchantPurse = refill.after;
+      journal.events.push({
+        id: `${cmd.id}-purse`,
+        at,
+        kind: "management",
+        dmOnly: true,
+        summary: `${shop.name}: merchant purse refilled ${formatCopper(refill.before)} → ${formatCopper(refill.after)}`,
+      });
+    }
   } else if (cmd.kind === "buy") {
     own(cmd.purseId);
     const s = t.stock.find((x) => x.id === cmd.stockId),
       shop = t.shops.find((x) => x.id === s?.shopId);
     if (!s || !shop) throw new Error("Item or shop no longer exists.");
+    // A shop-list swap can reuse this line's ID for another item: refused before anything else.
+    if (cmd.expect && cmd.expect.name !== s.name) throw Error(PRICE_CHANGED);
     if (seat.role === "player" && !shopVisible(shop, t, actingGroups(t, cmd.purseId, seat.purseIds))) throw Error(notHere(cmd.purseId, "This shop"));
     if (shop.blackMarket && !journal.world?.blackMarketActive) throw Error("This black-market vendor is hidden.");
     if (shop.closed) throw new Error("This shop is closed.");
     if (s.quantity !== null && s.quantity < cmd.quantity)
       throw new Error("Not enough stock. Refresh and choose a smaller quantity.");
-    const cost =
-      priceAfterCharisma(shopAsking(shop, s.copper), score(cmd.purseId)) * cmd.quantity;
+    // Named market events apply at read time, exactly as the shop's Why this price? shows them.
+    const events = lineEvents(journal, shop, s);
+    // Factions controlling the shop, by the party's tier (factions.ts), in the same pipeline.
+    const factions = factionEffects(journal, t.purses, shop);
+    const priced = shopBuyBreakdown(shop, s.copper, score(cmd.purseId), cmd.quantity, { events, factions });
+    const cost = priced.total;
+    assertExpectedPrice(cmd.expect, priced.unit, s.name);
+    // An older app showed the price without them: refused rather than charged a price it never saw.
+    if (execution.marketEventsUnsupported && events.length && cost !== shopBuyBreakdown(shop, s.copper, score(cmd.purseId), cmd.quantity, { factions }).total)
+      throw Error(OLD_CLIENT_EVENT_PRICE);
+    if (
+      execution.factionsUnsupported &&
+      factions.length &&
+      cost !== shopBuyBreakdown(shop, s.copper, score(cmd.purseId), cmd.quantity, { events: execution.marketEventsUnsupported ? [] : events }).total
+    )
+      throw Error(OLD_CLIENT_FACTION_PRICE);
     coins(cmd.purseId, -cost);
+    creditMerchant(shop, cost);
     if (s.quantity !== null) s.quantity -= cmd.quantity;
     const purchasedHolding: import("./types.ts").Holding | null = isService(s)
       ? null
@@ -1006,6 +1351,8 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
           quantity: cmd.quantity,
           unitCopper: s.copper,
           notes: s.notes,
+          // Open5e goods carry "Requires attunement" in their notes (attunement.ts).
+          ...attunementFromNotes(s.notes),
           ...(s.commodityId
             ? {
                 commodityId: s.commodityId,
@@ -1024,6 +1371,7 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
         };
     if (purchasedHolding) t.holdings.push(purchasedHolding);
     log(cmd.purseId, `Bought ${cmd.quantity} ${s.name} from ${shop.name}`, -cost, shop.id);
+    markHiddenShop(t.ledger[t.ledger.length - 1]!, shop, cmd.purseId);
     const purchase = t.ledger[t.ledger.length - 1];
     purchase.purchase = { stockId: s.id, quantity: cmd.quantity, holding: structuredClone(purchasedHolding) };
     const receipt = recordShopTrade(t, { id: cmd.id, at, stockId: s.id, purseId: cmd.purseId, direction: "buy", quantity: cmd.quantity, copper: cost });
@@ -1038,7 +1386,7 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
       throw Error(notHere(cmd.purseId, "This property"));
     if (l.quantity !== null && l.quantity < cmd.quantity)
       throw new Error("Not enough listing stock.");
-    const cost = priceAfterCharisma(l.copper, score(cmd.purseId)) * cmd.quantity;
+    const cost = listingBreakdown(l.copper, score(cmd.purseId), cmd.quantity).total;
     coins(cmd.purseId, -cost);
     if (l.quantity !== null) l.quantity -= cmd.quantity;
     const holding: import("./types.ts").Holding = {
@@ -1093,13 +1441,42 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     if (h.kind === "property") assertEstateDisposable(t, h.id);
     assertMerchantSale(h, s);
     if (h.quantity < cmd.quantity) throw new Error("Not enough items to sell.");
-    const paid = Math.round(h.unitCopper * s.buyRate) * cmd.quantity;
+    // An unidentified item sells at its presented value and category (shopSellBreakdown), with
+    // today's market events for that category, exactly as the shop's Why this payout? shows.
+    const shown = presentedHolding(h);
+    const events = saleEvents(journal, s, h);
+    const factions = factionEffects(journal, t.purses, s);
+    // Settlement limits (settlements.ts, S2): refused above the place's per-item limit, or paid at it.
+    // The DM's seat is exempt (owner decision 2026-11-10): full payout, decided by the seat's role,
+    // never by a command field. The shop's own per-item limit and merchant purse still apply.
+    // For the DM the cap changes no payout, so an older DM app shows the right price and the
+    // old-client checks below compare without it.
+    const seller = seat.role === "dm" ? "dm" : "player";
+    const settlementLimit = seller === "dm" ? undefined : settlementSaleLimit(journal, s);
+    const priced = shopSale(h, s, cmd.quantity, journal, t.purses, seller, t.sheets);
+    if (priced.refused) throw Error(priced.refused);
+    // The final unit payout shopSale computes (every cap included) against what the seat showed.
+    assertExpectedPrice(cmd.expect, priced.unit);
+    const paid = priced.total;
+    if (execution.settlementLimitsUnsupported && settlementLimit && paid !== shopSellBreakdown(s, h.unitCopper, cmd.quantity, h, { events, factions }).total)
+      throw Error(OLD_CLIENT_SETTLEMENT_PRICE);
+    if (execution.marketEventsUnsupported && events.length && paid !== shopSellBreakdown(s, h.unitCopper, cmd.quantity, h, { factions, settlementLimit }).total)
+      throw Error(OLD_CLIENT_EVENT_PRICE);
+    if (
+      execution.factionsUnsupported &&
+      factions.length &&
+      paid !== shopSellBreakdown(s, h.unitCopper, cmd.quantity, h, { events: execution.marketEventsUnsupported ? [] : events, settlementLimit }).total
+    )
+      throw Error(OLD_CLIENT_FACTION_PRICE);
+    // Merchant purse: the shop pays from it, or the whole sale is refused.
+    merchantPays(s, paid);
     coins(h.purseId, paid);
     h.quantity -= cmd.quantity;
     t.holdings = t.holdings.filter((x) => x.quantity > 0);
-    log(h.purseId, `Sold ${cmd.quantity} ${h.name} to ${s.name}`, paid, s.id);
+    log(h.purseId, `Sold ${cmd.quantity} ${shown.name} to ${s.name}`, paid, s.id);
+    markHiddenShop(t.ledger[t.ledger.length - 1]!, s, h.purseId);
     const linked = t.stock.find(
-      (line) => line.shopId === s.id && line.commodityId === h.commodityId && h.commodityId,
+      (line) => line.shopId === s.id && line.commodityId === shown.commodityId && shown.commodityId,
     );
     if (linked) {
       const receipt = recordShopTrade(t, { id: cmd.id, at, stockId: linked.id, purseId: h.purseId, direction: "sell", quantity: cmd.quantity, copper: paid });
@@ -1108,7 +1485,13 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     if (h.kind === "property" && h.quantity === 0) removeEstateSite(t, h.id);
   } else if (cmd.kind === "give") {
     own(cmd.fromId);
-    if (cmd.fromId === cmd.toId || !t.purses.some((x) => x.id === cmd.toId))
+    // A player may pay only a purse their own view lists (audit 2026-11-10, B2): a hidden NPC or
+    // exchange treasury is refused exactly as an unknown ID, before anything moves.
+    if (
+      cmd.fromId === cmd.toId ||
+      !t.purses.some((x) => x.id === cmd.toId) ||
+      (seat.role !== "dm" && !recipientListed(t, seat, cmd.toId, execution.preview === true))
+    )
       throw new Error("Choose a different recipient.");
     if (!cmd.copper && !cmd.holdingId) throw new Error("Choose coins or an item to transfer.");
     coins(cmd.fromId, -cmd.copper);
@@ -1125,6 +1508,8 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
         id: cmd.id + "-item",
         purseId: cmd.toId,
         quantity: cmd.quantity,
+        // Charges: a partly used current item stays with the giver while any of the stack stays.
+        ...movedUses(h, h.quantity),
         ...(h.deed
           ? {
               deed: transferPropertyDeed(
@@ -1148,12 +1533,16 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     }
     log(cmd.fromId, "Transfer sent", -cmd.copper);
     log(cmd.toId, "Transfer received", cmd.copper, null, "-received");
+    // A transfer to an NPC, an exchange treasury or a hidden character posts its note to the DM
+    // only, filed under that account, as coin-split and sale-split do (audit 2026-11-10, B2).
+    const recipient = t.purses.find((p) => p.id === cmd.toId)!;
+    const private_ = recipientPrivate(t, recipient);
     t.notes.push({
       id: cmd.id + "-note",
       at,
       from: seat.role,
-      to: "party",
-      purseId: cmd.fromId,
+      to: private_ ? "dm" : "party",
+      purseId: private_ ? recipient.id : cmd.fromId,
       text: `${seat.name} transferred ${cmd.copper} cp${cmd.holdingId ? " and items" : ""} to ${t.purses.find((p) => p.id === cmd.toId)?.name}.`,
     });
   } else if (cmd.kind === "coin-split") {
@@ -1237,8 +1626,140 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
       purseId: plan.npc && npcId ? npcId : source.id,
       text,
     });
+  } else if (cmd.kind === "sale-split") {
+    // One atomic action: the fund sells the items, then pays the proceeds out evenly. Whoever may
+    // spend from the fund may sell its items; pooled items stay the DM's (saleProblem).
+    const fund = own(cmd.fundId);
+    const shop = t.shops.find((x) => x.id === cmd.shopId);
+    if (!shop) throw new Error("Item or shop no longer exists.");
+    if (seat.role === "player") {
+      if (!shopVisible(shop, t, actingGroups(t, fund.id, seat.purseIds))) throw Error(notHere(fund.id, "This shop"));
+      assertShipTradingHere(t, fund.id);
+    }
+    if (shop.blackMarket && !journal.world?.blackMarketActive) throw Error("This black-market vendor is hidden.");
+    const projected = execution.preview === true && seat.role !== "dm";
+    const plan = planSaleSplit(
+      t,
+      {
+        fundId: fund.id,
+        shopId: shop.id,
+        lots: cmd.lots,
+        recipientIds: cmd.recipientIds,
+        rule: cmd.remainder.rule,
+        ...(cmd.remainder.purseId ? { purseId: cmd.remainder.purseId } : {}),
+      },
+      // The purse is checked below (merchantPays), in the batch order that keeps a hidden purse hidden.
+      { actor: seat.role === "dm" ? "dm" : "player", projected, skipPurse: true },
+    );
+    // An older app planned the sale without market events: refused with a reason, never paid.
+    if (
+      execution.marketEventsUnsupported &&
+      plan.proceeds !== cmd.expect.proceeds &&
+      plan.lots.some((lot) => {
+        const h = t.holdings.find((x) => x.id === lot.holdingId)!;
+        return saleEvents(journal, shop, h).length > 0;
+      })
+    )
+      throw Error(OLD_CLIENT_EVENT_PRICE);
+    // An older app (protocol < 32) planned it without the settlement's per-item limit. The DM is
+    // exempt from the cap (owner decision 2026-11-10), so a DM's older app planned the right payout.
+    if (execution.settlementLimitsUnsupported && seat.role !== "dm" && plan.proceeds !== cmd.expect.proceeds && settlementSaleLimit(journal, shop))
+      throw Error(OLD_CLIENT_SETTLEMENT_PRICE);
+    // An older app (protocol < 29) planned it without factions: refused with a reason, never paid.
+    if (execution.factionsUnsupported && plan.proceeds !== cmd.expect.proceeds && factionEffects(journal, t.purses, shop).length > 0)
+      throw Error(OLD_CLIENT_FACTION_PRICE);
+    if (
+      plan.proceeds !== cmd.expect.proceeds ||
+      plan.split.share !== cmd.expect.share ||
+      plan.split.remainderTo !== cmd.expect.remainderTo
+    )
+      throw Error("The sale or split changed (prices, items, the party fund or recipients moved). Review it again.");
+    // Merchant purse: the whole sale is paid from it or nothing is sold (never half a sale).
+    merchantPays(shop, plan.proceeds);
+    const fundSeesShop = shopVisible(shop, t, actingGroups(t, fund.id));
+    // The sale: the fund receives each lot's price (keeping its own coins), one sale line per lot.
+    fund.coins = creditCoins(fund.coins, plan.proceeds);
+    for (const [i, lot] of plan.lots.entries()) {
+      const h = t.holdings.find((x) => x.id === lot.holdingId)!;
+      h.quantity -= lot.quantity;
+      const lineId = `${cmd.id}-sale-${i}`;
+      t.ledger.push({
+        id: lineId,
+        at,
+        purseId: fund.id,
+        shopId: shop.id,
+        summary: `Sold ${lot.quantity} ${lot.name} to ${shop.name}`,
+        copper: lot.paid,
+        transactionType: "sale",
+        ...(fundSeesShop ? {} : { hiddenShop: true as const }),
+      });
+      const shown = presentedHolding(h);
+      const linked = t.stock.find((line) => line.shopId === shop.id && line.commodityId === shown.commodityId && shown.commodityId);
+      if (linked) {
+        const receipt = recordShopTrade(t, { id: lineId, at, stockId: linked.id, purseId: fund.id, direction: "sell", quantity: lot.quantity, copper: lot.paid });
+        if (receipt) t.ledger[t.ledger.length - 1].trade = { receiptId: receipt.id, leg: "owner" };
+      }
+    }
+    const sold = new Set(t.holdings.filter((h) => h.quantity <= 0).map((h) => h.id));
+    t.holdings = t.holdings.filter((h) => !sold.has(h.id));
+    const loot = (journal as { lootClaims?: { claims: Array<{ holdingId: string }> } }).lootClaims;
+    if (loot?.claims.some((c) => sold.has(c.holdingId))) loot.claims = loot.claims.filter((c) => !sold.has(c.holdingId));
+    // The split, exactly as Split coins pays from a party fund.
+    applyFundSplit(t, plan.split, cmd.id, at, projected);
+    const settings = (journal.coinSplit ??= {});
+    if (plan.split.rotation) settings.rotation = { lastPurseId: plan.split.rotation };
+    if (!Object.keys(settings).length) delete journal.coinSplit;
+    const name = (purseId: string) => t.purses.find((p) => p.id === purseId)?.name ?? "an account";
+    const items = plan.lots.length === 1 ? lotLabel(plan.lots[0]!) : `${plan.lots.length} items`;
+    event(
+      `Sold ${items} to ${shop.name} and split ${formatCopper(plan.proceeds)} from ${fund.name} among ${plan.split.n}`,
+      "management",
+      fund.id,
+      undefined,
+      // A shop the fund's players could not see: they read it as "a merchant" (session-records.ts).
+      fundSeesShop ? undefined : { shopId: shop.id },
+    );
+    const receipt = journal.events[journal.events.length - 1]!;
+    receipt.split = {
+      id: cmd.id,
+      sourceId: fund.id,
+      copper: plan.split.copper,
+      share: plan.split.share,
+      n: plan.split.n,
+      remainder: plan.split.remainder,
+      remainderTo: plan.split.remainderTo,
+      rule: plan.split.rule,
+      recipientIds: plan.split.recipientIds,
+    };
+    if (plan.split.npc) receipt.dmOnly = true;
+    const leftover = remainderText(plan.split, name);
+    const names = plan.split.recipientIds.map(name);
+    const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+    // Party chat reaches players who can't read the fund (or are away): no item or shop names.
+    const count = plan.lots.reduce((sum, l) => sum + l.quantity, 0);
+    const head = `${fund.name} sold ${count} item${count === 1 ? "" : "s"} for ${formatCopper(plan.proceeds)} and split it:`;
+    const full = [`${head} ${formatCopper(plan.split.share)} each to ${list}.`, leftover].filter(Boolean).join(" ");
+    const text =
+      full.length <= 500
+        ? full
+        : [`${head} ${formatCopper(plan.split.share)} each to ${plan.split.n} characters.`, leftover].filter(Boolean).join(" ").slice(0, 500);
+    const npcId = plan.split.recipientIds.find((purseId) => {
+      const p = t.purses.find((p) => p.id === purseId);
+      return p?.kind === "character" && (p.control === "npc" || !!journal.world?.npcs.some((n) => n.id === p.id));
+    });
+    t.notes.push({
+      id: cmd.id + "-note",
+      at,
+      from: seat.role,
+      to: plan.split.npc ? "dm" : "party",
+      purseId: plan.split.npc && npcId ? npcId : fund.id,
+      text,
+    });
   } else if (cmd.kind === "loan") {
     const p = own(cmd.purseId);
+    // One row per ID, as the device's askLoan already requires (audit A2).
+    if (t.loans.some((l) => l.id === cmd.id))
+      throw new Error("That loan request ID already identifies a different request.");
     t.loans.push({
       id: cmd.id,
       at,
@@ -1339,6 +1860,10 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
           change.after === null
             ? "Shop removed"
             : `Shop updated: ${(change.after as { name: string }).name}`,
+          "management",
+          undefined,
+          undefined,
+          change.after === null ? undefined : { shopId: change.id },
         );
       if (
         change.store === "stock" &&
@@ -1356,20 +1881,51 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
             before: { copper: (change.before as { copper: number }).copper },
             after: { copper: (change.after as { copper: number }).copper },
           },
+          { shopId: (change.after as { shopId: string }).shopId },
         );
       const rows = (t[change.store] ?? []) as any[];
       const rowId = (x: any) => (change.store === "sheets" ? x.purseId : x.id);
       const current = rows.find((x) => rowId(x) === change.id) ?? null;
-      if (!same(current, change.before))
+      // XP and milestones (protocol 21): an older client's purse rows lack them; keep the stored values.
+      if (change.store === "purses" && current) Object.assign(change, keepPurseAdvancement(current, change.before, change.after));
+      if (!same(current, change.before)) {
+        // A shop's stock edited from an old screen (sold, repriced or renamed meanwhile; audit
+        // 2026-11-10 D3): say what changed. The device refuses with the same words (editStockLine).
+        const stale =
+          change.store === "stock" && change.before && change.after
+            ? staleStockMessage(
+                current,
+                change.before as StockFields,
+                editedStockFields(change.before as StockFields, change.after as StockFields),
+              )
+            : null;
         throw new Error(
-          `Conflict in ${change.store}. Export your pending changes, then refresh and retry.`,
+          stale ?? `Conflict in ${change.store}. Export your pending changes, then refresh and retry.`,
         );
+      }
       // A pooled lot stays in its party fund until the DM resolves it or takes it out of the
       // pool (loot-pool-set). An older client that drops the marker keeps it pooled.
       if (change.store === "holdings" && current?.pool && change.after !== null) {
         const after = change.after as import("./types.ts").Holding;
         if (after.purseId !== current.purseId) throw Error(POOL_GUARD);
         if (!after.pool) change.after = { ...after, pool: current.pool };
+      }
+      // Item identification: revealing is logged, so only `item-identify` clears the presented
+      // record; a holding saved without it (an older client) stays unidentified.
+      if (change.store === "holdings" && isUnidentified(current) && change.after !== null) {
+        const after = change.after as import("./types.ts").Holding;
+        if (!after.unidentified) change.after = { ...after, unidentified: current.unidentified };
+      }
+      // Attunement changes through item-attune. An edit that keeps an attuned item with its
+      // character keeps the attunement and its requirement (an older client may drop them).
+      if (change.store === "holdings" && current?.attuned && change.after !== null) {
+        const after = change.after as import("./types.ts").Holding;
+        if (after.purseId === current.purseId && after.kind === "item")
+          change.after = {
+            ...after,
+            attuned: true,
+            requiresAttunement: after.requiresAttunement ?? current.requiresAttunement,
+          };
       }
       if (change.store === "purses" && current?.sheetReadOnlyForDm && change.after !== null) {
         const after = change.after as import("./types.ts").Purse;
@@ -1386,7 +1942,17 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
       ];
     }
   }
+  // Pushed straight to the table's journal: `event()` skips patches that change the journal, and
+  // such a patch replaces `t.journal`, yet an attunement it ends still needs its history entry.
+  settleAttunement(t, attuned, cmd.kind === "item-attune" && cmd.attuned ? cmd.holdingId : null, (summary, kind, purseId, change) => {
+    const events = (t.journal ??= readJournal(undefined)).events;
+    events.push({ id: cmd.id + "-event-" + events.length, at, summary, kind, purseId, change });
+  });
   if (journal.finance) journal.finance = readFinance(journal.finance);
+  if (written) {
+    identityLineage(written.holdings, t as { holdings: typeof t.holdings; journal: { events: object[] } }, cmd.id, at);
+    redactWritten(written, t);
+  }
   if (cmd.kind === "market-location" || cmd.kind === "market-name-import" || cmd.kind === "trade-exchange" ||
     !same(originalLocations, t.journal?.market?.locations))
     ensureCityExchanges(t);
@@ -1414,6 +1980,8 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
       n.portrait = p.portrait;
     }
   }
+  // Open party-split requests that no longer fit are cancelled (zones, privacy review 2026-10-29).
+  cancelStaleZoneRequests(t, at, cmd.id, execution.playerSeats);
   // A shared-play preview runs on the seat's projected table (a private map's party position and
   // journey are redacted); the room re-validates the full table.
   validateWorld(t, execution.preview === true);
@@ -1423,7 +1991,7 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
   validateBlacksmith(t);
   validateServices(t, execution.preview === true);
   validateDowntimeActivities(t, execution.preview === true);
-  validateLootPool(t);
+  validateLootPool(t, execution.preview === true);
   return t;
 }
 export function same(a: unknown, b: unknown): boolean {

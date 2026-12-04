@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { downtimeActivitiesSchema } from "./downtime-activities-schema.ts";
+import { identityEndedSchema } from "./item-identity.ts";
 import { validateDowntimeActivities } from "./downtime-activities.ts";
 import { blacksmithSchema } from "./blacksmith-schema.ts";
 import { validateBlacksmith } from "./blacksmith-validation.ts";
@@ -17,6 +18,10 @@ import { validateEstate } from "./estate.ts";
 import { tradeEconomySchema } from "./trade-economy-schema.ts";
 import { validateTradeEconomy } from "./trade-economy.ts";
 import { marketLocationsSchema, validateShopLocations } from "./shop-locations.ts";
+import { marketAdjustmentsSchema, marketEventsSchema } from "./market-events.ts";
+import { factionAdjustmentsSchema, factionsSchema } from "./factions.ts";
+import { settlementsSchema } from "./settlements-schema.ts";
+import { shopListsSchema } from "./shop-lists-schema.ts";
 import { validateEconomyRows } from "./validation.ts";
 import { validatePropertyLocations, listingSchema } from "./property.ts";
 import type { CloudTable } from "./cloud.ts";
@@ -85,6 +90,38 @@ const journalFields = z.object({
   downtimePrompt: z
     .object({ enabled: z.boolean(), days: z.number().int().min(0).max(3650) })
     .optional(),
+  /**
+   * How players see black-market markup (market-markup.ts); missing means descriptions. Changes
+   * only through the DM's `black-market-markup` command (tabletop protocol 25).
+   */
+  blackMarketMarkup: z.enum(["descriptions", "percentages"]).optional(),
+  /**
+   * Named market events (market-events.ts), ended ones kept as history. Changes only through the
+   * DM's `market-event` / `market-event-end` commands (tabletop protocol 26).
+   */
+  marketEvents: marketEventsSchema.optional(),
+  /** A player's copy only: combined rates where events they may not see apply (market-events.ts). */
+  marketAdjustments: marketAdjustmentsSchema.optional(),
+  /**
+   * Factions, renown and favor (factions.ts), deleted ones kept as history. Changes only through
+   * the DM's faction commands (tabletop protocol 29).
+   */
+  factions: factionsSchema.optional(),
+  /** A player's copy only: combined rates where factions they may not see apply (factions.ts). */
+  factionAdjustments: factionAdjustmentsSchema.optional(),
+  /**
+   * Settlement tiers (settlements.ts, phase S1): the ladder, tier names and one profile per city or
+   * town, keyed by market location ID. Changes only through the DM's settlement commands; older
+   * clients drop the key and their whole-journal writes keep the stored copy (no protocol bump).
+   */
+  settlements: settlementsSchema.optional(),
+  /**
+   * Alternative shop lists (shop-lists.ts): the DM's library of named stock lists and the list each
+   * shop last had swapped in. DM-only (players' copies never carry it); changes only through the
+   * DM's shop-list commands. Older clients drop the key and their whole-journal writes keep the
+   * stored copy.
+   */
+  shopLists: shopListsSchema.optional(),
   finance: financeSchema.optional(),
   reports: z
     .array(
@@ -95,6 +132,11 @@ const journalFields = z.object({
         seatIds: z.array(id).optional(),
         snapshot: z.string(),
         error: z.string().optional(),
+        /**
+         * History on demand (step 4): a current client's room view lists archived sessions without
+         * their snapshot (`snapshot` is empty); the client reads one when someone opens it.
+         */
+        deferred: z.literal(true).optional(),
       }),
     )
     .optional(),
@@ -159,6 +201,19 @@ const journalFields = z.object({
         lootPool: lootPoolEventSchema.optional(),
         lootResolution: lootResolutionSchema.optional(),
         lootFavour: lootFavourSchema.optional(),
+        /** Item identification: an unidentified item that left the inventory (DM-only event). */
+        identityEnded: identityEndedSchema.optional(),
+        /** Factions (factions.ts): the faction a renown or Favor line is about (players lose it while hidden). */
+        factionId: id.optional(),
+        /**
+         * Hidden activity lines (audit 2026-11-10 B1): the shop, place, listing or NPC a DM's edit
+         * line names. A player receives the line only while that record is in the same player's
+         * projection (session-records.ts `eventSubjectVisible`).
+         */
+        shopId: id.optional(),
+        locationId: id.optional(),
+        listingId: id.optional(),
+        npcId: id.optional(),
         change: z
           .object({
             entity: z.enum(["stock", "realm", "shop", "holding", "account"]),
@@ -312,6 +367,13 @@ export function preserveJournalMetadata(value: unknown, current: Journal): Journ
   delete next.lootClaims;
   delete next.services;
   delete next.quests;
+  delete next.blackMarketMarkup;
+  delete next.marketEvents;
+  delete next.marketAdjustments;
+  delete next.factions;
+  delete next.factionAdjustments;
+  delete next.settlements;
+  delete next.shopLists;
   const reports = new Map((current.reports || []).map((report) => [report.id, report]));
   for (const report of next.reports || []) {
     // An archive is immutable. Hydrated error placeholders and stale client copies must
@@ -335,6 +397,11 @@ export function preserveJournalMetadata(value: unknown, current: Journal): Journ
     ]),
   );
   const privateEvents = new Set(current.events.filter((e) => e.dmOnly).map((e) => e.id));
+  // Older clients drop an event's faction tag; the stored one keeps it hidden with its faction.
+  const factionOf = new Map(current.events.flatMap((e) => (e.factionId ? [[e.id, e.factionId] as const] : [])));
+  // Older clients also drop a line's subject (shop, place, listing, NPC); the stored one keeps it
+  // hidden from players while that record is.
+  const subjectOf = new Map(current.events.map((e) => [e.id, eventSubject(e)]));
   const entries = new Map((current.entries || []).map((entry) => [entry.id, entry]));
   for (const entry of next.entries || []) {
     const old = entries.get(entry.id);
@@ -406,6 +473,11 @@ export function preserveJournalMetadata(value: unknown, current: Journal): Journ
             ...(current.world?.groups ? { groups: current.world.groups } : {}),
             ...(current.world?.mainGroup ? { mainGroup: current.world.mainGroup } : {}),
             ...(current.world?.groupRequests ? { groupRequests: current.world.groupRequests } : {}),
+            // Zones (tabletop protocol 18) change only through their commands.
+            ...(current.world?.zones ? { zones: current.world.zones } : {}),
+            ...(current.world?.splitRule ? { splitRule: current.world.splitRule } : {}),
+            ...(current.world?.zoneRequests ? { zoneRequests: current.world.zoneRequests } : {}),
+            ...(current.world?.moveRequests ? { moveRequests: current.world.moveRequests } : {}),
             characterPositions: keepGroups(
               next.world.characterPositions ?? [],
               current.world?.characterPositions ?? [],
@@ -463,6 +535,22 @@ export function preserveJournalMetadata(value: unknown, current: Journal): Journ
     ...(current.lootClaims ? { lootClaims: current.lootClaims } : {}),
     // Quests change only through quest commands; a journal patch never rewrites them.
     ...(current.quests ? { quests: current.quests } : {}),
+    // Black-market markup display changes only through its command; older clients (protocol 24
+    // and earlier) drop the unknown key, so their whole-journal writes keep the stored value.
+    ...(current.blackMarketMarkup ? { blackMarketMarkup: current.blackMarketMarkup } : {}),
+    // Market events change only through their commands; older clients (protocol 25 and earlier)
+    // drop the unknown key, so their whole-journal writes keep the stored events.
+    ...(current.marketEvents ? { marketEvents: current.marketEvents } : {}),
+    ...(current.marketAdjustments ? { marketAdjustments: current.marketAdjustments } : {}),
+    // Factions change only through their commands; older clients (protocol 28 and earlier) drop
+    // the unknown key, so their whole-journal writes keep the stored factions.
+    ...(current.factions ? { factions: current.factions } : {}),
+    ...(current.factionAdjustments ? { factionAdjustments: current.factionAdjustments } : {}),
+    // Settlement tiers change only through their commands; older clients drop the unknown key, so
+    // their whole-journal writes keep the stored settlements.
+    ...(current.settlements ? { settlements: current.settlements } : {}),
+    // Shop lists change only through their commands (shop-lists.ts); a journal write keeps them.
+    ...(current.shopLists ? { shopLists: current.shopLists } : {}),
     events: next.events.map((event) => {
       const change = event.change ?? changes.get(event.id);
       const split = event.split ?? splits.get(event.id);
@@ -476,6 +564,9 @@ export function preserveJournalMetadata(value: unknown, current: Journal): Journ
         ...(change ? { change } : {}),
         ...(split ? { split } : {}),
         ...(privateEvents.has(event.id) ? { dmOnly: true } : {}),
+        ...(factionOf.has(event.id) ? { factionId: factionOf.get(event.id)! } : {}),
+        ...subjectOf.get(event.id),
+        ...eventSubject(event),
       };
     }),
   });
@@ -498,4 +589,15 @@ function keepGroups(next: StoredPosition[], current: StoredPosition[], aboard: S
       kept.downtime = { ...kept.downtime, returnGroupId: old.downtime.returnGroupId };
     return kept;
   });
+}
+
+export type EventSubject = { shopId?: string; locationId?: string; listingId?: string; npcId?: string };
+/** The subject fields of a journal event (hidden activity lines, audit 2026-11-10 B1). */
+export function eventSubject(e: EventSubject) {
+  return {
+    ...(e.shopId ? { shopId: e.shopId } : {}),
+    ...(e.locationId ? { locationId: e.locationId } : {}),
+    ...(e.listingId ? { listingId: e.listingId } : {}),
+    ...(e.npcId ? { npcId: e.npcId } : {}),
+  };
 }

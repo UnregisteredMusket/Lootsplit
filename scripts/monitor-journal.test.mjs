@@ -23,6 +23,7 @@ import {
   monitorApi,
   changeRegistryStatus,
   activeSegments,
+  BUILTIN_LOGS,
 } from "../cloudflare/monitor-journal.mjs";
 
 const instant = Date.parse("2026-10-20T12:00:00Z");
@@ -418,6 +419,39 @@ test("an unrelated successful workflow cannot clear a confirmed failure or its d
     );
   } finally {
     DB.close();
+  }
+});
+
+test("a reading reused on a slow refresh is current; an old or unmarked one is still a gap", async () => {
+  // 2026-10-30, snapshots 1201–1208: each widget refresh more than 6 minutes after a half-hourly
+  // collection reused GitHub's validated reading (withinBudget) and was flagged "could not be checked".
+  const { monitorSnapshot } = await import("../cloudflare/monitor-journal.mjs");
+  const cases = [
+    { age: 18, reused: true, color: "green", symptom: /slow on this refresh.*reused/ },
+    { age: 18, reused: false, color: "yellow", symptom: /could not be checked/ },
+    { age: 40, reused: true, color: "yellow", symptom: /could not be checked/ },
+    { age: 2, reused: false, color: "green", symptom: /returned a validated reading/ },
+  ];
+  for (const c of cases) {
+    const DB = localAccountDb();
+    try {
+      const snapshot = reading();
+      snapshot.development = {
+        ...source({ runs: [], active: [], openPulls: [] }),
+        checkedAt: instant - c.age * 60000,
+        ...(c.reused ? { reused: true } : {}),
+      };
+      const result = await monitorSnapshot({ DB }, "owner", {
+        force: true,
+        now: instant,
+        collector: async () => snapshot,
+      });
+      const entry = result.diagnostics.find((d) => d.component === "GitHub workflows");
+      assert.equal(entry.color, c.color, JSON.stringify(c));
+      assert.match(entry.symptom, c.symptom, JSON.stringify(c));
+    } finally {
+      DB.close();
+    }
   }
 });
 
@@ -1363,6 +1397,163 @@ test("a queued refresh that keeps failing stops at the attempt cap, records the 
       "one failure after a success does not stop the refresh",
     );
   } finally {
+    base.close();
+  }
+});
+
+test("GitHub workflow coverage is a gap only when runs were actually missed between collections", async () => {
+  // Audit G7 (2026-11-10): the repository always returns a full page of 100 runs, so a gap that
+  // depended on the page being full was shown every day and hid a real missed-check gap.
+  const DB = localAccountDb(),
+    env = { DB, OWNER_MONITOR_GITHUB: "false" };
+  const runsFrom = (first, at) =>
+    Array.from({ length: 100 }, (_, i) => {
+      const id = first + 99 - i; // newest first, as GitHub lists them
+      return {
+        id,
+        name: "Verify preserved functionality",
+        status: "completed",
+        conclusion: "success",
+        branch: "main",
+        event: "push",
+        url: `https://github.com/example/lootsplit/actions/runs/${id}`,
+        startedAt: at - (99 - i) * 60000,
+        updatedAt: at - (99 - i) * 60000,
+      };
+    });
+  const gapAt = async (slot) => {
+    const row = await DB.prepare("SELECT body FROM owner_monitor_logs WHERE id=?")
+      .bind(`coverage:workflows:${Math.floor(slot / INTERVAL)}`)
+      .first();
+    const recovery = await DB.prepare("SELECT body FROM owner_monitor_logs WHERE id=?")
+      .bind(`coverage:recovery:${Math.floor(slot / INTERVAL)}`)
+      .first();
+    assert.ok(row && recovery, "both coverage records are written");
+    assert.equal(
+      Boolean(JSON.parse(recovery.body).coverageGap),
+      Boolean(JSON.parse(row.body).coverageGap),
+    );
+    return JSON.parse(row.body).coverageGap;
+  };
+  const collect = async (slot, runs) => {
+    const snapshot = reading();
+    snapshot.development = {
+      state: "ready",
+      checkedAt: slot,
+      data: { runs, active: [], openPulls: [] },
+    };
+    await collectInterval(env, "owner", slot, { now: slot, collector: async () => snapshot });
+  };
+  try {
+    // First collection: nothing earlier to overlap with, so older runs may be missing.
+    await collect(instant, runsFrom(1000, instant));
+    assert.match(await gapAt(instant), /may be missing/);
+    // Next collection: 100 runs again, overlapping the previous page — nothing was missed.
+    await collect(instant + INTERVAL, runsFrom(1040, instant + INTERVAL));
+    assert.equal(await gapAt(instant + INTERVAL), null);
+    // More than 100 runs since the last collection: the oldest fetched run was never seen.
+    await collect(instant + 2 * INTERVAL, runsFrom(1300, instant + 2 * INTERVAL));
+    assert.match(await gapAt(instant + 2 * INTERVAL), /missed/);
+    // A short history (under one page) is complete.
+    await collect(instant + 3 * INTERVAL, runsFrom(5000, instant + 3 * INTERVAL).slice(0, 40));
+    assert.equal(await gapAt(instant + 3 * INTERVAL), null);
+  } finally {
+    DB.close();
+  }
+});
+
+test("history recovery records slots outside provider retention once and backs off failing slots (audit F2)", async () => {
+  const DB = localAccountDb();
+  try {
+    await provisionOwner(DB, instant - 1000);
+    await initializeMonitor(DB, instant);
+    const old = instant - 100 * 86400000,
+      recent = instant - INTERVAL;
+    const gap = JSON.stringify({ summary: "Missed scheduled interval.", observedAt: null });
+    for (const slot of [old, recent])
+      await DB.prepare(
+        "INSERT INTO owner_monitor_intervals(slot,outcome,collected_at,body) VALUES(?,'missed',?,?)",
+      )
+        .bind(slot, instant, gap)
+        .run();
+    // The provider fails for the recent slot's window and answers every current collection.
+    const recoveries = [];
+    const fetcher = async (_url, init) => {
+      const { until } = JSON.parse(init.body).variables;
+      if (Date.parse(until) === recent) {
+        recoveries.push(until);
+        return new Response("unavailable", { status: 503 });
+      }
+      return Response.json({
+        data: { viewer: { accounts: [{ workersInvocationsAdaptive: [{ sum: { requests: 3, errors: 0 } }] }] } },
+      });
+    };
+    const env = {
+      DB,
+      OWNER_MONITOR_CLOUDFLARE_TOKEN: "synthetic-read-token",
+      OWNER_MONITOR_CLOUDFLARE_ACCOUNT_ID: "a".repeat(32),
+    };
+    const tick = (at) => scheduledMonitor(env, at, { now: at, fetcher, collector: async () => reading() });
+    const row = async (slot) => {
+      const r = await DB.prepare("SELECT outcome,body FROM owner_monitor_intervals WHERE slot=?").bind(slot).first();
+      return { outcome: r.outcome, body: JSON.parse(r.body) };
+    };
+    await tick(instant);
+    const stopped = await row(old);
+    // Unrecoverable: an explicit gap, never zero, and the slot stays missed.
+    assert.equal(stopped.outcome, "missed");
+    assert.equal(stopped.body.historicalTraffic.errorCode, "OUTSIDE_RECOVERY_RETENTION");
+    assert.equal(stopped.body.historicalTraffic.data, null);
+    await tick(instant + 60000);
+    assert.equal(recoveries.length, 1);
+    // Half an hour later the old slot is not retried; the recoverable one gets the attempt.
+    await tick(instant + INTERVAL + 60000);
+    assert.equal(recoveries.length, 2);
+    assert.deepEqual((await row(old)).body, stopped.body);
+    // Then each failure waits twice as long: the next retry is an hour after the second attempt.
+    await tick(instant + 2 * INTERVAL + 60000);
+    assert.equal(recoveries.length, 2);
+    await tick(instant + 3 * INTERVAL + 60000);
+    assert.equal(recoveries.length, 3);
+    const retried = await row(recent);
+    assert.equal(retried.outcome, "missed");
+    assert.equal(retried.body.historyAttempts, 3);
+    assert.equal(retried.body.historyRetryAt, instant + 3 * INTERVAL + 60000 + 4 * INTERVAL);
+    assert.equal(retried.body.historicalTraffic.state, "unavailable");
+  } finally {
+    DB.close();
+  }
+});
+
+test("the minute cron registers built-in logs only when one is missing, including a new one (audit F7)", async () => {
+  const base = localAccountDb();
+  const registrations = [];
+  const DB = {
+    ...base,
+    prepare(sql) {
+      if (/INTO owner_monitor_registry/.test(sql)) registrations.push(sql);
+      return base.prepare(sql);
+    },
+    batch: base.batch,
+  };
+  const added = ["synthetic-new-log", "Synthetic new log", "event", null, "A built-in log added by a later release."];
+  try {
+    await provisionOwner(DB, instant - 1000);
+    await initializeMonitor(DB, instant);
+    const options = { integrations: false, collector: async () => reading() };
+    registrations.length = 0;
+    await scheduledMonitor({ DB }, instant, { ...options, now: instant });
+    await scheduledMonitor({ DB }, instant + 60000, { ...options, now: instant + 60000 });
+    assert.equal(registrations.length, 0, "steady-state ticks re-register nothing");
+    BUILTIN_LOGS.push(added);
+    await scheduledMonitor({ DB }, instant + 120000, { ...options, now: instant + 120000 });
+    const stored = await base.prepare("SELECT body FROM owner_monitor_registry WHERE id='synthetic-new-log'").first();
+    assert.equal(JSON.parse(stored.body).builtin, true);
+    const count = await base.prepare("SELECT COUNT(*) AS n FROM owner_monitor_registry WHERE json_extract(body,'$.builtin')=1").first();
+    assert.equal(count.n, BUILTIN_LOGS.length);
+  } finally {
+    const at = BUILTIN_LOGS.indexOf(added);
+    if (at >= 0) BUILTIN_LOGS.splice(at, 1);
     base.close();
   }
 });

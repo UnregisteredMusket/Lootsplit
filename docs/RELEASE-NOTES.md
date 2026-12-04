@@ -1,3 +1,233 @@
+# Lootsplitter 1.19.0
+
+Android version code **27**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.18.0 build commit `99db029` (tabletop protocol unchanged at 31). One native change: the `@capacitor/haptics` plugin.
+
+## Added
+
+- **Native haptics** (#464): the map actions wheel's tick uses `@capacitor/haptics` 8.0.2 (MIT; a light impact) in the Android app, falling back to `navigator.vibrate(10)` if the plugin fails. The website is unchanged. Reduced motion still turns the tick off.
+
+## Improved
+
+- **What players can see** has Pin to Desk (#458).
+
+## Fixed
+
+- Award item details: Uses left no longer gains the new digit when typed right after changing Maximum uses (#465).
+- Reopening a shared room keeps its session, so the page no longer redraws and drops a just-made decision (#460).
+- The DM's screen no longer misses players' dice rolls (#461).
+- Auto-rolled barter dice show on the DM's screen only; activity-report gift coins are capped at the shared limit, all or nothing (#458).
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. 1.18.0 installs keep working with the website.
+
+## Release verification
+
+Published November 10, 2026 by `android-release.yml` (run 42777673402, attempt 2), started automatically by the version bump merged to main `a192290` (#467). Attempt 1 stopped in main verification on `dev-dice-3d-table`: the audit waited for the DM's dice before looking at the TV display, whose throw had already settled and cleared (a test race, fixed by #469); re-running only the failed jobs passed, and the release then passed the preservation checks, the widget checks and the signed-APK upgrade gate.
+
+Independent inspection of the public APK, downloaded through the GitHub API:
+- SHA-256 `9b158fb115c7f7aef353a4795a080902e0e744782af0aa37d3d5718f45cc8e3b` (33,291,953 bytes), matching SHA256SUMS.txt.
+- Its v2 signing block carries the permanent certificate (`baca95a8…f730a0`, unchanged from 1.18.0).
+- The manifest keeps package `com.unregisteredmusket.lootsplit`, with versionName 1.19.0 and versionCode 27.
+- The native code contains the Capacitor Haptics plugin and the bundled web client calls it.
+
+---
+
+# Lootsplitter 1.18.0
+
+Android version code **26**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.17.0 build commit `caeb0e4` (tabletop protocol 31; 1.17.0 used protocol 28). No native Android code changed since 1.17.0.
+
+## Added
+
+- **3D dice** (#445, #446, #447, #453): character-sheet rolls throw dice that land on the recorded result (d4–d20, d100 as tens + units, advantage/disadvantage), using `@3d-dice/dice-box-threejs` (MIT) with Lootsplitter's own colours; a device setting turns them off or picks a colour, and reduced motion turns them off. In a shared room the DM's screen and the TV display throw players' rolls; the DM's own rolls (encounter rolls and loot tables, barter checks the DM asks the server to roll, treasure pool d100s) appear only on the DM's screen and never on the TV.
+- **Factions** (#438), **favor market** (#439) and **quest renown** (#441): per-character renown with named tiers, the party's median attitude, Favor earned from renown gains and spent at a DM-built favor market, per-tier prices at the shops and places a faction controls, and quests whose renown rewards apply on completion.
+
+## Improved
+
+- **Coins** (#450): give, sell and loan approval keep platinum and electrum on the device and online alike; device loan approval runs the shared command; device coin postings and edits apply the shared limits and refuse an edit made on out-of-date coins.
+- **Text** (#455, #456): Help and website text rewritten in plain language; the changelog groups changes by audience.
+- **Item details** (#449): uses left is kept whichever field is filled first.
+
+## Fixed
+
+- Gifting part of a stack moves full items; the partly used one stays with the giver (#450).
+- Table dice follow players who roll from account character sheets, and recover after a stalled request (#447, #453).
+- Signed-out guests no longer send account requests that are bound to be refused (#452).
+
+## Not in this release
+
+- `@capacitor/haptics` is still waiting: adding it needs the hand-started Add npm packages workflow (#444), which needs the owner's OK. The map wheel keeps using `navigator.vibrate` (1.16.0).
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. Older installs keep working with the website; drafts they cannot read are refused with a request to finish on the updated website.
+
+## Release verification
+
+Published November 7, 2026 by `android-release.yml` (run 42368261722, attempt 3), started automatically by the version bump merged to main `99db029` (#457). Main's own verification of `99db029` failed twice in `dev-dice-3d-table` (the DM's screen missed a player's roll; intermittent, it passed on the release branch and the commit before; fix in progress) and once in `worker-downtime` (the DM's click never reached the server; under investigation); each passed on re-running only the failed jobs, and the release then passed the preservation checks, the widget checks and the signed-APK upgrade gate.
+
+Independent inspection of the public APK, downloaded through the GitHub API:
+- SHA-256 `d1baec565b6ccbf6b315282639a42a3354bf917ab287eb5e2290d9026613e713` (33,288,897 bytes), matching SHA256SUMS.txt.
+- Its v2 signing block carries the permanent certificate (`baca95a8…f730a0`, unchanged from 1.17.0).
+- The manifest keeps package `com.unregisteredmusket.lootsplit`, with versionName 1.18.0 and versionCode 26.
+- The bundled web client contains the 3D dice host, the favor market, the treasure pool "highest wins" dice and the grouped changelog.
+
+---
+
+# Lootsplitter 1.17.0
+
+Android version code **25**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.16.0 build commit `093eafa` (tabletop protocol 28; 1.16.0 used protocol 19). No native Android code changed since 1.16.0.
+
+## Added
+
+- **Sell and split** (#408) and **Make change** (#407): sell party-fund or treasure-pool items at one shop and split the proceeds in one atomic command; exchange coins inside one purse as a logged command.
+- **Item charges, attunement and identification** (#416, #419, #421): Use and Recharge on items with uses, per-character attunement with the DM's limit, and unidentified items whose true details stay DM-only until revealed. The DM can set all three when an item is awarded or added (#431).
+- **XP and milestones** (#414): DM awards and a level-up prompt; **encounter XP** (#434) is suggested from the defeated enemies, split with the XP-award rule and given once.
+- **Market events** (#433): named, timed price multipliers for shops or item categories; hidden events change prices without telling players why.
+- **Why this price?** (#422) price breakdowns and the negotiator on every trade; **merchant purses** (#423) with purchase limits and an off-list buy rate.
+- **Black-market markup labels** (#427): players see Fair Deal … Highway Robbery, or the percentage by the DM's setting.
+- **For the DM:** Economy health (#430, DM-only faucets, sinks and net worth), What players can see (#428, every player-visibility setting on one page), Preview as player (#420, read-only), Return to party (#432, a departed character's items and coins back to the party), session recap (#417) and ledger CSV export (#413).
+
+## Improved
+
+- **DM coin edits and postings apply once** in shared rooms (#409); a coin edit made on stale numbers is refused.
+
+## Fixed
+
+- Sheet saves return the new revision, so a second save never needs a refresh (#410).
+- End & start next starts the next session again (#418).
+- Online backups with map tokens and zones restore again (#415).
+
+## Not in this release
+
+- `@capacitor/haptics` (native vibration through Capacitor) is still waiting: the build sandbox could not reach the npm registry. The map wheel keeps using `navigator.vibrate` with `android.permission.VIBRATE` (1.16.0).
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. 1.16.0 installs (protocol 19) keep working with the website; drafts they cannot read are refused with a request to finish on the updated website.
+
+## Release verification
+
+Published November 5, 2026 by `android-release.yml` (run 42157779696), started automatically by the version bump merged to main `caeb0e4` (#436). The first attempt's verification hit a dev-server connection reset in one account audit, and main's own verification of `caeb0e4` failed on the item-details form race (fixed in #440) and the known `worker-downtime` flake; both passed on re-running only the failed jobs, and the release then passed the preservation checks, the widget checks and the signed-APK upgrade gate.
+
+Independent inspection of the public APK, downloaded through the GitHub API:
+- SHA-256 `9080f9eed4ee8a0e953a5c185e2b3c174ddc08af5fce81de3645e79a9f8e3590` (33,127,584 bytes), matching SHA256SUMS.txt.
+- Its v2 signing block carries the permanent certificate (`baca95a8…f730a0`, unchanged from 1.16.0).
+- The manifest keeps package `com.unregisteredmusket.lootsplit`, with versionName 1.17.0 and versionCode 25.
+- The bundled web client contains Return to party, Economy health, market events and the black-market markup labels.
+
+---
+
+# Lootsplitter 1.16.0
+
+Android version code **24**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.15.0 build commit `a050af2` (tabletop protocol 19, unchanged).
+
+## Added
+
+- **The map wheel vibrates in the app.** The phone's press-and-hold wheel (1.15.0) now gives its short vibration tick in the app as well as in phone browsers: the app holds `android.permission.VIBRATE` (a normal permission; nothing to approve). Reduce motion still turns it off.
+
+## Improved
+
+- **Owner Field monitor waits longer for its reading.** The home-screen widget waits up to 6 seconds for the server's first byte (was 4 s), with a 2 s connection limit and an 8 s overall limit; a tap or background check still ends within 8.5 s, inside Android's ten-second broadcast lifetime. On October 30 the owner's phone discarded valid readings all day: the server's own timing record (#399) measured 2.2–9.4 s per refresh, before cold start and phone network time. The server side was also made faster (#400, #401).
+- **Open5e search** (#395, website side, already live): leaner requests, a shared cache, one retry and a friendly error with Retry.
+
+## Fixed
+
+- **Party chat after a reload** (#396, already live on the website): the text box and draft stay in place when the room confirms its session just after the page opens.
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept, and the owner widget keeps its connection (encrypted session in no-backup storage with an Android Keystore key, both surviving an update signed with the same certificate).
+
+## Release verification
+
+Published October 30, 2026 by `android-release.yml` (run 41107028147), started automatically by the version bump merged to main `093eafa` (#402), after the full preservation checks, the API 24 and API 35 widget checks, and the signed-APK upgrade gate passed.
+
+Independent inspection of the public APK, downloaded through the GitHub API:
+- SHA-256 `a088194f78c21cb2065a744a6bac8315d3fa230d5a08d7d1db5cc0356d32fb0e` (33,050,796 bytes), matching SHA256SUMS.txt.
+- Its v2 signing block carries the permanent certificate (`baca95a8…f730a0`, unchanged from 1.15.0).
+- The manifest keeps package `com.unregisteredmusket.lootsplit`, with versionName 1.16.0 and versionCode 24, and declares `android.permission.VIBRATE`.
+- The bundled web client contains the map wheel's vibration call and the lean Open5e requests.
+
+---
+
+# Lootsplitter 1.15.0
+
+Android version code **23**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.14.1 build commit `407e7c6` (tabletop protocol 19; 1.14.1 used protocol 11). No native Android code changed since 1.14.1.
+
+## Added
+
+- **Map tokens at their real size, with grid snapping** (#380, protocols 13–14). Tokens are drawn at their creature size (Tiny a quarter square, Small/Medium 1×1, Large 2×2, Huge 3×3, Gargantuan 4×4, or the DM's custom squares) and are placed by their top-left square. A dragged token snaps to the square under the grabbed point and keeps its footprint on the grid; the server refuses unsnapped or out-of-bounds moves. Grid mode (Layers and the Inspector) switches snapping and the grid lines; turning it on with tokens between squares offers one undoable snap or aligning the grid under them. Ungridded maps can get an automatic hidden grid.
+- **Players move their own tokens** (#380, protocol 15). Per map: Automatic (free outside combat, the tracker's turn while an encounter runs on that map), Off, and locked characters. New maps default to Automatic; maps configured before keep movement off with a one-tap Turn on Automatic. Place my token, a turn strip, a Not your turn card and a speed guide.
+- **Place party and group commands** (#380, protocol 16). Place party (Shift+A) in a Cluster, Line or Circle with spacing and rotation, as one action with Undo; the formation can be saved as the party's default. Shift+drag, Ctrl/⌘+A and a phone Select mode feed a group bar: Place, Move, Hide, Lock, Initiative, Size, Send to, Movement, Clear.
+- **Right-click map menu and the phone's radial** (#380). Right-click, Shift+F10 or the Menu key opens the map's menu at the clicked square (DM groups Encounter, Party, Place, Table and Reveal; a token menu for one token or a selection; a short player menu). On phones, holding a finger still for 500 ms opens the same actions as a wheel with a More sheet; pan, pinch and token drags still win. The wheel's vibration tick is not in this app version (the app does not yet hold the vibrate permission); it works in phone browsers.
+- **Move party to** (#380). Sends the party to a submap or connected map in one batch (party location, the players' scene and the party's tokens at the entry) after a summary, and offers each group of a split party. Add creatures here, Add characters here and Start encounter here from the same menus.
+- **Follow view** (#379, protocol 17). A DM setting, off by default: a player's character token follows them when they open another map in the same place, with Undo; never in combat, with movement off or for locked tokens. Players keep their own Follow me switch.
+- **Zones, the split rule and party votes** (#381, protocol 18). A Zones editor groups maps into one place. A move into a neighbouring zone follows the DM's rule: Block, Wait until end of session, or an anonymous Party vote (majority or unanimous) the DM can override. Far zones need a journey.
+- **Ask the DM** (#381, protocol 19). A player's drag on an approval map becomes a request with a dashed "Waiting for the DM" ghost and Withdraw; the DM approves or denies it in the Review Inbox (Token moves), and approval rechecks the movement rules, fog and the combat turn.
+- **History on demand** (#369, #375, protocol 12). Shared campaigns open with their working set (newest ledger and chat lines, archived sessions listed without contents). Load earlier entries, Load earlier messages and Load this session fetch older history; searches, filters, Load all history, Fairness and favour load what they need. Players only receive what their own view includes.
+
+## Improved
+
+- **Lighter large campaigns.** The app no longer receives every archived session when it opens a shared campaign, and commands run on the working set, rerunning on the whole campaign only when they need older history (#375).
+- **Downloads and backups include the full history.** Download a copy, online backups and returning a campaign to Local Mode load the whole campaign first and refuse if any part is missing, so nothing is left out (#375). On the server, downloads, deletion copies, session records, restores and favour whoever is behind read archived sessions one at a time (#384, #385, #387, #388, #389).
+- **Archived sessions stored more compactly.** New archived sessions are stored as the changes since an earlier archived copy, about a fifth of the space, and every one is rebuilt and checked before it is shown (#382, #383). The DM's large-campaign notice moves from 5 MB to 12 MB (#390); it is a notice only and never refuses anything.
+
+## Fixed
+
+- **Undo can no longer reverse a ledger line twice** (#386). If an earlier reversal was stored under an ID that an older, unrelated line also used, Undo missed it and reversed the line again. Every copy is now checked, in shared rooms and in the offline engine.
+- **Older app versions' complete views.** Apps on tabletop protocol 11 or older (Android 1.14.1 and earlier) still receive the complete campaign. It is cut only when the live campaign itself is too large, never because of map images or resource packs (#375), and the memory test now covers the protocol-11 view and restore at the 12 MB notice size, after restores and whole-campaign writes stopped copying the history several times (#389, #390). This version reads history on demand, so it no longer needs the complete view.
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. The owner widget keeps its 1.14.1 connection: its session is stored AES-GCM encrypted in the app's no-backup storage with a key in the Android Keystore, and both survive an update signed with the same certificate (only uninstalling removes them).
+
+## Release verification
+
+Published October 29, 2026 by `android-release.yml` (run 40982551187), started automatically by the version bump merged to main `a050af2` (#393), after the full preservation checks, the API 24 and API 35 widget checks, and the signed-APK upgrade gate passed.
+
+Independent inspection of the public APK, downloaded through the GitHub API:
+- SHA-256 `111081fd51ec085d58822998b1603ff6c8c95659230e625234959fe98f4f4ba9` (33,048,440 bytes), matching SHA256SUMS.txt.
+- Its v2 signing block carries the permanent certificate (`baca95a8…f730a0`, unchanged from 1.14.1).
+- The manifest keeps package `com.unregisteredmusket.lootsplit`, with versionName 1.15.0 and versionCode 23.
+- The bundled web client contains history on demand (Load earlier entries) and the new map tools (Ask the DM).
+
+---
+
+# Lootsplitter 1.14.1
+
+Android version code **22**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. A patch for the site owner's home-screen widget; nothing else in the app changes.
+
+## Added
+
+- None in this release.
+
+## Improved
+
+- **Widget Sign in opens the Connect screen** (site owners only). SIGN IN, the footer, the status block and the "Not connected" row on the Field monitor (and the companion's sign-in lines) open My account → Home-screen Field monitor, where Connect widget connects it in one tap; when the app is signed out, My account asks you to sign in first and then opens that screen. Up to 1.14.0 they opened My account without reaching the widget controls.
+- **Why it disconnected** (site owners only). The widget records why its connection last ended (Disconnected in app, Owner access rejected, Encryption key reset, App sign-out ended an older connection, Connection did not finish) and when. A disconnected widget says "Not connected — tap Sign in · <reason> · <time>", My account → Home-screen Field monitor shows "Last disconnected: …", and tapping Refresh while disconnected says "Not connected — tap Sign in" instead of implying a reading is on its way.
+
+## Fixed
+
+- **Removing widgets no longer disconnects the owner widget** (site owners only; owner report 2026-10-29). Up to 1.14.0, removing the last Field monitor and companion from the home screen deleted the widget's stored owner session, so widgets added afterwards showed "No current owner reading · Sign in or tap Refresh" and "OWNER · SIGN IN" although the server session was still valid. Now removing every widget keeps the encrypted connection and only pauses background checks; adding a widget again restarts them and fetches a reading at once when the last one is no longer current. Only Disconnect widget (which also revokes the session on the server), a 401/403 from the server or an unusable encryption key ends the connection. Every widget route still requires the owner role on the server.
+- An app sign-out while the phone's secure storage was momentarily busy could remove the widget's own session; it is now kept (a widget still holding an older app token ends on its next server check).
+
+## After updating
+
+If the widget currently shows SIGN IN, tap it (or open My account → Home-screen Field monitor) and choose Connect widget once. From then on, removing and re-adding widgets keeps it connected.
+
+## Release verification
+
+Published October 29, 2026 by `android-release.yml` (run 40849851166), started automatically by the version bump merged to main `407e7c6` (#371), after the full preservation checks, the API 24 and API 35 widget checks, and the signed-APK upgrade gate passed.
+
+Independent inspection of the public APK, downloaded through the GitHub API:
+- SHA-256 `3078f05b7c8e9c4489cdd465e6cc5ea5a9a2ae72d46b26ef4bb8dd0e5059cf9d` (32,982,281 bytes), matching SHA256SUMS.txt.
+- Its v2 signing block carries the permanent certificate (`baca95a8…f730a0`, unchanged from 1.14.0).
+- The manifest keeps package `com.unregisteredmusket.lootsplit`, with versionName 1.14.1 and versionCode 22.
+- The app code contains the widget disconnect-reason store (`owner-widget-disconnect.json`) from #371.
+
+---
+
 # Lootsplitter 1.14.0
 
 Android version code **21**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data.
@@ -5,6 +235,8 @@ Android version code **21**, same package and permanent signing certificate. Ins
 ## Added
 
 - **Quest log** (#290, #294, #304). DMs write quests in Quests with a giver, a place, objectives, a promised reward and private DM notes, then reveal them to the whole party or to chosen characters; hidden objectives, DM notes and DM-only chronicle lines never reach players' devices. Objectives can be marked done or failed, chronicle entries are stamped with the session and campaign day, and quests close as completed or failed. Rewards are words plus links to receipts already paid; writing or closing a quest never moves coins or items. Players get Home → Quest log (Active, Done, Failed, a Follow pin, private notes saved under the character who knows the quest, a Quest updated notice and a New quest toast when the DM shares one while the app is open). View as player shows the DM exactly what a chosen character receives, and quests appear on the Desk, on NPC cards and in the map's Here sheet. Removing a campaign from the device also clears its quest follow and updated marks. The quest log's map stage (pins and radius areas) is not in this release.
+- **Quests on the map** (#331). DMs can tie a quest or any objective to a place, an existing map pin, or a radius area drawn on a map ("Harkon's horse is somewhere in here"), drawn, dragged or typed in the map's own units and placed off the real target if the DM wants only a general idea. The map's Quests tool lists that map's quests (Show all, Only followed, None) and highlights and zooms to one; Show on map in the quest log opens the map on that quest; Layers can hide quest markers or areas. Players see accent diamonds and dashed circles only for what the DM shared: links to DM-only or fogged pins and areas for hidden objectives never reach players' devices.
+- **Session chip, "Since last session" and Pin to Desk** (#322). The DM's header shows "Session 12 · day 42" and opens End & start next, Session Time and a summary of loot awarded, money in and out, requests waiting and characters away since the last session (also on the Desk once a session has ended). Pin to Desk adds a feature screen to the Desk's Pinned row; during an encounter the Desk's party cards have −1 / +1 hit-point buttons, saved through the sheet's own save so a stale sheet is refused; Help leads Settings & Management.
 - **Map controls redesign** (#295, #301, #306, #312, #313, #318, #324). ← Back opens the parent map (also Backspace) and X Close map returns to the screen Maps was opened from; a map opened for the first time shows the whole map and the chrome follows the app theme and fonts. On computers and tablets the tools stand in a rail on the right (Move, Play, Table, View, with Here and Plan journey beside everything else), with a Layers panel, a zoom pill and new shortcuts (D, J, E, L, I); phones keep the bottom bar. DMs place the party, markers, entrances, records and location links from a setup rail on the left, each with a small panel beside the map (entrances can pick their arrival view), and fog, walls, lights, the combat token, grid & scale and the inspector moved into the same rail, so the More map tools button is gone; Ctrl+Z / Ctrl+Shift+Z undo and redo fog. All map settings is grouped (This map, Places & party, Players & display, Exploration, Combat, View, Shortcuts & help) with a search box and a group index. An Initiative panel (press I) shows the round, turn order and hit points; players read a revealed-only projection with their own character's hit points. A Quests slot is reserved in the rail for the quest log's map stage.
 - **Command palette and shortcuts** (#315). A header search button (or Ctrl/⌘K) finds any screen, character, NPC, shop, place, map or item and opens jobs such as Add loot, Award loot, End session, Advance 8 h and New quest in their usual form; nothing happens until confirmed there. ? lists the shortcuts (/ to search, g then d, p, m, k, l to jump). Players only find what their own screens already show. On narrow screens Tabs & windows moves into Settings & Management → Appearance.
 - **SRD values for imported items** (#283). Unpriced equipment on an imported character sheet is matched offline against SRD 5.1 and 5.2 equipment and magic items, preferring the sheet's edition; unlisted magic items use the SRD 5.2.1 rarity value, halved for potions, scrolls and ammunition. The import review lists every value found and every item without a match, values already entered are kept, sheets show each item's value, and Fill missing values from the SRD prices earlier imports.
@@ -13,6 +245,8 @@ Android version code **21**, same package and permanent signing certificate. Ins
 
 ## Improved
 
+- **One header style and a shorter scene banner** (#325). Party, Market, Encounters and the feature screens share one header (section label, title, main action, ⋯ menu; Market's leads DMs to Trade Exchanges and Shop schedules). With fantasy backgrounds on, the full scene greets the first visit to a screen on this device, then a 72 px band; split view and phone landscape always use the band.
+- **Bigger tap targets** (#321). Checkboxes are 24 px with a 44 px row; each Party character card's field permissions open in a Permissions… sheet (the Settings fold keeps the full list); the toast close button and small inline links get larger tap targets.
 - **Android shell** (#323). Back closes an open picker, ⋯ menu, sheet or dialog first, then a map panel, and only then goes to the previous screen; on the first screen with a campaign open it shows "Press back again to exit" and a second press within 2 seconds closes the app. Status-bar icons turn dark on the light themes.
 - **Phone landscape rail and title screen** (#326). In phone landscape the section tabs become a 56 px icon rail on the left and the header hides while scrolling down. The title screen says "Tap to continue" on touch screens and "Continue · <campaign> · Session N" for the last campaign opened on the device; the Campaigns dialog lists the others by last opened, with time and session.
 - **Desk tiles** (#311). Session, Party, Funds, Market, Activity and Rolls as a 3×2 grid on a computer and a swipe strip with dots on a phone; the Session tile names the session with End & start next at the top; new campaigns get a "Set up your campaign" checklist whose steps tick themselves; empty readouts point to a next step.
@@ -43,8 +277,18 @@ Android version code **21**, same package and permanent signing certificate. Ins
 
 ## Not in this release
 
-- The quest log's map stage (pins and radius areas, #331) is still open.
 - Website-only changes (home page joining steps and area carousel, promo video poster, phone screenshots, changelog folding, Find a group empty state, the 404 page and direct My account links: #277, #284, #286, #287, #289, #292, #307) and CI/audit-only changes (#272–#275, #302, #305, #308, #330) do not affect the app.
+
+
+## Release verification
+
+Published October 28, 2026 by `android-release.yml` (run 40707361833, started by the owner) from main `055851e`, after the full preservation checks, the API 24 and API 35 widget and picker checks, and the signed-APK upgrade gate passed.
+
+Independent inspection of the public APK, downloaded through the GitHub API:
+- SHA-256 `5d01de7f31e1bd259bd04b98dc8f490d6e852e3abdb9be61869687c6f5dde752` (32,888,166 bytes), matching SHA256SUMS.txt and the GitHub asset digest.
+- Its v2 signing block carries the permanent certificate (`baca95a8…f730a0`, unchanged from 1.13.0).
+- The manifest keeps package `com.unregisteredmusket.lootsplit`, with versionName 1.14.0 and versionCode 21.
+- The bundled app contains the owner widget's own session (`owner/monitor/widget-session`) and the native `sessionToken` method (#334).
 
 ---
 

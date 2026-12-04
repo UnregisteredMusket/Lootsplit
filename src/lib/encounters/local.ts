@@ -14,10 +14,13 @@ import {
 import { applyEncounterSplit, type EncounterCoinSplitReceipt } from "../quire/coin-split.ts";
 import { encounterPoolRows } from "../quire/loot-claims.ts";
 import { encounterCoinLine, encounterItemLine } from "../quire/award-tag.ts";
+import { itemDetailsFor } from "../quire/item-details.ts";
 import { readJournal } from "../quire/journal.ts";
 import { creatureIndex } from "./index.mjs";
 import { parseDice, throwDice } from "../characters/model.mjs";
 import { announceSheetChange } from "../quire/party-sheet-links.ts";
+import { applyEncounterXp, campaignXpMode, encounterXpReceiptSchema } from "../quire/encounter-xp.ts";
+import { readSheets } from "../quire/sheet.ts";
 
 const rollSchema = z.object({
   seq: z.number().int(),
@@ -27,6 +30,10 @@ const rollSchema = z.object({
   formula: z.string(),
   source: z.string(),
   total: z.number(),
+  // Kept for the 3D dice (2026-11-06); older rolls have only the total.
+  dice: z.array(z.number().int()).max(100).optional(),
+  mode: z.string().max(20).optional(),
+  modifier: z.number().int().optional(),
   selected: z.number().optional(),
   tableId: z.string().optional(),
   resultName: z.string().optional(),
@@ -45,6 +52,8 @@ export const localEncounterSchema = z.object({
       at: z.number(),
       ...awardSplitReceiptSchema,
       poolFundId: z.string().max(120).optional(),
+      /** XP from encounters: who got what, once (absent on older awards and awards without XP). */
+      xp: encounterXpReceiptSchema.optional(),
     })
     .nullable(),
 });
@@ -77,6 +86,7 @@ export async function localEncounterRequest<T>(path: string, input: unknown = {}
     total?: number;
     formula?: string;
     label?: string;
+    xp?: unknown;
   };
   const databaseName = activeDatabaseName();
   if (path === "encounters/index" || path === "encounters/generate") {
@@ -150,8 +160,43 @@ export async function localEncounterRequest<T>(path: string, input: unknown = {}
       const r = rows.find((r) => r.id === b.id);
       if (!r) throw new Error("Encounter not found in this device campaign.");
       result = { id: r.id };
-      if (path === "encounters/detail") result = { ...r, purses };
-      else if (path === "encounters/log") {
+      // XP from encounters: the same applier as the shared Worker path (encounter-xp.ts).
+      const giveXp = async (receiptId: string, at: number) => {
+        const journal = readJournal(
+          (await request<{ value: unknown } | undefined>(tx.objectStore("meta").get("journal")))?.value,
+        );
+        const sheets = readSheets(await request(tx.objectStore("meta").get("sheets")));
+        const table = { purses, journal, sheets };
+        const { plan, receipt } = applyEncounterXp(table, getSeat(), b.xp, {
+          id: `${receiptId}-xp`,
+          at,
+          reason: r.body.name,
+        });
+        for (const share of plan.shares) tx.objectStore("purses").put(purses.find((p) => p.id === share.purseId)!);
+        tx.objectStore("meta").put({ id: "journal", value: table.journal });
+        return receipt;
+      };
+      if (path === "encounters/detail") {
+        const sheets = readSheets(await request(tx.objectStore("meta").get("sheets")));
+        const journal = readJournal(
+          (await request<{ value: unknown } | undefined>(tx.objectStore("meta").get("journal")))?.value,
+        );
+        result = { ...r, purses, xpMode: campaignXpMode({ purses, journal, sheets }) };
+      } else if (path === "encounters/award-xp") {
+        // "Award XP" on an awarded encounter: once, guarded by the award's receipt.
+        if (getCloudWatch().joined)
+          throw new Error(
+            "Import this encounter into the saved DM campaign to award multiplayer XP, or return to Local Mode to award this device campaign.",
+          );
+        if (r.status !== "awarded" || !r.award) throw new Error("Transfer this encounter's loot first.");
+        if (r.award.xp) result = { award: r.award, duplicate: true };
+        else {
+          r.award = { ...r.award, xp: await giveXp(r.award.receiptId, Date.now()) };
+          r.updated_at = Date.now();
+          changed = true;
+          result = { award: r.award, duplicate: false };
+        }
+      } else if (path === "encounters/log") {
         const before = b.before ?? Number.MAX_SAFE_INTEGER;
         const history = r.rolls.filter((x) => x.seq < before).sort((a, b) => b.seq - a.seq);
         result = { rolls: history.slice(0, 50), more: history.length > 50 };
@@ -208,7 +253,9 @@ export async function localEncounterRequest<T>(path: string, input: unknown = {}
               label: b.label || "Encounter roll",
               formula,
               source: b.manual ? "manual" : "app",
-              total: b.manual ? b.total! : throwDice(formula).total,
+              ...(b.manual
+                ? { total: b.total! }
+                : (({ dice, mode, modifier, total }) => ({ dice, mode, modifier, total }))(throwDice(formula))),
             };
           }
           result = rollSchema.parse({
@@ -291,18 +338,29 @@ export async function localEncounterRequest<T>(path: string, input: unknown = {}
           for (const [index, item] of e.loot.entries()) {
             if (item.pool) continue;
             const p = recipient(item.purseId);
+            const holdingId = `${receiptId}-item-${index}`; // One ID on both award paths.
             tx.objectStore("holdings").put({
-              id: crypto.randomUUID(),
+              id: holdingId,
               purseId: p.id,
               name: item.name,
               kind: "item",
               quantity: item.quantity,
               unitCopper: item.unitCopper,
               notes: item.notes,
+              // Charges, attunement and the presented record, in this same write (item-details.ts).
+              ...itemDetailsFor(item),
             });
-            tx.objectStore("ledger").put(encounterItemLine(receiptId, index, at, p.id, item, e.name));
+            tx.objectStore("ledger").put(encounterItemLine(receiptId, index, at, p.id, item, e.name, holdingId));
           }
-          r.award = { receiptId, at, ...(splitReceipt ?? {}), ...(pool ? { poolFundId: pool.fundId } : {}) };
+          // XP from encounters, in this same transaction (the shared path does it in its batch).
+          const xp = b.xp !== undefined && b.xp !== null ? await giveXp(receiptId, at) : null;
+          r.award = {
+            receiptId,
+            at,
+            ...(splitReceipt ?? {}),
+            ...(pool ? { poolFundId: pool.fundId } : {}),
+            ...(xp ? { xp } : {}),
+          };
           r.status = "awarded";
           result = { award: r.award, duplicate: false };
         } else throw new Error("Unknown encounter action.");

@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { unidentifiedSchema } from "../quire/item-identity.ts";
+import { holdingUsesSchema } from "../quire/item-uses.ts";
+import { requiresAttunementSchema } from "../quire/attunement.ts";
 const label = z.string().trim().min(1).max(120);
 const note = z.string().max(16000);
 const integer = z.number().int().min(0).max(1000000);
@@ -18,6 +21,11 @@ export const combatantSchema = z
     xp: integer,
     source: z.string().max(2000),
     sourceKey: z.string().max(120),
+    /**
+     * Optional creature size (map tokens, 2026-10-29): SRD creatures keep their stat-block size, so
+     * their map tokens start at the right footprint. Absent means Medium.
+     */
+    size: z.enum(["tiny", "small", "medium", "large", "huge", "gargantuan"]).optional(),
   })
   .refine((c) => c.hp <= c.maxHp, "HP cannot exceed maximum HP.");
 export const lootSchema = z.object({
@@ -35,6 +43,17 @@ export const lootSchema = z.object({
    * sending the item somewhere else.
    */
   pool: z.boolean().optional(),
+  /**
+   * Optional (item identification, phase 5): award the item unidentified. Players are told this
+   * presented record instead of the item's name, notes and value until the DM reveals it.
+   */
+  unidentified: unidentifiedSchema.optional(),
+  /**
+   * Optional (award item details, item-details.ts): the holding's charges and attunement
+   * requirement, set on the new holding in the award's one write. Absent: as before.
+   */
+  uses: holdingUsesSchema.optional(),
+  requiresAttunement: requiresAttunementSchema.optional(),
 });
 export const tableSchema = z
   .object({

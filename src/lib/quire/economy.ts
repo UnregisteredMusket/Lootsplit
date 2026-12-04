@@ -5,12 +5,13 @@ import { validateBlacksmith } from "./blacksmith-validation.ts";
 import { validateServices } from "./services-validation.ts";
 import { serviceOrderOpen } from "./services-schema.ts";
 import { projectRecord } from "./session-records.ts";
-import { shopVisible, shopAsking, validateWorld } from "./world.ts";
-import { randomTradeRoll, recordShopTrade, validateTradeEconomy } from "./trade-economy.ts";
+import { validateWorld } from "./world.ts";
+import { charismaFor, listingBreakdown } from "./price-breakdown.ts";
+import { favorKinds } from "./favor-market.ts";
+import { randomTradeRoll, validateTradeEconomy } from "./trade-economy.ts";
 import { captureDeviceMutationScope, assertDeviceMutationScope } from "./mutation-scope.ts";
 import { isEphemeralCampaign } from "./guest-storage.ts";
-import { assertMerchantSale, isService, stockCategory } from "./merchant.ts";
-import { applyCommand, applyCommandBatch, commandSchema, type CommandRequest } from "./commands.ts";
+import { applyCommand, applyCommandBatch, commandSchema, same, type BuyExpect, type CommandRequest, type SellExpect } from "./commands.ts";
 import { actionDigest, commandIdentity } from "./command-identity.ts";
 import { ensureCityExchanges } from "./city-exchanges.ts";
 import { canonicalJson } from "./canonical-json.ts";
@@ -21,7 +22,7 @@ import { partyGroupKinds } from "./party-groups-schema.ts";
 import { readMarketLocations } from "./shop-locations.ts";
 import { locationLabel } from "./shop-locations.ts";
 import { transferPropertyDeed } from "./property-deed.ts";
-import { loanFromRequest, readFinance, assertFinanceAccountRemovable } from "./finance.ts";
+import { readFinance, assertFinanceAccountRemovable } from "./finance.ts";
 import { readLocalEncounters } from "../encounters/local.ts";
 import { readJournal, readValidatedJournal, type Journal } from "./journal.ts";
 import { blankSheet } from "../characters/model.mjs";
@@ -41,7 +42,11 @@ import {
 } from "./estate.ts";
 import { verifyReportBase, type ReportBase } from "./local-report.ts";
 import { POOL_GUARD } from "./custody.ts";
-import { assertPoolable } from "./loot-claims.ts";
+import { attunementKinds, attunementProblem } from "./attunement.ts";
+import { usesProblem } from "./item-uses.ts";
+import { itemDetailsProblem } from "./item-details.ts";
+import { isUnidentified, presentedHolding } from "./item-identity.ts";
+import { assertPoolable, dropDeletedClaims } from "./loot-claims.ts";
 import {
   coinsSchema,
   validateEconomyRows,
@@ -52,11 +57,12 @@ import { CATALOG_REVISION, PREVIOUS_LIST, starterCatalog } from "./catalog-seed.
 import { quireDb, activeDatabaseName } from "./db.ts";
 import { guessRarity } from "./extract.ts";
 import {
+  assertCoinEditWithinLimit,
   charismaOffPercent,
   emptyCoins,
   formatCopper,
   fromCopper,
-  priceAfterCharisma,
+  sameCoins,
   spendCoins,
   toCopper,
 } from "./money.ts";
@@ -69,7 +75,10 @@ import {
   refreshChat,
   rememberIncoming,
   replaceNotes,
+  showPreviewNotes,
 } from "./chat.ts";
+import { assertNotPreviewing, previewSeat } from "./player-preview.ts";
+import { seatView } from "./player-view.ts";
 import { readCloudTable, applyBillToTable, emptyCloudTable, type CloudTable } from "./cloud.ts";
 import { readHandouts, type Handout } from "./handouts.ts";
 import { APP_VERSION } from "./version.ts";
@@ -95,7 +104,6 @@ import {
   type LoanStatus,
 } from "./market.ts";
 import {
-  charismaScore,
   loadSheets,
   mergeSheets,
   readSheets,
@@ -108,7 +116,9 @@ import {
   setSeat,
   DM_SEAT,
   getSeat,
+  getActualSeat,
   type BillFile,
+  type Seat,
   type TableFile,
 } from "./table.ts";
 import { readSeatLock, type SeatLock } from "./lock.ts";
@@ -131,6 +141,7 @@ import type {
 } from "./types.ts";
 import type { RarityFlags, ShelfDraft } from "./compose.ts";
 import { requestConfirm } from "./confirm-store.ts";
+import { STOCK_REMOVED, staleStockMessage, type StockEdit } from "./stock-edit.ts";
 
 const ECONOMY = ["purses", "holdings", "shops", "stock", "ledger", "meta"] as const;
 
@@ -182,6 +193,8 @@ let ensuring: Promise<void> | null = null;
 let ensuringName = "";
 
 export function ensureEconomy(): Promise<void> {
+  // A preview starts on an opened campaign, and its database refuses writes (player-preview.ts).
+  if (previewSeat()) return Promise.resolve();
   const name = isEphemeralCampaign() ? "guest-memory" : activeDatabaseName();
   if (ensuring && ensuringName === name) return ensuring;
   ensuringName = name;
@@ -504,8 +517,15 @@ export async function openComposedShop(input: {
   category: ShopCategory;
   priceScale: number;
   lines: ShelfDraft[];
+  /** Settlement tiers (settlements.ts): a starting merchant purse and refill from the place. */
+  merchantPurse?: number;
+  merchantPurseRefill?: number;
 }): Promise<string> {
   const shop = normalizeShop({
+    ...(input.merchantPurse !== undefined ? { merchantPurse: input.merchantPurse } : {}),
+    ...(input.merchantPurse !== undefined && input.merchantPurseRefill !== undefined
+      ? { merchantPurseRefill: input.merchantPurseRefill }
+      : {}),
     ...(input.locationId ? { locationId: input.locationId } : {}),
     ...(input.image ? { image: input.image } : {}),
     id: crypto.randomUUID(),
@@ -592,6 +612,8 @@ export async function repriceShop(shop: Shop): Promise<void> {
       "prices",
       undefined,
       change.change,
+      // Hidden activity lines (audit 2026-11-10 B1): the shop the line names, as the room records it.
+      { shopId: normalized.id },
     );
   await done;
 }
@@ -797,6 +819,7 @@ export async function saveShop(shop: Shop): Promise<void> {
           sellRate: shop.sellRate,
         },
       },
+      { shopId: shop.id },
     );
   });
 }
@@ -824,7 +847,51 @@ export async function saveStock(line: StockLine, assertScope?: () => void): Prom
           before: { copper: before.copper },
           after: { copper: line.copper },
         },
+        { shopId: line.shopId },
       );
+  });
+}
+
+/**
+ * One field of a stock line from the shop's Edit mode (audit 2026-11-10 D3). The edit is refused,
+ * and nothing changes, when the stored line no longer has the value the box showed when the DM
+ * started editing (sold, repriced or renamed elsewhere); every other field keeps its stored value.
+ * In a shared room this runs on the freshly refreshed copy, and the room checks the same baseline
+ * again (`staleStockMessage` in commands.ts), so a stale screen never writes old stock back.
+ */
+export async function editStockLine(
+  id: string,
+  edit: StockEdit,
+  assertScope?: () => void,
+): Promise<void> {
+  if (getSeat().role !== "dm") throw new Error("Only the DM can manage shop stock.");
+  const invoked = captureDeviceMutationScope();
+  const guard = () => {
+    assertDeviceMutationScope(invoked);
+    assertScope?.();
+  };
+  guard();
+  await atomic(["stock", "meta"], async (tx) => {
+    const stored = await request<StockLine | undefined>(tx.objectStore("stock").get(id));
+    guard();
+    const current = stored ? normalizeStock(stored) : undefined;
+    const refused = current
+      ? staleStockMessage(current, { ...current, [edit.field]: edit.shown }, [edit.field])
+      : STOCK_REMOVED;
+    if (refused) throw new Error(refused);
+    const line = { ...stored!, [edit.field]: edit.value } as StockLine;
+    if (current!.copper === line.copper && current!.name === line.name && current!.quantity === line.quantity)
+      return;
+    const checked = { ...current!, [edit.field]: edit.value } as StockLine;
+    validateEconomyRows({ purses: [], holdings: [], shops: [], stock: [checked], ledger: [] });
+    tx.objectStore("stock").put(line);
+    if (current!.copper !== line.copper)
+      await audit(tx, `${line.name}: ${current!.copper} cp → ${line.copper} cp`, "prices", undefined, {
+        entity: "stock",
+        entityId: line.id,
+        before: { copper: current!.copper },
+        after: { copper: line.copper },
+      }, { shopId: line.shopId });
   });
 }
 
@@ -861,6 +928,9 @@ export async function addShelfStock(shopId: string, rows: ShelfDraft[]): Promise
         tx,
         `Added ${added} catalog items to ${shop.name}; existing stock preserved`,
         "management",
+        undefined,
+        undefined,
+        { shopId: shop.id },
       );
     return added;
   });
@@ -875,6 +945,15 @@ export async function saveHolding(input: Holding): Promise<void> {
     holding.unitCopper < 0
   )
     throw new Error("Enter a valid quantity and value.");
+  const usesError = usesProblem(holding);
+  if (usesError) throw new Error(usesError);
+  // Item identification: the same rule as the room's row validation (validation.ts).
+  if (holding.unidentified !== undefined) {
+    if (holding.kind !== "item" || holding.deed || holding.property || holding.service)
+      throw new Error("Only an item can be unidentified.");
+    if (!isUnidentified(holding))
+      throw new Error(itemDetailsProblem("item", { unidentified: holding.unidentified }) ?? "Enter the name players see.");
+  }
   const db = await quireDb();
   await atomic(["holdings", "meta", "purses"], async (tx) => {
     const old = await request<Holding | undefined>(tx.objectStore("holdings").get(holding.id));
@@ -914,6 +993,20 @@ export async function saveHolding(input: Holding): Promise<void> {
       );
       pooledNow = true;
     }
+    // Attunement changes through item-attune: an edit keeps it while the item stays with its
+    // character (as a shared room's edit does) and a move to another holder ends it.
+    if (old?.attuned && holding.purseId === old.purseId && holding.kind === "item")
+      holding = {
+        ...holding,
+        attuned: true,
+        requiresAttunement: holding.requiresAttunement ?? old.requiresAttunement,
+      };
+    else if (holding.attuned) {
+      const { attuned: _attuned, ...rest } = holding;
+      holding = rest;
+    }
+    const attunementProblemText = attunementProblem(holding);
+    if (attunementProblemText) throw Error(attunementProblemText);
     if (
       old?.kind === "property" &&
       (old.purseId !== holding.purseId || holding.kind !== "property")
@@ -927,11 +1020,15 @@ export async function saveHolding(input: Holding): Promise<void> {
       journal,
     });
     tx.objectStore("holdings").put(holding);
+    // Item identification: this event reaches players who can read the holder (a shared room
+    // receives it in the same patch), so it names an unidentified item as presented. The DM's
+    // record of the true item is a DM-only event, as `item-unidentify` writes.
+    const told = presentedHolding(holding);
     await audit(
       tx,
       pooledNow
-        ? `Put in the treasure pool: ${holding.name} × ${holding.quantity}`
-        : `Recorded holding: ${holding.name} ×${holding.quantity}`,
+        ? `Put in the treasure pool: ${told.name} × ${holding.quantity}`
+        : `Recorded holding: ${told.name} ×${holding.quantity}`,
       "management",
       holding.purseId,
       undefined,
@@ -939,7 +1036,7 @@ export async function saveHolding(input: Holding): Promise<void> {
         ? {
             lootPool: {
               holdingId: holding.id,
-              name: holding.name.slice(0, 200),
+              name: told.name.slice(0, 200),
               quantity: holding.quantity,
               pooled: true,
               source: holding.pool!.source,
@@ -947,6 +1044,17 @@ export async function saveHolding(input: Holding): Promise<void> {
           }
         : undefined,
     );
+    if (!old && isUnidentified(holding))
+      await audit(
+        tx,
+        `Added unidentified: ${holding.name} (players see ${holding.unidentified.name})`.slice(0, 500),
+        "management",
+        holding.purseId,
+        undefined,
+        { dmOnly: true },
+      );
+    if (old?.attuned && !holding.attuned)
+      await audit(tx, `Attunement ended: ${presentedHolding(old).name} left the character`, "management", old.purseId);
   });
 }
 
@@ -1031,10 +1139,16 @@ export async function removeHolding(id: string): Promise<void> {
         assertEstateDisposable(table, id);
         removeEstateSite(table, id);
         tx.objectStore("meta").put({ id: "journal", value: table.journal });
+      } else {
+        // A deleted pooled item loses its open claims, as in a shared room (audit A10).
+        const pruned = dropDeletedClaims(journal, { holdingIds: [id] });
+        if (pruned) tx.objectStore("meta").put({ id: "journal", value: pruned });
       }
     }
     tx.objectStore("holdings").delete(id);
     if (old) await audit(tx, `Removed holding: ${old.name}`, "management", old.purseId);
+    if (old?.attuned)
+      await audit(tx, `Attunement ended: ${old.name} left the character`, "management", old.purseId);
   });
 }
 
@@ -1117,7 +1231,9 @@ export async function removePurse(id: string): Promise<void> {
       throw Error("Resolve this character's property projects before removing its account.");
     for (const h of holdings.filter((h) => h.kind === "property"))
       removeEstateSite({ ...emptyCloudTable(), journal }, h.id);
-    tx.objectStore("meta").put({ id: "journal", value: journal });
+    // The character's claims and claims on its items go with it, as in a shared room (audit A10).
+    const pruned = dropDeletedClaims(journal, { holdingIds: holdings.map((h) => h.id), purseId: id });
+    tx.objectStore("meta").put({ id: "journal", value: pruned ?? journal });
     tx.objectStore("purses").delete(id);
     for (const holding of holdings) tx.objectStore("holdings").delete(holding.id);
     await audit(tx, "Removed account and its holdings", "management", id);
@@ -1174,10 +1290,13 @@ function logLine(
 }
 
 async function charismaOf(purse: Purse, tx: IDBTransaction): Promise<number | null> {
-  if (purse.kind === "party") return null;
-  if (purse.sheet) return purse.sheet.scores.cha;
-  const sheets = readSheets(await request(tx.objectStore("meta").get("sheets")));
-  return charismaScore(sheets.find((sheet) => sheet.purseId === purse.id));
+  // The same rule as the shared command engine (`charismaFor`); sheets load only when needed.
+  return charismaFor(purse, await sheetsFor(purse, tx));
+}
+/** The sheets `charismaFor` needs for `purse` (none when its Charisma is on the purse). */
+async function sheetsFor(purse: Purse, tx: IDBTransaction) {
+  if (purse.kind === "party" || purse.sheet) return [];
+  return readSheets(await request(tx.objectStore("meta").get("sheets")));
 }
 
 async function atomic<T>(stores: string[], work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
@@ -1276,121 +1395,29 @@ async function assertPlayerTrade(tx: IDBTransaction, purseId: string, journal?: 
 
 export type TradeOptions = { commandId?: string };
 
+/**
+ * Shop purchases and sales run the authoritative shared command (review P3c), on the DM's device
+ * and on a player link alike (audit 2026-11-10, A8): the player link's seat is the device's
+ * `localSeat`, so the shared engine's ownership, visibility, ship-position, pricing and
+ * item-identification rules apply, and a retried command ID is applied once.
+ */
 export async function buyFromShop(
   input: {
     stockId: string;
     purseId: string;
     quantity: number;
+    /** The unit price and item name the seat showed (protocol 34): any difference is refused. */
+    expect?: BuyExpect;
   },
   options: TradeOptions = {},
 ): Promise<void> {
-  const quantity = tradeQuantity(input.quantity);
-  const command = {
-    kind: "buy" as const,
+  return executeLocalCommand({
+    kind: "buy",
     stockId: input.stockId,
     purseId: input.purseId,
-    quantity,
-  };
-  // Device campaigns run the authoritative shared command (review P3c).
-  if (getSeat().role !== "player")
-    return executeLocalCommand({
-      ...command,
-      ...(options.commandId ? { id: options.commandId } : {}),
-    });
-  const id = options.commandId || crypto.randomUUID();
-  commandSchema.parse({ ...command, id });
-  const receipt = await actionReceipt(options.commandId, () => commandIdentity({ ...command, id }));
-  await atomic(["purses", "holdings", "stock", "shops", "ledger", "meta"], async (tx) => {
-    if (await alreadyApplied(tx, receipt)) return;
-    await assertPlayerTrade(tx, input.purseId);
-    const stock = await request<StockLine | undefined>(tx.objectStore("stock").get(input.stockId));
-    if (!stock) throw new Error("That item is no longer in the shop.");
-    const shop = await request<Shop | undefined>(tx.objectStore("shops").get(stock.shopId));
-    const purse = await request<Purse | undefined>(tx.objectStore("purses").get(input.purseId));
-    if (!shop || !purse) throw new Error("Choose an account and a shop.");
-    const journal = readJournal(
-      (await request<{ value: unknown } | undefined>(tx.objectStore("meta").get("journal")))?.value,
-    );
-    if (
-      (shop.blackMarket && !journal.world?.blackMarketActive) ||
-      (getSeat().role === "player" &&
-        !shopVisible(
-          shop,
-          { journal },
-          actingGroups({ journal, purses: [purse] }, purse.id, getSeat().purseIds),
-        ))
-    )
-      throw Error("This vendor is not available at the current location.");
-    if (shop.closed) throw new Error("This shop is closed.");
-    if (stock.quantity !== null && stock.quantity < quantity)
-      throw new Error("The shop does not have that many.");
-    const score = await charismaOf(purse, tx);
-    const unit = priceAfterCharisma(shopAsking(shop, stock.copper), score);
-    const cost = unit * quantity;
-    const coins = spendCoins(purse.coins, cost);
-    if (!coins) throw new Error("Insufficient funds.");
-    // Each purchase is a separate lot. A matching name does not identify the
-    // same valuation, notes, equipment or provenance as previously owned goods.
-    const holding: Holding | null = isService(stock)
-      ? null
-      : {
-          id: id + "-item",
-          purseId: purse.id,
-          name: stock.name,
-          category: stockCategory(stock, shop),
-          kind: "item",
-          quantity,
-          unitCopper: stock.copper,
-          notes: stock.notes,
-          ...(stock.commodityId
-            ? {
-                commodityId: stock.commodityId,
-                weight: journal.tradeEconomy?.commodities.find((c) => c.id === stock.commodityId)
-                  ?.weight,
-                ...(journal.tradeEconomy?.commodities.find((c) => c.id === stock.commodityId)
-                  ?.materialKey
-                  ? {
-                      materialKey: journal.tradeEconomy!.commodities.find(
-                        (c) => c.id === stock.commodityId,
-                      )!.materialKey,
-                    }
-                  : {}),
-              }
-            : {}),
-        };
-    tx.objectStore("purses").put({ ...purse, coins });
-    if (holding) tx.objectStore("holdings").put(holding);
-    if (stock.quantity !== null)
-      tx.objectStore("stock").put({
-        ...stock,
-        quantity: stock.quantity - quantity,
-      });
-    const percent = score === null ? 0 : charismaOffPercent(score);
-    const summary =
-      `Bought ${quantity} ${stock.name} from ${shop.name}` +
-      (percent ? `, Charisma ${score}, ${percent}% off` : "");
-    const entry: LedgerLine = {
-      ...logLine(purse.id, shop.id, summary, -cost, "purchase"),
-      id,
-      purchase: { stockId: stock.id, quantity, holding },
-    };
-    if (stock.tradeExchangeId) {
-      const receipt = recordShopTrade(
-        { ...emptyCloudTable(), journal, stock: [stock] },
-        {
-          id: entry.id,
-          at: entry.at,
-          stockId: stock.id,
-          purseId: purse.id,
-          direction: "buy",
-          quantity,
-          copper: cost,
-        },
-      );
-      if (receipt) entry.trade = { receiptId: receipt.id, leg: "owner" };
-      tx.objectStore("meta").put({ id: "journal", value: journal });
-    }
-    tx.objectStore("ledger").put(entry);
+    quantity: tradeQuantity(input.quantity),
+    ...(input.expect ? { expect: input.expect } : {}),
+    ...(options.commandId ? { id: options.commandId } : {}),
   });
 }
 
@@ -1399,111 +1426,18 @@ export async function sellToShop(
     holdingId: string;
     shopId: string;
     quantity: number;
+    /** The unit payout the seat showed (protocol 34): any difference is refused. */
+    expect?: SellExpect;
   },
   options: TradeOptions = {},
 ): Promise<void> {
-  const quantity = tradeQuantity(input.quantity);
-  const command = {
-    kind: "sell" as const,
+  return executeLocalCommand({
+    kind: "sell",
     holdingId: input.holdingId,
     shopId: input.shopId,
-    quantity,
-  };
-  // Device campaigns run the authoritative shared command (review P3c).
-  if (getSeat().role !== "player")
-    return executeLocalCommand({
-      ...command,
-      ...(options.commandId ? { id: options.commandId } : {}),
-    });
-  const id = options.commandId || crypto.randomUUID();
-  commandSchema.parse({ ...command, id });
-  const receipt = await actionReceipt(options.commandId, () => commandIdentity({ ...command, id }));
-  await atomic(["purses", "holdings", "shops", "stock", "ledger", "meta"], async (tx) => {
-    if (await alreadyApplied(tx, receipt)) return;
-    const holding = await request<Holding | undefined>(
-      tx.objectStore("holdings").get(input.holdingId),
-    );
-    const shop = await request<Shop | undefined>(tx.objectStore("shops").get(input.shopId));
-    if (!holding || !shop) throw new Error("That sale cannot be made.");
-    assertCarried(holding);
-    const journal = readJournal(
-      (await request<{ value: unknown } | undefined>(tx.objectStore("meta").get("journal")))?.value,
-    );
-    await assertPlayerTrade(tx, holding.purseId, journal);
-    const seller = await request<Purse | undefined>(tx.objectStore("purses").get(holding.purseId));
-    if (
-      (shop.blackMarket && !journal.world?.blackMarketActive) ||
-      (getSeat().role === "player" &&
-        !shopVisible(
-          shop,
-          { journal },
-          actingGroups(
-            { journal, purses: seller ? [seller] : [] },
-            holding.purseId,
-            getSeat().purseIds,
-          ),
-        ))
-    )
-      throw Error("This vendor is not available at the current location.");
-    if (holding.kind === "property")
-      assertEstateDisposable(
-        {
-          purses: [],
-          holdings: await request<Holding[]>(tx.objectStore("holdings").getAll()),
-          shops: [],
-          stock: [],
-          journal,
-        },
-        holding.id,
-      );
-    if (shop.closed) throw new Error("This shop is closed.");
-    assertMerchantSale(holding, shop);
-    if (holding.quantity < quantity) throw new Error("You do not have that many.");
-    const purse = await request<Purse | undefined>(tx.objectStore("purses").get(holding.purseId));
-    if (!purse) throw new Error("This account no longer exists.");
-    const paid = Math.max(0, Math.round(holding.unitCopper * shop.buyRate)) * quantity;
-    if (!Number.isSafeInteger(paid)) throw new Error("That sale amount is invalid.");
-    tx.objectStore("purses").put({ ...purse, coins: gain(purse.coins, paid) });
-    if (holding.quantity === quantity) tx.objectStore("holdings").delete(holding.id);
-    else tx.objectStore("holdings").put({ ...holding, quantity: holding.quantity - quantity });
-    const entry = {
-      ...logLine(
-        purse.id,
-        shop.id,
-        `Sold ${quantity} ${holding.name} to ${shop.name}`,
-        paid,
-        "sale",
-      ),
-      id,
-    };
-    tx.objectStore("ledger").put(entry);
-    if (holding.commodityId) {
-      const lines = await request<StockLine[]>(
-        tx.objectStore("stock").index("shopId").getAll(shop.id),
-      );
-      // The shared sell links the shop's first line of this commodity.
-      const linked = lines.find((s) => s.commodityId === holding.commodityId);
-      if (linked) {
-        const receipt = recordShopTrade(
-          { ...emptyCloudTable(), journal, stock: [linked] },
-          {
-            id: entry.id,
-            at: entry.at,
-            stockId: linked.id,
-            purseId: purse.id,
-            direction: "sell",
-            quantity,
-            copper: paid,
-          },
-        );
-        if (receipt)
-          tx.objectStore("ledger").put({
-            ...entry,
-            trade: { receiptId: receipt.id, leg: "owner" },
-          });
-        tx.objectStore("meta").put({ id: "journal", value: journal });
-      }
-    }
+    quantity: tradeQuantity(input.quantity),
+    ...(input.expect ? { expect: input.expect } : {}),
+    ...(options.commandId ? { id: options.commandId } : {}),
   });
 }
 
@@ -1725,6 +1659,8 @@ export async function buyListing(
     listingId: string;
     purseId: string;
     quantity: number;
+    /** The listing as the market board showed it: a changed listing is refused, as in the room. */
+    before?: Listing;
   },
   options: TradeOptions = {},
 ): Promise<void> {
@@ -1734,6 +1670,7 @@ export async function buyListing(
     listingId: input.listingId,
     purseId: input.purseId,
     quantity,
+    ...(input.before ? { before: input.before } : {}),
   };
   const shared = { ...command, ...(options.commandId ? { id: options.commandId } : {}) };
   // Device campaigns run the authoritative shared command (review P3c); so do
@@ -1751,6 +1688,8 @@ export async function buyListing(
     const listings = readListings(await request(tx.objectStore("meta").get("listings")));
     const listing = listings.find((item) => item.id === input.listingId);
     if (!listing) throw new Error("That listing is gone.");
+    if (input.before && !same(listing, input.before))
+      throw Error("This listing changed. Review its current price and details before buying.");
     if (listing.status && listing.status !== "available")
       throw Error("This property is not currently for sale.");
     {
@@ -1780,7 +1719,7 @@ export async function buyListing(
     const purse = await request<Purse | undefined>(tx.objectStore("purses").get(input.purseId));
     if (!purse) throw new Error("This account no longer exists.");
     const score = await charismaOf(purse, tx);
-    const cost = priceAfterCharisma(listing.copper, score) * quantity;
+    const cost = listingBreakdown(listing.copper, score, quantity).total;
     const coins = spendCoins(purse.coins, cost);
     if (!coins) throw new Error("Insufficient funds.");
     const sales = readSales(await request(tx.objectStore("meta").get("sales")));
@@ -1927,43 +1866,17 @@ export async function askLoan(
 export async function decideLoan(id: string, status: LoanStatus): Promise<void> {
   if (status === "pending") return;
   if (getSeat().role === "player") throw new Error("Only the DM can approve or deny loans.");
-  const decided = await atomic(["purses", "ledger", "meta"], async (tx) => {
-    const loans = readLoans(await request(tx.objectStore("meta").get("loans")));
-    const loan = loans.find((item) => item.id === id);
-    if (!loan || loan.status !== "pending") return null;
-    if (status === "approved") {
-      const purse = await request<Purse | undefined>(tx.objectStore("purses").get(loan.purseId));
-      if (!purse) throw new Error("This account no longer exists.");
-      tx.objectStore("purses").put({
-        ...purse,
-        coins: gain(purse.coins, loan.copper),
-      });
-      const row = await request<{ value: unknown } | undefined>(
-        tx.objectStore("meta").get("journal"),
-      );
-      const journal = readJournal(row?.value);
-      (journal.finance ??= readFinance()).loans.push(loanFromRequest(loan));
-      journal.finance = readFinance(journal.finance);
-      tx.objectStore("meta").put({ id: "journal", value: journal });
-      tx.objectStore("ledger").put(
-        logLine(
-          purse.id,
-          null,
-          `Approved a loan of ${formatCopper(loan.copper)}`,
-          loan.copper,
-          "loan",
-        ),
-      );
-    }
-    tx.objectStore("meta").put({
-      id: "loans",
-      loans: loans.map((item) => (item.id === id ? { ...item, status } : item)),
-    });
-    const notes = readNotes(await request(tx.objectStore("meta").get("chat")));
-    tx.objectStore("meta").put({
-      id: "chat",
-      notes: readNotes([
-        ...notes,
+  // The device runs the shared `decision` command (economy parity review, 2026-11-06): the same
+  // coins, ledger line, coin limit and finance record as a shared room. A loan that is already
+  // decided (a second press) or gone stays a quiet no-op, and the device keeps its decision note.
+  let decided = false;
+  await runLocalCommand({ kind: "decision", loanId: id, status }, undefined, {
+    skip: (source) => source.loans.find((loan) => loan.id === id)?.status !== "pending",
+    amend: (next) => {
+      const loan = next.loans.find((item) => item.id === id)!;
+      decided = true;
+      next.notes = readNotes([
+        ...next.notes,
         {
           id: `${loan.id}-decision-note`,
           at: Date.now(),
@@ -1972,9 +1885,8 @@ export async function decideLoan(id: string, status: LoanStatus): Promise<void> 
           purseId: loan.purseId,
           text: `Loan of ${formatCopper(loan.copper)} ${status}.`,
         },
-      ]),
-    });
-    return loan;
+      ]);
+    },
   });
   if (decided) await refreshChat();
 }
@@ -2073,7 +1985,9 @@ export async function setCoins(
   purseId: string,
   coins: Coins,
   summary?: string,
-  options: TradeOptions = {},
+  // `before`: the coins the DM edited from. A purse that changed meanwhile is refused, as the
+  // shared `set-coins` command does. Callers that omit it keep the earlier behavior.
+  options: TradeOptions & { before?: Coins } = {},
 ): Promise<void> {
   if (!coinsSchema.safeParse(coins).success)
     throw new Error(
@@ -2097,6 +2011,9 @@ export async function setCoins(
       throw new Error(
         "The previous coin balance cannot be represented exactly. Export the original save before repairing it.",
       );
+    if (options.before && !sameCoins(purse.coins, options.before))
+      throw new Error("These coins changed. Review the purse and try again.");
+    assertCoinEditWithinLimit(purse.coins, next);
     const delta = toCopper(next) - toCopper(purse.coins);
     if (!Number.isSafeInteger(delta))
       throw new Error(
@@ -2120,6 +2037,16 @@ export async function postCopper(
   if (!summary.trim()) throw new Error("Write what the money was for.");
   if (!Number.isSafeInteger(copper) || copper === 0)
     throw new Error("Enter a valid amount in whole copper.");
+  // The shared `post` command's bounds (at most 1,000,000,000,000 cp, a 500-character note).
+  const parsed = commandSchema.safeParse({
+    kind: "post",
+    id: options.commandId || "device-post",
+    purseId,
+    copper,
+    summary,
+  });
+  if (!parsed.success)
+    throw new Error(parsed.error.issues[0]?.message || "Enter a valid amount in whole copper.");
   const receipt = await actionReceipt(options.commandId, () =>
     canonicalJson({
       kind: "post",
@@ -2138,7 +2065,10 @@ export async function postCopper(
         "The previous coin balance cannot be represented exactly. Export the original save before repairing it.",
       );
     const nextTotal = toCopper(purse.coins) + copper;
-    if (!Number.isSafeInteger(nextTotal) || nextTotal < 0) throw new Error("Insufficient funds.");
+    // A credit never takes a purse past the shared 1,000,000,000,000 cp limit; an older device
+    // save already above it can still be spent down (finance-integrity legacy balances).
+    if (!Number.isSafeInteger(nextTotal) || nextTotal < 0 || (copper > 0 && nextTotal > 1e12))
+      throw new Error("Insufficient funds.");
     tx.objectStore("purses").put({
       ...purse,
       coins: copper < 0 ? spendCoins(purse.coins, -copper)! : gain(purse.coins, copper),
@@ -2183,6 +2113,8 @@ export type QuireFile = {
 };
 
 export async function snapshot(): Promise<QuireFile> {
+  // A whole-campaign file (backups, exports, activity links) is never made during a preview.
+  assertNotPreviewing();
   const db = await quireDb();
   const tx = db.transaction(
     [
@@ -2424,7 +2356,7 @@ export async function applyBill(file: BillFile): Promise<number> {
       sales: get("localSeen")?.sales ?? [],
     });
     validateEconomyRows(next.table);
-    for (const store of ["purses", "holdings", "stock", "ledger"] as const) {
+    for (const store of ["purses", "holdings", "shops", "stock", "ledger"] as const) {
       tx.objectStore(store).clear();
       for (const row of next.table[store]) tx.objectStore(store).put(row);
     }
@@ -2733,6 +2665,13 @@ export async function economySnapshot(): Promise<CloudTable> {
     readEconomyTransaction(tx).then((table) => (dm ? initializeCityExchanges(tx, table) : table)),
     finish(tx),
   ]);
+  // "Preview as player": every reader of the campaign (sheets, exports, …) gets the previewed
+  // seat's view, never the DM's whole table (player-preview.ts).
+  const previewing = previewSeat();
+  if (previewing) {
+    const view = seatView(table, { purseIds: previewing.purseIds });
+    return { ...view, realm: table.realm, journal: readJournal(view.journal) };
+  }
   return table;
 }
 
@@ -2755,29 +2694,37 @@ export async function economyView() {
   const dm = getSeat().role === "dm";
   const tx = db.transaction([...ECONOMY, "catalog", "lexicon"], dm ? "readwrite" : "readonly");
   const [table, catalog, lexicon] = await Promise.all([
-    readEconomyTransaction(tx, false).then((table) =>
+    // A preview also reads the chat, to show the previewed seat's messages from its projection.
+    readEconomyTransaction(tx, previewSeat() !== null).then((table) =>
       dm ? initializeCityExchanges(tx, table) : table,
     ),
     request<CatalogItem[]>(tx.objectStore("catalog").getAll()),
     request<Lexeme[]>(tx.objectStore("lexicon").getAll()),
     finish(tx),
   ]);
+  // The DM's read-only "Preview as player" (player-preview.ts): the previewed seat's view, as the
+  // server's `view()` projects it for that seat (player-view.ts), from the DM's whole copy.
+  const previewing = previewSeat();
   // A player-only device link: one projection, with the party directory as in shared rooms
   // (cloud.server.ts seatTable), so the journal keeps the listed characters' party positions.
-  const projected =
-    getSeat().role === "player"
+  const projected = previewing
+    ? seatView(table, { purseIds: previewing.purseIds })
+    : getSeat().role === "player"
       ? projectRecord(table, getSeat(), {
           directory: true,
           tabletopProjected: getCloudWatch().joined,
         })
       : null;
+  if (previewing) showPreviewNotes(projected!.notes);
   return {
     ...(projected ?? table),
     realm: table.realm,
     journal: readJournal(projected ? projected.journal : table.journal),
     ledger: (projected ? projected.ledger : table.ledger).sort((a, b) => b.at - a.at),
-    catalog: catalog.sort((a, b) => a.name.localeCompare(b.name)),
-    lexicon: lexicon.sort((a, b) => a.name.localeCompare(b.name)),
+    // A preview shows what a player's device holds: the built-in item list (seedCatalog) and no
+    // names, never the DM's own catalog edits or name lists, which no room sends to players.
+    catalog: (previewing ? starterCatalog() : catalog).sort((a, b) => a.name.localeCompare(b.name)),
+    lexicon: (previewing ? [] : lexicon).sort((a, b) => a.name.localeCompare(b.name)),
   };
 }
 
@@ -2821,7 +2768,7 @@ async function audit(
   kind: "prices" | "management",
   purseId?: string,
   change?: Journal["events"][number]["change"],
-  extra?: Pick<Journal["events"][number], "lootPool">,
+  extra?: Pick<Journal["events"][number], "lootPool" | "dmOnly" | "shopId">,
 ) {
   const store = tx.objectStore("meta");
   const row = await request<{ value: unknown } | undefined>(store.get("journal"));
@@ -2839,8 +2786,7 @@ async function audit(
 }
 
 /** The device's seat as the shared engine sees it (its name signs transfer notes). */
-function localSeat() {
-  const seat = getSeat();
+function localSeat(seat: Seat) {
   return {
     id: "local",
     token: "",
@@ -2871,6 +2817,21 @@ export async function executeLocalCommand(
   input: CommandRequest,
   assertScope?: () => void,
 ): Promise<void> {
+  return runLocalCommand(input, assertScope, {});
+}
+
+/**
+ * `executeLocalCommand` with device-only additions inside the same write lock: `skip` leaves the
+ * campaign unchanged (no error) for the state read under the lock, and `amend` adds device-only
+ * records (such as a chat note) to the command's result before it is written.
+ */
+async function runLocalCommand(
+  input: CommandRequest,
+  assertScope: (() => void) | undefined,
+  hooks: { skip?: (source: CloudTable) => boolean; amend?: (next: CloudTable) => void },
+): Promise<void> {
+  // Read-only "Preview as player": refused before anything is read or written.
+  assertNotPreviewing();
   const invoked = captureDeviceMutationScope();
   const guard = () => {
     assertDeviceMutationScope(invoked);
@@ -2880,22 +2841,41 @@ export async function executeLocalCommand(
   const { command, receipt } = await identify(input);
   guard();
   let changedChat = false;
+  // This device's own seat, captured before the write lock: a preview that starts while the
+  // command waits never lends it the previewed player's seat (and then refuses it below).
+  const sitting = getActualSeat();
   await atomic([...ECONOMY], async (tx) => {
+    assertNotPreviewing();
     if (await alreadyApplied(tx, receipt)) return;
     const source = await readEconomyTransaction(tx);
     guard();
-    const seat = localSeat();
+    assertNotPreviewing();
+    const seat = localSeat(sitting);
     // A player-only device link holds part of the party: its treasure pool is read-only
     // (owner decision, 2026-10-23). The DM's device rolls and may enter Pen & Paper totals.
     if (seat.role !== "dm" && command.kind.startsWith("loot-"))
       throw Error(
         "The treasure pool is read-only on a player link. Ask the DM to mark claims at the table.",
       );
+    // Attunement: a player link holds a copy of part of the party, so a change there would never
+    // reach the DM's campaign. The DM marks it on their device (or the party plays shared).
+    if (seat.role !== "dm" && attunementKinds.has(command.kind))
+      throw Error("Attunement is tracked on the DM's device or in a shared room. Ask the DM to mark it.");
+    // Charges: the player link holds a copy of part of the party, so a use there would never
+    // reach the DM's campaign. The DM marks uses on their device (or the party plays shared).
+    if (seat.role !== "dm" && (command.kind === "item-use" || command.kind === "item-recharge"))
+      throw Error("Item uses are tracked on the DM's device or in a shared room. Ask the DM to mark the use.");
+    // The favor market: a player link holds a copy of part of the party, so a request there would
+    // never reach the DM. The DM records it on their device (or the party plays shared).
+    if (seat.role !== "dm" && favorKinds.has(command.kind))
+      throw Error("Favor requests go to the DM's device or a shared room. Ask the DM to record it.");
+    if (hooks.skip?.(source)) return;
     const next = applyCommand(source, seat, command, {
       source: "local",
       random: randomTradeRoll,
       manualRolls: seat.role === "dm",
     });
+    hooks.amend?.(next);
     for (const store of ["purses", "holdings", "shops", "stock", "ledger"] as const) {
       const prior = new Map(source[store].map((row) => [row.id, JSON.stringify(row)]));
       const retained = new Set(next[store].map((row) => row.id));
@@ -2927,12 +2907,21 @@ const financeKind = (kind: string) =>
   kind.startsWith("downtime-") ||
   kind === "session";
 const groupBatchKind = (kind: string) =>
-  partyGroupKinds.has(kind) || kind === "party-location" || kind === "party-map-position";
+  partyGroupKinds.has(kind) ||
+  kind === "party-location" ||
+  kind === "party-map-position" ||
+  // "Move party to ▸" (map tokens PR 4): the place, the players' scene and the tokens together.
+  kind === "tabletop-session" ||
+  kind === "map-tokens-place" ||
+  // End session (map tokens PR 7A): queued party-split requests are applied or declined first.
+  kind === "zone-request-resolve";
 /** Read, calculate and commit campaign finances under one IndexedDB write lock. */
 export async function executeFinanceCommand(
   input: CommandRequest,
   assertScope?: () => void,
 ): Promise<void> {
+  // Read-only "Preview as player": refused before anything is read or written.
+  assertNotPreviewing();
   const invoked = captureDeviceMutationScope();
   assertDeviceMutationScope(invoked);
   assertScope?.();
@@ -2951,6 +2940,8 @@ export async function executeFinanceBatch(
   inputs: CommandRequest[],
   assertScope?: () => void,
 ): Promise<void> {
+  // Read-only "Preview as player": refused before anything is read or written.
+  assertNotPreviewing();
   const invoked = captureDeviceMutationScope();
   assertDeviceMutationScope(invoked);
   assertScope?.();
@@ -2989,16 +2980,20 @@ async function commitFinance(
     "meta",
   ];
   let applied = false;
+  // This device's own seat, captured before the write lock (see executeLocalCommand).
+  const sitting = getActualSeat();
   await atomic(stores, async (tx) => {
+    assertNotPreviewing();
     if (await alreadyApplied(tx, receipt)) return;
     applied = true;
     const source: CloudTable = await readEconomyTransaction(tx, settles);
     guard();
+    assertNotPreviewing();
     const execution = () => ({ source: "local" as const, random: randomTradeRoll });
     const next =
       commands.length === 1
-        ? applyCommand(source, localSeat(), commands[0], execution())
-        : applyCommandBatch(source, localSeat(), commands, execution);
+        ? applyCommand(source, localSeat(sitting), commands[0], execution())
+        : applyCommandBatch(source, localSeat(sitting), commands, execution);
     const priorShops = new Map(source.shops.map((s) => [s.id, JSON.stringify(s)]));
     const priorStock = new Map(source.stock.map((s) => [s.id, s.quantity]));
     for (const shop of next.shops)

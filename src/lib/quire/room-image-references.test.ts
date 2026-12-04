@@ -8,12 +8,14 @@ import { readFileSync } from "node:fs";
 const sql = new DatabaseSync(":memory:");
 sql.exec("CREATE TABLE IF NOT EXISTS user(id TEXT PRIMARY KEY)");
 for (const name of [
-  "0001_campaign_rooms.sql",
+  "0001_campaign_rooms.sql", "0024_campaign_room_receipts.sql", "0026_campaign_room_sections.sql",
   "0007_character_play.sql",
   "0008_encounters.sql",
   "0012_campaign_room_images.sql",
   "0013_campaign_resource_documents.sql",
   "0019_campaign_room_reports.sql",
+  "0029_campaign_room_report_parts.sql",
+  "0030_campaign_room_archive_keys.sql",
 ])
   sql.exec(readFileSync(new URL(`../../../cloudflare/migrations/${name}`, import.meta.url), "utf8"));
 sql.exec(

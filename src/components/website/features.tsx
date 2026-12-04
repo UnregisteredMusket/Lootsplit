@@ -57,6 +57,21 @@ function Gallery({ area }: { area: FeatureArea }) {
   );
 }
 
+/** Opens the Help topic that explains a feature. Every `help` ID is a Dungeon Master guide topic
+ * (feature-catalog.test.ts), which public Help opens for a topic link without `?guide=`. */
+function HelpLink({ topic, title }: { topic: string; title: string }) {
+  return (
+    <Link
+      className="ls-text-link ls-feature-help"
+      to="/help"
+      hash={topic}
+      aria-label={`How it works: ${title}`}
+    >
+      How it works
+    </Link>
+  );
+}
+
 function MajorCard({
   feature,
   open,
@@ -93,6 +108,7 @@ function MajorCard({
           <li key={d}>{d}</li>
         ))}
       </ul>
+      {feature.help && <HelpLink topic={feature.help} title={feature.title} />}
     </details>
   );
 }
@@ -181,8 +197,8 @@ export function FeaturesPage() {
     <Website footer="ink">
       <PageHero kicker="The whole campaign" title="Features">
         <p className="ls-lead ls-measure">
-          It started with splitting loot. Now the ledger sits at the center of everything your
-          table tracks, from the first copper piece to a fleet of ships. Every feature is free.
+          It started with splitting loot. The same ledger now records shops, trade, property,
+          ships, travel and downtime. Every feature is free.
         </p>
         <p className="ls-fine">
           {totals.major} major features and {totals.minor} smaller ones in {FEATURE_AREAS.length}{" "}
@@ -351,6 +367,7 @@ export function FeaturesPage() {
                             </>
                           )}
                           <span className="ls-feature-minor-text">{f.text}</span>
+                          {f.help && <HelpLink topic={f.help} title={f.title} />}
                         </li>
                       ))}
                     </ul>

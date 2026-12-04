@@ -96,6 +96,20 @@ try {
     await continueIntoApp(page);
     await page.locator(".party-inventory").waitFor();
 
+    // --- One FeatureHeader (design plan): eyebrow, title and the primary action together. The
+    // full scenery banner greets the first visit; later visits use the compact band (dm-mobile #19).
+    const header = page.locator("header.feature-header").first();
+    await header.getByRole("heading", { level: 1, name: "Party", exact: true }).waitFor();
+    await header.getByText("Party overview", { exact: true }).waitFor();
+    const addLoot = header.getByRole("button", { name: "+ Add loot", exact: true });
+    await addLoot.waitFor();
+    const firstBanner = await page.locator(".submenu-workspace").first().getAttribute("data-banner");
+    assert.ok([null, "full"].includes(firstBanner), `${label}: first visit banner is ${firstBanner}`);
+    {
+      const box = await addLoot.boundingBox();
+      assert.ok(box && box.height >= 44 && box.y + box.height <= view.height, `${label}: Add loot is in the first screen`);
+    }
+
     // --- DM: one list, row structure.
     await page.getByRole("heading", { name: "Inventory", exact: true }).waitFor();
     assert.equal(await page.getByRole("heading", { name: /Manage holdings/ }).count(), 0, "no second holdings list");
@@ -234,6 +248,41 @@ try {
       await page.locator(".party-inventory").waitFor();
     }
 
+    // --- Touch targets (design plan M1, A7): character cards have no 13 px checkboxes, and the
+    // per-field permissions live in a sheet behind "Permissions…" with 44 px rows.
+    await page.goto(origin + "/party?section=characters");
+    await continueIntoApp(page);
+    const card = page.locator(".party-profile").first();
+    await card.waitFor();
+    const boxes = (scope) =>
+      scope.locator("input[type=checkbox]").evaluateAll((all) =>
+        all
+          .filter((e) => e.getClientRects().length)
+          .map((e) => {
+            const box = e.getBoundingClientRect(),
+              row = e.closest("label")?.getBoundingClientRect();
+            return { name: e.getAttribute("aria-label") || e.closest("label")?.textContent?.trim(), w: box.width, h: box.height, row: row?.height ?? 0 };
+          }),
+      );
+    for (const box of await boxes(page.locator(".party-profile"))) {
+      assert.ok(box.w >= 24 && box.h >= 24, `${label}: ${box.name} checkbox is ${box.w}×${box.h}`);
+      assert.ok(box.row >= 44, `${label}: ${box.name} row is ${box.row} px`);
+    }
+    assert.equal(await page.locator(".party-profile details.character-permissions").count(), 0, "permissions moved to a sheet");
+    await card.getByLabel("Allow character editing", { exact: true }).waitFor();
+    await card.getByRole("button", { name: "Permissions…", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: /· Individual permissions$/ });
+    await sheet.waitFor();
+    const fields = await boxes(sheet);
+    assert.ok(fields.length >= 5, `${label}: the sheet lists the per-field permissions`);
+    for (const box of fields) {
+      assert.ok(box.w >= 24 && box.h >= 24, `${label}: ${box.name} checkbox is ${box.w}×${box.h}`);
+      assert.ok(box.row >= 44, `${label}: ${box.name} row is ${box.row} px`);
+    }
+    await noOverflow(page, `permissions sheet ${label}`);
+    await sheet.getByRole("button", { name: "Done", exact: true }).click();
+    await sheet.waitFor({ state: "hidden" });
+
     // --- Mira's player seat.
     await page.evaluate(async () => {
       const { setSeat } = await import("/src/lib/quire/table.ts");
@@ -243,6 +292,13 @@ try {
     await continueIntoApp(page);
     await page.locator(".party-inventory").waitFor();
     assert.equal(await page.getByRole("button", { name: "+ Add loot" }).count(), 0, "players do not see Add loot");
+    // A revisit uses the compact banner, so the title stays high on the first screen.
+    if (firstBanner)
+      assert.equal(await page.locator(".submenu-workspace").first().getAttribute("data-banner"), "compact");
+    {
+      const title = await page.locator("header.feature-header h1").first().boundingBox();
+      assert.ok(title && title.y + title.height <= Math.min(view.height, 360), `${label}: compact header title at ${title?.y}`);
+    }
     const strip = page.getByRole("region", { name: "Coins", exact: true });
     await strip.getByRole("button", { name: "Give", exact: true }).waitFor();
     // Split runs on the DM's device or in a shared room, never on a player-only device link.

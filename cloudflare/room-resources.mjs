@@ -1,9 +1,16 @@
+import { roomCommittedSql } from "./room-storage.mjs";
 /** Immutable, private campaign documents. Complete exports hydrate the original records. */
 const refPattern = /^resource-pack:[a-f0-9]{64}$/;
 /** @param {any} value @param {(pack:any)=>any} transform @param {number} depth @returns {Promise<any>} */
 async function visit(value, transform, depth = 0) {
   if (depth > 64) throw Error("Resource document nesting is invalid.");
-  if (Array.isArray(value)) return Promise.all(value.map((v) => visit(v, transform, depth + 1)));
+  // One element at a time: run together, every archived session's parsed snapshot was held at
+  // once (each waits inside its own visit), which is the whole history in memory (follow-up (b)).
+  if (Array.isArray(value)) {
+    const result = [];
+    for (const v of value) result.push(await visit(v, transform, depth + 1));
+    return result;
+  }
   if (!value || typeof value !== "object") return value;
   const result = { ...value };
   for (const [key, child] of Object.entries(value)) {
@@ -84,8 +91,10 @@ export async function hydrateRoomResources(db, code, value) {
 }
 /** @param {NonNullable<ReturnType<typeof import('../src/lib/quire/room-store.server.ts').database>>} db
  * @param {{code:string;revision:number}} room
- * @param {{body:string;documents?:{reference:string;body:string}[]}} encoded */
-export async function roomResourceStatements(db, room, encoded) {
+ * @param {{body:string;documents?:{reference:string;body:string}[]}} encoded
+ * @param {string} writeId the room write (room-storage.mjs) these rows depend on */
+export async function roomResourceStatements(db, room, encoded, writeId) {
+  const committed = roomCommittedSql(room.code, writeId);
   if (!encoded.documents?.length) return [];
   const present = await db
     .prepare("SELECT reference FROM campaign_resource_documents WHERE code=?")
@@ -97,8 +106,8 @@ export async function roomResourceStatements(db, room, encoded) {
     .map((doc) =>
       db
         .prepare(
-          "INSERT INTO campaign_resource_documents(code,reference,body) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM campaign_rooms WHERE code=? AND revision=? AND body=?) ON CONFLICT(code,reference) DO NOTHING",
+          `INSERT INTO campaign_resource_documents(code,reference,body) SELECT ?,?,? WHERE ${committed.sql} ON CONFLICT(code,reference) DO NOTHING`,
         )
-        .bind(room.code, doc.reference, doc.body, room.code, room.revision, encoded.body),
+        .bind(room.code, doc.reference, doc.body, ...committed.args),
     );
 }

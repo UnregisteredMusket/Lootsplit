@@ -4,7 +4,9 @@ import { actingGroups, groupMarket, groupRefs } from "./party-groups.ts";
 import type { CloudSeat, CloudTable } from "./cloud.ts";
 import type { Holding } from "./types.ts";
 import { canonicalJson } from "./canonical-json.ts";
-import { fromCopper, toCopper } from "./money.ts";
+import { exchangeBreakdown } from "./price-breakdown.ts";
+import { fromCopper, spendCoins, toCopper } from "./money.ts";
+import { creditCoins } from "./coin-split.ts";
 import { clampRealm, pressureFor, scalePrice, SEASON_NAMES } from "./scale.ts";
 import { globalMarketCity, locationPath, readMarketLocations } from "./shop-locations.ts";
 import { canAccessEstate, physicallyHere, storageWeight, weightFits } from "./estate.ts";
@@ -383,7 +385,10 @@ function move(
 ) {
   const purse = table.purses.find((p) => p.id === purseId);
   if (!purse) throw Error("The exchange account is missing.");
-  purse.coins = fromCopper(money(toCopper(purse.coins) + delta));
+  money(toCopper(purse.coins) + delta);
+  // Exact change out, coins added on top in: platinum and electrum are never changed into gold
+  // (audit A4, the rule `coins()` in commands.ts follows).
+  purse.coins = delta < 0 ? spendCoins(purse.coins, -delta)! : creditCoins(purse.coins, delta);
   if (delta)
     table.ledger.push({ id, purseId, copper: delta, at, summary, shopId: null, transactionType });
 }
@@ -473,9 +478,7 @@ export function executeExchange(
   if (!Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > 100000)
     throw Error("Choose a valid whole-unit quantity.");
   const treasury = table.purses.find((p) => p.id === exchange.purseId)!;
-  const total = money(
-    input.quantity * (input.direction === "buy" ? offer.askCopper : offer.bidCopper),
-  );
+  const total = money(exchangeBreakdown(offer, input.direction, input.quantity).total);
   let holding: Holding | undefined;
   if (input.direction === "buy") {
     if (offer.stock < input.quantity) throw Error("The exchange has insufficient stock.");

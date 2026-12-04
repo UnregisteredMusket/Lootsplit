@@ -1,4 +1,5 @@
 import { activeCampaignId } from "./campaign-context.ts";
+import { currentCampaignBackupKey, noteCampaignDownload } from "../account/campaign-backup-client.ts";
 import { announceWorkspaceChange, subscribeWorkspaceChanges } from "./workspace-events.ts";
 import {
   captureMutationScope,
@@ -14,7 +15,7 @@ import { playSound } from "./sound.ts";
 import { rememberSave, listSaves } from "./saves.ts";
 import { subscribeSheetChanges, readPartySheetLinks } from "./party-sheet-links.ts";
 import { type Journal } from "./journal.ts";
-import { type CommandRequest } from "./commands.ts";
+import { type BuyExpect, type CommandRequest, type SellExpect } from "./commands.ts";
 import { newCommandId, type CommandOptions } from "./command-id.ts";
 import { canonicalJson } from "./canonical-json.ts";
 import { purchaseUndoable, showActionReceipt } from "./action-receipt.ts";
@@ -34,6 +35,7 @@ import {
   useMemo,
   useState,
   useRef,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
@@ -69,6 +71,7 @@ import {
   saveRealm,
   saveShop,
   saveStock,
+  editStockLine,
   sellToShop,
   addListing,
   removeListing,
@@ -86,6 +89,7 @@ import {
   type QuireFile,
 } from "./economy.ts";
 import { subscribeCampaigns } from "./campaigns.ts";
+import { getPreview, subscribePreview, type PlayerPreview } from "./player-preview.ts";
 import { getCloudWatch, subscribeCloudWatch } from "./cloud-turn.ts";
 import {
   captureDeviceBackup,
@@ -94,7 +98,7 @@ import {
   queueCommandBatch,
   runSharedMutation,
   hasPendingChanges,
-  refreshShared,
+  refreshSharedIfChanged,
 } from "./cloud-client.ts";
 import { loadNotes } from "./chat.ts";
 import { primeNotices } from "./notify.ts";
@@ -106,7 +110,9 @@ import type { Listing, LoanAsk, LoanStatus } from "./market.ts";
 import { presentReceipt } from "./receipt.ts";
 import { DM_SEAT, buildBill, downloadJson, getSeat, readShare, setSeat } from "./table.ts";
 import type { RarityFlags, ShelfDraft } from "./compose.ts";
+import type { StockEdit } from "./stock-edit.ts";
 import { DEFAULT_REALM } from "./scale.ts";
+import { itemDetailsFor } from "./item-details.ts";
 import type {
   CatalogItem,
   Coins,
@@ -151,7 +157,11 @@ type EconomyApi = {
   applyShop: (shop: Shop) => Promise<void>;
   deleteShop: (id: string) => Promise<void>;
   /** Resolves `true` when saved; `false` after a shown error. */
-  updateStock: (line: StockLine) => Promise<boolean>;
+  /**
+   * One field of a stock line from the shop's Edit mode. Refused, changing nothing, when the line
+   * no longer has the value the box showed when editing started (audit 2026-11-10 D3).
+   */
+  editStock: (id: string, edit: StockEdit) => Promise<boolean>;
   addStock: (
     shopId: string,
     name: string,
@@ -177,6 +187,8 @@ type EconomyApi = {
     category: ShopCategory;
     priceScale: number;
     lines: ShelfDraft[];
+    merchantPurse?: number;
+    merchantPurseRefill?: number;
   }) => Promise<string>;
   openShelfOutcome: (
     input: Parameters<EconomyApi["openShelf"]>[0],
@@ -193,7 +205,11 @@ type EconomyApi = {
     kind: Holding["kind"],
     quantity: number,
     unitCopper: number,
-    metadata?: Pick<Holding, "notes" | "category"> & { pool?: boolean },
+    /**
+     * Optional details set in the same save (item-details.ts): charges (`uses`), the attunement
+     * requirement and the presented record of an item added unidentified. Items only.
+     */
+    metadata?: Pick<Holding, "notes" | "category" | "requiresAttunement" | "uses" | "unidentified"> & { pool?: boolean },
   ) => Promise<void>;
   /** Resolves `true` when removed; `false` after a shown error. */
   deleteHolding: (id: string) => Promise<boolean>;
@@ -206,28 +222,68 @@ type EconomyApi = {
     options?: CommandOptions,
   ) => Promise<string | null>;
   lootPoolSet: (holdingId: string, pooled: boolean, options?: CommandOptions) => Promise<string | null>;
+  /**
+   * Item identification (DM): set what players are told about an item (`item-unidentify`), or
+   * reveal it (`item-identify`, logged once). Resolves to true once accepted.
+   */
+  itemIdentity: (
+    command:
+      | Omit<Extract<CommandRequest, { kind: "item-unidentify" }>, "id">
+      | Omit<Extract<CommandRequest, { kind: "item-identify" }>, "id">,
+    options?: CommandOptions,
+  ) => Promise<boolean>;
   lootResolve: (
     input: Omit<Extract<CommandRequest, { kind: "loot-resolve" }>, "kind" | "id">,
     options?: CommandOptions,
   ) => Promise<string | null>;
+  /** Return to party (DM, loot-return.ts): a departed character's items and coins. Null when accepted, else the refusal. */
+  lootReturn: (
+    input: Omit<Extract<CommandRequest, { kind: "loot-return" }>, "kind" | "id">,
+    options?: CommandOptions,
+  ) => Promise<string | null>;
   // Money and item actions take `{ commandId }`: one ID per user action, reused
   // on retry, so a repeated submit is applied once (see command-id.ts).
+  // `expect` (protocol 34): the unit price (and, buying, the item name) the screen showed; the
+  // server and the device refuse any difference with nothing charged.
   buy: (
     stockId: string,
     purseId: string,
     quantity: number,
-    options?: CommandOptions,
+    options?: CommandOptions & { expect?: BuyExpect },
   ) => Promise<EconomyMutationOutcome>;
   sell: (
     holdingId: string,
     shopId: string,
     quantity: number,
-    options?: CommandOptions,
+    options?: CommandOptions & { expect?: SellExpect },
   ) => Promise<EconomyMutationOutcome>;
   // These resolve to `true` once the change is accepted and `false` when it
   // was refused (the error is already shown as a toast), so a form can keep
   // its input for a retry instead of clearing it on failure.
   setPurseCoins: (purseId: string, coins: Coins, options?: CommandOptions) => Promise<boolean>;
+  /**
+   * Make change (loot phase 4): exchange coins inside one purse at book rates through the
+   * authoritative `coin-exchange` command (owner or DM; logged as the purse's activity).
+   */
+  makeChange: (purseId: string, before: Coins, after: Coins, options?: CommandOptions) => Promise<boolean>;
+  /**
+   * Attunement (loot phase 5): attune the holder's character to an item or end it (`item-attune`;
+   * the controlling player or the DM, past the limit the DM with `override`), and the DM's
+   * per-character limit (`attunement-limit`; `null` is the default of 3).
+   */
+  attuneItem: (holding: Holding, attuned: boolean, options?: CommandOptions & { override?: boolean }) => Promise<boolean>;
+  setAttunementLimit: (purse: Purse, limit: number | null, options?: CommandOptions) => Promise<boolean>;
+  /**
+   * Charges and consumables (loot phase 5): spend one use of an item (`item-use`; the
+   * controlling player or the DM) or, for the DM, set its uses left (`item-recharge`).
+   */
+  spendItemUse: (holding: Holding, options?: CommandOptions) => Promise<boolean>;
+  rechargeItem: (holding: Holding, current: number, options?: CommandOptions) => Promise<boolean>;
+  /**
+   * XP and milestones (loot phase 6): the DM's `xp-award` command (shared engine; offline through
+   * executeLocalCommand). Pass one command ID per award and reuse it on retry.
+   */
+  awardXp: (input: import("./xp.ts").XpAwardInput, options?: CommandOptions) => Promise<boolean>;
   post: (
     purseId: string,
     copper: number,
@@ -252,6 +308,14 @@ type EconomyApi = {
     input: Omit<Extract<CommandRequest, { kind: "coin-split" }>, "kind" | "id">,
     options?: CommandOptions,
   ) => Promise<string | null>;
+  /**
+   * Sell and split (one atomic `sale-split` command): sell party-fund items at one open shop and
+   * split the proceeds evenly. Resolves to null once accepted, or to the refusal text.
+   */
+  sellAndSplit: (
+    input: Omit<Extract<CommandRequest, { kind: "sale-split" }>, "kind" | "id">,
+    options?: CommandOptions,
+  ) => Promise<string | null>;
   listings: Listing[];
   loans: LoanAsk[];
   addListing: (input: {
@@ -266,7 +330,8 @@ type EconomyApi = {
     listingId: string,
     purseId: string,
     quantity: number,
-    options?: CommandOptions,
+    /** `before`: the listing as the board showed it; a changed listing is refused. */
+    options?: CommandOptions & { before?: Listing },
   ) => Promise<EconomyMutationOutcome>;
   askLoan: (purseId: string, copper: number, note: string) => Promise<EconomyMutationOutcome>;
   /** Resolves `true` when the decision was recorded; `false` after a shown error. */
@@ -335,6 +400,7 @@ function fault(error: unknown, fallback: string) {
   toast.error(error instanceof Error ? error.message : fallback);
 }
 
+const noPreview = () => null;
 export function EconomyProvider({ children }: { children: ReactNode }) {
   const [journal, setJournal] = useState<Journal>({ sessions: [], requests: [], events: [] });
   const [ready, setReady] = useState(false);
@@ -353,9 +419,16 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
   const ledgerRef = useRef(ledger);
   ledgerRef.current = ledger;
   const reloadSequence = useRef(0);
+  // "Preview as player": the preview the economy below was read for. Until a reload for the
+  // current preview (or for none) finishes, screens get no data, so the player layout never
+  // renders the DM's data (nor the DM layout the player's) for a frame.
+  const preview = useSyncExternalStore(subscribePreview, getPreview, noPreview);
+  const [loadedFor, setLoadedFor] = useState<PlayerPreview | null>(null);
   const reload = useCallback(async () => {
     const sequence = ++reloadSequence.current;
     const campaignKey = activeCampaignId();
+    // The preview (or none) this read is for: a preview started or stopped meanwhile drops it.
+    const viewing = getPreview();
     await ensureEconomy();
     // A once-per-campaign safety copy. Never bypass an existing password-protected-save policy.
     if (
@@ -387,6 +460,8 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
       journal: nextJournal,
     } = await economyView();
     if (sequence !== reloadSequence.current || campaignKey !== activeCampaignId()) return;
+    if (viewing !== getPreview()) return;
+    setLoadedFor(viewing);
     setPurses(nextPurses.sort((a, b) => a.name.localeCompare(b.name)));
     setHoldings(nextHoldings.sort((a, b) => a.name.localeCompare(b.name)));
     setShops(nextShops.sort((a, b) => a.name.localeCompare(b.name)));
@@ -446,6 +521,15 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
       }),
     [reload],
   );
+  // Starting or stopping "Preview as player" switches every screen between the DM's data and the
+  // previewed seat's view, read again from this device (no campaign reload, nothing written).
+  useEffect(
+    () =>
+      subscribePreview(() => {
+        void reload().catch((error) => fault(error, "This view could not refresh."));
+      }),
+    [reload],
+  );
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
@@ -453,7 +537,8 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
       timer = setTimeout(() => {
         timer = undefined;
         void (async () => {
-          if (getCloudWatch().joined) await refreshShared();
+          // Conditional: focus on an unchanged room costs the light "unchanged" answer (F7).
+          if (getCloudWatch().joined) await refreshSharedIfChanged();
           await reload();
         })().catch((error) =>
           fault(error, "This window could not refresh. Your draft is retained."),
@@ -662,6 +747,26 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
         void playSound("coins");
       return outcome;
     };
+    // A DM coin edit or posting in a shared room: one authoritative command whose ID the form
+    // reuses on every retry. Resolves like `attempt` (true when accepted, false when refused).
+    const dmCommand = async (command: CommandRequest, ok: string): Promise<boolean> => {
+      const gate = getCloudWatch();
+      if (gate.joined && !gate.mine) {
+        toast.error(`It is ${gate.who}'s turn.`);
+        return false;
+      }
+      try {
+        dmOnly();
+        await acceptCommand(command);
+        if (!hasPendingChanges()) void playSound("coins");
+        toast.success(hasPendingChanges() ? "Action saved as pending. Check sync status." : ok);
+        return true;
+      } catch (error) {
+        await reload().catch(() => undefined);
+        fault(error, "That change could not be saved.");
+        return false;
+      }
+    };
     const lootCommand = async (
       command: CommandRequest,
       ok?: string,
@@ -776,10 +881,10 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
           dmOnly();
           await removeShop(id);
         }, "Shop removed."),
-      updateStock: (line) =>
+      editStock: (id, edit) =>
         attempt(async () => {
           dmOnly();
-          await saveStock(line);
+          await editStockLine(id, edit);
         }),
       addStock: (shopId, name, copper, quantity) =>
         accept(async (guard) => {
@@ -863,6 +968,9 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
               unitCopper,
               notes: metadata?.notes ?? "",
               ...(metadata?.category ? { category: metadata.category } : {}),
+              // Charges, attunement and the presented record go in the same save, so the item
+              // never exists without them (one holding row; one patch in a shared room).
+              ...(kind === "item" && metadata ? itemDetailsFor(metadata) : {}),
               ...(metadata?.pool ? { pool: { at: Date.now(), source: "add-loot" as const } } : {}),
             });
           },
@@ -878,6 +986,13 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
             );
         });
       },
+      itemIdentity: (command, options = {}) =>
+        dmCommand(
+          { ...command, ...idOf(options) } as CommandRequest,
+          command.kind === "item-identify"
+            ? "Identified. Everyone who can see it now sees the true item."
+            : "Saved. Players see the item as you described it.",
+        ),
       lootClaim: (input, options = {}) =>
         lootCommand({ kind: "loot-claim", ...input, ...idOf(options) }),
       lootPoolSet: (holdingId, pooled, options = {}) =>
@@ -891,6 +1006,12 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
           "Treasure pool resolved. It appears once in Activity and the party chat.",
           true,
         ),
+      lootReturn: (input, options = {}) =>
+        lootCommand(
+          { kind: "loot-return", ...input, ...idOf(options) },
+          input.to.pool ? "Returned to the party. The items are in the treasure pool, unclaimed." : "Returned to the party.",
+          input.copper > 0,
+        ),
       deleteHolding: (id) =>
         attempt(async () => {
           dmOnly();
@@ -898,12 +1019,12 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
         }),
       buy: (stockId, purseId, quantity, options = {}) =>
         getCloudWatch().joined
-          ? acceptCommand({ kind: "buy", stockId, purseId, quantity, ...idOf(options) })
+          ? acceptCommand({ kind: "buy", stockId, purseId, quantity, ...(options.expect ? { expect: options.expect } : {}), ...idOf(options) })
           : accept(async () => {
               ownPurse(purseId);
               const line = stock.find((item) => item.id === stockId);
               if (line) ownShop(line.shopId);
-              await buyFromShop({ stockId, purseId, quantity }, options);
+              await buyFromShop({ stockId, purseId, quantity, ...(options.expect ? { expect: options.expect } : {}) }, options);
             }, "Purchase recorded.", true),
       sell: (holdingId, shopId, quantity, options = {}) =>
         getCloudWatch().joined ||
@@ -914,25 +1035,132 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
               h.reservedFor ||
               journal.propertyOperations?.sites.some((s) => s.propertyId === h.id)),
         )
-          ? acceptCommand({ kind: "sell", holdingId, shopId, quantity, ...idOf(options) })
+          ? acceptCommand({ kind: "sell", holdingId, shopId, quantity, ...(options.expect ? { expect: options.expect } : {}), ...idOf(options) })
           : accept(async () => {
               ownShop(shopId);
               const holding = holdings.find((item) => item.id === holdingId);
               if (holding) ownPurse(holding.purseId);
-              await sellToShop({ holdingId, shopId, quantity }, options);
+              await sellToShop({ holdingId, shopId, quantity, ...(options.expect ? { expect: options.expect } : {}) }, options);
             }, "Sale recorded.", true),
-      // A shared room records these as a reviewed table patch; the device
-      // receipt only guards offline retries, so the ID is used offline only.
+      // A shared room records these as DM-only commands (`set-coins`, `post`), so a retried
+      // command ID applies once there too; the device keeps its receipt-guarded writes.
       setPurseCoins: (purseId, coins, options = {}) =>
-        attempt(async () => {
+        getCloudWatch().joined
+          ? dmCommand(
+              {
+                kind: "set-coins",
+                purseId,
+                before: purses.find((p) => p.id === purseId)?.coins ?? coins,
+                coins,
+                ...idOf(options),
+              },
+              "Coin updated.",
+            )
+          : attempt(async () => {
+              dmOnly();
+              // The coins the DM edited from, as the shared `set-coins` command checks.
+              await setCoins(purseId, coins, undefined, {
+                ...options,
+                before: purses.find((p) => p.id === purseId)?.coins ?? coins,
+              });
+            }, "Coin updated."),
+      makeChange: async (purseId, before, after, options = {}) => {
+        try {
+          await acceptCommand({ kind: "coin-exchange", purseId, before, after, ...idOf(options) });
+          toast.success("Change made.");
+          return true;
+        } catch (error) {
+          await reload().catch(() => undefined);
+          toast.error(error instanceof Error && error.message ? error.message : "The coins could not be exchanged.");
+          return false;
+        }
+      },
+      attuneItem: async (holding, attuned, options = {}) => {
+        const expect = { purseId: holding.purseId, attuned: !!holding.attuned };
+        try {
+          await acceptCommand({
+            kind: "item-attune",
+            holdingId: holding.id,
+            attuned,
+            ...(options.override ? { override: true as const } : {}),
+            expect,
+            ...idOf(options),
+          });
+          toast.success(attuned ? `Attuned to ${holding.name}.` : `Attunement to ${holding.name} ended.`);
+          return true;
+        } catch (error) {
+          await reload().catch(() => undefined);
+          toast.error(error instanceof Error && error.message ? error.message : "The attunement was not changed.");
+          return false;
+        }
+      },
+      setAttunementLimit: async (purse, limit, options = {}) => {
+        try {
+          await acceptCommand({
+            kind: "attunement-limit",
+            purseId: purse.id,
+            limit,
+            expect: purse.attunementLimit ?? null,
+            ...idOf(options),
+          });
+          toast.success(`${purse.name} can attune to ${limit ?? 3} item${(limit ?? 3) === 1 ? "" : "s"}.`);
+          return true;
+        } catch (error) {
+          await reload().catch(() => undefined);
+          toast.error(error instanceof Error && error.message ? error.message : "The limit was not changed.");
+          return false;
+        }
+      },
+      spendItemUse: async (holding, options = {}) => {
+        if (!holding.uses) return false;
+        const expect = { current: holding.uses.current, quantity: holding.quantity };
+        try {
+          await acceptCommand({ kind: "item-use", holdingId: holding.id, expect, ...idOf(options) });
+          toast.success(`Used ${holding.name}.`);
+          return true;
+        } catch (error) {
+          await reload().catch(() => undefined);
+          toast.error(error instanceof Error && error.message ? error.message : "The use was not recorded.");
+          return false;
+        }
+      },
+      rechargeItem: async (holding, current, options = {}) => {
+        if (!holding.uses) return false;
+        const expect = { current: holding.uses.current, quantity: holding.quantity };
+        try {
+          await acceptCommand({ kind: "item-recharge", holdingId: holding.id, expect, current, ...idOf(options) });
+          toast.success(`${holding.name}: ${current} of ${holding.uses.max} uses.`);
+          return true;
+        } catch (error) {
+          await reload().catch(() => undefined);
+          toast.error(error instanceof Error && error.message ? error.message : "The recharge was not recorded.");
+          return false;
+        }
+      },
+      awardXp: async (input, options = {}) => {
+        const gate = getCloudWatch();
+        if (gate.joined && !gate.mine) {
+          toast.error(`It is ${gate.who}'s turn.`);
+          return false;
+        }
+        try {
           dmOnly();
-          await setCoins(purseId, coins, undefined, getCloudWatch().joined ? {} : options);
-        }, "Coin updated."),
+          await acceptCommand({ kind: "xp-award", ...input, ...idOf(options) });
+          toast.success(hasPendingChanges() ? "Award saved as pending. Check sync status." : "Award recorded.");
+          return true;
+        } catch (error) {
+          await reload().catch(() => undefined);
+          toast.error(error instanceof Error && error.message ? error.message : "The award could not be recorded.");
+          return false;
+        }
+      },
       post: (purseId, copper, summary, options = {}) =>
-        attempt(async () => {
-          dmOnly();
-          await postCopper(purseId, copper, summary, getCloudWatch().joined ? {} : options);
-        }, "Ledger updated."),
+        getCloudWatch().joined
+          ? dmCommand({ kind: "post", purseId, copper, summary: summary.trim(), ...idOf(options) }, "Ledger updated.")
+          : attempt(async () => {
+              dmOnly();
+              await postCopper(purseId, copper, summary, options);
+            }, "Ledger updated."),
       give: (input, options = {}) => {
         // One ID per transfer (the caller's, reused on retry), so its receipt can be shown.
         const commandId = options.commandId ?? newCommandId();
@@ -982,6 +1210,32 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
                 return ok;
               });
       },
+      sellAndSplit: async (input, options = {}) => {
+        const command = { kind: "sale-split" as const, ...input, ...idOf(options) };
+        try {
+          const joined = getCloudWatch().joined;
+          if (joined) {
+            await queueCommand(command);
+            await reload();
+            announceWorkspaceChange();
+          } else {
+            if (getSeat().role === "player")
+              throw Error("Sell and split isn't available on a player link. Ask the DM, or sell one item at a shop.");
+            await acceptCommand(command);
+          }
+          const pending = joined && hasPendingChanges();
+          if (!pending) void playSound("coins");
+          toast.success(
+            pending
+              ? "Sale and split saved as pending. Check sync status."
+              : "Sold and split. It appears once in Activity and the party chat.",
+          );
+          return null;
+        } catch (error) {
+          await reload().catch(() => undefined);
+          return error instanceof Error && error.message ? error.message : "Nothing was sold or split.";
+        }
+      },
       split: async (input, options = {}) => {
         const command = { kind: "coin-split" as const, ...input, ...idOf(options) };
         try {
@@ -1026,10 +1280,10 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
         }, "Listing removed."),
       buyListing: (listingId, purseId, quantity, options = {}) =>
         getCloudWatch().joined || listings.some((l) => l.id === listingId && l.estateTemplateKey)
-          ? acceptCommand({ kind: "listing", listingId, purseId, quantity, ...idOf(options) })
+          ? acceptCommand({ kind: "listing", listingId, purseId, quantity, ...(options.before ? { before: options.before } : {}), ...idOf(options) })
           : accept(async () => {
               ownPurse(purseId);
-              await buyListing({ listingId, purseId, quantity }, options);
+              await buyListing({ listingId, purseId, quantity, ...(options.before ? { before: options.before } : {}) }, options);
             }, "Purchase recorded."),
       askLoan: (purseId, copper, note) =>
         getCloudWatch().joined
@@ -1184,6 +1438,8 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
           file,
         );
         if (!saved) throw new Error("Share was dismissed. The backup file was not saved.");
+        // For the Backups reminder in My account (device-only; never blocks anything).
+        noteCampaignDownload(currentCampaignBackupKey());
       },
       restoreFile: async (file, password) => {
         const lock = await loadSeatLock();
@@ -1280,7 +1536,30 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
     attempt,
   ]);
 
-  return <EconomyContext.Provider value={api}>{children}</EconomyContext.Provider>;
+  const stale = preview !== loadedFor;
+  const shown = useMemo<EconomyApi>(
+    () =>
+      stale
+        ? {
+            ...api,
+            ready: false,
+            journal: { sessions: [], requests: [], events: [] },
+            purses: [],
+            holdings: [],
+            shops: [],
+            stock: [],
+            ledger: [],
+            catalog: [],
+            lexicon: [],
+            listings: [],
+            loans: [],
+            sheets: [],
+          }
+        : api,
+    [api, stale],
+  );
+
+  return <EconomyContext.Provider value={shown}>{children}</EconomyContext.Provider>;
 }
 
 export function useEconomy() {

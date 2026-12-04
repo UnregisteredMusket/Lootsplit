@@ -62,6 +62,15 @@ const comparison: [string, string, string][] = [
   ],
 ];
 
+/**
+ * What the published APK cannot do yet (audit 2026-11-10, E6). Shown only while that version is
+ * the published one, so it never outlives the release it describes.
+ */
+const APK_GAPS: Record<string, string> = {
+  "1.19.0":
+    "Android 1.19.0 doesn’t have shop lists or settlement sale and rarity limits. In a shared campaign, a sale a settlement’s limit pays less for is refused in that app with a request to update, and the DM doesn’t see the limit’s sale warnings there. Use the website for these.",
+};
+
 export function DownloadsPage() {
   return (
     <Website>
@@ -89,6 +98,7 @@ export function DownloadsPage() {
                 tools; shared rooms connect when you’re online.
               </p>
               <p className="ls-card-summary">{currentChanges.summary}</p>
+              {APK_GAPS[release.version] && <p className="ls-fine">{APK_GAPS[release.version]}</p>}
               <a className="ls-btn ls-btn-ink ls-self-start" href="/download/android">
                 <ArrowDownToLine size={18} aria-hidden="true" /> Download for Android
               </a>
@@ -120,8 +130,8 @@ export function DownloadsPage() {
               </div>
               <h2>Always current</h2>
               <p>
-                Use Lootsplitter on Windows, macOS, Linux, or your phone. Open the web app and keep
-                playing at its existing address.
+                Use Lootsplitter on Windows, macOS, Linux, or your phone. Open the web app at
+                lootsplitter.com.
               </p>
               <p className="ls-card-summary">
                 Always the deployed web version · Desktop & mobile browsers
@@ -129,7 +139,7 @@ export function DownloadsPage() {
               <AppLink className="ls-btn ls-btn-ink ls-self-start" href="/">
                 {OPEN_APP}
               </AppLink>
-              <p className="ls-fine">Works in any modern browser, with nothing to install.</p>
+              <p className="ls-fine">Runs in a current browser. There is no desktop installer.</p>
               <Link className="ls-text-link" to="/help" hash="desktop">
                 Using Lootsplitter on your PC <ArrowRight size={16} aria-hidden="true" />
               </Link>
