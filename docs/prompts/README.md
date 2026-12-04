@@ -4,14 +4,14 @@ Ready-to-use prompts for future Lootsplit development sessions. Copy a prompt (G
 
 Findings and line numbers age as `main` moves. Every prompt tells the agent to re-check each item against current code before changing it. When a prompt's work is done, update its status here rather than deleting it, so the record stays.
 
-| # | Prompt | Source | Status (updated 2026-11-11) |
+| # | Prompt | Source | Status (updated 2026-12-04) |
 | --- | --- | --- | --- |
 | 1 | [Fix the bugs from the October 22 review](#1-fix-the-bugs-from-the-october-22-review) | Read-only code review of `main` at `5d77d25`, re-checked at `b325758` | Done: P1–P10 merged in #160–#185 (2026-10-22), including the estate repair #171 and P10 follow-ups #185 |
 | 2 | [Make Lootsplit split loot, then expand the item and session tools](#2-make-lootsplit-split-loot-then-expand-the-item-and-session-tools) | Feature analysis of the same review | Done: Phase 1 even coin split (#230), Phase 2 treasure pool and claims (#238), Phase 3 fairness ledger (#257), Phases 4–6 sell-and-split, attunement/identification/charges, XP, session recap and exports (#407, #408, #413–#421). Related, outside this prompt: map Place hub (#228, #232), journey planner (#235, #243), services wave 1 (#247, #249–#251), factions (#438–#441) |
 | 3 | [Implement the website design review](#3-implement-the-website-design-review) | Website design review, 2026-10-23 (Lighthouse, NN/g, Google Search Central, five comparable TTRPG sites) | In progress: W1–W8 merged (#219, #220, #222, #223, #225); W9 demo waits on the owner's decision |
-| 4 | [Fix the findings of the November 10 full audit](#4-fix-the-findings-of-the-november-10-full-audit) | Read-only full audit of `main` at `2386e62` (`docs/audit/2026-11-10-full-audit.md`) | In progress (2026-11-11): being executed; see claude/shared-status.md |
+| 4 | [Fix the findings of the November 10 full audit](#4-fix-the-findings-of-the-november-10-full-audit) | Read-only full audit of `main` at `2386e62` (`docs/audit/2026-11-10-full-audit.md`) | Done (2026-12-04): every finding fixed or decided except G1 (owner's GitHub setting), the G11 email and G13 second store (owner's accounts) and the optional P3 backlog; see the closure section of the audit |
 
-Prompts 1 and 2 are complete, prompt 3 waits only on the W9 decision, and prompt 4 is under way. Each is kept below as the record of what was asked; line numbers in prompt 1 refer to `5d77d25` and in prompt 4 to `2386e62`.
+Prompts 1 and 2 are complete, prompt 3 waits only on the W9 decision, and prompt 4 is done apart from the owner's items. Each is kept below as the record of what was asked; line numbers in prompt 1 refer to `5d77d25` and in prompt 4 to `2386e62`.
 
 ## 1. Fix the bugs from the October 22 review
 

@@ -167,3 +167,40 @@ Then: A8, A9, C3, C5, E4, E8, F6, F8, G6, G9, G11, G13, H1, H2, H5, I10. Options
 **Production D1 (2026-11-10, counts and sizes only):** 237.7 MB, up from 175 MB on November 1 (about 6.5 MB a day; the 1 GB warning is roughly four months away at this rate). Monitoring logs 110.2 MB in 129,316 rows, of which the `development` source is 85.7 MB in 103,022 rows. Daily reports 21.9 MB in 21 rows (largest 1.49 MB of the 2 MB row limit). Intervals 1,018 (915 complete, 104 partial). Campaign rooms: 14, 3.39 MB in total; the largest is one unsectioned row of 1,851,891 bytes at revision 23 (93% of the row limit; it predates sectioning and should section on its next write). 3 users, 8 sessions, 50 receipts, 19 room images, 0 orphans.
 
 **Cron:** an idle minute is about 47 statements in 20 round trips, about 32 of them no-op log registrations.
+
+## Closure status (2026-12-04)
+
+How closure was checked: each PR's description was read and its code confirmed on `main` (`f4295e7`, live on both hosts since 2026-11-11), or on the open PR named. This was part of the Dec 4 completeness audit (project doc `audit/2026-12-04-completeness-audit.md`, copied to `docs/audit/2026-12-04-completeness-audit.md`).
+
+| Findings | Status | Fixed by |
+| --- | --- | --- |
+| B1 (owner chose: hide the line when its shop or place is hidden) | **Fixed** | #496 (legacy untagged shop/place lines are DM-only) |
+| B2, B3 | **Fixed** | #479; ID-guessing follow-up #489; hidden real characters in trade offers #502 |
+| B4 (owner chose: rotate the link on kick and ban) | **Fixed** | #495 |
+| A1 (owner chose: cap the payout) | **Fixed** | #493 |
+| D3 | **Fixed** | #481 |
+| C2 (owner chose: refuse on any mismatch) | **Fixed** | #497, tabletop protocol 34 |
+| H3, H1, H5, H2 (owner chose the recommended options) | **Fixed** | #494 (H1 option 3, app attestation, is left for a later Android release) |
+| D1, D2, D4–D7, C4 | **Fixed** | #482; ship Overrides key follow-up #502 |
+| G5 | **Fixed** | #478 (freeze), #491 (binary search) |
+| G3, G4, G12, I3, G14 | **Fixed** | #480 |
+| G1 (owner chose: require up-to-date branches) | **Open, owner action** | GitHub Settings → Rules; `main` still has no rules (checked 2026-12-04) |
+| A2, A4–A7, A10, I1, I2 | **Fixed** | #488 (migration 0033) |
+| A8, A9, C3, C5, F6, E4 | **Fixed** | #498 (A9, C5: the conservative reading; see the PR) |
+| C1, E6, E7 | **Fixed** | #484 |
+| E1 | **Fixed** | #485; three entries it missed (Make change, Return to party, Economy health) in #502 |
+| E2, E3, E5 | **Fixed** | #477, #485; prompt 4's status row updated in this PR |
+| F1, F2, F3, F7, F11 | **Fixed** | #486 (migration 0032) |
+| F4, F5 | **Fixed** | #490 |
+| G7, G8 | **Fixed** | #487 |
+| G6, G9, G10 | **Fixed** | #492 |
+| G11 | **Code fixed; email open** | #492 skips replaced runs and adds the three workflows. Failure email still reports `not_configured`; needs the owner's `RESEND_API_KEY`, `FAILURE_REPORT_EMAIL`, `FAILURE_REPORT_FROM`. |
+| G13 | **Code fixed; second store open** | #492 validates against the live commit. A second backup store needs the owner's account. |
+| H7, H10 | **Fixed** | #483 |
+| G2 | **Fixed** | #504 (missed by the Nov 11 batches; found 2026-12-04) |
+| H9 | **Fixed** | #503 (missed by the Nov 11 batches; found 2026-12-04) |
+| I10 (owner chose: unused packages and template files only) | **Fixed** | #505 |
+| E8 | **Left as decided** | Old Android changelog entries unchanged (owner, 2026-11-11). |
+| F8 | **Left as decided** | Keep; store a fairness digest when the code is next touched. |
+| A3, F9 | Duplicates | Of C2 and G5. |
+| H4, H6, H8, F10, I4–I9, I11, I12 | **Open (P3 backlog)** | Optional, one branch each when convenient (prompt 4's backlog). |
