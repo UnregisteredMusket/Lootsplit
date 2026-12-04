@@ -84,7 +84,11 @@ jobs:
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools platforms;android-36 build-tools;36.0.0
-      - run: npm ci
+      # No package install scripts in the job that decodes the signing keystore (audit H9). The
+      # four packages with scripts (esbuild, workerd, tesseract.js, fsevents) ship their binaries
+      # as optional dependencies or need no script to build; npm test, both builds and cap sync
+      # were checked with --ignore-scripts on 2026-12-04.
+      - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run typecheck
       - run: npm run build:cloudflare
