@@ -460,7 +460,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
         className="loot-tabbar fixed inset-x-0 bottom-0 z-20 border-t border-lead/40 bg-bg/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
         aria-label="Sections"
       >
-        <div className="mx-auto grid max-w-3xl grid-cols-7">{navLinks("tab")}</div>
+        <div className="loot-tab-row mx-auto grid max-w-3xl grid-cols-7">{navLinks("tab")}</div>
       </nav>
       <BillReceipt />
       <CampaignRecentRecorder name={campaignName} />

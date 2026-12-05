@@ -331,8 +331,13 @@ input,select,textarea { max-width: 100%; }
 .loot-nav-tab[aria-current="page"] { background: color-mix(in srgb, var(--color-lead) 7%, transparent); }
 .loot-nav-tab[aria-current="page"]::after { content: ""; position: absolute; bottom: .25rem; width: 1.5rem; height: 2px; border-radius: 2px; background: var(--color-lead); }
 @media (max-width: 420px) { .ledger-card { padding: 1.1rem; } .loot-nav-tab { font-size: .8rem; } }
-/* Seven tabs (Quests, 2026-12-05): on phones long labels shrink and hyphenate instead of touching. */
-@media (max-width: theme(--bp-phone)) { .loot-nav-tab { font-size: .72rem; } .loot-nav-label { -webkit-hyphens: auto; hyphens: auto; max-width: 100%; } }
+/* Seven tabs (Quests, 2026-12-05). On phones each tab is as wide as its longest word, never wraps
+   inside a word, and the spare width is shared out, so no label touches the next or adds a line. */
+@media (max-width: theme(--bp-phone)) {
+  .loot-nav-tab { font-size: .72rem; }
+  .loot-tab-row { display: flex; justify-content: space-between; gap: 2px; }
+  .loot-tab-row > .loot-nav-tab { flex: 1 1 auto; min-width: max(40px, min-content); }
+}
 
 .live-chat { overflow: hidden; border: 1px solid color-mix(in srgb,var(--color-lead) 25%,transparent); border-radius: .8rem; }
 .chat-select { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .85rem; background: var(--color-bg); }
