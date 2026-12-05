@@ -258,8 +258,58 @@ export const SHOP_LISTS_PROTOCOL = 33;
  * refused; nothing in the stored table changes.
  */
 export const EXPECTED_PRICE_PROTOCOL = 34;
+/**
+ * Protocol 35 (2026-12-04, downtime tracking; owner: hours only for the party): an NPC may carry
+ * `downtimeTracked: boolean` ("Track downtime hours" in its settings). Older clients have a strict
+ * NPC schema, so protocols 0-34 receive NPCs (and archived snapshots) without it; their NPC saves
+ * keep the stored choice (world.ts npc-save) and a staged save carrying it asks them to finish on
+ * the updated website. Who receives hours is decided by the engine that applies a downtime plan,
+ * so an older app's own device campaigns keep their old roster.
+ */
+export const DOWNTIME_TRACKING_PROTOCOL = 35;
 /** The protocol current clients declare. */
-export const CURRENT_TABLETOP_PROTOCOL = EXPECTED_PRICE_PROTOCOL;
+export const CURRENT_TABLETOP_PROTOCOL = DOWNTIME_TRACKING_PROTOCOL;
+const trackingText = (text: string) => text.includes('"downtimeTracked"');
+/** Whether a table (or a stored backup body) holds an NPC's "Track downtime hours" choice. */
+export function hasDowntimeTracking(table: CloudTable): boolean {
+  return (
+    !!table.journal?.world?.npcs?.some((n) => n.downtimeTracked !== undefined) ||
+    !!table.journal?.reports?.some((r) => trackingText(r.snapshot ?? ""))
+  );
+}
+/** The table as protocols 0-34 read it: NPCs without `downtimeTracked`. */
+export function trackingFreeTable(table: CloudTable): CloudTable {
+  if (!hasDowntimeTracking(table)) return table;
+  const world = table.journal?.world;
+  const reports = table.journal?.reports?.map((report) => {
+    if (!trackingText(report.snapshot ?? "")) return report;
+    try {
+      return { ...report, snapshot: JSON.stringify(trackingFreeTable(JSON.parse(report.snapshot))) };
+    } catch {
+      return report; // Preserve existing unreadable-archive evidence for the recovery reader.
+    }
+  });
+  return {
+    ...table,
+    journal: {
+      ...table.journal!,
+      ...(world?.npcs
+        ? {
+            world: {
+              ...world,
+              npcs: world.npcs.map((n) => {
+                if (n.downtimeTracked === undefined) return n;
+                const plain = { ...n };
+                delete plain.downtimeTracked;
+                return plain;
+              }),
+            },
+          }
+        : {}),
+      ...(reports ? { reports } : {}),
+    },
+  };
+}
 /** Server-only, non-enumerable: inline image -> its stored reference for this room read. */
 export const ROOM_IMAGE_SOURCES_KEY = Symbol.for("lootsplit.room-view-image-sources");
 
@@ -1297,6 +1347,8 @@ export function upgradeOldClientCommands<C extends { kind: string }>(
   return result;
 }
 export function tableForProtocol(table: CloudTable, protocol = 0): CloudTable {
+  if (protocol >= DOWNTIME_TRACKING_PROTOCOL) return table;
+  table = trackingFreeTable(table);
   if (protocol >= XP_PROTOCOL) return table;
   table = advancementFreeTable(table);
   if (protocol >= MOVE_APPROVAL_PROTOCOL) return table;
@@ -1392,12 +1444,26 @@ export function tabletopResponse<T extends { table: CloudTable; draft: string }>
   value: T,
   protocol?: number,
 ): T {
-  if (protocol && protocol >= SHOP_LISTS_PROTOCOL) return withImageReferences(value);
+  if (protocol && protocol >= DOWNTIME_TRACKING_PROTOCOL) return withImageReferences(value);
+  // Protocols 0-34 read NPCs without "Track downtime hours". Copy every property descriptor: the
+  // response carries a non-enumerable image map (cloud.server.ts) that a spread would drop.
+  const tracked = trackingFreeTable(value.table);
+  if (tracked !== value.table) {
+    value = Object.create(Object.getPrototypeOf(value), Object.getOwnPropertyDescriptors(value)) as T;
+    value.table = tracked;
+  }
   const draft: unknown = JSON.parse(value.draft);
   if (
     Array.isArray(draft) &&
     draft.some((c) => {
       if (!c || typeof c !== "object") return false;
+      // Protocol 35: an NPC's "Track downtime hours".
+      if (
+        (c.kind === "npc-save" || c.kind === "npc-create") &&
+        [c.npc, c.before].some((n) => n?.downtimeTracked !== undefined)
+      )
+        return true;
+      if (protocol && protocol >= SHOP_LISTS_PROTOCOL) return false;
       // Protocol 33: alternative shop lists.
       if (typeof c.kind === "string" && c.kind.startsWith("shop-list-")) return true;
       if (protocol && protocol >= SETTLEMENT_LIMITS_PROTOCOL) return false;

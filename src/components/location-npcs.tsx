@@ -422,6 +422,18 @@ function NpcEditor({
           Bartering allowed
         </label>
         <label>
+          <input
+            type="checkbox"
+            checked={draft.downtimeTracked === true}
+            onChange={(e) => setDraft({ ...draft, downtimeTracked: e.target.checked })}
+          />
+          Track downtime hours
+          <small>
+            Party characters and NPCs travelling with the party always get downtime hours. Tick this
+            for an NPC outside the party who should get hours too when downtime is approved.
+          </small>
+        </label>
+        <label>
           NPC controller
           <SearchSelect
             aria-label="NPC controller"

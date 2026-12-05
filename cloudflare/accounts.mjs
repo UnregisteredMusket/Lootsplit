@@ -31,7 +31,7 @@ import {
   roomVersionSql,
   roomWriteStatements,
 } from "./room-storage.mjs";
-import { CURRENT_TABLETOP_PROTOCOL, MOVE_APPROVAL_PROTOCOL, hasMoveRequests, ZONES_PROTOCOL, hasZones, FOLLOW_VIEW_PROTOCOL, hasFollowView, GROUP_COMMANDS_PROTOCOL, hasPartyFormation, FOOTPRINT_PROTOCOL, GRID_MODE_PROTOCOL, PLAYER_MOVEMENT_PROTOCOL, hasFootprintTokens, hasHiddenGrids, hasMovementSettings, hasJourneys, hasMapScales, hasNpcServices, hasPartyGroups, hasPlacementStyles, hasWave2Services, tableForProtocol } from "../src/lib/quire/tabletop-protocol.ts";
+import { CURRENT_TABLETOP_PROTOCOL, DOWNTIME_TRACKING_PROTOCOL, hasDowntimeTracking, trackingFreeTable, MOVE_APPROVAL_PROTOCOL, hasMoveRequests, ZONES_PROTOCOL, hasZones, FOLLOW_VIEW_PROTOCOL, hasFollowView, GROUP_COMMANDS_PROTOCOL, hasPartyFormation, FOOTPRINT_PROTOCOL, GRID_MODE_PROTOCOL, PLAYER_MOVEMENT_PROTOCOL, hasFootprintTokens, hasHiddenGrids, hasMovementSettings, hasJourneys, hasMapScales, hasNpcServices, hasPartyGroups, hasPlacementStyles, hasWave2Services, tableForProtocol } from "../src/lib/quire/tabletop-protocol.ts";
 
 /** Tabletop protocol the account client declared: 0 (none) to 9 (current; 4 adds nothing here,
  * 5 adds placement pin styles, 6 map scale bars, 7 journeys, 8 NPC service lists, 9 services
@@ -959,7 +959,11 @@ export async function readLibraryBackup(db, userId, body, protocol = CURRENT_TAB
   // A large backup is stored in parts (backup-parts.mjs), read back verified.
   const stored = await readBackupPayload(db, text(body.id), row.body);
   // Protocol 2 differs only by compact fog history, which expands losslessly.
-  const payload = protocol === 2 ? tableForProtocol(stored, 2) : stored;
+  // Protocols 0-34 can't read an NPC's "Track downtime hours" (tabletop protocol 35): they get the
+  // backup without it rather than a refusal; the stored backup keeps it.
+  const readable =
+    protocol < DOWNTIME_TRACKING_PROTOCOL && hasDowntimeTracking(stored) ? trackingFreeTable(stored) : stored;
+  const payload = protocol === 2 ? tableForProtocol(readable, 2) : readable;
   if (
     (protocol < 2 &&
       JSON.stringify(tableForProtocol(stored, protocol)) !== JSON.stringify(stored)) ||

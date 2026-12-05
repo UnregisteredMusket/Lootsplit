@@ -153,6 +153,8 @@ export function projectRecord(
     projectZones(world, seat, table);
     world.npcs = world.npcs.filter((npc) => readableNpcs.has(npc.id));
     projectNpcBarter(world, seat);
+    // "Track downtime hours" is the DM's bookkeeping choice (tabletop protocol 35).
+    for (const npc of world.npcs) delete npc.downtimeTracked;
     if (t.journal.downtimeActivities) {
       const activities = readDowntimeActivities(t.journal.downtimeActivities);
       activities.windows = activities.windows.map((w) => ({
