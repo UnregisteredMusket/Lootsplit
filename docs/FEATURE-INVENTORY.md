@@ -2,6 +2,7 @@
 
 - **Quests** gain an optional Type, Arc or chapter and Comes after links (DM-only notes); a Connections section on every quest and a List / Connections view for the DM and players (players: links only between quests they know). See docs/QUESTS.md "Connections".
 - **Import quests** (DM): .xlsx, CSV or pasted rows, read on the device; columns recognised by heading; each sheet an arc; connections from prerequisite and outcome columns; drafts only; duplicates left out; safe to retry.
+- **Quests tab** in the main navigation (DM and players, seven tabs; long labels hyphenate under 360 px). The connections map zooms and pans and opens a detail panel per quest.
 - **Tests.** `quest-import.test.ts`, `quests.test.ts` (connections and privacy); browser audit `scripts/quest-import-browser-audit.mjs`.
 
 # Session journal import — December 5, 2026 (owner request: import a document of session overviews)

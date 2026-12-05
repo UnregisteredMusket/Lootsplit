@@ -1,0 +1,10 @@
+{
+  "title": "Quests gets its own tab, and the connections map zooms",
+  "audience": "everyone",
+  "summary": "Quests is now a main tab beside Market, Library and Maps. The connections map can be moved and zoomed, and choosing a quest opens a panel with its details.",
+  "items": [
+    "Quests (Quest log for players) is a tab in the bottom bar on phones and the side rail on wider screens.",
+    "Connections: drag to move, scroll or pinch to zoom, or use − / + / Fit.",
+    "Choosing a quest lights up its chain and opens a panel with its giver, what players read, open objectives, reward and connections; follow them from quest to quest, or Open the quest."
+  ]
+}

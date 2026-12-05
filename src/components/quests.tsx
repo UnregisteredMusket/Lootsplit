@@ -134,6 +134,37 @@ function Tabs<T extends string>({ value, onChange, options }: { value: T; onChan
 
 // --- Player ---------------------------------------------------------------------------------
 
+/** A quest's essentials in the connections map's panel (a player's quests are already projected). */
+function WebQuestDetail({ q, t, dm = false }: { q: Quest; t: Table; dm?: boolean }) {
+  const giver = giverName(t, q);
+  const progress = objectiveProgress(q);
+  const open = q.objectives.filter((o) => o.state === "open" && (dm || !o.hidden));
+  const where = placeName(t, q.locationIds[0]);
+  return (
+    <div className="quest-web-detail">
+      {(giver || where) && <p className="quest-muted">{[giver && `From ${giver}`, where].filter(Boolean).join(" · ")}</p>}
+      {q.summary ? <p>{q.summary}</p> : dm ? <p className="quest-muted">Nothing for players to read yet.</p> : null}
+      {progress.total > 0 && (
+        <p className="quest-muted">
+          Objectives: {progress.done} of {progress.total} done
+        </p>
+      )}
+      {open.length > 0 && (
+        <ul className="quest-web-objectives">
+          {open.slice(0, 5).map((o) => (
+            <li key={o.id}>
+              {o.text}
+              {o.hidden ? " (hidden from players)" : ""}
+            </li>
+          ))}
+          {open.length > 5 && <li className="quest-muted">and {open.length - 5} more</li>}
+        </ul>
+      )}
+      {q.rewardText && <p className="quest-muted">Reward: {q.rewardText}</p>}
+    </div>
+  );
+}
+
 /** List or connections view (shown once any quest this seat can read is connected). */
 function ViewToggle({ value, onChange }: { value: "list" | "web"; onChange: (v: "list" | "web") => void }) {
   return (
@@ -183,7 +214,7 @@ function PlayerQuestLog({ initialQuest }: { initialQuest?: string }) {
       <p className="eyebrow">{mine.map((p) => p.name).join(", ") || "Your character"}</p>
       {hasConnections(all) && <ViewToggle value={view} onChange={setView} />}
       {view === "web" && hasConnections(all) ? (
-        <QuestWebView quests={all} onOpen={(id) => { setSelected(id); setView("list"); }} />
+        <QuestWebView quests={all} onOpen={(id) => { setSelected(id); setView("list"); }} renderDetail={(q) => <WebQuestDetail q={q} t={t} />} />
       ) : (
       <>
       <Tabs
@@ -470,7 +501,7 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
         </Button>
       </div>
       {view === "web" ? (
-        <QuestWebView quests={all} dm onOpen={open} />
+        <QuestWebView quests={all} dm onOpen={open} renderDetail={(q) => <WebQuestDetail q={q} t={t} dm />} />
       ) : (
       <div className="quest-columns">
         <div className={cn("quest-list-column", detail && "quest-hide-phone")}>
