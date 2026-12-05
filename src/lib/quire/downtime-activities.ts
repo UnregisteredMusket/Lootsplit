@@ -285,7 +285,8 @@ export function applyDowntimeActivity(
     for (const id of [trainer.id, npc.id])
       // The player's projection deliberately omits another character's resource
       // balance. Only the authoritative server validates that private balance.
-      if (!(preview && id === npc.id && !window.budgets.some((b) => b.purseId === id)))
+      // An untracked NPC (trainer or pupil) has no budget until the server adds one above.
+      if (!(preview && !window.budgets.some((b) => b.purseId === id)))
         if (downtimeRemaining(state, window.id, id, true) < cmd.minutes)
           throw Error(
             "Insufficient unallocated hours for the trainer or NPC in this downtime period.",

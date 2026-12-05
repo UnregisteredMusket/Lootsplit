@@ -966,7 +966,7 @@ export async function readLibraryBackup(db, userId, body, protocol = CURRENT_TAB
   const payload = protocol === 2 ? tableForProtocol(readable, 2) : readable;
   if (
     (protocol < 2 &&
-      JSON.stringify(tableForProtocol(stored, protocol)) !== JSON.stringify(stored)) ||
+      JSON.stringify(tableForProtocol(readable, protocol)) !== JSON.stringify(readable)) ||
     (protocol < 5 && hasPlacementStyles(stored)) ||
     (protocol < 6 && hasMapScales(stored)) ||
     (protocol < 7 && hasJourneys(stored)) ||
