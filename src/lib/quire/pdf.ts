@@ -183,6 +183,69 @@ export async function readPdfPlain(
   }
 }
 
+/**
+ * A document's text for the session journal import (session-journal-import.ts), read on this
+ * device. Lines keep their order; a blank line marks a paragraph gap (vertical space well above
+ * the page's usual line spacing) and a form feed marks each page break. Scanned pages use OCR.
+ */
+export async function readPdfText(
+  file: File,
+  onProgress?: (message: string) => void,
+): Promise<{ text: string; warnings: string[] }> {
+  ensureWorker();
+  const data = new Uint8Array(await file.arrayBuffer());
+  const task = getDocument({ data, verbosity: 0 });
+  const doc = await new Promise<Awaited<typeof task.promise>>((resolve, reject) => {
+    task.onPassword = () => {
+      reject(new Error("This PDF is locked with a password."));
+      void task.destroy();
+    };
+    task.promise.then(resolve, reject);
+  });
+  let ocr: Awaited<ReturnType<typeof createOcrReader>> | undefined;
+  try {
+    const warnings: string[] = [];
+    const pages: string[] = [];
+    for (let number = 1; number <= doc.numPages; number += 1) {
+      const page = await doc.getPage(number);
+      onProgress?.(`Reading page ${number} of ${doc.numPages}`);
+      const content = await page.getTextContent();
+      const atoms = content.items.flatMap((item) => {
+        if (!("str" in item)) return [];
+        const atom = atomFromItem(item);
+        return atom ? [atom] : [];
+      });
+      const lines = orderPage(itemsToLines(atoms, number), page.getViewport({ scale: 1 }).width);
+      if (lines.map((l) => l.text).join("").trim().length >= 100) {
+        const gaps = lines.slice(1).map((line, i) => lines[i]!.y - line.y).filter((g) => g > 0).sort((a, b) => a - b);
+        const usual = gaps[Math.floor(gaps.length / 2)] ?? 0;
+        pages.push(
+          lines
+            .map((line, i) => {
+              const gap = i ? lines[i - 1]!.y - line.y : 0;
+              return (usual && gap > usual * 1.5 ? "\n" : "") + line.text;
+            })
+            .join("\n"),
+        );
+      } else {
+        ocr ??= await createOcrReader(onProgress);
+        const result = await ocr.read(await renderForOcr(page), number);
+        if (result.text.trim()) pages.push(result.text);
+        warnings.push(
+          `Page ${number}: scanned text (${Math.round(result.confidence)}% OCR confidence); check these entries against the original.`,
+        );
+      }
+      await page.cleanup();
+    }
+    if (!pages.join("").trim()) throw new Error("No text was found in this PDF.");
+    return { text: pages.join("\n\f\n"), warnings };
+  } finally {
+    await ocr?.close();
+    await doc.cleanup();
+    await task.destroy();
+  }
+}
+
 function fieldText(entries: unknown): string {
   if (!Array.isArray(entries)) return "";
   for (const entry of entries) {

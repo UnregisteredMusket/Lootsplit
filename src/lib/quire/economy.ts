@@ -2946,7 +2946,14 @@ export async function executeFinanceBatch(
   assertDeviceMutationScope(invoked);
   assertScope?.();
   // Split the party's batches (Edit groups, Move group here & merge) change only the journal.
-  if (!inputs.length || !inputs.every((i) => financeKind(i.kind) || groupBatchKind(i.kind)))
+  if (
+    !inputs.length ||
+    !(
+      inputs.every((i) => financeKind(i.kind) || groupBatchKind(i.kind)) ||
+      // Session journal import (session-journal-import.ts): many journal notes, written together.
+      inputs.every((i) => i.kind === "journal-note")
+    )
+  )
     throw Error("Not a finance command batch.");
   const commands = inputs.map(
     (input) =>

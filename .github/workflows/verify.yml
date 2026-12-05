@@ -470,6 +470,9 @@ jobs:
       - name: dev-quest-log
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-quest-log 300 node scripts/quest-log-browser-audit.mjs
+      - name: dev-session-journal-import
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-session-journal-import 240 node scripts/session-journal-import-browser-audit.mjs
       - name: dev-journey-planner
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-journey-planner 240 node scripts/journey-planner-browser-audit.mjs

@@ -418,6 +418,17 @@ export const HELP_GROUPS: HelpGroup[] = [
           ["Player reference controls", "/library#reference-access"],
         ],
       },
+      {
+        id: "session-journal",
+        title: "Session journal and importing session notes",
+        paragraphs: [
+          "The Session journal holds entries you and your players write. Each entry is DM private, shared with the party, or private to one player, and can carry archived session reports.",
+          "Import sessions (DM only, at the top of the journal) turns your own session write-ups into journal entries, one per session. Choose a PDF or a text file (.txt or .md), or paste the text; from Google Docs or Word, download as PDF or plain text. Each session must start on its own line with its number, like Session 4: The Runestone 9/17/25 or Session 4 - The Runestone. A date in the heading (9/17/25, 09/17/2025 or September 17, 2025, read month first) becomes the entry's first line, Played September 17, 2025.",
+          "The file is read on this device; nothing is uploaded until you import. Review what was found first: untick sessions you don't want and fix titles. Text before the first session (a cast list, say) and headings that cover several sessions (Sessions 8-13 Overview) are listed but unticked. Sessions whose title is already in the journal are unticked, so importing the same file twice adds nothing. Choose DM private or Party shared for all the entries; you can change each one afterwards like any entry. A session longer than one entry (12,000 characters) becomes numbered parts. Up to 200 headings per file.",
+          "Scanned PDFs are read with on-device text recognition, which can misread words, so check the text under Read the text before importing. If an import stops partway, choose Import again: entries already written are never written twice.",
+        ],
+        links: [["Session journal", "/features/journal"]],
+      },
     ],
   },
   {

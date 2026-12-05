@@ -1008,7 +1008,9 @@ export const FEATURE_AREAS: FeatureArea[] = [
           "Attach session reports to journal entries",
           "Loot entries link to their encounter receipt",
           "Players keep their own reports after leaving",
+          "Import your session write-ups (PDF or text) as one entry per session",
         ],
+        help: "session-journal",
       },
     ],
     minor: [

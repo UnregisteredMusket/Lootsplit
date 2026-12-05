@@ -1,0 +1,10 @@
+{
+  "title": "Import your session notes into the journal",
+  "audience": "dm",
+  "summary": "Import sessions on the Session journal turns a document of your session write-ups into journal entries, one per session.",
+  "items": [
+    "Choose a PDF or a text file, or paste the text. Each session starts on its own line, like \"Session 4: The Runestone 9/17/25\"; the date becomes the entry's first line.",
+    "The file is read on your device. Review what was found, untick what you don't want and fix titles before anything is saved.",
+    "Entries are DM private or shared with the party, your choice. Sessions already in the journal are skipped, so importing the same file twice adds nothing."
+  ]
+}
