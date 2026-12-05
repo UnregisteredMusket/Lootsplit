@@ -331,6 +331,13 @@ input,select,textarea { max-width: 100%; }
 .loot-nav-tab[aria-current="page"] { background: color-mix(in srgb, var(--color-lead) 7%, transparent); }
 .loot-nav-tab[aria-current="page"]::after { content: ""; position: absolute; bottom: .25rem; width: 1.5rem; height: 2px; border-radius: 2px; background: var(--color-lead); }
 @media (max-width: 420px) { .ledger-card { padding: 1.1rem; } .loot-nav-tab { font-size: .8rem; } }
+/* Seven tabs (Quests, 2026-12-05). On phones each tab is as wide as its longest word, never wraps
+   inside a word, and the spare width is shared out, so no label touches the next or adds a line. */
+@media (max-width: theme(--bp-phone)) {
+  .loot-nav-tab { font-size: .72rem; }
+  .loot-tab-row { display: flex; justify-content: space-between; gap: 2px; }
+  .loot-tab-row > .loot-nav-tab { flex: 1 1 auto; min-width: max(40px, min-content); }
+}
 
 .live-chat { overflow: hidden; border: 1px solid color-mix(in srgb,var(--color-lead) 25%,transparent); border-radius: .8rem; }
 .chat-select { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .85rem; background: var(--color-bg); }
@@ -4954,8 +4961,24 @@ button.quest-chip { min-height: 44px; }
 .quest-web-view { display: grid; gap: .6rem; min-width: 0; }
 .quest-web-toolbar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
 .quest-web-toggle { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }
-.quest-web-scroll { overflow: auto; max-height: 75vh; border: 1px solid var(--color-border); border-radius: 10px; padding: .75rem; overscroll-behavior: contain; }
-.quest-web { position: relative; }
+.quest-web-frame { position: relative; height: min(75vh, 46rem); min-height: 22rem; border: 1px solid var(--color-border); border-radius: 10px; overflow: hidden; background: color-mix(in srgb, var(--color-bg) 60%, transparent); }
+.quest-web-viewport { position: absolute; inset: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
+.quest-web-viewport:active { cursor: grabbing; }
+.quest-web { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.quest-web-zoom { position: absolute; left: .6rem; bottom: .6rem; display: flex; align-items: center; gap: .25rem; padding: .25rem; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-elevated); }
+.quest-web-zoom button { min-width: 44px; min-height: 44px; border-radius: 999px; font-weight: 700; }
+.quest-web-zoom span { min-width: 3.2rem; text-align: center; font-size: .8rem; color: var(--color-muted); }
+.quest-web-panel { position: absolute; right: .6rem; top: .6rem; bottom: .6rem; width: min(20rem, calc(100% - 1.2rem)); display: grid; align-content: start; gap: .6rem; padding: .8rem; overflow: auto; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-elevated); box-shadow: 0 8px 28px rgb(0 0 0 / .45); }
+.quest-web-panel header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
+.quest-web-panel h3 { font-family: var(--font-display); font-size: 1.25rem; line-height: 1.15; overflow-wrap: anywhere; }
+.quest-web-close { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; border-radius: 999px; }
+.quest-web-panel p { overflow-wrap: anywhere; }
+.quest-web-detail { display: grid; gap: .4rem; }
+.quest-web-objectives { display: grid; gap: .25rem; padding-left: 1.1rem; list-style: disc; font-size: .92rem; }
+@media (max-width: theme(--bp-tablet)) {
+  .quest-web-panel { top: auto; left: .5rem; right: .5rem; bottom: .5rem; width: auto; max-height: 58%; }
+  .quest-web-frame.has-panel .quest-web-zoom { display: none; }
+}
 .quest-web-arc { position: absolute; top: 0; height: 24px; font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; color: var(--color-lead); border-bottom: 1px solid color-mix(in srgb, var(--color-lead) 40%, transparent); }
 .quest-web-lines { position: absolute; inset: 0; color: color-mix(in srgb, var(--color-lead) 55%, transparent); pointer-events: none; overflow: visible; }
 .quest-web-edge { fill: none; stroke: currentColor; stroke-width: 1.5; }

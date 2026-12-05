@@ -60,6 +60,7 @@ import { getCampaigns, serverCampaigns, subscribeCampaigns } from "@/lib/quire/c
 
 type Dest =
   | "/maps"
+  | "/features/$feature"
   | "/encounters"
   | "/characters"
   | "/library"
@@ -459,7 +460,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
         className="loot-tabbar fixed inset-x-0 bottom-0 z-20 border-t border-lead/40 bg-bg/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
         aria-label="Sections"
       >
-        <div className="mx-auto grid max-w-3xl grid-cols-6">{navLinks("tab")}</div>
+        <div className="loot-tab-row mx-auto grid max-w-3xl grid-cols-7">{navLinks("tab")}</div>
       </nav>
       <BillReceipt />
       <CampaignRecentRecorder name={campaignName} />
@@ -534,6 +535,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
               key={link.label}
               layout={layout}
               to={link.to as Dest}
+              params={link.params}
               search={link.search as never}
               active={link.active || right}
               current={splitOn ? (split.focused === "secondary" ? right : link.active) : link.active}
@@ -634,13 +636,14 @@ function QuillMark() {
 
 type NavItem = {
   to: string;
+  params?: Record<string, string>;
   label: string;
   icon: string;
   active: boolean;
   search?: Record<string, string>;
 };
 
-/** The six main destinations for a role, marked active for one location. */
+/** The main destinations for a role, marked active for one location. */
 function navItems(dm: boolean, pathname: string, search: Record<string, unknown>): NavItem[] {
   const inBooks =
     pathname === "/books" || pathname.startsWith("/book/") || pathname.startsWith("/read/");
@@ -674,6 +677,14 @@ function navItems(dm: boolean, pathname: string, search: Record<string, unknown>
           active: pathname === "/market" || pathname.startsWith("/shop/"),
           search: { book: "" },
         },
+        {
+          // Quests has its own tab (owner, 2026-12-05).
+          to: "/features/$feature",
+          params: { feature: "quests" },
+          label: "Quests",
+          icon: "Quests",
+          active: pathname === "/features/quests",
+        },
         { to: "/library", label: "Library", icon: "Library", active: library },
         { to: "/maps", label: "Maps", icon: "Maps", active: pathname === "/maps" },
       ]
@@ -705,6 +716,14 @@ function navItems(dm: boolean, pathname: string, search: Record<string, unknown>
           active: pathname === "/market" || pathname.startsWith("/shop/"),
           search: { book: "" },
         },
+        {
+          // Quests has its own tab (owner, 2026-12-05).
+          to: "/features/$feature",
+          params: { feature: "quests" },
+          label: "Quests",
+          icon: "Quests",
+          active: pathname === "/features/quests",
+        },
         { to: "/library", label: "Library", icon: "Library", active: library },
         { to: "/maps", label: "Maps", icon: "Maps", active: pathname === "/maps" },
       ];
@@ -719,10 +738,12 @@ function NavLink({
   icon,
   label,
   layout,
+  params,
   badge = 0,
   badgeLabel,
 }: {
   to: Dest;
+  params?: Record<string, string>;
   search?: { book: string } | { q: string } | { view: "home" | "sheet" };
   active: boolean;
   /** The destination shown in the focused pane (or the only screen). */
@@ -742,6 +763,7 @@ function NavLink({
     <>
     <Link
       to={to}
+      params={params as never}
       aria-describedby={described ? badgeId : undefined}
       aria-current={current ? "page" : undefined}
       aria-label={layout === "compact" || note ? `${label}${note ? ` (${note})` : ""}` : undefined}

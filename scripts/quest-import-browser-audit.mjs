@@ -4,7 +4,8 @@
 // prerequisite and outcome columns, and every quest arrives as a DM-only draft with its type, arc
 // and DM notes. The connections view lays the arcs out and lights a chain; the editor adds a
 // connection with a note. A player who knows two connected quests sees the link but not the note,
-// and nothing about a draft. Importing again after the first run creates nothing twice. At 1280
+// and nothing about a draft. The map zooms, pans and opens a panel per quest; Quests is a main
+// navigation tab for both roles. Importing again after the first run creates nothing twice. At 1280
 // and 390 px without sideways scrolling. Never targets a real campaign; every name is invented.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -73,6 +74,8 @@ try {
     });
     await reloadApplication(page, origin + "/features/quests");
     await page.getByRole("heading", { name: "Quests", exact: true }).waitFor();
+    // Quests has its own tab in the main navigation.
+    assert.equal(await page.getByRole("link", { name: "Quests", exact: true }).first().getAttribute("aria-current"), "page");
 
     // Import: a CSV file.
     await page.getByRole("button", { name: "Import quests", exact: true }).click();
@@ -110,8 +113,31 @@ try {
     await page.getByRole("button", { name: "Connections", exact: true }).click();
     const web = page.getByRole("region", { name: "Quest connections" });
     await web.getByText("2 connections between 3 quests").waitFor();
+    // Zoom and pan: the buttons change the zoom; a drag on the background moves the map.
+    const zoomLabel = web.getByRole("group", { name: "Zoom" }).locator("span");
+    const before = await zoomLabel.innerText();
+    await web.getByRole("button", { name: "Zoom in" }).click();
+    assert.notEqual(await zoomLabel.innerText(), before, "Zoom in changes the zoom");
+    await web.getByRole("button", { name: "Fit", exact: true }).click();
+    const transform = () => web.locator(".quest-web").evaluate((el) => el.style.transform);
+    const moved = await transform();
+    const box = await web.locator(".quest-web-viewport").boundingBox();
+    await page.mouse.move(box.x + box.width - 20, box.y + box.height - 20);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 80, box.y + box.height - 60, { steps: 5 });
+    await page.mouse.up();
+    assert.notEqual(await transform(), moved, "dragging moves the map");
+    // A tap opens the quest's panel with its details and connections.
+    await web.getByRole("button", { name: "Fit", exact: true }).click();
     await web.getByRole("button", { name: /The Canal Ghost/ }).click();
-    await web.getByRole("button", { name: "Open The Canal Ghost" }).waitFor();
+    const panel = page.getByRole("complementary", { name: "About The Canal Ghost" });
+    await panel.getByText("Nothing for players to read yet.").waitFor();
+    await panel.getByText("Comes after").waitFor();
+    // Following a connection in the panel moves to that quest.
+    await panel.getByRole("button", { name: /Smugglers' Crate/ }).click();
+    await page.getByRole("complementary", { name: "About Smugglers' Crate" }).waitFor();
+    await page.getByRole("complementary", { name: "About Smugglers' Crate" }).getByRole("button", { name: /The Canal Ghost/ }).click();
+    await page.getByRole("complementary", { name: "About The Canal Ghost" }).waitFor();
     await noOverflow(page, `web ${width}`);
     await page.screenshot({ path: `test-results/quest-import/web-dm-${width}.png`, fullPage: true });
     await web.getByRole("button", { name: "Open The Canal Ghost" }).click();
@@ -136,6 +162,7 @@ try {
     await seatAs(page, ["odile"]);
     await reloadApplication(page, origin + "/features/quests");
     await page.getByRole("heading", { name: "Quest log", exact: true }).waitFor();
+    assert.ok(await page.getByRole("link", { name: "Quests", exact: true }).count(), "players have the Quests tab too");
     await page.getByRole("button", { name: /The Canal Ghost/ }).click();
     const detail = page.getByRole("region", { name: "Connections" });
     await detail.getByText("Comes after").waitFor();
