@@ -1,0 +1,162 @@
+// Quest index import and connections (docs/QUESTS.md "Connections") in a disposable device
+// campaign. The DM imports an invented two-sheet quest list (CSV per sheet is pasted, then a CSV
+// file): columns are recognised, a repeated row is left out, connections come from the
+// prerequisite and outcome columns, and every quest arrives as a DM-only draft with its type, arc
+// and DM notes. The connections view lays the arcs out and lights a chain; the editor adds a
+// connection with a note. A player who knows two connected quests sees the link but not the note,
+// and nothing about a draft. Importing again after the first run creates nothing twice. At 1280
+// and 390 px without sideways scrolling. Never targets a real campaign; every name is invented.
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { openApplication, reloadApplication } from "./title-screen-navigation.mjs";
+const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, args: ["--no-sandbox"] });
+await mkdir("test-results/quest-import", { recursive: true });
+
+const CSV = [
+  "Brass Lantern Company quest index,,,,,,",
+  "ID,Type,Quest / event,Questgiver,Prerequisite / trigger,Outcome / follow-up,DM notes",
+  "BL-01,Quest,The Unlit Lamp,Odette Fenwick,None,Lamp Relit → The Canal Ghost,Starts at the guild",
+  'BL-02,Quest,The Canal Ghost,—,"The Unlit Lamp completed; week 3",May lead to Smugglers’ Crate,The ghost is the old lamplighter',
+  "BL-03,Event,Smugglers' Crate,Customs House,Week 4,Alternative to The Unlit Lamp,",
+  "BL-04,Quest,The Unlit Lamp,Odette Fenwick,None,Same quest as BL-01,",
+  "BL-05,Quest,Wicks for the Winter,Odette Fenwick,None,,Standalone",
+].join("\n");
+const SECRET = "The ghost is the old lamplighter";
+
+const noOverflow = async (page, label) => {
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${label}: the page scrolls sideways`);
+};
+const quests = (page) =>
+  page.evaluate(async () => {
+    const { economySnapshot } = await import("/src/lib/quire/economy.ts");
+    return (await economySnapshot()).journal?.quests?.quests ?? [];
+  });
+const seatAs = (page, purseIds) =>
+  page.evaluate(async (ids) => {
+    const { setSeat, DM_SEAT } = await import("/src/lib/quire/table.ts");
+    setSeat(ids ? { ...DM_SEAT, role: "player", purseIds: ids, shopIds: [], openedAt: Date.now() } : DM_SEAT);
+  }, purseIds);
+const dmCommand = (page, command) =>
+  page.evaluate(async (command) => {
+    const { applyCloudTable, economySnapshot } = await import("/src/lib/quire/economy.ts");
+    const { applyCommand } = await import("/src/lib/quire/commands.ts");
+    await applyCloudTable(applyCommand(await economySnapshot(), { id: "dm", token: "", name: "DM", role: "dm", purseIds: [] }, command));
+  }, command);
+
+try {
+  for (const width of [1280, 390]) {
+    const context = await browser.newContext({ viewport: { width, height: width < 400 ? 800 : 900 } });
+    await context.addInitScript(() => localStorage.setItem("quire.guide.offer.v3", "seen"));
+    const page = await context.newPage(),
+      errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await openApplication(page, origin + "/features/quests");
+    await page.evaluate(async () => {
+      const { applyCloudTable } = await import("/src/lib/quire/economy.ts");
+      const { readJournal } = await import("/src/lib/quire/journal.ts");
+      const coins = () => ({ cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 });
+      await applyCloudTable({
+        purses: [
+          { id: "fund", name: "Party fund", kind: "party", coins: coins() },
+          { id: "odile", name: "Odile Marsh", kind: "character", coins: coins() },
+          { id: "odette", name: "Odette Fenwick", kind: "character", control: "npc", nonParty: true, coins: coins() },
+        ],
+        holdings: [], shops: [], stock: [], ledger: [], listings: [], loans: [], sheets: [], notes: [],
+        journal: readJournal({
+          sessions: [{ id: "s1", name: "Session 1", startedAt: Date.now() - 1000 }],
+          market: { currentLocationId: "corriden", locations: [{ id: "vale", name: "Lantern Vale", kind: "region", parentId: null, description: "" }, { id: "corriden", name: "Corriden", kind: "town", parentId: "vale", description: "" }] },
+          world: { maps: [], npcs: [{ id: "odette", name: "Odette Fenwick", description: "Lamplighter", locationId: "corriden", visible: true, barterAllowed: false, controllerPurseId: null }] },
+        }),
+      });
+    });
+    await reloadApplication(page, origin + "/features/quests");
+    await page.getByRole("heading", { name: "Quests", exact: true }).waitFor();
+
+    // Import: a CSV file.
+    await page.getByRole("button", { name: "Import quests", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Choose a quest list").setInputFiles({ name: "Lanterns.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
+    await dialog.getByText("4 of 5 rows ticked · 2 connections", { exact: false }).waitFor();
+    await dialog.getByText("Repeats an earlier row", { exact: false }).waitFor();
+    await dialog.getByText("Comes after: The Unlit Lamp").waitFor();
+    await dialog.getByText("Giver: Odette Fenwick").first().waitFor();
+    await dialog.getByRole("checkbox", { name: /Import Wicks for the Winter/ }).uncheck();
+    await dialog.getByText("3 of 5 rows ticked", { exact: false }).waitFor();
+    await page.screenshot({ path: `test-results/quest-import/review-${width}.png`, fullPage: true });
+    await dialog.getByRole("button", { name: "Import 3 quests as drafts" }).click();
+    await dialog.waitFor({ state: "detached" });
+    let saved = await quests(page);
+    assert.deepEqual(saved.map((q) => q.title), ["The Unlit Lamp", "The Canal Ghost", "Smugglers' Crate"]);
+    assert.ok(saved.every((q) => q.audience.kind === "none" && q.summary === ""), "drafts, nothing for players");
+    const byTitle = Object.fromEntries(saved.map((q) => [q.title, q]));
+    assert.equal(byTitle["The Unlit Lamp"].giverNpcId, "odette");
+    assert.equal(byTitle["The Unlit Lamp"].category, "Quest");
+    assert.deepEqual(byTitle["The Canal Ghost"].after.map((a) => a.questId), [byTitle["The Unlit Lamp"].id]);
+    assert.deepEqual(byTitle["Smugglers' Crate"].after.map((a) => a.questId), [byTitle["The Canal Ghost"].id]);
+    assert.match(byTitle["The Canal Ghost"].dmNotes, new RegExp(SECRET));
+    assert.match(byTitle["Smugglers' Crate"].dmNotes, /^Quest giver: Customs House/);
+
+    // The same file again: every title is already in the campaign, so nothing is offered.
+    await page.getByRole("button", { name: "Import quests", exact: true }).click();
+    await dialog.getByLabel("Choose a quest list").setInputFiles({ name: "Lanterns.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
+    await dialog.getByText("1 of 5 rows ticked", { exact: false }).waitFor();
+    await dialog.getByText("Already in this campaign: left out.").first().waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+
+    // Connections view: one arc row of three quests; picking the ghost lights its chain.
+    await page.getByRole("button", { name: "Connections", exact: true }).click();
+    const web = page.getByRole("region", { name: "Quest connections" });
+    await web.getByText("2 connections between 3 quests").waitFor();
+    await web.getByRole("button", { name: /The Canal Ghost/ }).click();
+    await web.getByRole("button", { name: "Open The Canal Ghost" }).waitFor();
+    await noOverflow(page, `web ${width}`);
+    await page.screenshot({ path: `test-results/quest-import/web-dm-${width}.png`, fullPage: true });
+    await web.getByRole("button", { name: "Open The Canal Ghost" }).click();
+    const editor = page.getByRole("article", { name: "Edit The Canal Ghost" });
+    await editor.getByText("Leads to:").waitFor();
+    // The crate already comes after the ghost, so linking it back (a loop) isn't offered.
+    assert.equal(await editor.getByLabel("Add a quest it comes after").locator("option", { hasText: "Smugglers' Crate" }).count(), 0);
+    // A DM note on the existing connection, then save.
+    await editor.getByLabel("Note on The Unlit Lamp").fill("only if the lamp was relit");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await page.waitForFunction(async () => {
+      const { economySnapshot } = await import("/src/lib/quire/economy.ts");
+      return ((await economySnapshot()).journal?.quests?.quests ?? []).some((q) => q.after?.some((a) => a.note === "only if the lamp was relit"));
+    });
+    await noOverflow(page, `editor ${width}`);
+    await page.screenshot({ path: `test-results/quest-import/editor-${width}.png`, fullPage: true });
+
+    // Reveal the lamp and the ghost to the party; the crate stays a draft.
+    saved = await quests(page);
+    for (const q of saved.filter((x) => x.title !== "Smugglers' Crate"))
+      await dmCommand(page, { id: `reveal-${q.id}`, kind: "quest-reveal", questId: q.id, revision: q.revision, audience: { kind: "party" } });
+    await seatAs(page, ["odile"]);
+    await reloadApplication(page, origin + "/features/quests");
+    await page.getByRole("heading", { name: "Quest log", exact: true }).waitFor();
+    await page.getByRole("button", { name: /The Canal Ghost/ }).click();
+    const detail = page.getByRole("region", { name: "Connections" });
+    await detail.getByText("Comes after").waitFor();
+    await detail.getByRole("button", { name: /The Unlit Lamp/ }).waitFor();
+    const text = await page.evaluate(() => document.body.innerText);
+    assert.equal(text.includes("only if the lamp was relit"), false, "the DM's note is never shown");
+    assert.equal(text.includes("Smugglers"), false, "a draft is never named");
+    assert.equal(text.includes(SECRET), false);
+    await page.screenshot({ path: `test-results/quest-import/player-detail-${width}.png`, fullPage: true });
+    await page.getByRole("button", { name: "← Quest log" }).click();
+    await page.getByRole("button", { name: "Connections", exact: true }).click();
+    await page.getByRole("region", { name: "Quest connections" }).getByText("1 connection between 2 quests").waitFor();
+    await noOverflow(page, `player web ${width}`);
+    await page.screenshot({ path: `test-results/quest-import/web-player-${width}.png`, fullPage: true });
+    assert.equal(await page.getByRole("button", { name: "Import quests" }).count(), 0);
+    await seatAs(page, null);
+
+    assert.deepEqual(errors, [], `page errors at ${width}`);
+    await context.close();
+  }
+  console.log("Quest import and connections browser audit passed.");
+} finally {
+  await browser.close();
+}

@@ -1,0 +1,11 @@
+{
+  "title": "Import your quest list and see how quests connect",
+  "audience": "dm",
+  "summary": "Quests can now have a type, an arc and connections, and Import quests turns a spreadsheet of quests into drafts with their connections. Connections shows every linked quest as a map.",
+  "items": [
+    "Import quests reads an Excel workbook (.xlsx) or CSV on your device. Each sheet becomes an arc; prerequisite and outcome columns that name other quests become connections; the rest goes into DM notes.",
+    "Every imported quest is a draft only you see until you reveal it. Importing the same file again adds nothing.",
+    "Comes after links a quest to the ones that lead to it, with a note only you see. Connections lays every connected quest out by arc; choose one to light up its whole chain.",
+    "Players see a connection only between quests they both know, and never your notes."
+  ]
+}

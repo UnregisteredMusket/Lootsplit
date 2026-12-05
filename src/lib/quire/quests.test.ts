@@ -507,3 +507,34 @@ test("projection: a DM-only, fogged or hidden-map pin link is dropped from the q
   // On a joined player's device the maps are already projected: the party pin's link is kept.
   assert.deepEqual(questsOf(projectRecord(fogged, player("aria"), { tabletopProjected: true }))[0]!.markers.map((m) => m.markerId), ["pin-public"]);
 });
+
+test("connections: type, arc and links are saved; players see links only between quests they know, never the DM's note", () => {
+  let t = run(campaign(), { id: "q1", kind: "quest-save", questId: null, revision: null, quest: draft({ category: "Side quest", arc: "Spring" }) });
+  t = run(t, { id: "q2", kind: "quest-save", questId: null, revision: null, quest: draft({ title: "The Mare's Foal", after: [{ questId: "q1", note: "only if the mare lives" }] }) });
+  // A link may name a quest saved later in the same import.
+  t = run(t, { id: "q3", kind: "quest-save", questId: null, revision: null, quest: draft({ title: "Secret Stable", after: [{ questId: "q2" }, { questId: "q9" }] }) });
+  assert.throws(() => run(t, { id: "x", kind: "quest-save", questId: "q3", revision: rev(t, "q3"), quest: draft({ after: [{ questId: "q3" }] }) }), /itself/);
+  assert.throws(() => run(t, { id: "x", kind: "quest-save", questId: "q3", revision: rev(t, "q3"), quest: draft({ after: [{ questId: "q1" }, { questId: "q1" }] }) }), /once/);
+  const q1 = questsOf(t).find((q) => q.id === "q1")!;
+  assert.equal(q1.category, "Side quest");
+  assert.equal(q1.arc, "Spring");
+  // An older app's save leaves the fields out: they are kept. An empty value clears them.
+  t = run(t, { id: "s-old", kind: "quest-save", questId: "q2", revision: rev(t, "q2"), quest: draft({ title: "The Mare's Foal" }) });
+  assert.deepEqual(questsOf(t).find((q) => q.id === "q2")!.after, [{ questId: "q1", note: "only if the mare lives" }]);
+  t = run(t, { id: "s-clear", kind: "quest-save", questId: "q1", revision: rev(t, "q1"), quest: draft({ category: "", arc: "" }) });
+  assert.equal(questsOf(t).find((q) => q.id === "q1")!.category, undefined);
+  t = run(t, { id: "s-type", kind: "quest-save", questId: "q1", revision: rev(t, "q1"), quest: draft({ category: "Main", arc: "Spring" }) });
+  // Reveal q1 and q2 to the party; q3 stays a draft.
+  for (const id of ["q1", "q2"]) t = run(t, { id: `r-${id}`, kind: "quest-reveal", questId: id, revision: rev(t, id), audience: { kind: "party" } });
+  const seen = projectRecord(t, player("aria"));
+  const quests = questsOf(seen);
+  assert.deepEqual(quests.map((q) => q.id).sort(), ["q1", "q2"]);
+  assert.deepEqual(quests.find((q) => q.id === "q2")!.after, [{ questId: "q1" }], "no DM note");
+  assert.equal(quests.find((q) => q.id === "q1")!.category, "Main");
+  assert.equal(JSON.stringify(seen).includes("only if the mare lives"), false);
+  assert.equal(JSON.stringify(seen).includes("Secret Stable"), false);
+  // Reveal q3 only to Bram: Aria still doesn't see it or a link to it.
+  t = run(t, { id: "r-q3", kind: "quest-reveal", questId: "q3", revision: rev(t, "q3"), audience: { kind: "characters", purseIds: ["bram"] } });
+  assert.equal(JSON.stringify(projectRecord(t, player("aria"))).includes("q3"), false);
+  assert.deepEqual(questsOf(projectRecord(t, player("bram"))).find((q) => q.id === "q3")!.after, [{ questId: "q2" }], "the missing q9 is dropped");
+});

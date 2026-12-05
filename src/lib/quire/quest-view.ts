@@ -196,6 +196,10 @@ export function questDraft(q: Quest): QuestDraft {
     title: q.title,
     ...(q.main ? { main: true } : {}),
     summary: q.summary,
+    // Always sent, so a save can clear them (older apps leave them out and keep them).
+    category: q.category ?? "",
+    arc: q.arc ?? "",
+    after: (q.after ?? []).map((a) => ({ questId: a.questId, ...(a.note ? { note: a.note } : {}) })),
     ...(q.giverNpcId ? { giverNpcId: q.giverNpcId } : {}),
     locationIds: q.locationIds,
     markers: q.markers.map((m) => ({ mapId: m.mapId, markerId: m.markerId })),

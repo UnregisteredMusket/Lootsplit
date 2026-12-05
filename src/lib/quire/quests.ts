@@ -146,7 +146,12 @@ function receiptLabel(kind: QuestRewardLink["kind"], lines: ReceiptLine[]): stri
 }
 
 /** Referenced records must exist when the DM saves; later deletions are skipped when shown. */
-function assertDraft(t: CloudTable, draft: QuestDraft) {
+function assertDraft(t: CloudTable, draft: QuestDraft, questId: string) {
+  // Connections may name a quest saved later in the same import, so only their shape is checked
+  // here; links to quests that don't exist are not shown (quest-view.ts `questConnections`).
+  const after = (draft.after ?? []).map((a) => a.questId);
+  if (after.includes(questId)) throw Error("A quest can't come after itself.");
+  if (new Set(after).size !== after.length) throw Error("Each connected quest can be linked once.");
   const world = t.journal?.world;
   if (draft.giverNpcId && !world?.npcs.some((n) => n.id === draft.giverNpcId))
     throw Error("Choose an existing NPC as the quest giver.");
@@ -297,7 +302,7 @@ export function applyQuestCommand(t: CloudTable, seat: CloudSeat, cmd: QuestComm
   const revealed = (quest: Quest) => quest.audience.kind !== "none";
 
   if (cmd.kind === "quest-save") {
-    assertDraft(t, cmd.quest);
+    assertDraft(t, cmd.quest, cmd.questId ?? cmd.id);
     const draft = cmd.quest;
     if (cmd.questId === null) {
       if (cmd.revision !== null) throw Error(STALE_QUEST);
@@ -311,6 +316,9 @@ export function applyQuestCommand(t: CloudTable, seat: CloudSeat, cmd: QuestComm
         status: "active",
         audience: { kind: "none" },
         summary: draft.summary,
+        ...(draft.category ? { category: draft.category } : {}),
+        ...(draft.arc ? { arc: draft.arc } : {}),
+        ...(draft.after?.length ? { after: draft.after } : {}),
         ...(draft.giverNpcId ? { giverNpcId: draft.giverNpcId } : {}),
         locationIds: draft.locationIds,
         markers: draft.markers,
@@ -337,6 +345,9 @@ export function applyQuestCommand(t: CloudTable, seat: CloudSeat, cmd: QuestComm
       if (known(old) && !draft.objectives.some((o) => o.id === old.id))
         throw Error(`Players know "${old.text}". Mark it done or failed instead of removing it.`);
     let shared = draft.title !== quest.title || draft.summary !== quest.summary || !!draft.main !== !!quest.main;
+    // Type and arc are shown to players who know the quest; connections only between quests they know.
+    if ((draft.category !== undefined && draft.category !== (quest.category ?? "")) || (draft.arc !== undefined && draft.arc !== (quest.arc ?? "")))
+      shared = true;
     const objectives = draft.objectives.map((o) => {
       const old = before.get(o.id);
       const next = {
@@ -367,6 +378,16 @@ export function applyQuestCommand(t: CloudTable, seat: CloudSeat, cmd: QuestComm
       ["dmNotes", draft.dmNotes || undefined],
     ] as const) {
       if (value === undefined) delete quest[key];
+      else (quest as Record<string, unknown>)[key] = value;
+    }
+    // Older apps leave these out: keep what is stored. An empty value clears it.
+    for (const [key, value] of [
+      ["category", draft.category],
+      ["arc", draft.arc],
+      ["after", draft.after],
+    ] as const) {
+      if (value === undefined) continue;
+      if (!value.length) delete quest[key];
       else (quest as Record<string, unknown>)[key] = value;
     }
     quest.revision += 1;
@@ -604,8 +625,9 @@ export function projectQuests(
       map.connected?.placements.find((p) => p.id === link.markerId);
     return !!pin && pin.visibility === "party" && (context.tabletopProjected || pointVisible(map)(pin));
   };
-  const quests = readQuests(raw)
-    .quests.filter((q) => questReadable(table, q, seat))
+  const readable = readQuests(raw).quests.filter((q) => questReadable(table, q, seat));
+  const known = new Set(readable.map((q) => q.id));
+  const quests = readable
     .map((q): Quest => {
       const objectives = q.objectives
         .filter((o) => !o.hidden)
@@ -659,6 +681,10 @@ export function projectQuests(
       }
       delete projected.dmNotes;
       delete projected.editedAt;
+      // Connections only between quests this seat can read, and never the DM's note on them.
+      const after = (q.after ?? []).filter((a) => known.has(a.questId)).map((a) => ({ questId: a.questId }));
+      if (after.length) projected.after = after;
+      else delete projected.after;
       if (projected.audience.kind === "characters" && !projected.audience.purseIds.length)
         projected.audience = { kind: "party" };
       return projected;

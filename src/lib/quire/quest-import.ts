@@ -1,0 +1,413 @@
+// Quest index import (owner, 2026-12-05: "import this quest index into my … campaign"). A DM's own
+// quest list (an Excel workbook, a CSV or a table pasted from a spreadsheet) becomes DM-only draft
+// quests, one per row, with their type, arc and connections. Nothing here knows any campaign or
+// book: columns are recognised by their headings, every choice is shown for review first, and the
+// file is read on the device (quest-import.tsx). Only the chosen rows are sent, as `quest-save`
+// commands whose IDs are fixed when the review opens, so a retried import never makes a quest twice.
+
+import { MAX_QUEST_AFTER, MAX_QUESTS, type QuestDraft } from "./quests-schema.ts";
+
+export type SheetTable = { name: string; rows: string[][] };
+
+// --- Reading files ---
+
+/** Minimal .xlsx reader: the first row-and-column grid of every sheet, as text. */
+export async function readXlsx(data: ArrayBuffer | Uint8Array): Promise<SheetTable[]> {
+  const files = await unzip(data instanceof Uint8Array ? data : new Uint8Array(data));
+  const text = (name: string) => {
+    const bytes = files.get(name);
+    // Element prefixes ("<x:row>") are dropped so one set of patterns reads every writer's output.
+    return bytes ? new TextDecoder().decode(bytes).replace(/<(\/?)[A-Za-z][\w.-]*:/g, "<$1") : undefined;
+  };
+  const workbook = text("xl/workbook.xml");
+  if (!workbook) throw Error("This file isn't an Excel workbook (.xlsx).");
+  const rels = text("xl/_rels/workbook.xml.rels") ?? "";
+  const targets = new Map<string, string>();
+  for (const m of rels.matchAll(/<Relationship\b[^>]*>/g)) {
+    const id = attr(m[0], "Id");
+    const target = attr(m[0], "Target");
+    if (id && target) targets.set(id, target.replace(/^\/?(xl\/)?/, "xl/"));
+  }
+  const shared: string[] = [];
+  for (const si of (text("xl/sharedStrings.xml") ?? "").matchAll(/<si>([\s\S]*?)<\/si>/g)) shared.push(runs(si[1]!));
+  const tables: SheetTable[] = [];
+  for (const m of workbook.matchAll(/<sheet\b[^>]*>/g)) {
+    const name = decode(attr(m[0], "name") ?? `Sheet ${tables.length + 1}`);
+    const target = targets.get(attr(m[0], "r:id") ?? "");
+    const xml = target ? text(target) : undefined;
+    if (!xml) continue;
+    const rows: string[][] = [];
+    for (const row of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>|<row\b[^>]*\/>/g)) {
+      const index = Number(attr(row[0], "r") ?? rows.length + 1) - 1;
+      const cells: string[] = [];
+      for (const c of (row[1] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+        const ref = attr(c[1]!, "r");
+        const col = ref ? columnIndex(ref) : cells.length;
+        const type = attr(c[1]!, "t");
+        const body = c[2] ?? "";
+        const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
+        let value = "";
+        if (type === "s") value = shared[Number(v)] ?? "";
+        else if (type === "inlineStr") value = runs(/<is>([\s\S]*?)<\/is>/.exec(body)?.[1] ?? "");
+        else if (type === "b") value = v === "1" ? "TRUE" : v === "0" ? "FALSE" : "";
+        else value = decode(v ?? "");
+        cells[col] = value;
+      }
+      rows[index] = Array.from(cells, (x) => x ?? "");
+    }
+    tables.push({ name, rows: Array.from(rows, (r) => r ?? []) });
+  }
+  return tables;
+}
+
+function attr(tag: string, name: string) {
+  const m = new RegExp(`\\s${name.replace(":", "\\:")}="([^"]*)"`).exec(tag);
+  return m ? m[1] : undefined;
+}
+function decode(s: string) {
+  return s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(lt|gt|amp|quot|apos));/gi, (_, dec, hex, named) =>
+    dec ? String.fromCodePoint(Number(dec)) : hex ? String.fromCodePoint(parseInt(hex, 16)) : ({ lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" } as Record<string, string>)[named.toLowerCase()]!,
+  );
+}
+/** The text of a shared or inline string: its <t> runs joined (phonetic hints left out). */
+function runs(xml: string) {
+  return decode([...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, "").matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join(""));
+}
+function columnIndex(ref: string) {
+  let n = 0;
+  for (const ch of /^[A-Z]+/i.exec(ref)?.[0].toUpperCase() ?? "A") n = n * 26 + ch.charCodeAt(0) - 64;
+  return n - 1;
+}
+
+/** Reads the zip container of an .xlsx (stored or deflated entries). */
+async function unzip(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let end = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65_557); i--)
+    if (view.getUint32(i, true) === 0x06054b50) {
+      end = i;
+      break;
+    }
+  if (end < 0) throw Error("This file isn't an Excel workbook (.xlsx).");
+  const count = view.getUint16(end + 10, true);
+  let at = view.getUint32(end + 16, true);
+  const files = new Map<string, Uint8Array>();
+  for (let i = 0; i < count; i++) {
+    if (view.getUint32(at, true) !== 0x02014b50) throw Error("This workbook is damaged.");
+    const method = view.getUint16(at + 10, true);
+    const size = view.getUint32(at + 20, true);
+    const nameLength = view.getUint16(at + 28, true);
+    const extra = view.getUint16(at + 30, true);
+    const comment = view.getUint16(at + 32, true);
+    const local = view.getUint32(at + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
+    at += 46 + nameLength + extra + comment;
+    if (!/^(xl\/workbook\.xml|xl\/_rels\/workbook\.xml\.rels|xl\/sharedStrings\.xml|xl\/worksheets\/[^/]+\.xml)$/.test(name)) continue;
+    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    const raw = bytes.subarray(start, start + size);
+    if (method === 0) files.set(name, raw);
+    else if (method === 8) files.set(name, await inflate(raw));
+    else throw Error("This workbook uses a compression Lootsplitter can't read. Save it as .xlsx or CSV.");
+  }
+  return files;
+}
+async function inflate(raw: Uint8Array) {
+  const stream = new Blob([raw as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+/** CSV, or tab-separated text pasted from a spreadsheet. */
+export function readDelimited(text: string, name = "Pasted"): SheetTable {
+  const clean = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const first = clean.split("\n", 1)[0] ?? "";
+  const sep = (first.match(/\t/g)?.length ?? 0) >= (first.match(/,/g)?.length ?? 0) && first.includes("\t") ? "\t" : first.includes(";") && !first.includes(",") ? ";" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i]!;
+    if (quoted) {
+      if (ch === '"' && clean[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && !cell) quoted = true;
+    else if (ch === sep) {
+      row.push(cell);
+      cell = "";
+    } else if (ch === "\n") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else cell += ch;
+  }
+  if (cell || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return { name, rows };
+}
+
+// --- Columns ---
+
+export const columnRoles = [
+  "title",
+  "category",
+  "arc",
+  "giver",
+  "summary",
+  "after",
+  "leadsTo",
+  "notes",
+  "ignore",
+] as const;
+export type ColumnRole = (typeof columnRoles)[number];
+export const columnRoleLabels: Record<ColumnRole, string> = {
+  title: "Quest name",
+  category: "Type",
+  arc: "Arc or chapter",
+  giver: "Quest giver",
+  summary: "What players read",
+  after: "Comes after",
+  leadsTo: "Leads to",
+  notes: "DM notes",
+  ignore: "Leave out",
+};
+
+/** A first guess from the heading; every column can be changed in the review. */
+export function guessRole(heading: string): ColumnRole {
+  const h = heading.toLowerCase();
+  if (/prereq|trigger|requires?|unlocked by|comes after|depends/.test(h)) return "after";
+  if (/outcome|follow|unlocks|leads to|next/.test(h) && !/actual/.test(h)) return "leadsTo";
+  if (/giver|given by|patron|contact/.test(h)) return "giver";
+  if (/^(type|kind|category)\b|quest type/.test(h)) return "category";
+  if (/^(arc|chapter|act|season|part)\b/.test(h)) return "arc";
+  if (/player|hook|read aloud|public/.test(h)) return "summary";
+  if (/quest|title|name|event|mission/.test(h) && !/giver|note|summary|objective/.test(h)) return "title";
+  return "notes";
+}
+
+/** The heading row: the first of the top ten rows with three or more cells and a quest-name column. */
+export function headerRow(rows: string[][]) {
+  for (let i = 0; i < Math.min(rows.length, 10); i++) {
+    const cells = rows[i]!.map((c) => c.trim());
+    if (cells.filter(Boolean).length >= 3 && cells.some((c) => c && guessRole(c) === "title")) return i;
+  }
+  return rows.findIndex((r) => r.filter((c) => c.trim()).length >= 2);
+}
+
+// --- Rows ---
+
+export type ImportRow = {
+  key: string;
+  /** Sheet name, then the row's position in it. */
+  sheet: string;
+  line: number;
+  title: string;
+  category: string;
+  arc: string;
+  giver: string;
+  summary: string;
+  notes: string;
+  /** Text naming earlier quests, and text naming later quests, as written. */
+  afterText: string[];
+  leadsToText: string[];
+};
+
+export type ColumnPlan = { sheet: string; headings: string[]; roles: ColumnRole[]; header: number };
+
+export function planColumns(tables: SheetTable[]): ColumnPlan[] {
+  return tables
+    .map((t) => {
+      const header = headerRow(t.rows);
+      const headings = header < 0 ? [] : t.rows[header]!.map((c) => c.trim());
+      return { sheet: t.name, headings, roles: headings.map((h) => (h ? guessRole(h) : "ignore")), header };
+    })
+    .filter((p) => p.header >= 0 && p.roles.includes("title"));
+}
+
+const EMPTY = /^(?:—|–|-|none|n\/a|na|tbd)?$/i;
+
+export function rowsFrom(tables: SheetTable[], plans: ColumnPlan[]): ImportRow[] {
+  const out: ImportRow[] = [];
+  for (const plan of plans) {
+    const table = tables.find((t) => t.name === plan.sheet);
+    if (!table) continue;
+    table.rows.slice(plan.header + 1).forEach((cells, i) => {
+      const value = (role: ColumnRole) =>
+        plan.roles.flatMap((r, c) => (r === role && !EMPTY.test((cells[c] ?? "").trim()) ? [(cells[c] ?? "").trim()] : []));
+      const title = value("title")[0];
+      if (!title) return;
+      const notes = plan.roles.flatMap((r, c) => {
+        const cell = (cells[c] ?? "").trim();
+        // Connection columns are kept as written too: conditions like "week 7" have no link.
+        if (!["notes", "after", "leadsTo"].includes(r) || EMPTY.test(cell) || /^not started$/i.test(cell)) return [];
+        return [`${plan.headings[c] || "Note"}: ${cell}`];
+      });
+      const arcColumn = value("arc")[0];
+      out.push({
+        key: `${plan.sheet}:${plan.header + 2 + i}`,
+        sheet: plan.sheet,
+        line: plan.header + 2 + i,
+        title: title.slice(0, 100),
+        category: (value("category")[0] ?? "").slice(0, 40),
+        // Without an arc column, a workbook's sheet names are the arcs (one tab per season or act).
+        arc: (arcColumn ?? (plans.length > 1 ? plan.sheet : "")).slice(0, 60),
+        giver: value("giver").join(" / "),
+        summary: value("summary").join("\n\n").slice(0, 2000),
+        notes: notes.join("\n"),
+        afterText: value("after"),
+        leadsToText: value("leadsTo"),
+      });
+    });
+  }
+  return out;
+}
+
+// --- Connections ---
+
+const fold = (s: string) =>
+  s
+    .normalize("NFKC")
+    .replace(/[‘’ʼ`´]/g, "'")
+    .replace(/[“”]/g, '"')
+    .toLowerCase();
+
+/**
+ * Titles named in a piece of text, longest first, each at most once, and never inside a longer
+ * word ("Shipwreck" in "Shipwrecked" doesn't count).
+ */
+export function namedTitles(text: string, titles: readonly string[]) {
+  let hay = fold(text);
+  const found: string[] = [];
+  for (const title of [...new Set(titles)].sort((a, b) => b.length - a.length)) {
+    const needle = fold(title).trim();
+    if (needle.length < 3) continue;
+    let from = 0;
+    for (;;) {
+      const at = hay.indexOf(needle, from);
+      if (at < 0) break;
+      const before = hay[at - 1] ?? " ";
+      const after = hay[at + needle.length] ?? " ";
+      if (!/[\p{L}\p{N}]/u.test(before) && !/[\p{L}\p{N}]/u.test(after)) {
+        found.push(title);
+        // Masked so a shorter title inside this one isn't found again.
+        hay = hay.slice(0, at) + " ".repeat(needle.length) + hay.slice(at + needle.length);
+        break;
+      }
+      from = at + 1;
+    }
+  }
+  return found;
+}
+
+/**
+ * The parts of a cell that state a connection: split at ";", leaving out parts that name another
+ * quest without leading to it ("Alternative to …", "Same quest as …", "affects …", "not …").
+ */
+export function clauses(texts: string[]) {
+  return texts
+    .flatMap((t) => t.split(";"))
+    .map((c) => c.trim())
+    .filter((c) => c && !/^(?:alternative|instead|same quest|unlike|affects|not\b|no\b)/i.test(c));
+}
+
+export type PlannedQuest = {
+  row: ImportRow;
+  /** The quest-save command ID, which is also the new quest's ID. */
+  id: string;
+  giverNpcId?: string;
+  after: { questId: string; title: string; note: string }[];
+  /** An earlier row or an existing quest has this title. */
+  duplicateOf?: string;
+};
+
+/**
+ * Turns rows into quests: an ID each, the giver matched to an NPC by name, and connections from
+ * the "Comes after" text (titles it names) and the "Leads to" text (the rows it names come after
+ * this one). Connections may point to quests already in the campaign.
+ */
+export function planQuests(
+  rows: ImportRow[],
+  context: { importId: string; existing: { id: string; title: string }[]; npcs: { id: string; name: string }[] },
+): PlannedQuest[] {
+  // Each quest's ID is a hash of the random import ID and the row: fixed for this review (so a retry
+  // never makes a quest twice) but unrelated between rows, so players who see some imported quests
+  // can't count or place the ones still hidden.
+  const planned: PlannedQuest[] = rows.map((row) => ({ row, id: `quest-${hashId(`${context.importId}|${row.key}`)}`, after: [] }));
+  const byTitle = new Map<string, string>();
+  for (const q of context.existing) if (!byTitle.has(fold(q.title).trim())) byTitle.set(fold(q.title).trim(), q.id);
+  for (const p of planned) {
+    const key = fold(p.row.title).trim();
+    const first = byTitle.get(key);
+    if (first) p.duplicateOf = first;
+    else byTitle.set(key, p.id);
+    const giver = context.npcs.find((n) => fold(n.name).trim() === fold(p.row.giver).trim());
+    if (giver) p.giverNpcId = giver.id;
+  }
+  const titles = [...context.existing.map((q) => q.title), ...rows.map((r) => r.title)];
+  const idOf = (title: string) => byTitle.get(fold(title).trim())!;
+  const titleOf = new Map([...context.existing.map((q) => [q.id, q.title] as const), ...planned.map((p) => [p.id, p.row.title] as const)]);
+  const link = (target: PlannedQuest, fromId: string, note: string) => {
+    if (fromId === target.id || target.after.some((a) => a.questId === fromId) || target.after.length >= MAX_QUEST_AFTER) return;
+    target.after.push({ questId: fromId, title: titleOf.get(fromId) ?? "", note: note.slice(0, 200) });
+  };
+  for (const p of planned) {
+    // A duplicate row's links belong to the quest it repeats.
+    const self = p.duplicateOf ? planned.find((x) => x.id === p.duplicateOf) : p;
+    if (!self) continue;
+    for (const clause of clauses(p.row.afterText))
+      for (const title of namedTitles(clause, titles)) link(self, idOf(title), clause);
+    for (const clause of clauses(p.row.leadsToText))
+      for (const title of namedTitles(clause, titles)) {
+        const target = planned.find((x) => x.id === idOf(title));
+        if (target) link(target, self.id, clause);
+      }
+  }
+  return planned;
+}
+
+/** 64 bits of FNV-1a (two lanes), as hex. */
+function hashId(text: string) {
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ text.length;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c ^ (a >>> 7), 0x5bd1e995) >>> 0;
+  }
+  return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
+}
+
+/** DM notes for an imported quest: the row's other columns, then the giver when no NPC matched. */
+export function importNotes(p: PlannedQuest) {
+  const lines = [...(p.row.giver && !p.giverNpcId ? [`Quest giver: ${p.row.giver}`] : []), p.row.notes].filter(Boolean);
+  const text = lines.join("\n");
+  return text.length > 4000 ? `${text.slice(0, 3999)}…` : text;
+}
+
+/** One `quest-save` per chosen row: a DM-only draft whose ID is the command ID. */
+export function importCommands(chosen: PlannedQuest[], allIds: ReadonlySet<string>) {
+  return chosen.map((p) => {
+    const quest: QuestDraft = {
+      title: p.row.title,
+      summary: p.row.summary,
+      ...(p.row.category ? { category: p.row.category } : {}),
+      ...(p.row.arc ? { arc: p.row.arc } : {}),
+      // Links to rows left out of the import are dropped; links to existing quests are kept.
+      after: p.after.filter((a) => allIds.has(a.questId)).map((a) => ({ questId: a.questId, ...(a.note ? { note: a.note } : {}) })),
+      ...(p.giverNpcId ? { giverNpcId: p.giverNpcId } : {}),
+      locationIds: [],
+      markers: [],
+      areas: [],
+      objectives: [],
+      ...(importNotes(p) ? { dmNotes: importNotes(p) } : {}),
+    };
+    return { id: p.id, kind: "quest-save" as const, questId: null, revision: null, quest };
+  });
+}
+
+export { MAX_QUESTS };

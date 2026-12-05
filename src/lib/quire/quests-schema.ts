@@ -22,6 +22,8 @@ export const MAX_QUEST_REWARD_LINKS = 20;
 export const MAX_QUEST_LOCATIONS = 10;
 export const MAX_QUEST_MARKERS = 10;
 export const MAX_QUEST_AREAS = 30;
+/** Quests one quest can follow (connections, docs/QUESTS.md "Connections"). */
+export const MAX_QUEST_AFTER = 20;
 /** Renown rewards on one quest (factions PR C). */
 export const MAX_QUEST_RENOWN_REWARDS = 10;
 /** The same bound as one `faction-renown` change (factions.ts `MAX_RENOWN_DELTA`). */
@@ -89,6 +91,17 @@ export const questRewardLinkSchema = z.object({
 });
 export type QuestRewardLink = z.infer<typeof questRewardLinkSchema>;
 
+/**
+ * A connection: this quest comes after `questId` (a prerequisite, a follow-up or a branch). The
+ * note ("with the Kobolds Spared outcome") is DM only. A link to a quest that no longer exists, or
+ * that a player can't read, is simply not shown.
+ */
+export const questAfterSchema = z.object({
+  questId: id,
+  note: z.string().trim().max(200).optional(),
+});
+export type QuestAfter = z.infer<typeof questAfterSchema>;
+
 /** Who a renown reward reaches: the party when the quest is completed, or named characters. */
 export const questRenownTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("party") }).strict(),
@@ -135,6 +148,12 @@ export const questSchema = z.object({
   audience: questAudienceSchema,
   /** Player-facing summary. */
   summary: z.string().max(2000),
+  /** The DM's own type ("Side quest", "Heroic Feat", "Raid Defense"); lists group by it. */
+  category: z.string().trim().max(40).optional(),
+  /** The arc or chapter it belongs to ("Spring", "Act II"); the connections view lays arcs out in order. */
+  arc: z.string().trim().max(60).optional(),
+  /** The quests this one comes after (connections). */
+  after: z.array(questAfterSchema).max(MAX_QUEST_AFTER).optional(),
   giverNpcId: id.optional(),
   locationIds: z.array(id).max(MAX_QUEST_LOCATIONS).default([]),
   markers: z.array(questMarkerSchema).max(MAX_QUEST_MARKERS).default([]),
@@ -183,6 +202,13 @@ export const questDraftSchema = z
     title: z.string().trim().min(1).max(100),
     main: z.boolean().optional(),
     summary: z.string().max(2000),
+    /**
+     * Type, arc and connections. Left out by older apps: their saves keep the stored values. An
+     * empty string or list clears them.
+     */
+    category: z.string().trim().max(40).optional(),
+    arc: z.string().trim().max(60).optional(),
+    after: z.array(questAfterSchema.strict()).max(MAX_QUEST_AFTER).optional(),
     giverNpcId: id.optional(),
     locationIds: z.array(id).max(MAX_QUEST_LOCATIONS).default([]),
     markers: z.array(questMarkerSchema.strict()).max(MAX_QUEST_MARKERS).default([]),
