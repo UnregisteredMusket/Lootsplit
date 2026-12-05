@@ -595,6 +595,8 @@ export const FEATURE_AREAS: FeatureArea[] = [
           "Mark objectives done or failed; players see Quest updated",
           "Tie quests and objectives to places, map pins and radius areas",
           "Rewards are words; optional renown rewards apply when the quest is completed",
+          "Import a quest list from Excel or CSV, with types, arcs and connections",
+          "Connections view: every linked quest laid out by arc",
         ],
         help: "quests",
       },

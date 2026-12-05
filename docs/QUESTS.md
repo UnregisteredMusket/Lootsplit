@@ -41,6 +41,19 @@ The DM writes quests; players read the ones revealed to them. Quests never move 
 - Follow and the Updated/New marks are per device (`localStorage` key per campaign and seat, wrapped in try/catch; an in-memory copy keeps working when storage is blocked). Guests get the same.
 - "Quest updated": a toast when a synced table brings a newer `updatedAt` for a quest the seat can read; primed on first load, never on the DM's device. Background push uses the existing chat notes when the DM ticks "Also send them a message".
 
+## Connections, type and arc (owner, 2026-12-05)
+
+- Optional `category` (≤ 40, "Type"), `arc` (≤ 60, "Arc or chapter") and `after` (≤ 20 `{ questId, note? }`, "Comes after"; note ≤ 200, DM only). `quest-save` refuses a link to itself or the same quest twice; it does not check that the linked quest exists (an import links quests saved later in the same run), and links to missing quests are not shown.
+- Older apps leave the three fields out of `quest-save`: the stored values are kept. Newer apps always send them; an empty string or list clears them. Quests stay outside every strict schema, so no tabletop protocol bump.
+- Players (`projectQuests`): type and arc of quests they can read; `after` only to quests they can read, without notes. Drafts are never sent, so a draft is never named through a link.
+- `quest-connections.ts`: `questConnections` (Comes after / Leads to), `questChain`, and `questWeb` (columns per arc in first-seen order, a column per same-arc step, rows by barycentre sweeps; cycles are cut). Screens: the Connections section on a quest, the editor's Comes after list (a quest already later in the chain isn't offered, so no loops are made there), and the List / Connections toggle on the DM and player screens (`quest-connections-view.tsx`).
+
+## Import (`src/lib/quire/quest-import.ts`, `src/components/quest-import.tsx`)
+
+- Reads .xlsx (a small zip + XML reader using `DecompressionStream`), CSV/TSV or pasted rows on the device; nothing is uploaded. Header row: the first of the top ten with three cells and a quest-name heading. Roles from headings (`guessRole`), changeable per column. Without an arc column, a workbook's sheet names are the arcs.
+- Connections: titles named in "Comes after" cells link this quest after them; titles named in "Leads to" cells link those quests after this one. Cells split at ";"; parts starting "Alternative", "Instead", "Same quest", "Unlike", "Affects", "Not", "No" are skipped. Titles match whole, longest first, apostrophes and case folded.
+- Each row is one `quest-save` (a draft, `audience: none`, empty player summary) with ID `qimport-<import>-<row>`. Other columns, including the connection columns as written, go into DM notes; a giver matching an NPC name becomes `giverNpcId`, else a "Quest giver:" line. Rows repeating an earlier row's title or an existing quest's are left out (their links go to the first). Commands are sent one at a time; a retry skips those already done ("already exists").
+
 ## Map (`src/components/quests-map.tsx`, `quest-view.ts` `questsOnMap`)
 
 - The map's Quests slot (`MapQuestsSlot`, `campaign-map.tsx`): a **Quests (Q)** tool, the `#map-quests` panel, Layers › Quest markers / Quest areas, and the quest layer. The DM always has the tool; a player only when a quest they know has something on this map.

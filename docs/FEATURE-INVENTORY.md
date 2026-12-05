@@ -1,3 +1,9 @@
+# Quest import, type, arc and connections — December 5, 2026 (owner: "import this quest index … build a quest viewer feature to show connected quests")
+
+- **Quests** gain an optional Type, Arc or chapter and Comes after links (DM-only notes); a Connections section on every quest and a List / Connections view for the DM and players (players: links only between quests they know). See docs/QUESTS.md "Connections".
+- **Import quests** (DM): .xlsx, CSV or pasted rows, read on the device; columns recognised by heading; each sheet an arc; connections from prerequisite and outcome columns; drafts only; duplicates left out; safe to retry.
+- **Tests.** `quest-import.test.ts`, `quests.test.ts` (connections and privacy); browser audit `scripts/quest-import-browser-audit.mjs`.
+
 # Session journal import — December 5, 2026 (owner request: import a document of session overviews)
 
 - **What it does.** Session journal → **Import sessions** (DM only) reads the DM's own session write-ups (PDF, .txt/.md, or pasted text) and writes one `journal-note` entry per chosen session. Nothing about any campaign is built in: `parseSessionDocument` (`src/lib/quire/session-journal-import.ts`) finds lines shaped like "Session 4: The Runestone 9/17/25" (also "-", ".", none; Markdown `#`), reads a numeric (US month-first, 2- or 4-digit year) or worded date, and keeps the words under each heading with wrapped lines rejoined. "Sessions 8-13 …" headings and text before the first heading are offered as unticked notes.

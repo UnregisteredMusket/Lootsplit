@@ -44,6 +44,9 @@ import { cn } from "@/lib/cn";
 import { useQuestCommand, useQuestState } from "@/components/quest-hooks";
 import { useRouter } from "@tanstack/react-router";
 import { appLinkDestination } from "@/lib/quire/feature-navigation";
+import { ConnectionsEditor, QuestConnections, QuestWebView } from "@/components/quest-connections-view";
+import { QuestImport } from "@/components/quest-import";
+import { questConnections } from "@/lib/quire/quest-connections";
 
 type Table = Pick<CloudTable, "purses" | "journal" | "ledger">;
 
@@ -104,6 +107,7 @@ function QuestRow({ q, t, selected, onOpen, updated, followed }: { q: Quest; t: 
           {next ? <span className="quest-row-next">{next.text}</span> : null}
           <span className="quest-chips">
             {q.main && <Chip tone="main">Main</Chip>}
+            {q.category && <Chip>{q.category}</Chip>}
             {updated && <Chip tone="new">Updated</Chip>}
             {followed && <Chip icon={<Pin size={12} aria-hidden="true" />}>Following</Chip>}
             {seat.role === "dm" || q.audience.kind === "characters" ? <Chip>{audienceLabel(t, q, seat)}</Chip> : null}
@@ -130,6 +134,24 @@ function Tabs<T extends string>({ value, onChange, options }: { value: T; onChan
 
 // --- Player ---------------------------------------------------------------------------------
 
+/** List or connections view (shown once any quest this seat can read is connected). */
+function ViewToggle({ value, onChange }: { value: "list" | "web"; onChange: (v: "list" | "web") => void }) {
+  return (
+    <div className="quest-view-toggle" role="group" aria-label="Show quests as">
+      <button type="button" aria-pressed={value === "list"} onClick={() => onChange("list")}>
+        List
+      </button>
+      <button type="button" aria-pressed={value === "web"} onClick={() => onChange("web")}>
+        Connections
+      </button>
+    </div>
+  );
+}
+const hasConnections = (quests: Quest[]) => {
+  const ids = new Set(quests.map((q) => q.id));
+  return quests.some((q) => q.after?.some((a) => ids.has(a.questId)));
+};
+
 function PlayerQuestLog({ initialQuest }: { initialQuest?: string }) {
   const t = useQuestTable();
   const seat = useSeat();
@@ -137,6 +159,7 @@ function PlayerQuestLog({ initialQuest }: { initialQuest?: string }) {
   const tabs = questsByTab(t);
   const [tab, setTab] = useState<"play" | "done" | "failed">("play");
   const [selected, setSelected] = useState(initialQuest ?? "");
+  const [view, setView] = useState<"list" | "web">("list");
   const all = questsOf(t);
   const quest = all.find((q) => q.id === selected);
   useEffect(() => {
@@ -150,7 +173,7 @@ function PlayerQuestLog({ initialQuest }: { initialQuest?: string }) {
         <button type="button" className="quest-back" onClick={() => setSelected("")}>
           ← Quest log
         </button>
-        <PlayerQuestDetail q={quest} t={t} updated={questUpdated(state, quest)} following={state.follow === quest.id} onFollow={() => follow(state.follow === quest.id ? undefined : quest.id)} />
+        <PlayerQuestDetail q={quest} t={t} all={all} onOpen={setSelected} updated={questUpdated(state, quest)} following={state.follow === quest.id} onFollow={() => follow(state.follow === quest.id ? undefined : quest.id)} />
       </div>
     );
   const followed = all.find((q) => q.id === state.follow && q.status === "active");
@@ -158,6 +181,11 @@ function PlayerQuestLog({ initialQuest }: { initialQuest?: string }) {
   return (
     <div className="quest-screen">
       <p className="eyebrow">{mine.map((p) => p.name).join(", ") || "Your character"}</p>
+      {hasConnections(all) && <ViewToggle value={view} onChange={setView} />}
+      {view === "web" && hasConnections(all) ? (
+        <QuestWebView quests={all} onOpen={(id) => { setSelected(id); setView("list"); }} />
+      ) : (
+      <>
       <Tabs
         value={tab}
         onChange={setTab}
@@ -182,6 +210,8 @@ function PlayerQuestLog({ initialQuest }: { initialQuest?: string }) {
               ? "No finished quests yet."
               : "No failed quests."}
         </p>
+      )}
+      </>
       )}
     </div>
   );
@@ -223,7 +253,7 @@ function FollowingCard({ q, t, open }: { q: Quest; t: Table; open: () => void })
   );
 }
 
-function PlayerQuestDetail({ q, t, updated, following, onFollow }: { q: Quest; t: Table; updated: boolean; following: boolean; onFollow: () => void }) {
+function PlayerQuestDetail({ q, t, all, onOpen, updated, following, onFollow }: { q: Quest; t: Table; all: Quest[]; onOpen: (id: string) => void; updated: boolean; following: boolean; onFollow: () => void }) {
   const seat = useSeat();
   const giver = giverName(t, q);
   const giverNpc = t.journal?.world?.npcs.find((n) => n.id === q.giverNpcId);
@@ -237,6 +267,8 @@ function PlayerQuestDetail({ q, t, updated, following, onFollow }: { q: Quest; t
           {q.status === "active" ? "Active" : q.status === "completed" ? "Done" : "Failed"}
         </Chip>
         {q.main && <Chip tone="main">Main</Chip>}
+        {q.category && <Chip>{q.category}</Chip>}
+        {q.arc && <Chip>{q.arc}</Chip>}
         {updated && <Chip tone="new">Updated</Chip>}
         {q.audience.kind === "characters" && <Chip>{audienceLabel(t, q, seat)}</Chip>}
       </div>
@@ -309,6 +341,7 @@ function PlayerQuestDetail({ q, t, updated, following, onFollow }: { q: Quest; t
           <PlayerQuestRenown quest={q} purseIds={seat.purseIds} />
         </section>
       ) : null}
+      <QuestConnections quests={all} quest={q} onOpen={onOpen} />
       <Chronicle q={q} t={t} />
       <MyNotes q={q} />
     </article>
@@ -396,6 +429,12 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
   const [selected, setSelected] = useState<string>(initialQuest === "new" ? "" : (initialQuest ?? ""));
   const [creating, setCreating] = useState(initialQuest === "new");
   const [query, setQuery] = useState("");
+  const [view, setView] = useState<"list" | "web">("list");
+  const open = (id: string) => {
+    setCreating(false);
+    setSelected(id);
+    setView("list");
+  };
   const quest = all.find((q) => q.id === selected);
   const questTabNow = quest ? questTabOf(quest) : undefined;
   useEffect(() => {
@@ -403,7 +442,7 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
   }, [questTabNow]);
   if (!t.ready) return <p className="text-muted">Loading…</p>;
   const shown = tabs[tab].filter((q) =>
-    `${q.title} ${giverName(t, q) ?? ""} ${q.locationIds.map((id) => placeName(t, id)).join(" ")}`
+    `${q.title} ${q.category ?? ""} ${q.arc ?? ""} ${giverName(t, q) ?? ""} ${q.locationIds.map((id) => placeName(t, id)).join(" ")}`
       .toLocaleLowerCase()
       .includes(query.toLocaleLowerCase()),
   );
@@ -419,15 +458,20 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
       onCancel={() => setCreating(false)}
     />
   ) : quest ? (
-    <QuestEditor key={quest.id} t={t} quest={quest} onSaved={() => undefined} onDeleted={() => setSelected("")} />
+    <QuestEditor key={quest.id} t={t} quest={quest} onSaved={() => undefined} onDeleted={() => setSelected("")} onOpenQuest={open} />
   ) : null;
   return (
     <div className={cn("quest-screen dm", (detail ? "has-detail" : ""))}>
       <div className="quest-toolbar">
-        <Button onClick={() => { setCreating(true); setSelected(""); }}>
+        <ViewToggle value={view} onChange={setView} />
+        <QuestImport onImported={() => { setTab("drafts"); setView(hasConnections(questsOf(t)) ? "web" : "list"); }} />
+        <Button onClick={() => { setCreating(true); setSelected(""); setView("list"); }}>
           <Plus size={16} aria-hidden="true" /> New quest
         </Button>
       </div>
+      {view === "web" ? (
+        <QuestWebView quests={all} dm onOpen={open} />
+      ) : (
       <div className="quest-columns">
         <div className={cn("quest-list-column", detail && "quest-hide-phone")}>
           <label className="block">
@@ -448,7 +492,7 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
           {shown.length ? (
             <ul className="quest-list">
               {shown.map((q) => (
-                <QuestRow key={q.id} q={q} t={t} selected={q.id === selected && !creating} onOpen={() => { setCreating(false); setSelected(q.id); }} />
+                <QuestRow key={q.id} q={q} t={t} selected={q.id === selected && !creating} onOpen={() => open(q.id)} />
               ))}
             </ul>
           ) : (
@@ -471,13 +515,14 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
 const questTabOf = (q: Quest): QuestTab => (q.archived ? "archived" : q.status === "completed" ? "done" : q.status === "failed" ? "failed" : revealed(q) ? "play" : "drafts");
 
-const emptyDraft = (): QuestDraft => ({ title: "", summary: "", locationIds: [], markers: [], areas: [], objectives: [] });
-function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId }: { t: Table; quest?: Quest; onSaved: (id: string) => void; onCancel?: () => void; onDeleted?: () => void; giverNpcId?: string }) {
+const emptyDraft = (): QuestDraft => ({ title: "", summary: "", category: "", arc: "", after: [], locationIds: [], markers: [], areas: [], objectives: [] });
+function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpenQuest }: { t: Table; quest?: Quest; onSaved: (id: string) => void; onCancel?: () => void; onDeleted?: () => void; giverNpcId?: string; onOpenQuest?: (id: string) => void }) {
   const seat = useSeat();
   const [draft, setDraft] = useState<QuestDraft>(() => (quest ? questDraft(quest) : { ...emptyDraft(), ...(giverNpcId ? { giverNpcId } : {}) }));
   const [sheet, setSheet] = useState<"" | "reveal" | "close" | "receipt" | "entry" | "preview" | "delete">("");
@@ -485,6 +530,8 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId }: { t
   const saveKey = JSON.stringify({ draft, revision: quest?.revision ?? null });
   const { commandId: saveId, renew } = useCommandId(saveKey);
   const npcs = t.journal?.world?.npcs ?? [];
+  const allQuests = questsOf(t);
+  const leadsTo = quest ? questConnections(allQuests, quest.id).after : [];
   const market = readMarketLocations(t.journal?.market);
   const dirty = !quest || JSON.stringify(questDraft(quest)) !== JSON.stringify(draft);
   // A newer revision from another device: adopt it unless this form has unsaved edits.
@@ -540,6 +587,20 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId }: { t
             <TextInput value={draft.title} maxLength={100} onChange={(e) => set({ title: e.target.value })} />
           </Field>
           <Switch checked={!!draft.main} onChange={(main) => set({ main: main || undefined })} label="Main quest" hint="Listed first for everyone who can see it." />
+          <div className="quest-type-arc">
+            <Field label="Type" hint="Your own label: Side quest, Heroic Feat, Raid…">
+              <TextInput value={draft.category ?? ""} maxLength={40} list="quest-categories" onChange={(e) => set({ category: e.target.value })} />
+            </Field>
+            <Field label="Arc or chapter" hint="The connections view lays arcs out in order.">
+              <TextInput value={draft.arc ?? ""} maxLength={60} list="quest-arcs" onChange={(e) => set({ arc: e.target.value })} />
+            </Field>
+            <datalist id="quest-categories">
+              {[...new Set(allQuests.flatMap((q) => (q.category ? [q.category] : [])))].map((c) => <option key={c} value={c} />)}
+            </datalist>
+            <datalist id="quest-arcs">
+              {[...new Set(allQuests.flatMap((q) => (q.arc ? [q.arc] : [])))].map((c) => <option key={c} value={c} />)}
+            </datalist>
+          </div>
           <Field label="Given by">
             <Select value={draft.giverNpcId ?? ""} onChange={(e) => set({ giverNpcId: e.target.value || undefined })}>
               <option value="">Nobody in particular</option>
@@ -656,6 +717,20 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId }: { t
           </section>
         </div>
         <div>
+          <ConnectionsEditor quests={allQuests} selfId={quest?.id} value={draft.after ?? []} onChange={(after) => set({ after })} />
+          {leadsTo.length > 0 && (
+            <p className="quest-leads-to">
+              Leads to:{" "}
+              {leadsTo.map((l, i) => (
+                <span key={l.quest.id}>
+                  {i > 0 && ", "}
+                  <button type="button" className="quest-link" onClick={() => onOpenQuest?.(l.quest.id)}>
+                    {l.quest.title}
+                  </button>
+                </span>
+              ))}
+            </p>
+          )}
           <section className="quest-box" aria-label="Reward">
             <Field label="Promised reward (players read this)">
               <TextInput value={draft.rewardText ?? ""} maxLength={300} onChange={(e) => set({ rewardText: e.target.value || undefined })} />
