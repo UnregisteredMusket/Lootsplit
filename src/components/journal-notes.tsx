@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { useEconomy } from "@/lib/quire/economy-context";
+import { SessionJournalImport } from "./session-journal-import";
 import { useSeat } from "@/lib/quire/seat";
 import { Button, Modal } from "./ui";
 import { SessionReportReader } from "./session-report-reader";
@@ -85,14 +86,17 @@ export function JournalNotes() {
           <p className="journal-kicker">The campaign chronicle</p>
           <h2>Session journal</h2>
         </div>
-        <Button
-          onClick={() => {
-            setWriting(true);
-            if (destination) void navigate({ hash: "" });
-          }}
-        >
-          Write an entry
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {dm && <SessionJournalImport />}
+          <Button
+            onClick={() => {
+              setWriting(true);
+              if (destination) void navigate({ hash: "" });
+            }}
+          >
+            Write an entry
+          </Button>
+        </div>
       </header>
       <div className="journal-spread">
         <nav className="journal-contents" aria-label="Journal contents">
