@@ -103,6 +103,21 @@ export function downtimeRemaining(
       .reduce((n, r) => n + r.minutes, 0)
   );
 }
+/**
+ * Whose downtime hours a campaign tracks (owner, 2026-12-04): player characters, characters and
+ * NPCs in the party (or away on their own downtime), and any NPC the DM ticks "Track downtime
+ * hours" for in its settings. Other NPCs get no hours when a period is approved; one still trains
+ * or teaches, and receives the period's hours when it first does (`downtime-training`).
+ * Exchange treasuries are never characters with time.
+ */
+export function tracksDowntime(t: Table, p: CloudTable["purses"][number]): boolean {
+  if (p.kind !== "character") return false;
+  if (t.journal?.tradeEconomy?.exchanges.some((e) => e.purseId === p.id)) return false;
+  if (p.control !== "npc" && !t.journal?.world?.npcs.some((n) => n.id === p.id)) return true;
+  if (t.journal?.world?.npcs.some((n) => n.id === p.id && n.downtimeTracked === true)) return true;
+  const position = characterPosition(t, p);
+  return position.inParty || !!position.downtime;
+}
 /** Same approved clock, separate per-character allocations. Voyages consume no personal hours. */
 export function previewActivityWindow(
   t: Table,
@@ -121,11 +136,7 @@ export function previewActivityWindow(
       days,
       settings: state.settings,
       budgets: t.purses
-        .filter(
-          (p) =>
-            p.kind === "character" &&
-            !t.journal?.tradeEconomy?.exchanges.some((e) => e.purseId === p.id),
-        )
+        .filter((p) => tracksDowntime(t, p))
         .map((p) => {
           const away = characterPosition(t, p).downtime;
           const awayDays = away
@@ -259,10 +270,23 @@ export function applyDowntimeActivity(
         throw Error(`These lessons have ${Math.max(0, l.maxDays - taken.approved - taken.pending).toLocaleString(undefined, { maximumFractionDigits: 2 })} training days left.`);
       feeCopper = lessonFee(cmd.minutes, l.dayCopper, window.settings.trainingHoursPerDay);
     }
+    // An NPC outside the tracked roster (`tracksDowntime`) has no hours in an approved period
+    // until it first trains or teaches: it then receives the period's full hours, as every
+    // character did before 2026-12-04. A player's projection lacks other budgets, so only the
+    // authoritative table (or a device campaign) adds them.
+    if (!preview)
+      for (const p of [trainer, npc])
+        if (!window.budgets.some((b) => b.purseId === p.id))
+          window.budgets.push({
+            purseId: p.id,
+            totalMinutes: window.days * window.settings.hoursPerDay * 60,
+            committedMinutes: 0,
+          });
     for (const id of [trainer.id, npc.id])
       // The player's projection deliberately omits another character's resource
       // balance. Only the authoritative server validates that private balance.
-      if (!(preview && id === npc.id && !window.budgets.some((b) => b.purseId === id)))
+      // An untracked NPC (trainer or pupil) has no budget until the server adds one above.
+      if (!(preview && !window.budgets.some((b) => b.purseId === id)))
         if (downtimeRemaining(state, window.id, id, true) < cmd.minutes)
           throw Error(
             "Insufficient unallocated hours for the trainer or NPC in this downtime period.",

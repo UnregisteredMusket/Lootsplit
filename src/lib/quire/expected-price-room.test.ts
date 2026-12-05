@@ -196,7 +196,8 @@ test("expect is whole, non-negative copper with a bounded name; old commands wit
 
 test("older apps (protocol 33 and below) send no expect and keep today's behaviour", async () => {
   assert.equal(EXPECTED_PRICE_PROTOCOL, 34);
-  assert.equal(CURRENT_TABLETOP_PROTOCOL, EXPECTED_PRICE_PROTOCOL);
+  // Protocol 35 (downtime tracking) came later; current clients send expected prices.
+  assert.ok(CURRENT_TABLETOP_PROTOCOL >= EXPECTED_PRICE_PROTOCOL);
   const { dm, player } = await liveRoom();
   const host = (await roomState(dm)).table;
   await submitCommands({ ...dm, batchId: "reprice", commands: [reprice(host, 3000)] });

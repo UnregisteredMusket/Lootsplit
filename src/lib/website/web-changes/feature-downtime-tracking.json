@@ -1,0 +1,10 @@
+{
+  "title": "Downtime hours only for the party, plus NPCs you choose",
+  "summary": "Approving downtime used to give hours to every character and NPC in the campaign, so the Unallocated hours list filled up with NPCs who never use downtime. Now only characters and NPCs in the party get hours, and any other NPC you tick in its settings.",
+  "items": [
+    "NPC settings have a new Track downtime hours checkbox for NPCs outside the party.",
+    "An NPC who trains or teaches still can: it gets the period's hours when it first does.",
+    "Periods approved earlier keep their hours; the list hides NPCs who never used any."
+  ],
+  "audience": "dm"
+}

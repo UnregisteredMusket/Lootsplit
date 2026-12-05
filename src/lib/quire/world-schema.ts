@@ -201,6 +201,11 @@ export const npcSchema = z
     portrait: artworkSchema.optional(),
     /** NPC barter answers (docs/NPC-BARTER.md). Missing follows the campaign rules. */
     barter: npcBarterConfigSchema.optional(),
+    /**
+     * Track downtime hours for this NPC even outside the party (tabletop protocol 35). Party
+     * characters and party NPCs are always tracked; other NPCs only with this ticked.
+     */
+    downtimeTracked: z.boolean().optional(),
   })
   .strict();
 export const npcItemSchema = z

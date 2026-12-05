@@ -8,6 +8,7 @@ import {
 } from "@/lib/quire/downtime-activities-schema";
 import {
   downtimeRemaining,
+  tracksDowntime,
   trainingCounters,
   trainingKey,
   recipientTrainingCounters,
@@ -125,7 +126,16 @@ export function DowntimeActivities({
               </label>
               <div className="journal-entry downtime-budget">
                 <h3>Unallocated hours</h3>
-                {mine.map((p) => {
+                {/* Tracked characters, plus anyone who already spent hours in this period (an NPC
+                    trained before it left the party, or from a period approved before 2026-12-04). */}
+                {mine
+                  .filter(
+                    (p) =>
+                      tracksDowntime(t, p) ||
+                      downtimeRemaining(state, selectedWindow, p.id, true) <
+                        (period?.budgets.find((b) => b.purseId === p.id)?.totalMinutes ?? 0),
+                  )
+                  .map((p) => {
                   const budget = period?.budgets.find((b) => b.purseId === p.id);
                   const available = downtimeRemaining(state, selectedWindow, p.id, true);
                   const remaining = downtimeRemaining(state, selectedWindow, p.id);

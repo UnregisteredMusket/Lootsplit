@@ -13,6 +13,7 @@ import {
   previewActivityWindow,
 } from "./downtime-activities.ts";
 import { projectRecord } from "./session-records.ts";
+import { readWorld } from "./world-schema.ts";
 const dm: CloudSeat = { id: "dm", token: "", name: "DM", role: "dm", purseIds: [] };
 const player: CloudSeat = {
   id: "player",
@@ -356,4 +357,57 @@ test("late bookkeeping needs explicit historical DM confirmation while ownership
   t = act(t, { kind: "downtime-training-review", requestId: next.id, before: next, approve: true,
     historicalConfirmed: true, note: "Same location, equal-or-lower levels then, completed time confirmed." });
   assert.equal(downtimeRemaining(t.journal!.downtimeActivities!, r.windowId, "hero"), 0);
+});
+
+// Owner, 2026-12-04: downtime hours only for the party (and NPCs the DM ticks).
+function rosterFixture(): CloudTable {
+  const t = fixture();
+  t.purses.push(
+    { id: "townsfolk", name: "Abbot", kind: "character", control: "npc", nonParty: true, coins: fromCopper(0) },
+    { id: "squire", name: "Squire", kind: "character", control: "npc", nonParty: true, coins: fromCopper(0) },
+  );
+  t.journal!.market = {
+    ...(t.journal!.market as object),
+    locations: [{ id: "here", kind: "region", parentId: null, name: "Coast", description: "" }],
+    currentLocationId: null,
+  } as never;
+  t.journal!.world = readWorld(t.journal!.world);
+  t.journal!.world.npcs.push(
+    { id: "townsfolk", name: "Abbot", description: "", locationId: "here", visible: true, barterAllowed: false, controllerPurseId: null },
+    { id: "squire", name: "Squire", description: "", locationId: "here", visible: true, barterAllowed: false, controllerPurseId: null, downtimeTracked: true },
+  );
+  return t;
+}
+test("an approved period gives hours to party characters and NPCs and ticked NPCs only", () => {
+  const t = advance(rosterFixture());
+  const budgets = t.journal!.downtimeActivities!.windows.at(-1)!.budgets.map((b) => b.purseId).sort();
+  // Player characters (in or out of the party), the party NPC and the ticked NPC; not the abbot.
+  assert.deepEqual(budgets, ["hero", "npc", "other", "squire"]);
+  assert.equal(previewActivityWindow(rosterFixture(), 1).window.budgets.some((b) => b.purseId === "townsfolk"), false);
+});
+test("an untracked NPC still trains: it receives the period's hours when it first does", () => {
+  let t = advance(rosterFixture());
+  const windowId = t.journal!.downtimeActivities!.windows.at(-1)!.id;
+  assert.equal(downtimeRemaining(readDowntimeActivities(t.journal!.downtimeActivities), windowId, "townsfolk"), 0);
+  // Together with the party: move the abbot into the party for the lesson.
+  t.journal!.world!.characterPositions = [
+    ...(t.journal!.world!.characterPositions ?? []),
+    { purseId: "townsfolk", inParty: true, locationId: null, visible: true, sheetVisible: false },
+  ];
+  delete t.purses.find((p) => p.id === "townsfolk")!.nonParty;
+  t = act(t, {
+    kind: "downtime-training",
+    windowId,
+    trainerId: "hero",
+    npcId: "townsfolk",
+    category: "martial",
+    topic: "Drills",
+    description: "Sword drills",
+    minutes: 8 * 60,
+    className: "",
+  } as CommandInput);
+  const state = readDowntimeActivities(t.journal!.downtimeActivities);
+  const budget = state.windows.at(-1)!.budgets.find((b) => b.purseId === "townsfolk")!;
+  assert.equal(budget.totalMinutes, state.windows.at(-1)!.budgets.find((b) => b.purseId === "hero")!.totalMinutes);
+  assert.equal(downtimeRemaining(state, windowId, "townsfolk", true), budget.totalMinutes - 8 * 60);
 });

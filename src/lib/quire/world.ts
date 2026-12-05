@@ -698,12 +698,17 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
       !!cmd.before.services &&
       !cmd.before.services.some((k) => wave2.includes(k)) &&
       !(cmd.npc.services ?? []).some((k) => wave2.includes(k));
-    const compared =
+    // Clients before tabletop protocol 35 never see "Track downtime hours": compare without it
+    // and keep the stored choice when both sides omit it.
+    const untracked = cmd.before.downtimeTracked === undefined && cmd.npc.downtimeTracked === undefined;
+    const servicesCompared =
       legacy && current
         ? { ...current, services: undefined }
         : wave1Client && current
           ? { ...current, services: current.services!.filter((k) => !wave2.includes(k)) }
           : current;
+    const compared =
+      untracked && servicesCompared ? { ...servicesCompared, downtimeTracked: undefined } : servicesCompared;
     if (!same(compared, cmd.before) || cmd.before.id !== cmd.npc.id)
       throw Error("NPC configuration changed. Reload before saving.");
     Object.assign(
@@ -714,6 +719,7 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
         : wave1Client
           ? { services: serviceKinds.filter((k) => (cmd.npc.services ?? []).includes(k) || wave2.includes(k)) }
           : {},
+      untracked && current?.downtimeTracked !== undefined ? { downtimeTracked: current.downtimeTracked } : {},
     );
     const p = t.purses.find((p) => p.id === cmd.npc.id)!;
     if (
