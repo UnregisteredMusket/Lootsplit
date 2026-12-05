@@ -588,10 +588,10 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpe
           </Field>
           <Switch checked={!!draft.main} onChange={(main) => set({ main: main || undefined })} label="Main quest" hint="Listed first for everyone who can see it." />
           <div className="quest-type-arc">
-            <Field label="Type" hint="Your own label: Side quest, Heroic Feat, Raid…">
+            <Field label="Type" hint="Your own label: Side quest, Heroic Feat, Raid… Players who know the quest see it.">
               <TextInput value={draft.category ?? ""} maxLength={40} list="quest-categories" onChange={(e) => set({ category: e.target.value })} />
             </Field>
-            <Field label="Arc or chapter" hint="The connections view lays arcs out in order.">
+            <Field label="Arc or chapter" hint="The connections view lays arcs out in order. Players who know the quest see it.">
               <TextInput value={draft.arc ?? ""} maxLength={60} list="quest-arcs" onChange={(e) => set({ arc: e.target.value })} />
             </Field>
             <datalist id="quest-categories">

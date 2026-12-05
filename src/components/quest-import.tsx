@@ -188,7 +188,7 @@ export function QuestImport({ onImported }: { onImported?: () => void }) {
                     )}
                   </fieldset>
                 ))}
-                <p className="quest-muted">Columns left as DM notes are copied into each quest's DM notes. Nothing is shown to players until you reveal a quest.</p>
+                <p className="quest-muted">Columns left as DM notes are copied into each quest's DM notes. Nothing is shown to players until you reveal a quest; then they see its name, type and arc.</p>
               </details>
               <p role="status">
                 {commands.length} of {planned.length} rows ticked · {links} connections

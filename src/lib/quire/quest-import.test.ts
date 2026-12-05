@@ -83,10 +83,12 @@ test("commands make DM-only drafts with stable IDs; links to rows left out are d
   const planned = planQuests(rows, { importId: "i2", existing: [{ id: "old", title: "Old Road" }], npcs: [] });
   const chosen = planned.filter((p) => !p.duplicateOf && p.row.title !== "The Unlit Lamp");
   const commands = importCommands(chosen, new Set(chosen.map((p) => p.id)));
-  assert.deepEqual(commands.map((c) => c.id), ["qimport-i2-1", "qimport-i2-2"]);
+  assert.ok(commands.every((c) => /^quest-[0-9a-f]{16}$/.test(c.id)), "IDs say nothing about row order");
+  assert.equal(new Set(commands.map((c) => c.id)).size, 2);
+  assert.deepEqual(planQuests(rows, { importId: "i2", existing: [], npcs: [] }).map((p) => p.id), planned.map((p) => p.id), "stable for a retry");
   assert.ok(commands.every((c) => c.kind === "quest-save" && c.questId === null && c.revision === null));
   assert.deepEqual(commands[0]!.quest.after, [], "The Unlit Lamp wasn't imported");
-  assert.deepEqual(commands[1]!.quest.after, [{ questId: "qimport-i2-1", note: "May lead to Smugglers’ Crate" }]);
+  assert.deepEqual(commands[1]!.quest.after, [{ questId: commands[0]!.id, note: "May lead to Smugglers’ Crate" }]);
   assert.equal(commands[1]!.quest.summary, "", "nothing is shown to players by default");
   assert.match(commands[0]!.quest.dmNotes!, /^ID: BL-02\n/);
   assert.equal(commands[1]!.quest.dmNotes!.split("\n")[0], "Quest giver: Customs House", "an unmatched giver is kept in DM notes");

@@ -334,7 +334,10 @@ export function planQuests(
   rows: ImportRow[],
   context: { importId: string; existing: { id: string; title: string }[]; npcs: { id: string; name: string }[] },
 ): PlannedQuest[] {
-  const planned: PlannedQuest[] = rows.map((row, i) => ({ row, id: `qimport-${context.importId}-${i}`, after: [] }));
+  // Each quest's ID is a hash of the random import ID and the row: fixed for this review (so a retry
+  // never makes a quest twice) but unrelated between rows, so players who see some imported quests
+  // can't count or place the ones still hidden.
+  const planned: PlannedQuest[] = rows.map((row) => ({ row, id: `quest-${hashId(`${context.importId}|${row.key}`)}`, after: [] }));
   const byTitle = new Map<string, string>();
   for (const q of context.existing) if (!byTitle.has(fold(q.title).trim())) byTitle.set(fold(q.title).trim(), q.id);
   for (const p of planned) {
@@ -365,6 +368,18 @@ export function planQuests(
       }
   }
   return planned;
+}
+
+/** 64 bits of FNV-1a (two lanes), as hex. */
+function hashId(text: string) {
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ text.length;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193) >>> 0;
+    b = Math.imul(b ^ c ^ (a >>> 7), 0x5bd1e995) >>> 0;
+  }
+  return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
 }
 
 /** DM notes for an imported quest: the row's other columns, then the giver when no NPC matched. */
