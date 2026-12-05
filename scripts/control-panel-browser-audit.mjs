@@ -51,6 +51,7 @@ try {
     "Encounters",
     "Party",
     "Market",
+    "Quests",
     "Library",
     "Maps",
   ]);
@@ -374,6 +375,7 @@ try {
     "Party & inventory",
     "Campaign",
     "Market",
+    "Quests",
     "Library",
     "Maps",
   ]);
