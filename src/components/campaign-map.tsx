@@ -43,6 +43,7 @@ import { loadHandouts, type Handout } from "@/lib/quire/handouts";
 import { subscribeWorkspaceChanges } from "@/lib/quire/workspace-events";
 import { activeCampaignId } from "@/lib/quire/campaign-context";
 import { GridEditor, PartyPlacement, CombatControls } from "./map-tile-controls";
+import { DungeonGeneratorPanel } from "./dungeon-generator-panel";
 import { mapType, partyEnvironment, tilePoint, routePosition } from "@/lib/quire/map-tiles";
 import { canonicalJson } from "@/lib/quire/canonical-json";
 import { characterLocation, characterVisible } from "@/lib/quire/character-position";
@@ -398,6 +399,7 @@ function CampaignMapWorkspace({ viewScope }: { viewScope: { key: string; ephemer
   const [remembered] = useState(() =>
     readMapView(viewScope.key, mapViewStorage(viewScope.ephemeral)),
   );
+  const [generatingDungeon, setGeneratingDungeon] = useState(false);
   const [selected, setSelected] = useState(""),
     [editing, setEditing] = useState<CampaignMap | null | undefined>(),
     [placement, setPlacement] = useState<
@@ -887,6 +889,9 @@ function CampaignMapWorkspace({ viewScope }: { viewScope: { key: string; ephemer
         {dm && (
           <>
             <Button onClick={() => setEditing(null)}>Import map</Button>
+            <Button variant="secondary" onClick={() => setGeneratingDungeon(true)}>
+              Generate a dungeon
+            </Button>
             {map && <Button onClick={() => setEditing(map)}>Edit map & anchors</Button>}
           </>
         )}
@@ -1565,6 +1570,17 @@ function CampaignMapWorkspace({ viewScope }: { viewScope: { key: string; ephemer
             ) : undefined
           }
         />
+      )}
+      {generatingDungeon && dm && (
+        <MapFrame editor onClose={() => setGeneratingDungeon(false)}>
+          <DungeonGeneratorPanel
+            table={t}
+            onCreated={(id) => {
+              setGeneratingDungeon(false);
+              setSelected(id);
+            }}
+          />
+        </MapFrame>
       )}
       {editing !== undefined && dm && (
         <MapEditor

@@ -13,6 +13,20 @@ export type Resource = {
 
 export const resources: Resource[] = [
   {
+    name: "The Lazy GM's Resource Document (Sly Flourish)",
+    description:
+      "Journal → Prepare a session follows the eight prep steps of \"Return of the Lazy Dungeon Master\" by Michael E. Shea (Sly Flourish), as released in the Lazy GM's Resource Document. Only the step names and their order are used; every suggestion table is Lootsplitter's own.",
+    license: "CC BY 4.0.",
+    links: [{ label: "Lazy GM's Resource Document", url: "https://slyflourish.com/lazy_gm_resource_document.html" }],
+  },
+  {
+    name: "Quest structure: Doran and Parberry, \"A Prototype Quest Generator\"",
+    kind: "reference",
+    description:
+      "Quests → Generate a quest follows the structure Jonathon Doran and Ian Parberry found in RPG quests (a giver's motivation picks a strategy, which expands into actions; PCG 2011). Nothing is copied: the strategies, titles and wording are Lootsplitter's own.",
+    links: [{ label: "Paper (PDF)", url: "https://ianparberry.com/pubs/pcg2011.pdf" }],
+  },
+  {
     name: "3D dice: dice-box-threejs, three.js and cannon-es",
     description:
       "The 3D dice thrown for character rolls use @3d-dice/dice-box-threejs by Frank Ali (based on Major's 3D Dice by MajorVictory, itself based on Teall's online 3D dice roller), rendered with three.js and simulated with cannon-es. Dice are forced to land on the result Lootsplitter already recorded. Only the code is used: the dice colours are Lootsplitter's own, and no third-party textures or sounds are bundled.",

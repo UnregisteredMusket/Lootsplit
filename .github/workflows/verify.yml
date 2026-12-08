@@ -491,6 +491,12 @@ jobs:
       - name: dev-quest-generator
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-quest-generator 240 node scripts/quest-generator-browser-audit.mjs
+      - name: dev-dungeon-generator
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-dungeon-generator 240 node scripts/dungeon-generator-browser-audit.mjs
+      - name: dev-session-prep
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-session-prep 240 node scripts/session-prep-browser-audit.mjs
       - name: dev-session-journal-import
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-session-journal-import 240 node scripts/session-journal-import-browser-audit.mjs
