@@ -176,17 +176,26 @@ export function LibraryRecordsSection({
             {matching.length} matching entries
           </p>
           <div className="library-record-list">
-            {matching.slice(currentPage * PAGE, (currentPage + 1) * PAGE).map((r) => {
+            {matching.slice(currentPage * PAGE, (currentPage + 1) * PAGE).map((r, i) => {
               const where = place(r);
               const summary = recordSummary(r, 140);
               return (
-                <AppLink href={libraryEntryHref(r.key)} key={r.key} aria-current={r.key === recordKey ? "true" : undefined}>
+                <AppLink
+                  href={libraryEntryHref(r.key)}
+                  key={r.key}
+                  aria-current={r.key === recordKey ? "true" : undefined}
+                  // The name and type name the link; the place and summary describe it.
+                  aria-label={`${r.name} ${r.kind}`}
+                  aria-describedby={where || summary ? `library-row-${i}` : undefined}
+                >
                   <span>
                     <strong>{r.name}</strong>
-                    <small>
-                      <span className={cn("library-web-dot", kindTone(r.kind))} aria-hidden="true" /> {[r.kind, where].filter(Boolean).join(" · ")}
-                    </small>
-                    {summary ? <small className="library-record-summary">{summary}</small> : null}
+                    <span id={`library-row-${i}`}>
+                      <small>
+                        <span className={cn("library-web-dot", kindTone(r.kind))} aria-hidden="true" /> {[r.kind, where].filter(Boolean).join(" · ")}
+                      </small>
+                      {summary ? <small className="library-record-summary">{summary}</small> : null}
+                    </span>
                   </span>
                   <span aria-hidden="true">›</span>
                 </AppLink>

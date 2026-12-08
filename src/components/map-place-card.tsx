@@ -332,9 +332,9 @@ export function MapPlaceCard({
 function PlaceSummary({ record, entry, compact = false }: { record: MapRecord; entry?: LibraryRecord; compact?: boolean }) {
   const text = entry ? recordSummary(entry, compact ? 140 : 220) : recordSummary({ description: record.description ?? "" }, compact ? 140 : 220);
   const details = (entry?.fields ?? []).filter(([label, value]) => value && !["Location", "Visibility", "Party"].includes(label)).slice(0, compact ? 0 : 2);
-  if (!text && !details.length && !record.href) return null;
+  if (!text && !details.length && (compact || !record.href)) return null;
   return (
-    <div className="map-place-summary" aria-label={`Summary of ${record.label}`}>
+    <div className={compact ? "map-place-summary compact" : "map-place-summary"} aria-label={`Summary of ${record.label}`}>
       {text ? <p>{text}</p> : !compact && entry ? <p className="map-place-summary-empty">No description yet.</p> : null}
       {details.length > 0 && (
         <dl>
@@ -346,7 +346,8 @@ function PlaceSummary({ record, entry, compact = false }: { record: MapRecord; e
           ))}
         </dl>
       )}
-      {record.href && (
+      {/* In a list of several, the name above already opens the entry. */}
+      {record.href && !compact && (
         <AppLink className="settings-link" href={record.href}>
           See more in the Library →
         </AppLink>
