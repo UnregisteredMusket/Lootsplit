@@ -4,6 +4,7 @@ import { expandTabletopHistory, tabletopHasFogDiffs } from "./fog-history.ts";
 import { canonicalJson } from "./canonical-json.ts";
 import { placeFromBox, tokenBox, tokenFootprint } from "./tabletop-geometry.ts";
 import { hasItemDetails } from "./item-details.ts";
+import { QUEST_TEXT_BEFORE_38, shortenQuestText } from "./quests-schema.ts";
 
 /**
  * The current tabletop table shape; 3 added compact fog history, continued brush strokes, fog
@@ -284,8 +285,18 @@ export const NPC_LIFECYCLE_PROTOCOL = 36;
  * asks them to finish on the updated website.
  */
 export const NPC_NOTES_PROTOCOL = 37;
+/**
+ * Protocol 38 (2026-12-08, quest import fidelity; owner): a quest's objective text may run to
+ * 500 characters, its promised reward to 1,000 and its DM notes to 8,000, and a quest may name up
+ * to five more quest-givers (`otherGiverNpcIds`). Older clients parse quests strictly with the old
+ * limits, so protocols 0-37 receive the text shortened the same way every time (`shortenQuestText`)
+ * and quests without other givers; their quest saves send that shortened text back, which the
+ * server recognises and keeps the full text for (quests.ts `keepFullText`), and leave the other
+ * givers out, which keeps the stored list.
+ */
+export const QUEST_TEXT_PROTOCOL = 38;
 /** The protocol current clients declare. */
-export const CURRENT_TABLETOP_PROTOCOL = NPC_NOTES_PROTOCOL;
+export const CURRENT_TABLETOP_PROTOCOL = QUEST_TEXT_PROTOCOL;
 const LIFECYCLE_FIELDS = ["tags", "deceased", "heirPurseId"] as const;
 const NOTES_FIELDS = ["dmNotes"] as const;
 const fieldsText = (fields: readonly string[]) => {
@@ -354,6 +365,73 @@ export function hasNpcNotes(table: CloudTable): boolean {
 /** The table as protocols 0-36 read it: NPCs without DM notes. */
 export function notesFreeTable(table: CloudTable): CloudTable {
   return npcFieldsFree(table, NOTES_FIELDS);
+}
+type RawQuest = Record<string, unknown> & { objectives?: Array<Record<string, unknown>> };
+const OLD_TEXT = QUEST_TEXT_BEFORE_38;
+const longer = (v: unknown, max: number) => typeof v === "string" && v.length > max;
+function questNeedsOldView(q: RawQuest | null | undefined): boolean {
+  if (!q || typeof q !== "object") return false;
+  return (
+    q.otherGiverNpcIds !== undefined ||
+    longer(q.rewardText, OLD_TEXT.reward) ||
+    longer(q.dmNotes, OLD_TEXT.dmNotes) ||
+    (Array.isArray(q.objectives) && q.objectives.some((o) => longer(o?.text, OLD_TEXT.objective)))
+  );
+}
+function oldQuest(q: RawQuest): RawQuest {
+  if (!questNeedsOldView(q)) return q;
+  const plain: RawQuest = { ...q };
+  delete plain.otherGiverNpcIds;
+  if (longer(plain.rewardText, OLD_TEXT.reward)) plain.rewardText = shortenQuestText(plain.rewardText as string, OLD_TEXT.reward);
+  if (longer(plain.dmNotes, OLD_TEXT.dmNotes)) plain.dmNotes = shortenQuestText(plain.dmNotes as string, OLD_TEXT.dmNotes);
+  if (Array.isArray(plain.objectives))
+    plain.objectives = plain.objectives.map((o) =>
+      longer(o?.text, OLD_TEXT.objective) ? { ...o, text: shortenQuestText(o.text as string, OLD_TEXT.objective) } : o,
+    );
+  return plain;
+}
+const rawQuests = (table: CloudTable) =>
+  (table.journal as { quests?: { quests?: RawQuest[] } } | undefined)?.quests?.quests;
+const questText = (text: string) =>
+  text.includes('"otherGiverNpcIds"') || (text.includes('"quests"') && text.length > OLD_TEXT.objective);
+/** Whether a table (or a stored backup body) holds quest text or givers protocols 0-37 can't read. */
+export function hasLongQuestText(table: CloudTable): boolean {
+  const quests = rawQuests(table);
+  if (Array.isArray(quests) && quests.some((q) => questNeedsOldView(q))) return true;
+  return !!table.journal?.reports?.some((r) => {
+    if (!questText(r.snapshot ?? "")) return false;
+    try {
+      return hasLongQuestText(JSON.parse(r.snapshot));
+    } catch {
+      return false;
+    }
+  });
+}
+/** The table as protocols 0-37 read it: quest text shortened, no other quest-givers. */
+export function questTextFreeTable(table: CloudTable): CloudTable {
+  if (!hasLongQuestText(table)) return table;
+  const quests = rawQuests(table);
+  const reports = table.journal?.reports?.map((report) => {
+    if (!questText(report.snapshot ?? "")) return report;
+    try {
+      const parsed = JSON.parse(report.snapshot);
+      if (!hasLongQuestText(parsed)) return report;
+      return { ...report, snapshot: JSON.stringify(questTextFreeTable(parsed)) };
+    } catch {
+      return report; // Preserve existing unreadable-archive evidence for the recovery reader.
+    }
+  });
+  const journal = table.journal as Record<string, unknown> & { quests?: Record<string, unknown> };
+  return {
+    ...table,
+    journal: {
+      ...table.journal!,
+      ...(Array.isArray(quests) && quests.some((q) => questNeedsOldView(q))
+        ? { quests: { ...journal.quests, quests: quests.map((q) => oldQuest(q)) } }
+        : {}),
+      ...(reports ? { reports } : {}),
+    },
+  } as CloudTable;
 }
 const trackingText = (text: string) => text.includes('"downtimeTracked"');
 /** Whether a table (or a stored backup body) holds an NPC's "Track downtime hours" choice. */
@@ -1433,6 +1511,8 @@ export function upgradeOldClientCommands<C extends { kind: string }>(
   return result;
 }
 export function tableForProtocol(table: CloudTable, protocol = 0): CloudTable {
+  if (protocol >= QUEST_TEXT_PROTOCOL) return table;
+  table = questTextFreeTable(table);
   if (protocol >= NPC_NOTES_PROTOCOL) return table;
   table = notesFreeTable(table);
   if (protocol >= NPC_LIFECYCLE_PROTOCOL) return table;
@@ -1534,11 +1614,12 @@ export function tabletopResponse<T extends { table: CloudTable; draft: string }>
   value: T,
   protocol?: number,
 ): T {
-  if (protocol && protocol >= NPC_NOTES_PROTOCOL) return withImageReferences(value);
-  // Protocols 0-36 read NPCs without DM notes; 0-35 also without tags, Deceased or heir; 0-34
+  if (protocol && protocol >= QUEST_TEXT_PROTOCOL) return withImageReferences(value);
+  // Protocols 0-37 read quests with the old text limits and no other givers; 0-36 NPCs without DM notes; 0-35 also without tags, Deceased or heir; 0-34
   // also without "Track downtime hours". Copy every property descriptor: the response carries a
   // non-enumerable image map (cloud.server.ts) that a spread would drop.
-  const notes = notesFreeTable(value.table);
+  const quests = questTextFreeTable(value.table);
+  const notes = protocol && protocol >= NPC_NOTES_PROTOCOL ? quests : notesFreeTable(quests);
   const lifecycle = protocol && protocol >= NPC_LIFECYCLE_PROTOCOL ? notes : lifecycleFreeTable(notes);
   const tracked = protocol && protocol >= DOWNTIME_TRACKING_PROTOCOL ? lifecycle : trackingFreeTable(lifecycle);
   if (tracked !== value.table) {
@@ -1555,6 +1636,7 @@ export function tabletopResponse<T extends { table: CloudTable; draft: string }>
       if (c.kind === "quest-delete-drafts") return true;
       // Deleting journal entries (2026-12-08): no released app parses the kind.
       if (c.kind === "journal-delete") return true;
+      if (protocol && protocol >= NPC_NOTES_PROTOCOL) return false;
       // Protocol 37: an NPC's DM notes.
       if ((c.kind === "npc-save" || c.kind === "npc-create") && [c.npc, c.before].some((n) => hasNotes(n)))
         return true;

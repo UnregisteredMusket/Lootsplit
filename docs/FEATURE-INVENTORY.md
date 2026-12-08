@@ -1,3 +1,11 @@
+# Quest import fidelity — December 8, 2026 (owner: "Ensure Lootsplitter can import this document in its entirety utilizing the quest feature")
+
+- Import quests (`quest-import.ts`, `quest-import.tsx`) maps every column: new roles Objectives (one per line, numbering stripped, "Optional:" → optional, hidden by default with a review switch), Promised reward, Where (places matched by name into `locationIds`, text kept in DM notes), Status (Completed/Failed → `quest-close` after the draft; others in notes) and Actual outcome (closing chronicle line). Every other column goes to DM notes ("None" kept); nothing in a row is dropped.
+- Giver cells naming several people are split; a short name that is part of one longer name in the list defaults to "Same person as"; the first giver is `giverNpcId`, the rest `otherGiverNpcIds`.
+- Repeated titles in a file merge into the fullest row (the others' differing text added to its DM notes); a title already in the campaign updates that quest (`mergedDraft`, revision-checked `quest-save`, then `quest-close` if needed); re-importing the same file changes nothing.
+- Tabletop protocol 38: quest objective text ≤ 500, reward ≤ 1000, DM notes ≤ 8000, `Quest.otherGiverNpcIds` (≤ 5, players see readable NPCs only, removed when an NPC is deleted). Protocols 0-37 get text shortened deterministically and no other givers (`questTextFreeTable`, also in backups); their saves of the shortened text keep the full text (`keepFullText`) and leave the other givers as stored. Quest editor: Also given by; NPC pages and Quests here include co-givers; players' quest view lists each known giver with Talk.
+- Tests `quest-import.test.ts`, `quests.test.ts` (protocol 38, other givers); audit `scripts/quest-import-browser-audit.mjs` extended.
+
 # Dungeon generator and Prepare a session — December 8, 2026 (owner: generators, no AI)
 
 - Maps → map settings → Generate a dungeon (`dungeon-generator.ts`, `dungeon-generator-panel.tsx`): seeded rooms-and-corridors or cellular-automata caves (16-80 squares a side, 2-30 key areas), drawn to a WebP/PNG within the 500 KB artwork limit, saved by `map-save` as a hidden Dungeon map with a 5-ft grid and DM-only key markers.

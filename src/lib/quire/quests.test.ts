@@ -566,3 +566,71 @@ test("creating a hidden NPC tells only players who can see it", () => {
   assert.equal(seen.includes("giver-abc-event"), false, "the creation line is not sent to players");
   assert.equal(seen.includes("npc-secret"), false);
 });
+
+test("protocol 38: long quest text and other givers; older apps read it shortened and their saves keep it whole", async () => {
+  const { tableForProtocol, tabletopResponse } = await import("./tabletop-protocol.ts");
+  const { QUEST_TEXT_BEFORE_38, shortenQuestText } = await import("./quests-schema.ts");
+  const longStep = `Search every stall in the night market, ${"then ask again ".repeat(20)}`.trim();
+  const reward = `Forty gold and a favour. ${"Hollin also offers a ride to the coast. ".repeat(10)}`.trim();
+  const notes = "x".repeat(6000);
+  let t = run(campaign(), {
+    id: "q1",
+    kind: "quest-save",
+    questId: null,
+    revision: null,
+    quest: draft({ areas: [], objectives: [{ id: "o-long", text: longStep }], rewardText: reward, dmNotes: notes, otherGiverNpcIds: ["spy"] }),
+  });
+  const stored = questsOf(t)[0]!;
+  assert.equal(stored.objectives[0]!.text, longStep);
+  assert.equal(stored.rewardText, reward);
+  assert.deepEqual(stored.otherGiverNpcIds, ["spy"]);
+  // Protocol 37 reads the old limits, the same way every time, and no other givers.
+  for (const old of [tableForProtocol(t, 37), tabletopResponse({ table: t, draft: "[]" }, 37).table]) {
+    const q = questsOf(old)[0]!;
+    assert.equal(q.objectives[0]!.text, shortenQuestText(longStep, QUEST_TEXT_BEFORE_38.objective));
+    assert.equal(q.rewardText!.length, QUEST_TEXT_BEFORE_38.reward);
+    assert.equal(q.dmNotes!.length, QUEST_TEXT_BEFORE_38.dmNotes);
+    assert.equal(q.otherGiverNpcIds, undefined);
+  }
+  assert.equal(tableForProtocol(t, 38), t, "current apps read it unchanged");
+  // An older app's save sends the shortened text back and no other givers: everything is kept.
+  const oldQuest = questsOf(tableForProtocol(t, 37))[0]!;
+  const { otherGiverNpcIds: _drop, ...oldDraft } = draft({
+    title: "Hollin's Missing Mare (renamed)",
+    areas: [],
+    objectives: [{ id: "o-long", text: oldQuest.objectives[0]!.text }],
+    rewardText: oldQuest.rewardText,
+    dmNotes: oldQuest.dmNotes,
+  });
+  t = run(t, { id: "s-old", kind: "quest-save", questId: "q1", revision: rev(t), quest: oldDraft });
+  const after = questsOf(t)[0]!;
+  assert.equal(after.title, "Hollin's Missing Mare (renamed)");
+  assert.equal(after.objectives[0]!.text, longStep);
+  assert.equal(after.rewardText, reward);
+  assert.equal(after.dmNotes, notes);
+  assert.deepEqual(after.otherGiverNpcIds, ["spy"]);
+  // A real edit from an older app (text that isn't the shortened copy) is saved as written.
+  t = run(t, { id: "s-old2", kind: "quest-save", questId: "q1", revision: rev(t), quest: { ...oldDraft, rewardText: "Ten gold." } });
+  assert.equal(questsOf(t)[0]!.rewardText, "Ten gold.");
+});
+
+test("other quest givers: checked, cleared, shown only when the player can read them, dropped with the NPC", () => {
+  let t = run(campaign(), { id: "q1", kind: "quest-save", questId: null, revision: null, quest: draft({ otherGiverNpcIds: ["spy"] }) });
+  for (const others of [["nobody"], ["hollin"], ["spy", "spy"]])
+    assert.throws(() => run(t, { id: `bad-${others.join()}`, kind: "quest-save", questId: "q1", revision: rev(t), quest: draft({ otherGiverNpcIds: others }) }));
+  t = run(t, { id: "r1", kind: "quest-reveal", questId: "q1", revision: rev(t), audience: { kind: "party" }, message: false });
+  // The Spy is hidden: players never learn they give the quest.
+  const projected = projectRecord(t, player("aria"));
+  assert.equal(questsOf(projected)[0]!.otherGiverNpcIds, undefined);
+  assert.equal(JSON.stringify(projected).includes("The Spy"), false);
+  // An empty list clears them; leaving the field out keeps them.
+  t = run(t, { id: "s1", kind: "quest-save", questId: "q1", revision: rev(t), quest: draft({ otherGiverNpcIds: [] }) });
+  assert.equal(questsOf(t)[0]!.otherGiverNpcIds, undefined);
+  t = run(t, { id: "s2", kind: "quest-save", questId: "q1", revision: rev(t), quest: draft({ otherGiverNpcIds: ["spy"] }) });
+  t = run(t, { id: "s3", kind: "quest-save", questId: "q1", revision: rev(t), quest: draft() });
+  assert.deepEqual(questsOf(t)[0]!.otherGiverNpcIds, ["spy"]);
+  // An older app making the kept other giver the giver names them once.
+  t = run(t, { id: "s4", kind: "quest-save", questId: "q1", revision: rev(t), quest: draft({ giverNpcId: "spy" }) });
+  assert.equal(questsOf(t)[0]!.giverNpcId, "spy");
+  assert.equal(questsOf(t)[0]!.otherGiverNpcIds, undefined);
+});

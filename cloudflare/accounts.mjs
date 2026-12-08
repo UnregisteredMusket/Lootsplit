@@ -31,7 +31,7 @@ import {
   roomVersionSql,
   roomWriteStatements,
 } from "./room-storage.mjs";
-import { CURRENT_TABLETOP_PROTOCOL, DOWNTIME_TRACKING_PROTOCOL, hasDowntimeTracking, trackingFreeTable, NPC_LIFECYCLE_PROTOCOL, hasNpcLifecycle, lifecycleFreeTable, NPC_NOTES_PROTOCOL, hasNpcNotes, notesFreeTable, MOVE_APPROVAL_PROTOCOL, hasMoveRequests, ZONES_PROTOCOL, hasZones, FOLLOW_VIEW_PROTOCOL, hasFollowView, GROUP_COMMANDS_PROTOCOL, hasPartyFormation, FOOTPRINT_PROTOCOL, GRID_MODE_PROTOCOL, PLAYER_MOVEMENT_PROTOCOL, hasFootprintTokens, hasHiddenGrids, hasMovementSettings, hasJourneys, hasMapScales, hasNpcServices, hasPartyGroups, hasPlacementStyles, hasWave2Services, tableForProtocol } from "../src/lib/quire/tabletop-protocol.ts";
+import { CURRENT_TABLETOP_PROTOCOL, DOWNTIME_TRACKING_PROTOCOL, hasDowntimeTracking, trackingFreeTable, NPC_LIFECYCLE_PROTOCOL, hasNpcLifecycle, lifecycleFreeTable, NPC_NOTES_PROTOCOL, hasNpcNotes, notesFreeTable, QUEST_TEXT_PROTOCOL, hasLongQuestText, questTextFreeTable, MOVE_APPROVAL_PROTOCOL, hasMoveRequests, ZONES_PROTOCOL, hasZones, FOLLOW_VIEW_PROTOCOL, hasFollowView, GROUP_COMMANDS_PROTOCOL, hasPartyFormation, FOOTPRINT_PROTOCOL, GRID_MODE_PROTOCOL, PLAYER_MOVEMENT_PROTOCOL, hasFootprintTokens, hasHiddenGrids, hasMovementSettings, hasJourneys, hasMapScales, hasNpcServices, hasPartyGroups, hasPlacementStyles, hasWave2Services, tableForProtocol } from "../src/lib/quire/tabletop-protocol.ts";
 
 /** Tabletop protocol the account client declared: 0 (none) to 9 (current; 4 adds nothing here,
  * 5 adds placement pin styles, 6 map scale bars, 7 journeys, 8 NPC service lists, 9 services
@@ -963,7 +963,10 @@ export async function readLibraryBackup(db, userId, body, protocol = CURRENT_TAB
   // backup without it rather than a refusal; the stored backup keeps it.
   // Protocols 0-35 can't read an NPC's tags, Deceased or heir (protocol 36): likewise stripped.
   // Protocols 0-36 can't read an NPC's DM notes (protocol 37): likewise stripped.
-  const noted = protocol < NPC_NOTES_PROTOCOL && hasNpcNotes(stored) ? notesFreeTable(stored) : stored;
+  // Protocols 0-37 can't read long quest text or other quest-givers (protocol 38): shortened and
+  // stripped the same way a room read does.
+  const quested = protocol < QUEST_TEXT_PROTOCOL && hasLongQuestText(stored) ? questTextFreeTable(stored) : stored;
+  const noted = protocol < NPC_NOTES_PROTOCOL && hasNpcNotes(quested) ? notesFreeTable(quested) : quested;
   const lifecycle =
     protocol < NPC_LIFECYCLE_PROTOCOL && hasNpcLifecycle(noted) ? lifecycleFreeTable(noted) : noted;
   const readable =

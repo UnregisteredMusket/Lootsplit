@@ -8,7 +8,14 @@ import {
   giverNames,
   guessRole,
   importNotes,
+  matchPlaces,
+  mergedDraft,
   newGiverId,
+  parseObjectives,
+  rowDraft,
+  splitGivers,
+  updateCommands,
+  usedGiverKeys,
   suggestGiver,
   type GiverChoice,
   importCommands,
@@ -20,7 +27,7 @@ import {
   rowsFrom,
 } from "./quest-import.ts";
 import { questChain, questConnections, questWeb } from "./quest-connections.ts";
-import type { Quest } from "./quests-schema.ts";
+import { questDraftSchema, type Quest } from "./quests-schema.ts";
 
 const csv = [
   "Brass Lantern Company quest index,,,,,,",
@@ -39,7 +46,13 @@ test("columns are recognised from their headings", () => {
   assert.equal(guessRole("Type"), "category");
   assert.equal(guessRole("Prerequisite / trigger"), "after");
   assert.equal(guessRole("Outcome / follow-up (reference)"), "leadsTo");
-  assert.equal(guessRole("Actual outcome"), "notes");
+  assert.equal(guessRole("Actual outcome"), "outcome");
+  assert.equal(guessRole("Objectives / steps"), "objectives");
+  assert.equal(guessRole("Objective (DM summary)"), "notes", "a DM summary is notes, not objectives");
+  assert.equal(guessRole("DM synopsis (DM only)"), "notes");
+  assert.equal(guessRole("Promised reward"), "reward");
+  assert.equal(guessRole("Location (Where)"), "location");
+  assert.equal(guessRole("Status"), "status");
   assert.equal(guessRole("Book page"), "notes");
   assert.equal(guessRole("Season"), "arc");
 });
@@ -53,9 +66,9 @@ test("a CSV becomes rows with type, giver, notes and connection text; the title 
   assert.equal(rows[0]!.category, "Quest");
   assert.equal(rows[0]!.arc, "", "one sheet: no arc from the sheet name");
   assert.equal(rows[1]!.giver, "", "— is empty");
-  assert.equal(rows[0]!.notes, "ID: BL-01\nOutcome / follow-up: Lamp Relit → The Canal Ghost");
+  assert.equal(rows[0]!.notes, "ID: BL-01\nPrerequisite / trigger: None\nOutcome / follow-up: Lamp Relit → The Canal Ghost");
   assert.doesNotMatch(rows[0]!.notes, /Not started/);
-  assert.match(rows[2]!.notes, /Status: Completed/);
+  assert.equal(rows[2]!.status, "Completed");
   assert.match(rows[1]!.notes, /Prerequisite \/ trigger: The Unlit Lamp completed; week 3/);
 });
 
@@ -89,7 +102,10 @@ test("commands make DM-only drafts with stable IDs; links to rows left out are d
   const rows = rowsFrom(tables, planColumns(tables));
   const planned = planQuests(rows, { importId: "i2", existing: [{ id: "old", title: "Old Road" }], npcs: [] });
   const chosen = planned.filter((p) => !p.duplicateOf && p.row.title !== "The Unlit Lamp");
-  const commands = importCommands(chosen, new Set(chosen.map((p) => p.id)));
+  const all = importCommands(chosen, new Set(chosen.map((p) => p.id)));
+  // Smugglers' Crate is Completed: its draft is closed straight after it is made.
+  assert.deepEqual(all.filter((c) => c.kind === "quest-close").map((c) => [c.questId, c.status, c.revision]), [[chosen[1]!.id, "completed", 0]]);
+  const commands = all.filter((c) => c.kind === "quest-save");
   assert.ok(commands.every((c) => /^quest-[0-9a-f]{16}$/.test(c.id)), "IDs say nothing about row order");
   assert.equal(new Set(commands.map((c) => c.id)).size, 2);
   assert.deepEqual(planQuests(rows, { importId: "i2", existing: [], npcs: [] }).map((p) => p.id), planned.map((p) => p.id), "stable for a retry");
@@ -258,3 +274,110 @@ const CSV_GIVERS = [
   "Chapel Bells,Event,Brother Ansel",
   "Second Light,Quest,ODETTE FENWICK",
 ].join("\n");
+
+// An invented index laid out like a full campaign workbook: every column the review can map.
+const full = [
+  ["ID", "Type", "Quest / event", "Questgiver", "Location (Where)", "Prerequisite / trigger", "What the players read (hook)", "Objective (DM summary)", "Objectives / steps", "Promised reward", "Outcome / follow-up (reference)", "Status", "Actual outcome", "DM synopsis (DM only)"],
+  ["LH-01", "Quest", "Lamps of Harrowgate", "Odette Fenwick / Bram", "Lamplighters' Hall (area 3) or the Night market", "None", "Odette asks the party to relight the lamps.", "Relight the lamps.", `1. Find the oil merchant\n2. ${"Bargain for oil at a fair price, ".repeat(9).trim()}\nOptional: Ask the watch for help`, `${"A purse of silver and a lamp of their own. ".repeat(9).trim()}`, "Unlocks The Ferry", "Completed", "The lamps burn again.", "The oil merchant is the thief."],
+  ["LH-02", "Event", "The Ferry", "Bram Fenwick", "Fenwick Ford", "Lamps of Harrowgate completed", "The ferry is late.", "", "", "", "", "Skipped", "", ""],
+  ["LH-03", "Quest", "Lamps of Harrowgate", "—", "", "", "See the first entry.", "", "See LH-01.", "", "", "Not started", "", ""],
+];
+const fullCsv = full.map((r) => r.map((c) => `"${c.replace(/"/g, '""')}"`).join(",")).join("\n");
+const fullPlaces = [
+  { id: "hall", name: "Lamplighters' Hall" },
+  { id: "market", name: "Night market" },
+  { id: "ford", name: "Fenwick Ford" },
+];
+
+test("a full index imports whole: objectives, reward, places, givers, status and the DM's columns", () => {
+  const tables = [readDelimited(fullCsv, "Index")];
+  const plans = planColumns(tables);
+  assert.deepEqual(plans[0]!.roles, ["notes", "category", "title", "giver", "location", "after", "summary", "notes", "objectives", "reward", "leadsTo", "status", "outcome", "notes"]);
+  const rows = rowsFrom(tables, plans);
+  // Givers: each person once; "Bram" is the short form of "Bram Fenwick".
+  const names = giverNames(rows);
+  assert.deepEqual(names.map((g) => [g.name, g.aliasOf ?? ""]), [["Odette Fenwick", ""], ["Bram", "bram fenwick"], ["Bram Fenwick", ""]]);
+  const choices = new Map<string, GiverChoice>([
+    ["odette fenwick", { kind: "npc", npcId: "npc-odette" }],
+    ["bram", { kind: "same", key: "bram fenwick" }],
+    ["bram fenwick", { kind: "new", name: "Bram Fenwick" }],
+  ]);
+  const map = giverMap(choices, "imp");
+  assert.equal(map.get("bram"), map.get("bram fenwick"));
+  const planned = planQuests(rows, { importId: "imp", existing: [], npcs: [{ id: "npc-odette", name: "Odette Fenwick" }], givers: map });
+  // The repeated title is merged into the fuller row; its own text is kept in DM notes.
+  assert.equal(planned[2]!.duplicateOf, planned[0]!.id);
+  assert.equal(planned[0]!.giverNpcId, "npc-odette");
+  assert.deepEqual(planned[0]!.otherGiverNpcIds, [newGiverId("imp", "bram fenwick")]);
+  const chosen = planned.filter((p) => !p.duplicateOf);
+  const used = usedGiverKeys(chosen.map((p) => p.row), choices);
+  assert.equal(giverCommands(choices, { importId: "imp", locationId: "ford", usedKeys: used }).length, 1, "Bram is made once");
+  const commands = importCommands(chosen, new Set(chosen.map((p) => p.id)), { importId: "imp", places: fullPlaces, hideObjectives: true });
+  const saves = commands.flatMap((c) => (c.kind === "quest-save" ? [c.quest] : []));
+  for (const q of saves) assert.ok(questDraftSchema.safeParse(q).success, q.title);
+  const lamps = saves[0]!;
+  assert.deepEqual(lamps.objectives.map((o) => [o.text.slice(0, 20), !!o.optional, !!o.hidden]), [
+    ["Find the oil merchan", false, true],
+    ["Bargain for oil at a", false, true],
+    ["Ask the watch for he", true, true],
+  ]);
+  assert.ok(lamps.objectives[1]!.text.length > 200, "longer than the old 200-character limit");
+  assert.ok(lamps.rewardText!.length > 300 && !lamps.rewardText!.endsWith("…"), "the whole reward");
+  assert.deepEqual(lamps.locationIds, ["hall", "market"]);
+  assert.match(lamps.dmNotes!, /Location \(Where\): Lamplighters' Hall \(area 3\) or the Night market/);
+  assert.match(lamps.dmNotes!, /DM synopsis \(DM only\): The oil merchant is the thief\./);
+  assert.match(lamps.dmNotes!, /Also listed on Index row 4:\nWhat players read: See the first entry\.\nObjectives: See LH-01\.\nID: LH-03/);
+  assert.equal(lamps.after?.length, 0);
+  // Completed closes with what actually happened; Skipped stays in notes.
+  const close = commands.find((c) => c.kind === "quest-close")!;
+  assert.deepEqual([close.questId, close.status, close.text], [chosen[0]!.id, "completed", "The lamps burn again."]);
+  assert.doesNotMatch(lamps.dmNotes!, /Actual outcome/);
+  assert.match(saves[1]!.dmNotes!, /Status: Skipped/);
+  assert.deepEqual(saves[1]!.locationIds, ["ford"]);
+  assert.deepEqual(saves[1]!.after, [{ questId: chosen[0]!.id, note: "Unlocks The Ferry" }], "linked once, from either column");
+  // Visible objectives when the DM unticks "start hidden".
+  const shown = importCommands(chosen, new Set(chosen.map((p) => p.id)), { importId: "imp", places: fullPlaces, hideObjectives: false });
+  assert.ok(shown.every((c) => c.kind !== "quest-save" || c.quest.objectives.every((o) => !o.hidden)));
+});
+
+test("objectives: numbering left out, Optional ticked, lines past the limit kept in notes", () => {
+  const lines = Array.from({ length: 32 }, (_, i) => `${i + 1}. Step ${i + 1}`);
+  const { items, overflow } = parseObjectives([`- (optional) Look around\n${lines.join("\n")}`]);
+  assert.deepEqual(items[0], { text: "Look around", optional: true });
+  assert.equal(items.length, 30);
+  assert.deepEqual(overflow, ["30. Step 30", "31. Step 31", "32. Step 32"]);
+  assert.deepEqual(splitGivers("Ása & Hlökk; Rikarð / Mardoll"), ["Ása", "Hlökk", "Rikarð", "Mardoll"]);
+  assert.deepEqual(splitGivers("—"), []);
+  assert.deepEqual(matchPlaces("The hall, not the Lamplighters' Hallway", fullPlaces), []);
+});
+
+test("importing again adds a row to the quest already here once, and then changes nothing", () => {
+  const tables = [readDelimited(fullCsv, "Index")];
+  const rows = rowsFrom(tables, planColumns(tables));
+  const options = { importId: "again", places: fullPlaces, hideObjectives: true };
+  const existingDraft = {
+    title: "Lamps of Harrowgate",
+    summary: "",
+    locationIds: ["market"],
+    markers: [],
+    areas: [],
+    objectives: [{ id: "o-mine", text: "Find the oil merchant" }],
+    dmNotes: "My own notes.",
+  };
+  const planned = planQuests(rows, { importId: "again", existing: [{ id: "q-lamps", title: "Lamps of Harrowgate" }], npcs: [] });
+  assert.equal(planned[0]!.existingId, "q-lamps");
+  assert.equal(planned[2]!.duplicateOf, planned[0]!.id);
+  // The Ferry comes after the existing quest.
+  assert.deepEqual(planned[1]!.after.map((a) => a.questId), ["q-lamps"]);
+  const ids = new Set(["q-lamps", planned[1]!.id]);
+  const cmds = updateCommands([planned[0]!], [{ id: "q-lamps", revision: 4, status: "active", draft: existingDraft }], ids, options);
+  assert.deepEqual(cmds.map((c) => [c.kind, c.revision]), [["quest-save", 4], ["quest-close", 5]]);
+  const merged = (cmds[0] as Extract<(typeof cmds)[number], { kind: "quest-save" }>).quest;
+  assert.deepEqual(merged.objectives.map((o) => o.text.slice(0, 12)), ["Find the oil", "Bargain for ", "Ask the watc"], "the matching objective isn't added twice");
+  assert.deepEqual(merged.locationIds, ["market", "hall"]);
+  assert.match(merged.dmNotes!, /^My own notes\.\n\nQuest giver: Odette Fenwick \/ Bram\nID: LH-01/);
+  assert.equal(merged.summary, "Odette asks the party to relight the lamps.");
+  // Imported once already: nothing left to add, and a completed quest isn't closed again.
+  assert.deepEqual(updateCommands([planned[0]!], [{ id: "q-lamps", revision: 6, status: "completed", draft: merged }], ids, options), []);
+  assert.equal(mergedDraft(merged, rowDraft(planned[0]!, ids, options)), undefined);
+});

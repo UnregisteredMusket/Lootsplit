@@ -1,0 +1,13 @@
+{
+  "title": "Quest import keeps every column of your quest index",
+  "summary": "Import quests now fills a quest's objectives, promised reward, places and status from your spreadsheet, names every quest-giver a row lists, and merges or updates repeated quests instead of leaving them out.",
+  "items": [
+    "Objectives come one per line from an Objectives column (numbering left out, \"Optional:\" ticked Optional) and start hidden from players unless you untick that.",
+    "A Promised reward column fills the quest's reward; a Where column links the campaign's places it names and keeps the text in DM notes.",
+    "A status of Completed or Failed closes the imported quest, with the Actual outcome as its closing line; other statuses stay in DM notes.",
+    "A giver cell naming several people (\"Benna / Grindal\") gives the quest to each of them; a short name is matched to the longer one in the same list.",
+    "A quest can now name up to five more quest-givers (Also given by), and objectives, rewards and DM notes hold longer text (500, 1,000 and 8,000 characters).",
+    "A title written on two rows becomes one quest from the fuller row, and a quest already in the campaign is updated from its row instead of skipped; importing the same file again changes nothing."
+  ],
+  "audience": "dm"
+}

@@ -29,6 +29,8 @@ import {
   MAX_QUEST_LOG,
   MAX_QUEST_REWARD_LINKS,
   MAX_QUESTS,
+  QUEST_TEXT_BEFORE_38,
+  shortenQuestText,
   readQuests,
   type Quest,
   type QuestAudience,
@@ -145,6 +147,22 @@ function receiptLabel(kind: QuestRewardLink["kind"], lines: ReceiptLine[]): stri
   return copper ? `${words} · ${formatCopper(copper)}` : words;
 }
 
+/**
+ * Apps on protocols 0-37 read long quest texts shortened (tabletop-protocol.ts). When such an app
+ * saves a text exactly as it was shortened, the stored full text stays (the draft is mutated).
+ */
+function keepFullText(quest: Quest, draft: QuestDraft) {
+  const old = QUEST_TEXT_BEFORE_38;
+  const same = (full: string | undefined, sent: string | undefined, max: number) =>
+    !!full && full.length > max && sent === shortenQuestText(full, max);
+  if (same(quest.rewardText, draft.rewardText, old.reward)) draft.rewardText = quest.rewardText;
+  if (same(quest.dmNotes, draft.dmNotes, old.dmNotes)) draft.dmNotes = quest.dmNotes;
+  for (const o of draft.objectives) {
+    const stored = quest.objectives.find((x) => x.id === o.id);
+    if (stored && same(stored.text, o.text, old.objective)) o.text = stored.text;
+  }
+}
+
 /** Referenced records must exist when the DM saves; later deletions are skipped when shown. */
 function assertDraft(t: CloudTable, draft: QuestDraft, questId: string) {
   // Connections may name a quest saved later in the same import, so only their shape is checked
@@ -155,6 +173,11 @@ function assertDraft(t: CloudTable, draft: QuestDraft, questId: string) {
   const world = t.journal?.world;
   if (draft.giverNpcId && !world?.npcs.some((n) => n.id === draft.giverNpcId))
     throw Error("Choose an existing NPC as the quest giver.");
+  const others = draft.otherGiverNpcIds ?? [];
+  if (others.some((id) => !world?.npcs.some((n) => n.id === id)))
+    throw Error("Choose existing NPCs as the other quest givers.");
+  if (new Set(others).size !== others.length || (draft.giverNpcId && others.includes(draft.giverNpcId)))
+    throw Error("Each quest giver can be named once.");
   const locations = new Set(readMarketLocations(t.journal?.market).locations.map((l) => l.id));
   const places = [...draft.locationIds, ...draft.objectives.flatMap((o) => (o.locationId ? [o.locationId] : []))];
   if (places.some((id) => !locations.has(id))) throw Error("Choose existing locations for this quest.");
@@ -320,6 +343,7 @@ export function applyQuestCommand(t: CloudTable, seat: CloudSeat, cmd: QuestComm
         ...(draft.arc ? { arc: draft.arc } : {}),
         ...(draft.after?.length ? { after: draft.after } : {}),
         ...(draft.giverNpcId ? { giverNpcId: draft.giverNpcId } : {}),
+        ...(draft.otherGiverNpcIds?.length ? { otherGiverNpcIds: draft.otherGiverNpcIds } : {}),
         locationIds: draft.locationIds,
         markers: draft.markers,
         areas: draft.areas,
@@ -339,6 +363,7 @@ export function applyQuestCommand(t: CloudTable, seat: CloudSeat, cmd: QuestComm
     }
     const quest = state.quests.find((q) => q.id === cmd.questId);
     if (!quest || quest.revision !== cmd.revision) throw Error(STALE_QUEST);
+    keepFullText(quest, draft);
     const before = new Map(quest.objectives.map((o) => [o.id, o]));
     const known = (o: { hidden?: boolean }) => revealed(quest) && !o.hidden;
     for (const old of quest.objectives)
@@ -385,10 +410,16 @@ export function applyQuestCommand(t: CloudTable, seat: CloudSeat, cmd: QuestComm
       ["category", draft.category],
       ["arc", draft.arc],
       ["after", draft.after],
+      ["otherGiverNpcIds", draft.otherGiverNpcIds],
     ] as const) {
       if (value === undefined) continue;
       if (!value.length) delete quest[key];
       else (quest as Record<string, unknown>)[key] = value;
+    }
+    // An older app that made a kept other giver the giver: name them once.
+    if (quest.otherGiverNpcIds && quest.giverNpcId && quest.otherGiverNpcIds.includes(quest.giverNpcId)) {
+      quest.otherGiverNpcIds = quest.otherGiverNpcIds.filter((id) => id !== quest.giverNpcId);
+      if (!quest.otherGiverNpcIds.length) delete quest.otherGiverNpcIds;
     }
     quest.revision += 1;
     quest.editedAt = at;
@@ -684,6 +715,11 @@ export function projectQuests(
       };
       // Permission chaining: a giver the seat cannot read is dropped, never named.
       if (!q.giverNpcId || !context.readableNpcs.has(q.giverNpcId)) delete projected.giverNpcId;
+      if (q.otherGiverNpcIds) {
+        const known = q.otherGiverNpcIds.filter((id) => context.readableNpcs.has(id));
+        if (known.length) projected.otherGiverNpcIds = known;
+        else delete projected.otherGiverNpcIds;
+      }
       if (!q.giverFactionId || !factionShown(q.giverFactionId)) delete projected.giverFactionId;
       // A reward completion skipped is not shown as applied.
       const skipped = new Set(q.renownSkipped ?? []);
