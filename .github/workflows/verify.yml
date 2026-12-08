@@ -473,6 +473,9 @@ jobs:
       - name: dev-quest-import
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-quest-import 240 node scripts/quest-import-browser-audit.mjs
+      - name: dev-encounter-delete
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-encounter-delete 180 node scripts/encounter-delete-browser-audit.mjs
       - name: dev-journal-delete
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-journal-delete 180 node scripts/journal-delete-browser-audit.mjs

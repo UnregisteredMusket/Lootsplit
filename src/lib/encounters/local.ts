@@ -156,6 +156,9 @@ export async function localEncounterRequest<T>(path: string, input: unknown = {}
         changed = true;
       }
       result = { id };
+    } else if (path === "encounters/delete" && !rows.some((r) => r.id === b.id)) {
+      // Deleting again after a lost answer: already gone is the same success.
+      result = { id: b.id, deleted: true };
     } else {
       const r = rows.find((r) => r.id === b.id);
       if (!r) throw new Error("Encounter not found in this device campaign.");
@@ -204,7 +207,21 @@ export async function localEncounterRequest<T>(path: string, input: unknown = {}
         result = { award: r.award, duplicate: true };
       else if (path === "encounters/roll" && r.rolls.some((x) => x.requestKey === b.requestKey))
         result = r.rolls.find((x) => x.requestKey === b.requestKey);
-      else {
+      else if (path === "encounters/delete") {
+        // Delete (owner, 2026-12-08); the same rules as the Worker (cloudflare/encounters.mjs).
+        if (b.revision !== undefined && r.revision !== b.revision)
+          throw new Error("Encounter changed in another tab. Reload before deleting.");
+        if (r.status === "awarded")
+          throw new Error("This encounter's loot was awarded, and its record backs the award receipts. It can't be deleted.");
+        const journal = readJournal(
+          (await request<{ value: unknown } | undefined>(tx.objectStore("meta").get("journal")))?.value,
+        );
+        if (journal.world?.combat?.encounterId === r.id)
+          throw new Error("This encounter is running on a map. End it on the map first.");
+        rows.splice(rows.indexOf(r), 1);
+        changed = true;
+        result = { id: r.id, deleted: true };
+      } else {
         if (r.revision !== b.revision)
           throw new Error("Encounter changed in another tab. Export your draft and reload.");
         if (r.status === "awarded")
@@ -220,6 +237,16 @@ export async function localEncounterRequest<T>(path: string, input: unknown = {}
         } else if (path === "encounters/start") {
           if (r.status !== "draft") throw new Error("Only a draft encounter can be started.");
           r.status = "active";
+        } else if (path === "encounters/to-draft") {
+          if (r.status !== "draft") {
+            const journal = readJournal(
+              (await request<{ value: unknown } | undefined>(tx.objectStore("meta").get("journal")))?.value,
+            );
+            if (journal.world?.combat?.encounterId === r.id)
+              throw new Error("This encounter is running on a map. End it on the map first.");
+            r.body = encounterSchema.parse({ ...r.body, loot: r.body.loot.filter((l) => !l.sourceTableId) });
+            r.status = "draft";
+          }
         } else if (path === "encounters/conclude") {
           if (r.status !== "review") {
             for (const t of r.body.tables) {
