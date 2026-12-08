@@ -23,6 +23,8 @@ import {
 } from "@/lib/quire/journal-navigation";
 import { AppLink } from "./app-link";
 import { JournalReceiptLink } from "./journal-receipt-link";
+import { requestConfirm } from "@/lib/quire/confirm-store";
+import { captureMutationScope } from "@/lib/quire/cloud-client";
 export function JournalNotes() {
   const { journal, ledger, commandOutcome, purses } = useEconomy(),
     seat = useSeat(),
@@ -42,8 +44,42 @@ export function JournalNotes() {
   const [search, setSearch] = useState("");
   const [visibleFilter, setVisibleFilter] = useState("all");
   const [openedReportId, setOpenedReportId] = useState("");
+  // Deleting entries (owner, 2026-12-08): the DM any entry, everyone else the entries they wrote.
+  const [choosing, setChoosing] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [deleting, setDeleting] = useState(false);
   const openedReport = journal.reports?.find((report) => report.id === openedReportId);
   const entries = authorizedJournalEntries(journal.entries || [], seat);
+  // This seat's author ID: the room seat online, "local" on this device (economy.ts localSeat).
+  const authorId = captureMutationScope().seatId || "local";
+  const canDelete = (e: { authorId: string; purseId: string }) => dm || (e.authorId === authorId && seat.purseIds.includes(e.purseId));
+  const removeEntries = async (list: { id: string; title: string }[]) => {
+    if (!list.length || deleting) return;
+    const one = list.length === 1;
+    const ok = await requestConfirm({
+      title: one ? `Delete “${list[0]!.title}”?` : `Delete ${list.length} journal entries?`,
+      body: `${one ? "It is" : "They are"} removed from the journal for everyone who could read ${one ? "it" : "them"}. Archived session reports keep their own copies. This can't be undone.`,
+      tone: "danger",
+      confirmLabel: one ? "Delete entry" : `Delete ${list.length} entries`,
+    });
+    if (!ok) return;
+    setDeleting(true);
+    try {
+      const outcome = await commandOutcome({
+        id: `journal-delete-${crypto.randomUUID()}`,
+        kind: "journal-delete",
+        entryIds: list.map((e) => e.id),
+      });
+      toast.success(mutationNotice(outcome, one ? "Journal entry deleted." : `${list.length} journal entries deleted.`));
+      setPicked(new Set());
+      setChoosing(false);
+      if (list.some((e) => e.id === selected)) setSelected(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete");
+    } finally {
+      setDeleting(false);
+    }
+  };
   useEffect(() => {
     if (journalDestination(hash)?.kind !== "entry") return;
     setWriting(false);
@@ -121,7 +157,56 @@ export function JournalNotes() {
           <p>
             {shownEntries.length} of {entries.length} {entries.length === 1 ? "entry" : "entries"}
           </p>
+          {entries.some(canDelete) && (
+            <div className="journal-select-bar" role="group" aria-label="Select journal entries">
+              <Button variant="ghost" aria-pressed={choosing} onClick={() => { setChoosing(!choosing); setPicked(new Set()); }}>
+                {choosing ? "Done selecting" : "Select entries"}
+              </Button>
+              {choosing && (
+                <>
+                  <label className="journal-select-all">
+                    <input
+                      type="checkbox"
+                      checked={shownEntries.filter(canDelete).length > 0 && shownEntries.filter(canDelete).every((e) => picked.has(e.id))}
+                      onChange={(e) => {
+                        const next = new Set(picked);
+                        for (const entry of shownEntries.filter(canDelete)) {
+                          if (e.target.checked) next.add(entry.id);
+                          else next.delete(entry.id);
+                        }
+                        setPicked(next);
+                      }}
+                    />
+                    Select all shown
+                  </label>
+                  <Button
+                    variant="secondary"
+                    disabled={!picked.size || deleting}
+                    onClick={() => void removeEntries(entries.filter((e) => picked.has(e.id)))}
+                  >
+                    Delete selected{picked.size ? ` (${picked.size})` : ""}
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
           {shownEntries.map((entry) => (
+            <div key={entry.id} className={choosing ? "journal-pick-row" : "contents"}>
+            {choosing && (
+              <input
+                type="checkbox"
+                className="journal-pick"
+                aria-label={`Select ${entry.title}`}
+                disabled={!canDelete(entry)}
+                checked={picked.has(entry.id)}
+                onChange={(e) => {
+                  const next = new Set(picked);
+                  if (e.target.checked) next.add(entry.id);
+                  else next.delete(entry.id);
+                  setPicked(next);
+                }}
+              />
+            )}
             <button
               key={entry.id}
               aria-current={!composing && current?.id === entry.id ? "page" : undefined}
@@ -141,6 +226,7 @@ export function JournalNotes() {
                 <small>{new Date(entry.at).toLocaleDateString()}</small>
               </span>
             </button>
+            </div>
           ))}
           {!entries.length && <p>Your story begins here.</p>}
           {!!entries.length && !shownEntries.length && (
@@ -253,6 +339,11 @@ export function JournalNotes() {
                   {e.visibility} · {new Date(e.at).toLocaleString()}
                 </small>
                 <p className="whitespace-pre-wrap">{e.text}</p>
+                {canDelete(e) && (
+                  <Button variant="ghost" className="journal-delete" disabled={deleting} onClick={() => void removeEntries([e])}>
+                    Delete entry
+                  </Button>
+                )}
                 {e.provenance?.kind === "encounter-loot" && (
                   <div className="mt-3" aria-label="Recorded loot context">
                     {e.provenance.sessionId &&
