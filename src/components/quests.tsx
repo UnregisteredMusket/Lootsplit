@@ -5,7 +5,7 @@
  * command (or a player's private `journal-note`); nothing here moves coins or items.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bell, EyeOff, Lock, Map as MapIcon, Pin, Plus, Trash2, X } from "lucide-react";
+import { Bell, Dices, EyeOff, Lock, Map as MapIcon, Pin, Plus, Trash2, X } from "lucide-react";
 import { AppLink } from "@/components/app-link";
 import { PlayerQuestRenown, QuestGiverFaction, QuestRenownEditor, QuestRenownOffer } from "@/components/quest-renown";
 import { FantasyIcon } from "@/components/fantasy-icon";
@@ -46,6 +46,7 @@ import { useRouter } from "@tanstack/react-router";
 import { appLinkDestination } from "@/lib/quire/feature-navigation";
 import { ConnectionsEditor, QuestConnections, QuestWebView } from "@/components/quest-connections-view";
 import { QuestImport } from "@/components/quest-import";
+import { QuestGeneratorPanel } from "@/components/quest-generator-panel";
 import { questConnections } from "@/lib/quire/quest-connections";
 
 type Table = Pick<CloudTable, "purses" | "journal" | "ledger">;
@@ -494,6 +495,7 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
   // Drafts chosen for Delete selected, and the drafts waiting in the confirm sheet.
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState<Quest[] | null>(null);
+  const [generating, setGenerating] = useState(false);
   const open = (id: string) => {
     setCreating(false);
     setSelected(id);
@@ -542,7 +544,20 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
         <Button onClick={() => { setCreating(true); setSelected(""); setView("list"); }}>
           <Plus size={16} aria-hidden="true" /> New quest
         </Button>
+        <Button variant="secondary" aria-expanded={generating} onClick={() => setGenerating(!generating)}>
+          <Dices size={16} aria-hidden="true" /> Generate a quest
+        </Button>
       </div>
+      {generating && (
+        <QuestGeneratorPanel
+          table={t}
+          onCreated={(id) => {
+            setGenerating(false);
+            setTab("drafts");
+            open(id);
+          }}
+        />
+      )}
       {view === "web" ? (
         <QuestWebView quests={all} dm onOpen={open} renderDetail={(q) => <WebQuestDetail q={q} t={t} dm />} />
       ) : (

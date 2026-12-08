@@ -1,11 +1,11 @@
 {
-  "title": "NPC generator and DM notes",
+  "title": "NPC and quest generators, and NPC DM notes",
   "audience": "dm",
-  "summary": "Generate an NPC from your saved names, your catalog and an SRD stat block on Open5e, then edit it before creating it. NPCs also get DM-only notes.",
+  "summary": "Generate NPCs and basic quests from your saved names, places, NPCs and catalog, with SRD stat blocks found on Open5e. No AI; you edit every draft. NPCs also get DM-only notes.",
   "items": [
-    "Choose an occupation, wealth, name list, place and how many goods; every part of the draft can be edited.",
-    "Goods come only from catalog items ticked for generators; coins follow the wealth you choose.",
-    "The want, secret and stat block go into DM notes, which players never see. New NPCs start hidden.",
-    "Update Lootsplitter to see DM notes; older apps keep working and keep them."
+    "Generate an NPC: occupation, wealth, name list, place and goods; the draft is editable and starts hidden.",
+    "Generate a quest: a motivation, giver, place and party level make a draft quest with objectives, a reward in words and DM notes.",
+    "Goods and rewards come only from catalog items ticked for generators.",
+    "NPC DM notes are never shown to players. Update Lootsplitter to see them; older apps keep working and keep them."
   ]
 }
