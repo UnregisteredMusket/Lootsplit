@@ -250,7 +250,7 @@ try {
     await dialog.waitFor({ state: "detached" });
     let oil = (await quests(page)).find((q) => q.title === "Oil for Corriden");
     assert.equal(oil.status, "completed");
-    assert.equal(oil.log.at(-1).text, "The lamps were lit.");
+    assert.deepEqual([oil.log.at(-1).text, oil.log.at(-1).shared], ["The lamps were lit.", false], "the outcome is a DM-only line");
     assert.deepEqual([oil.giverNpcId, oil.otherGiverNpcIds], ["odette", [brann.id]]);
     assert.deepEqual(oil.locationIds, ["corriden"]);
     assert.deepEqual(oil.objectives.map((o) => [o.text, !!o.optional, !!o.hidden]), [["Find the oil seller", false, true], ["Ask the watch", true, true]]);
@@ -278,6 +278,7 @@ try {
     const playerText = await page.evaluate(() => document.body.innerText);
     assert.equal(playerText.includes("Brann"), false, "a hidden co-giver is never named");
     assert.equal(playerText.includes("cousin"), false, "DM notes stay with the DM");
+    assert.equal(playerText.includes("The lamps were lit."), false, "the imported outcome stays with the DM");
     await seatAs(page, null);
     await page.evaluate(async (id) => {
       const { applyCloudTable, economySnapshot } = await import("/src/lib/quire/economy.ts");

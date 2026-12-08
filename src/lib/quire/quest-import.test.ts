@@ -330,7 +330,10 @@ test("a full index imports whole: objectives, reward, places, givers, status and
   assert.equal(lamps.after?.length, 0);
   // Completed closes with what actually happened; Skipped stays in notes.
   const close = commands.find((c) => c.kind === "quest-close")!;
-  assert.deepEqual([close.questId, close.status, close.text], [chosen[0]!.id, "completed", "The lamps burn again."]);
+  assert.deepEqual([close.questId, close.status, "text" in close], [chosen[0]!.id, "completed", false]);
+  // What actually happened is a DM-only chronicle line after the close (privacy review).
+  const outcome = commands.find((c) => c.kind === "quest-log")!;
+  assert.deepEqual([outcome.questId, outcome.revision, outcome.text, outcome.shared], [chosen[0]!.id, 1, "The lamps burn again.", false]);
   assert.doesNotMatch(lamps.dmNotes!, /Actual outcome/);
   assert.match(saves[1]!.dmNotes!, /Status: Skipped/);
   assert.deepEqual(saves[1]!.locationIds, ["ford"]);
@@ -371,7 +374,7 @@ test("importing again adds a row to the quest already here once, and then change
   assert.deepEqual(planned[1]!.after.map((a) => a.questId), ["q-lamps"]);
   const ids = new Set(["q-lamps", planned[1]!.id]);
   const cmds = updateCommands([planned[0]!], [{ id: "q-lamps", revision: 4, status: "active", draft: existingDraft }], ids, options);
-  assert.deepEqual(cmds.map((c) => [c.kind, c.revision]), [["quest-save", 4], ["quest-close", 5]]);
+  assert.deepEqual(cmds.map((c) => [c.kind, c.revision]), [["quest-save", 4], ["quest-close", 5], ["quest-log", 6]]);
   const merged = (cmds[0] as Extract<(typeof cmds)[number], { kind: "quest-save" }>).quest;
   assert.deepEqual(merged.objectives.map((o) => o.text.slice(0, 12)), ["Find the oil", "Bargain for ", "Ask the watc"], "the matching objective isn't added twice");
   assert.deepEqual(merged.locationIds, ["market", "hall"]);

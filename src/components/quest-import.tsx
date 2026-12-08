@@ -128,13 +128,18 @@ export function QuestImport({ onImported }: { onImported?: () => void }) {
       for (const [i, cmd] of commands.entries()) {
         if (finished.has(cmd.id)) continue;
         setBusy(`Importing ${i + 1} of ${commands.length}…`);
-        // Closed by an earlier attempt that lost its answer: nothing to do.
-        if (cmd.kind === "quest-close" && questsOf({ journal: economy.journal }).find((q) => q.id === cmd.questId)?.status === cmd.status) {
+        // Closed, or its outcome line written, by an earlier attempt that lost its answer: nothing to do.
+        const current = "questId" in cmd && cmd.questId ? questsOf({ journal: economy.journal }).find((q) => q.id === cmd.questId) : undefined;
+        if (
+          (cmd.kind === "quest-close" && current?.status === cmd.status) ||
+          (cmd.kind === "quest-log" && current?.log.some((l) => !l.shared && l.text === cmd.text))
+        ) {
           finished.add(cmd.id);
           continue;
         }
         try {
-          await economy.command(cmd);
+          // The outcome line follows the close: it is sent at the quest's revision now.
+          await economy.command(cmd.kind === "quest-log" && current ? { ...cmd, revision: current.revision } : cmd);
         } catch (e) {
           // Already created by an earlier attempt that lost its answer.
           if (!(e instanceof Error && /already exists/.test(e.message))) throw e;
@@ -246,8 +251,9 @@ export function QuestImport({ onImported }: { onImported?: () => void }) {
                 ))}
                 <p className="quest-muted">
                   Columns left as DM notes are copied into each quest's DM notes. "Where" text links the places of this campaign it names and is kept whole in DM notes. A status of
-                  Completed or Failed closes the quest, with the actual outcome as its chronicle line. Nothing is shown to players until you reveal a quest; then they see its name,
-                  type, arc, what players read, the promised reward and its objectives that aren't hidden.
+                  Completed or Failed closes the quest; the actual outcome becomes a DM-only chronicle line you can share later. Nothing is shown to players until you reveal a quest;
+                  then they see its name, type, arc, what players read, the promised reward, its objectives that aren't hidden and shared chronicle lines (closing a quest adds
+                  Completed or Failed, which players who know an updated quest see straight away).
                 </p>
               </details>
               <Switch

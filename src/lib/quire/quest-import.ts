@@ -751,21 +751,19 @@ export function rowDraft(p: PlannedQuest, allIds: ReadonlySet<string>, options: 
   };
 }
 
-/** A "Completed" or "Failed" row closes its quest, with what actually happened as the chronicle line. */
+/**
+ * A "Completed" or "Failed" row closes its quest. What actually happened is added as a DM-only
+ * chronicle line (spreadsheets often hold spoilers there); the DM can share it later.
+ */
 function closeCommand(p: PlannedQuest, questId: string, revision: number, importId: string) {
   const status = closingStatus(p.row.status);
   if (!status) return [];
   const text = p.row.outcome && p.row.outcome.length <= 1000 ? p.row.outcome : undefined;
   return [
-    {
-      id: `close-${hashId(`${importId}|close|${p.row.key}`)}`,
-      kind: "quest-close" as const,
-      questId,
-      revision,
-      status,
-      ...(text ? { text } : {}),
-      message: false,
-    },
+    { id: `close-${hashId(`${importId}|close|${p.row.key}`)}`, kind: "quest-close" as const, questId, revision, status, message: false },
+    ...(text
+      ? [{ id: `outcome-${hashId(`${importId}|outcome|${p.row.key}`)}`, kind: "quest-log" as const, questId, revision: revision + 1, text, shared: false, message: false }]
+      : []),
   ];
 }
 
