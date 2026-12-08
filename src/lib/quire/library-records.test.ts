@@ -193,6 +193,11 @@ test("Connections: each entry links its place, keeper, giver and parent; both wa
   const den = seen.find((r) => r.key === libraryRecordKey("shop", "den"));
   assert.ok(!den || den.relations.every((x) => !x.key.includes("hidden")));
   assert.ok(seen.every((r) => r.relations.every((x) => seen.some((y) => y.key === x.key))), "links only between readable entries");
+  // A draft quest never reaches a player, even from a table that wasn't projected.
+  const withDraft = connected();
+  (withDraft.journal as { quests: { quests: { audience: unknown }[] } }).quests.quests[0]!.audience = { kind: "none" };
+  assert.ok(!libraryRecords(withDraft, player).some((r) => r.kind === "Quest"));
+  assert.ok(libraryRecords(withDraft, dm).some((r) => r.kind === "Quest"));
   assert.ok(!JSON.stringify(seen).includes("Hidden NPC\",\"kind\":\"NPC"));
 });
 

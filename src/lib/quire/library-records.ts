@@ -9,7 +9,7 @@ import { formatCopper } from "./money.ts";
 import { missingCreatureFields } from "./resource-packs.ts";
 import { canAccessEstate } from "./estate.ts";
 import { readEstate } from "./estate-schema.ts";
-import { questsOf } from "./quests.ts";
+import { questReadable, questsOf } from "./quests.ts";
 import type { MapRecordReference } from "./connected-maps-schema.ts";
 
 export type LibraryRecord = {
@@ -344,7 +344,8 @@ export function libraryRecords(
   }
   // Quests: the DM's every quest that isn't archived; a player's projected table holds only the
   // quests they were told about, without DM notes or hidden objectives.
-  for (const q of questsOf(table).filter((q) => !q.archived)) {
+  // Checked again here, so an unprojected table never shows a player a quest they weren't told about.
+  for (const q of questsOf(table).filter((q) => !q.archived && questReadable(table, q, seat as Parameters<typeof questReadable>[2]))) {
     const givers = [q.giverNpcId, ...(q.otherGiverNpcIds ?? [])].filter(Boolean) as string[];
     records.push({
       key: libraryRecordKey("quest", q.id),
