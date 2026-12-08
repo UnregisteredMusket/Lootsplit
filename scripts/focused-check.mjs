@@ -49,6 +49,7 @@ const featureAudits = {
   "tracker-time": "scripts/tracker-time-browser-audit.mjs",
   "quest-log": "scripts/quest-log-browser-audit.mjs",
   "quest-import": "scripts/quest-import-browser-audit.mjs",
+  "encounter-delete": "scripts/encounter-delete-browser-audit.mjs",
   "journal-delete": "scripts/journal-delete-browser-audit.mjs",
   "session-journal-import": "scripts/session-journal-import-browser-audit.mjs",
   "duplicate-filters": "scripts/duplicate-filters-browser-audit.mjs",

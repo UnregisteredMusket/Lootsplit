@@ -1,3 +1,6 @@
+# Encounters back to draft and deleted — December 8, 2026 (owner: "Encounters can be saved to drafts or deleted")
+
+- `encounters/to-draft` (active or review → draft; loot added from loot tables at conclude is removed) and `encounters/delete` (any non-awarded encounter; a repeat delete is a success; refused while the encounter runs on a map), on the Worker (`cloudflare/encounters.mjs`) and the device (`src/lib/encounters/local.ts`). Editor: Back to draft, Delete encounter. Saved encounters: Select → tick boxes → Delete selected (awarded ones can't be ticked). Test `encounter-delete.test.ts`; audit `scripts/encounter-delete-browser-audit.mjs`.
 # Delete journal entries — December 8, 2026 (owner: "Journal entries can be deleted by the DM or whoever makes the entry")
 
 - `journal-delete { entryIds }` (≤ 500, all or nothing): the DM any entry; a player only entries whose `authorId` is their seat and whose `purseId` is one of their characters (seats sharing one device are all "local"). One DM-only activity line. Archived reports keep their copies. Journal: Delete entry on the page; Select entries → tick boxes, Select all shown, Delete selected. Test `journal-delete.test.ts`; audit `scripts/journal-delete-browser-audit.mjs`.

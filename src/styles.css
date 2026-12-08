@@ -4945,6 +4945,11 @@ button.quest-chip { min-height: 44px; }
 .quest-map-tools { display:grid; gap:.6rem; padding-top:.6rem; border-top:1px solid var(--color-border); }
 .quest-map-item { display:flex; align-items:center; justify-content:space-between; gap:.5rem; }
 .quest-map-add, .quest-map-area { display:grid; gap:.4rem; padding:.6rem; border:1px dashed var(--color-border); border-radius:8px; }
+/* Deleting encounters (2026-12-08) */
+.encounter-select-bar { display: flex; flex-wrap: wrap; gap: .4rem; margin: .4rem 0; }
+.encounter-pick-row { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: .4rem; }
+.encounter-pick { width: 1.25rem; height: 1.25rem; margin-left: .25rem; }
+.encounter-delete { color: var(--color-danger); }
 /* Deleting journal entries (2026-12-08) */
 .journal-select-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 .journal-select-all { display: inline-flex; align-items: center; gap: .4rem; min-height: 44px; }

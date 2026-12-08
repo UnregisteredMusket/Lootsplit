@@ -277,6 +277,11 @@ export async function handleEncounters(db, user, path, body = {}) {
     };
   }
   if (!path.startsWith("encounters/")) return null;
+  // Deleting again after a lost answer finds nothing: that is the same success.
+  if (path === "encounters/delete") {
+    const exists = await db.prepare("SELECT 1 AS x FROM dm_encounters WHERE id=? AND user_id=?").bind(text(body.id), user).first();
+    if (!exists) return { id: text(body.id), deleted: true };
+  }
   const d = await detail(db, user, body.id),
     e = JSON.parse(d.row.body);
   if (path === "encounters/detail") {
@@ -330,6 +335,29 @@ export async function handleEncounters(db, user, path, body = {}) {
     if (old) return { award: JSON.parse(old.body), duplicate: true };
   }
   if (path === "encounters/award-xp") return awardXpLater(db, user, d, e, body);
+  // Delete (owner, 2026-12-08: "Encounters can be saved to drafts or deleted"). An awarded
+  // encounter's record backs its receipts and stays; a battle running on a map is ended first.
+  if (path === "encounters/delete") {
+    if (body.revision !== undefined && d.row.revision !== body.revision)
+      fail("Encounter changed on another device. Reload before deleting.", 409);
+    if (d.row.status === "awarded")
+      fail("This encounter's loot was awarded, and its record backs the award receipts. It can't be deleted.", 409);
+    if (!d.personal && d.room.table.journal?.world?.combat?.encounterId === d.row.id)
+      fail("This encounter is running on a map. End it on the map first.", 409);
+    const result = d.personal
+      ? await db
+          .prepare("DELETE FROM dm_encounters WHERE id=? AND user_id=? AND revision=? AND status<>'awarded' AND code='personal'")
+          .bind(d.row.id, user, d.row.revision)
+          .run()
+      : await db
+          .prepare(
+            `DELETE FROM dm_encounters WHERE id=? AND user_id=? AND revision=? AND status<>'awarded' AND ${roomVersionSql(d.version).sql} AND EXISTS(SELECT 1 FROM library_members WHERE user_id=? AND code=? AND seat_id=? AND token=?)`,
+          )
+          .bind(d.row.id, user, d.row.revision, ...roomVersionSql(d.version).args, user, d.row.code, d.m.seat_id, d.m.token)
+          .run();
+    if (!result.meta.changes) fail("Encounter or campaign changed. Reload before deleting.", 409);
+    return { id: d.row.id, deleted: true };
+  }
   if (d.row.revision !== body.revision)
     fail("Encounter changed on another device. Export your draft and reload.", 409);
   if (d.row.status === "awarded")
@@ -343,6 +371,14 @@ export async function handleEncounters(db, user, path, body = {}) {
   if (path === "encounters/start") {
     if (d.row.status !== "draft") fail("Only a draft encounter can be started.", 409);
     return save(db, user, d, e, "active");
+  }
+  // Back to draft: a started or concluded encounter returns to editing. Loot that concluding
+  // took from loot tables is removed again, so the tables are re-resolved on the next conclude.
+  if (path === "encounters/to-draft") {
+    if (d.row.status === "draft") return { id: d.row.id };
+    if (!d.personal && d.room.table.journal?.world?.combat?.encounterId === d.row.id)
+      fail("This encounter is running on a map. End it on the map first.", 409);
+    return save(db, user, d, parse(encounterSchema, { ...e, loot: e.loot.filter((l) => !l.sourceTableId) }), "draft");
   }
   if (path === "encounters/conclude") {
     if (d.row.status === "review") return { id: d.row.id };

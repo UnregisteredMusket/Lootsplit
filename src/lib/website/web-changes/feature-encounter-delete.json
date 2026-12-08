@@ -1,0 +1,9 @@
+{
+  "title": "Delete encounters, or send them back to draft",
+  "audience": "dm",
+  "summary": "Encounters can now be deleted, one at a time or several at once, and a started or concluded encounter can go back to draft.",
+  "items": [
+    "Delete encounter in an encounter, or Select in Saved encounters to tick several and Delete selected. Each asks first. Awarded encounters stay, because they back the award receipts.",
+    "Back to draft returns a started or concluded encounter to editing; loot taken from loot tables is resolved again on the next conclude."
+  ]
+}

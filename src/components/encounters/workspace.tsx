@@ -196,8 +196,43 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
     [refresh, setRefresh] = useState(0),
     [error, setError] = useState(""),
     [onlineNotice, setOnlineNotice] = useState(""),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    // Select → Delete selected (owner, 2026-12-08: encounters "can be saved to drafts or deleted").
+    [choosing, setChoosing] = useState(false),
+    [picked, setPicked] = useState<Set<string>>(new Set());
   const selectedCode = useRef(code);
+  const deleteMany = async (rows: Summary[]) => {
+    const list = rows.filter((r) => r.status !== "awarded");
+    if (!list.length) return;
+    if (
+      !(await requestConfirm({
+        title: list.length === 1 ? `Delete ${list[0]!.name}?` : `Delete ${list.length} encounters?`,
+        body: "Each encounter, its enemies, loot and roll log are removed for good. Awarded encounters are never deleted.",
+        tone: "danger",
+        confirmLabel: list.length === 1 ? "Delete encounter" : `Delete ${list.length} encounters`,
+      }))
+    )
+      return;
+    setBusy(true);
+    setError("");
+    let done = 0;
+    try {
+      // One request per encounter; deleting one already gone is a success, so a retry is safe.
+      for (const r of list) {
+        await encounterRequest("encounters/delete", { id: r.id });
+        done++;
+      }
+      resultToast(list.length === 1 ? "Encounter deleted." : `${list.length} encounters deleted.`);
+      setPicked(new Set());
+      setChoosing(false);
+      if (list.some((r) => r.id === selected)) setSelected("");
+    } catch (e) {
+      setError(`${e instanceof Error ? e.message : "Could not delete."} ${done} of ${list.length} deleted.`);
+    } finally {
+      setBusy(false);
+      setRefresh((v) => v + 1);
+    }
+  };
   selectedCode.current = code;
   const dirty = useRef(false),
     createKey = useRef(""),
@@ -444,7 +479,41 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
                 <p className="text-sm text-muted">
                   Private drafts, active battles and award receipts.
                 </p>
+                {library.encounters.some((r) => r.code === code && r.status !== "awarded") && (
+                  <div className="encounter-select-bar" role="group" aria-label="Select encounters">
+                    <button type="button" aria-pressed={choosing} onClick={() => { setChoosing(!choosing); setPicked(new Set()); }}>
+                      {choosing ? "Done selecting" : "Select"}
+                    </button>
+                    {choosing && (
+                      <button
+                        type="button"
+                        className="encounter-delete"
+                        disabled={!picked.size || busy}
+                        onClick={() => void deleteMany(library.encounters.filter((r) => picked.has(r.id)))}
+                      >
+                        Delete selected{picked.size ? ` (${picked.size})` : ""}
+                      </button>
+                    )}
+                  </div>
+                )}
                 {sortForReview(library.encounters.filter((r) => r.code === code)).map((r) => (
+                  <div key={r.id} className={choosing ? "encounter-pick-row" : "contents"}>
+                  {choosing && (
+                    <input
+                      type="checkbox"
+                      className="encounter-pick"
+                      aria-label={`Select ${r.name}`}
+                      disabled={r.status === "awarded"}
+                      title={r.status === "awarded" ? "Awarded encounters back their receipts and can't be deleted." : undefined}
+                      checked={picked.has(r.id)}
+                      onChange={(e) => {
+                        const next = new Set(picked);
+                        if (e.target.checked) next.add(r.id);
+                        else next.delete(r.id);
+                        setPicked(next);
+                      }}
+                    />
+                  )}
                   <button
                     key={r.id}
                     className={`encounter-library-row${r.status === "review" ? " is-loot-review" : ""}`}
@@ -466,6 +535,7 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
                       {new Date(r.updated_at).toLocaleDateString()}
                     </span>
                   </button>
+                  </div>
                 ))}
                 {!library.encounters.some((r) => r.code === code) && <p>No encounters yet.</p>}
               </details>
@@ -480,6 +550,11 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
                 }}
                 onSaved={() => setRefresh((v) => v + 1)}
                 onDuplicate={(body) => void create(duplicateEncounter(body))}
+                onDeleted={() => {
+                  setSelected("");
+                  setRefresh((v) => v + 1);
+                  resultToast("Encounter deleted.");
+                }}
               />
             ) : (
               <div className="encounter-panel encounter-empty">
@@ -510,11 +585,14 @@ function EncounterEditor({
   onDirty,
   onSaved,
   onDuplicate,
+  onDeleted,
 }: {
   id: string;
   initialTab?: string;
   onDirty: (v: boolean) => void;
   onSaved: () => void;
+  /** After Delete encounter: the workspace closes the editor and reloads the list. */
+  onDeleted?: () => void;
   /** Duplicate (design Q9): create a fresh draft from this saved encounter, with its loot. */
   onDuplicate?: (body: Encounter) => void;
 }) {
@@ -1100,6 +1178,55 @@ function EncounterEditor({
           {detail.status === "draft" && (
             <button disabled={locked || dirty} onClick={() => void action("start")}>
               Start encounter
+            </button>
+          )}
+          {(detail.status === "active" || review) && !readOnly && (
+            <button
+              disabled={busy || dirty}
+              onClick={async () => {
+                if (
+                  await requestConfirm({
+                    title: "Back to draft?",
+                    body: review
+                      ? "The encounter returns to editing. Loot taken from loot tables when it was concluded is removed again, and the tables are resolved on the next conclude. Rolls stay in the log."
+                      : "The encounter returns to editing. Rolls stay in the log.",
+                    confirmLabel: "Back to draft",
+                  })
+                )
+                  void action("to-draft");
+              }}
+            >
+              Back to draft
+            </button>
+          )}
+          {!readOnly && (
+            <button
+              className="encounter-delete"
+              disabled={busy}
+              onClick={async () => {
+                if (
+                  !(await requestConfirm({
+                    title: `Delete ${draft.name || "this encounter"}?`,
+                    body: "The encounter, its enemies, loot and roll log are removed for good. Nothing has been awarded from it.",
+                    tone: "danger",
+                    confirmLabel: "Delete encounter",
+                  }))
+                )
+                  return;
+                setBusy(true);
+                setError("");
+                try {
+                  await encounterRequest("encounters/delete", { id, revision: detail.revision });
+                  onDirty(false);
+                  onDeleted?.();
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : "Could not delete the encounter.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              Delete encounter
             </button>
           )}
           {!review && !readOnly && (
