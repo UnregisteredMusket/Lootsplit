@@ -223,10 +223,15 @@ export const npcSchema = z
       .strict()
       .optional(),
     heirPurseId: id.optional(),
+    /**
+     * Notes only the DM reads (tabletop protocol 37; NPC generator, 2026-12-08): a generated NPC's
+     * motive, secret and stat-block reference. Never projected to players.
+     */
+    dmNotes: z.string().max(2000).optional(),
   })
   .strict();
-/** The fields older apps (protocols 0-35) don't know; their saves keep what is stored. */
-export const npcLifecycleFields = ["tags", "deceased", "heirPurseId"] as const;
+/** The fields older apps (protocols 0-36) may not know; their saves keep what is stored. */
+export const npcLifecycleFields = ["tags", "deceased", "heirPurseId", "dmNotes"] as const;
 export const npcItemSchema = z
   .object({
     name,

@@ -1,3 +1,9 @@
+# NPC generator — December 8, 2026 (owner: no AI; Open5e and Lootsplitter's own database)
+
+- People & NPCs → Generate an NPC (`npc-generator.ts`, `npc-generator-panel.tsx`): seeded draft (name from saved names or one name list, occupation, look, manner, want, secret, SRD stat block looked up on Open5e for AC/HP/CR), coins by wealth tier, goods only from catalog items ticked for generators within the tier's rarity; created hidden by default through `npc-create`.
+- Tabletop protocol 37: `Npc.dmNotes` (≤ 2000), DM only (`projectRecord` strips it), stripped for protocols 0-36 (`notesFreeTable`), kept by their saves; Configure NPC has a DM notes field and cards show it to the DM.
+- Tests `npc-generator.test.ts`; audit `scripts/npc-generator-browser-audit.mjs`.
+
 # Generator foundation — December 8, 2026 (owner: "If I add a custom item it should be usable in the generator with a checkbox. Yes the campaign should be editable by name list and shop types.")
 
 - `CatalogItem.generator === false` ("Use in generators" cleared) keeps an item out of every generator (`compose.ts` `shelfAllows`, `generator-settings.ts`). Absent = included, so existing catalogs behave as before. Checkbox on the add form and on each item (Catalog → Items).
