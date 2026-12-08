@@ -259,8 +259,11 @@ export function deleteNpc(
   if (journal.quests) {
     const quests = readQuests(journal.quests);
     for (const quest of quests.quests)
-      if (quest.giverNpcId === npc.id) {
-        delete quest.giverNpcId;
+      if (quest.giverNpcId === npc.id || quest.otherGiverNpcIds?.includes(npc.id)) {
+        if (quest.giverNpcId === npc.id) delete quest.giverNpcId;
+        const others = quest.otherGiverNpcIds?.filter((id) => id !== npc.id);
+        if (others?.length) quest.otherGiverNpcIds = others;
+        else delete quest.otherGiverNpcIds;
         quest.revision += 1;
         quest.editedAt = at;
       }

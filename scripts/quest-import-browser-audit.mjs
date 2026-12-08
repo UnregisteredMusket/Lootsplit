@@ -82,12 +82,12 @@ try {
     await page.getByRole("button", { name: "Import quests", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Choose a quest list").setInputFiles({ name: "Lanterns.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
-    await dialog.getByText("4 of 5 rows ticked · 2 connections", { exact: false }).waitFor();
-    await dialog.getByText("Repeats an earlier row", { exact: false }).waitFor();
+    await dialog.getByText("4 new quests · 2 connections · repeated titles merged", { exact: false }).waitFor();
+    await dialog.getByText("Same quest as another row: merged into it.").waitFor();
     await dialog.getByText("Comes after: The Unlit Lamp").waitFor();
     await dialog.getByText("Giver: Odette Fenwick").first().waitFor();
     await dialog.getByRole("checkbox", { name: /Import Wicks for the Winter/ }).uncheck();
-    await dialog.getByText("3 of 5 rows ticked", { exact: false }).waitFor();
+    await dialog.getByText("3 new quests", { exact: false }).waitFor();
     await page.screenshot({ path: `test-results/quest-import/review-${width}.png`, fullPage: true });
     // Quest givers: Odette matches her NPC; the Customs House becomes a new hidden NPC.
     const givers = dialog.locator("details.quest-import-givers");
@@ -116,11 +116,13 @@ try {
     assert.equal(byTitle["Smugglers' Crate"].giverNpcId, brann.id);
     assert.doesNotMatch(byTitle["Smugglers' Crate"].dmNotes ?? "", /Quest giver/);
 
-    // The same file again: every title is already in the campaign, so nothing is offered.
+    // The same file again: every imported title is already here and up to date, so only the row
+    // left out last time is offered.
     await page.getByRole("button", { name: "Import quests", exact: true }).click();
     await dialog.getByLabel("Choose a quest list").setInputFiles({ name: "Lanterns.csv", mimeType: "text/csv", buffer: Buffer.from(CSV) });
-    await dialog.getByText("1 of 5 rows ticked", { exact: false }).waitFor();
-    await dialog.getByText("Already in this campaign: left out.").first().waitFor();
+    await dialog.getByText("1 new quest ·", { exact: false }).waitFor();
+    assert.equal(await dialog.getByText("Already in this campaign, up to date.").count(), 3);
+    assert.equal(await dialog.getByRole("checkbox", { name: /Import The Canal Ghost/ }).isDisabled(), true);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
 
@@ -225,6 +227,76 @@ try {
     await page.getByText("No drafts.", { exact: false }).waitFor();
     left = (await quests(page)).map((q) => q.title);
     assert.deepEqual(left.sort(), ["The Canal Ghost", "The Unlit Lamp"], "revealed quests are never deleted");
+
+    // A full index: objectives, reward, places, two givers, a status and an outcome all land in the
+    // quest; a short giver name is the same person as the longer one; importing an edited row adds
+    // its new objective to the quest already here.
+    const FULL = (extraStep) =>
+      [
+        "Quest,Questgiver,Location (Where),What the players read (hook),Objectives / steps,Promised reward,Status,Actual outcome,DM synopsis (DM only)",
+        `Oil for Corriden,"Odette Fenwick / Brann / Customs Officer Brann",Corriden (the lamp yard),Odette needs oil.,"1. Find the oil seller\nOptional: Ask the watch${extraStep}",${"Forty silver and a lantern. ".repeat(14).trim()},Completed,The lamps were lit.,The seller is Brann's cousin.`,
+      ].join("\n");
+    await page.getByRole("button", { name: "Import quests", exact: true }).click();
+    await dialog.getByLabel("Choose a quest list").setInputFiles({ name: "Full.csv", mimeType: "text/csv", buffer: Buffer.from(FULL("")) });
+    await dialog.getByText("2 objectives · reward · at Corriden · closes as completed").waitFor();
+    const fullGivers = dialog.locator("details.quest-import-givers");
+    assert.equal(await fullGivers.getByLabel("Giver Brann", { exact: true }).inputValue(), "same:customs officer brann");
+    await fullGivers.getByLabel("Giver Customs Officer Brann").selectOption(`npc:${brann.id}`);
+    await dialog.getByText("Giver: Odette Fenwick, Customs Officer Brann").waitFor();
+    assert.equal(await dialog.getByRole("switch", { name: "Imported objectives start hidden from players" }).getAttribute("aria-checked"), "true");
+    await noOverflow(page, `full review ${width}`);
+    await page.screenshot({ path: `test-results/quest-import/full-review-${width}.png`, fullPage: true });
+    await dialog.getByRole("button", { name: "Import 1 quest as drafts" }).click();
+    await dialog.waitFor({ state: "detached" });
+    let oil = (await quests(page)).find((q) => q.title === "Oil for Corriden");
+    assert.equal(oil.status, "completed");
+    assert.deepEqual([oil.log.at(-1).text, oil.log.at(-1).shared], ["The lamps were lit.", false], "the outcome is a DM-only line");
+    assert.deepEqual([oil.giverNpcId, oil.otherGiverNpcIds], ["odette", [brann.id]]);
+    assert.deepEqual(oil.locationIds, ["corriden"]);
+    assert.deepEqual(oil.objectives.map((o) => [o.text, !!o.optional, !!o.hidden]), [["Find the oil seller", false, true], ["Ask the watch", true, true]]);
+    assert.ok(oil.rewardText.length > 300, "the whole reward");
+    assert.match(oil.dmNotes, /DM synopsis \(DM only\): The seller is Brann's cousin\./);
+    assert.match(oil.dmNotes, /Location \(Where\): Corriden \(the lamp yard\)/);
+    // The same row with one more step: the quest is updated, the new step added once.
+    await page.getByRole("button", { name: "Import quests", exact: true }).click();
+    await dialog.getByLabel("Choose a quest list").setInputFiles({ name: "Full.csv", mimeType: "text/csv", buffer: Buffer.from(FULL("\n3. Light the lamps")) });
+    await dialog.getByText("Already in this campaign: adds this row to it.").waitFor();
+    await fullGivers.getByLabel("Giver Customs Officer Brann").selectOption(`npc:${brann.id}`);
+    await dialog.getByRole("button", { name: "Update 1" }).click();
+    await dialog.waitFor({ state: "detached" });
+    oil = (await quests(page)).find((q) => q.title === "Oil for Corriden");
+    assert.deepEqual(oil.objectives.map((o) => o.text), ["Find the oil seller", "Ask the watch", "Light the lamps"]);
+    assert.equal(oil.dmNotes.match(/DM synopsis/g).length, 1, "notes added once");
+    // The editor lists the other giver; players see only givers they can see.
+    await dmCommand(page, { id: "reveal-oil", kind: "quest-reveal", questId: oil.id, revision: oil.revision, audience: { kind: "party" } });
+    await seatAs(page, ["odile"]);
+    await reloadApplication(page, origin + "/features/quests");
+    await page.getByRole("heading", { name: "Quest log", exact: true }).waitFor();
+    await page.getByRole("tab", { name: /^Done/ }).click();
+    await page.getByRole("button", { name: /Oil for Corriden/ }).click();
+    await page.locator(".quest-giver").getByText("Odette Fenwick").waitFor();
+    const playerText = await page.evaluate(() => document.body.innerText);
+    assert.equal(playerText.includes("Brann"), false, "a hidden co-giver is never named");
+    assert.equal(playerText.includes("cousin"), false, "DM notes stay with the DM");
+    assert.equal(playerText.includes("The lamps were lit."), false, "the imported outcome stays with the DM");
+    await seatAs(page, null);
+    await page.evaluate(async (id) => {
+      const { applyCloudTable, economySnapshot } = await import("/src/lib/quire/economy.ts");
+      const t = await economySnapshot();
+      t.journal.world.npcs = t.journal.world.npcs.map((n) => (n.id === id ? { ...n, visible: true } : n));
+      await applyCloudTable(t);
+    }, brann.id);
+    await seatAs(page, ["odile"]);
+    await reloadApplication(page, origin + "/features/quests");
+    await page.getByRole("heading", { name: "Quest log", exact: true }).waitFor();
+    await page.getByRole("tab", { name: /^Done/ }).click();
+    await page.getByRole("button", { name: /Oil for Corriden/ }).click();
+    await page.locator(".quest-giver").getByText("Customs Officer Brann").waitFor();
+    await page.getByText("Also gives this quest", { exact: false }).waitFor();
+    assert.equal(await page.locator(".quest-giver").getByRole("link", { name: "Talk" }).count(), 2);
+    await noOverflow(page, `player givers ${width}`);
+    await page.screenshot({ path: `test-results/quest-import/player-givers-${width}.png`, fullPage: true });
+    await seatAs(page, null);
 
     assert.deepEqual(errors, [], `page errors at ${width}`);
     await context.close();

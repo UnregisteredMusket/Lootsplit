@@ -16,13 +16,15 @@ import { characterVisible } from "@/lib/quire/character-position";
 import { questAudienceCharacters, questCharacter, questsOf } from "@/lib/quire/quests";
 import { previewQuestAs } from "@/lib/quire/quest-preview";
 import { emptyCloudTable } from "@/lib/quire/cloud";
-import { MAX_QUEST_OBJECTIVES, type Quest, type QuestAudience, type QuestDraft } from "@/lib/quire/quests-schema";
+import { MAX_QUEST_OBJECTIVES, MAX_QUEST_OTHER_GIVERS, QUEST_TEXT, type Quest, type QuestAudience, type QuestDraft } from "@/lib/quire/quests-schema";
 import { readMarketLocations } from "@/lib/quire/shop-locations";
 import { activeGroups, groupInfo, groupMembers, MAIN_GROUP, partySplit } from "@/lib/quire/party-groups";
 import { formatCopper } from "@/lib/quire/money";
 import {
   audienceLabel,
   giverName,
+  giverNames,
+  otherGiverNames,
   nextObjective,
   npcQuests,
   objectiveProgress,
@@ -167,7 +169,7 @@ function Tabs<T extends string>({ value, onChange, options }: { value: T; onChan
 
 /** A quest's essentials in the connections map's panel (a player's quests are already projected). */
 function WebQuestDetail({ q, t, dm = false }: { q: Quest; t: Table; dm?: boolean }) {
-  const giver = giverName(t, q);
+  const giver = giverNames(t, q);
   const progress = objectiveProgress(q);
   const open = q.objectives.filter((o) => o.state === "open" && (dm || !o.hidden));
   const where = placeName(t, q.locationIds[0]);
@@ -346,6 +348,20 @@ function PlayerQuestDetail({ q, t, all, onOpen, updated, following, onFollow }: 
           </AppLink>
         </div>
       )}
+      {otherGiverNames(t, q).map((g) => {
+        const npc = t.journal?.world?.npcs.find((n) => n.id === g.id);
+        return (
+          <div className="quest-giver" key={g.id}>
+            <span>
+              <strong>{g.name}</strong>
+              <small>{[giver ? "Also gives this quest" : "Gives this quest", npc && placeName(t, npc.locationId)].filter(Boolean).join(" · ")}</small>
+            </span>
+            <AppLink className="quick-action" href={`/features/npcs?npc=${encodeURIComponent(g.id)}`}>
+              Talk
+            </AppLink>
+          </div>
+        );
+      })}
       <QuestGiverFaction quest={q} />
       {q.summary && <p className="quest-summary">{q.summary}</p>}
       <div className="quest-actions">
@@ -508,7 +524,7 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
   }, [questTabNow]);
   if (!t.ready) return <p className="text-muted">Loading…</p>;
   const shown = tabs[tab].filter((q) =>
-    `${q.title} ${q.category ?? ""} ${q.arc ?? ""} ${giverName(t, q) ?? ""} ${q.locationIds.map((id) => placeName(t, id)).join(" ")}`
+    `${q.title} ${q.category ?? ""} ${q.arc ?? ""} ${giverNames(t, q)} ${q.locationIds.map((id) => placeName(t, id)).join(" ")}`
       .toLocaleLowerCase()
       .includes(query.toLocaleLowerCase()),
   );
@@ -640,6 +656,39 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
 const questTabOf = (q: Quest): QuestTab => (q.archived ? "archived" : q.status === "completed" ? "done" : q.status === "failed" ? "failed" : revealed(q) ? "play" : "drafts");
 
 const emptyDraft = (): QuestDraft => ({ title: "", summary: "", category: "", arc: "", after: [], locationIds: [], markers: [], areas: [], objectives: [] });
+/** "Also given by": up to five more quest-givers (protocol 38), listed under the giver. */
+function OtherGivers({ npcs, draft, set }: { npcs: Array<{ id: string; name: string; visible?: boolean }>; draft: QuestDraft; set: (patch: Partial<QuestDraft>) => void }) {
+  const others = draft.otherGiverNpcIds ?? [];
+  const choices = npcs.filter((n) => n.id !== draft.giverNpcId && !others.includes(n.id));
+  if (!draft.giverNpcId && !others.length) return null;
+  return (
+    <div className="quest-other-givers" role="group" aria-label="Also given by">
+      {others.map((id) => {
+        const npc = npcs.find((n) => n.id === id);
+        return (
+          <span key={id} className="quest-chip">
+            {npc?.name ?? "Unknown NPC"}
+            <button type="button" aria-label={`Remove ${npc?.name ?? "this NPC"} as a quest giver`} onClick={() => set({ otherGiverNpcIds: others.filter((x) => x !== id) })}>
+              <X size={12} aria-hidden />
+            </button>
+          </span>
+        );
+      })}
+      {others.length < MAX_QUEST_OTHER_GIVERS && choices.length > 0 && (
+        <Select aria-label="Also given by" value="" onChange={(e) => e.target.value && set({ otherGiverNpcIds: [...others, e.target.value] })}>
+          <option value="">Also given by…</option>
+          {choices.map((n) => (
+            <option key={n.id} value={n.id}>
+              {n.name}
+              {n.visible ? "" : " (hidden from players)"}
+            </option>
+          ))}
+        </Select>
+      )}
+    </div>
+  );
+}
+
 function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpenQuest }: { t: Table; quest?: Quest; onSaved: (id: string) => void; onCancel?: () => void; onDeleted?: () => void; giverNpcId?: string; onOpenQuest?: (id: string) => void }) {
   const seat = useSeat();
   const [draft, setDraft] = useState<QuestDraft>(() => (quest ? questDraft(quest) : { ...emptyDraft(), ...(giverNpcId ? { giverNpcId } : {}) }));
@@ -720,7 +769,15 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpe
             </datalist>
           </div>
           <Field label="Given by">
-            <Select value={draft.giverNpcId ?? ""} onChange={(e) => set({ giverNpcId: e.target.value || undefined })}>
+            <Select
+              value={draft.giverNpcId ?? ""}
+              onChange={(e) =>
+                set({
+                  giverNpcId: e.target.value || undefined,
+                  otherGiverNpcIds: (draft.otherGiverNpcIds ?? []).filter((id) => id !== e.target.value),
+                })
+              }
+            >
               <option value="">Nobody in particular</option>
               {npcs.map((n) => (
                 <option key={n.id} value={n.id}>
@@ -730,6 +787,7 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpe
               ))}
             </Select>
           </Field>
+          <OtherGivers npcs={npcs} draft={draft} set={set} />
           <Field label="Where" hint="Players see this place only if they can see the quest.">
             <Select
               value={draft.locationIds[0] ?? ""}
@@ -783,7 +841,7 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpe
                   <li key={o.id} className={stored?.state ?? "open"}>
                     <ObjectiveMark state={stored?.state ?? "open"} hidden={o.hidden} />
                     <div className="quest-objective-edit">
-                      <TextInput aria-label={`Objective ${index + 1}`} value={o.text} maxLength={200} onChange={(e) => setObjective(o.id, { text: e.target.value })} />
+                      <TextInput aria-label={`Objective ${index + 1}`} value={o.text} maxLength={QUEST_TEXT.objective} onChange={(e) => setObjective(o.id, { text: e.target.value })} />
                       <div className="quest-objective-options">
                         <label>
                           <input type="checkbox" checked={!!o.hidden} onChange={(e) => setObjective(o.id, { hidden: e.target.checked || undefined })} /> Hidden from players
@@ -851,7 +909,7 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpe
           )}
           <section className="quest-box" aria-label="Reward">
             <Field label="Promised reward (players read this)">
-              <TextInput value={draft.rewardText ?? ""} maxLength={300} onChange={(e) => set({ rewardText: e.target.value || undefined })} />
+              <TextArea value={draft.rewardText ?? ""} maxLength={QUEST_TEXT.reward} rows={2} onChange={(e) => set({ rewardText: e.target.value || undefined })} />
             </Field>
             <p className="quest-muted">
               Writing a reward moves no money. Pay it with Encounters → Loot & rewards or{" "}
@@ -875,7 +933,7 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpe
             <p className="quest-lock">
               <Lock size={14} aria-hidden="true" /> DM notes · never sent to players
             </p>
-            <TextArea aria-label="DM notes" value={draft.dmNotes ?? ""} maxLength={4000} onChange={(e) => set({ dmNotes: e.target.value || undefined })} />
+            <TextArea aria-label="DM notes" value={draft.dmNotes ?? ""} maxLength={QUEST_TEXT.dmNotes} onChange={(e) => set({ dmNotes: e.target.value || undefined })} />
           </section>
           {quest && (
             <>
@@ -1085,7 +1143,7 @@ function RevealSheet({ t, quest, close }: { t: Table; quest: Quest; close: () =>
   const groups = partySplit(t) ? [MAIN_GROUP, ...activeGroups(t).map((g) => g.id)] : [];
   const names = picked.map((id) => t.purses.find((p) => p.id === id)?.name ?? "").filter(Boolean);
   const hidden = quest.objectives.filter((o) => o.hidden).length;
-  const giver = giverName(t, quest);
+  const giver = giverNames(t, quest);
   const label =
     kind === "none" ? "Keep as a draft" : kind === "party" ? "Reveal to the party" : `Reveal to ${picked.length} character${picked.length === 1 ? "" : "s"}`;
   return (
@@ -1347,7 +1405,7 @@ function PlayerPreview({ quest }: { quest: Quest }) {
       ) : (
         <>
           <h2 className="quest-title">{q.title}</h2>
-          {giverName(t, q) && <p><strong>{giverName(t, q)}</strong></p>}
+          {giverNames(t, q) && <p><strong>{giverNames(t, q)}</strong></p>}
           {q.summary && <p className="quest-summary">{q.summary}</p>}
           <ul className="quest-objectives">
             {q.objectives.map((o) => (
