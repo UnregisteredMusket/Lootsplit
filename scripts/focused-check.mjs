@@ -55,6 +55,8 @@ const featureAudits = {
   "generator-foundation": "scripts/generator-foundation-browser-audit.mjs",
   "npc-generator": "scripts/npc-generator-browser-audit.mjs",
   "quest-generator": "scripts/quest-generator-browser-audit.mjs",
+  "dungeon-generator": "scripts/dungeon-generator-browser-audit.mjs",
+  "session-prep": "scripts/session-prep-browser-audit.mjs",
   "session-journal-import": "scripts/session-journal-import-browser-audit.mjs",
   "duplicate-filters": "scripts/duplicate-filters-browser-audit.mjs",
   services: "scripts/services-browser-audit.mjs",

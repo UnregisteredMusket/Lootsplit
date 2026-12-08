@@ -1,3 +1,9 @@
+# Dungeon generator and Prepare a session — December 8, 2026 (owner: generators, no AI)
+
+- Maps → map settings → Generate a dungeon (`dungeon-generator.ts`, `dungeon-generator-panel.tsx`): seeded rooms-and-corridors or cellular-automata caves (16-80 squares a side, 2-30 key areas), drawn to a WebP/PNG within the 500 KB artwork limit, saved by `map-save` as a hidden Dungeon map with a 5-ft grid and DM-only key markers.
+- Journal → Prepare a session (`session-prep.ts`, `session-prep.tsx`): the eight Lazy DM steps (Lazy GM's Resource Document, CC BY 4.0; credited in resources.ts) with suggestions from party characters, open revealed quests' visible objectives, living NPCs, places, SRD foes by level and generator-ticked catalog items; saved as one DM-only `journal-note`.
+- Tests `dungeon-generator.test.ts`, `session-prep.test.ts`; audits `scripts/dungeon-generator-browser-audit.mjs`, `scripts/session-prep-browser-audit.mjs`.
+
 # NPC generator — December 8, 2026 (owner: no AI; Open5e and Lootsplitter's own database)
 
 - People & NPCs → Generate an NPC (`npc-generator.ts`, `npc-generator-panel.tsx`): seeded draft (name from saved names or one name list, occupation, look, manner, want, secret, SRD stat block looked up on Open5e for AC/HP/CR), coins by wealth tier, goods only from catalog items ticked for generators within the tier's rarity; created hidden by default through `npc-create`.

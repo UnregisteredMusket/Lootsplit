@@ -1,0 +1,10 @@
+{
+  "title": "Dungeon generator and Prepare a session",
+  "audience": "dm",
+  "summary": "Generate a dungeon or cave map with a 5-foot grid and a DM-only room key, and prepare a session in eight steps filled from your campaign. No AI.",
+  "items": [
+    "Maps: Generate a dungeon makes rooms and corridors or natural caves; each room's key entry is a marker only you see, and the map starts hidden.",
+    "Journal: Prepare a session suggests a strong start, scenes, ten secrets and clues, locations, NPCs, monsters and treasure from your campaign.",
+    "Save the prep as a journal entry only you can read."
+  ]
+}

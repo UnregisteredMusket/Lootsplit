@@ -37,6 +37,8 @@ import { FactionsScreen } from "@/components/factions";
 import { ReviewInbox } from "@/components/review-inbox";
 import { FeatureHeader } from "@/components/feature-header";
 import { VisibilityCenter } from "@/components/visibility-center";
+import { SessionPrep } from "@/components/session-prep";
+import { Fold } from "@/components/ui";
 // Load exchange editors only for this screen. Downtime shares the small review
 // without pulling every market editor into startup.
 const TradeEconomyPanel = lazy(() =>
@@ -193,6 +195,11 @@ function FeaturePage() {
                 <AppLink className="settings-link" href="/features/quests">
                   {dm ? "Quests" : "Quest log"} →
                 </AppLink>
+                {dm && (
+                  <Fold title="Prepare a session" hint="Eight steps, filled from your campaign.">
+                    <SessionPrep />
+                  </Fold>
+                )}
                 <JournalNotes />
               </>
             )}
