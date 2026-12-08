@@ -5,7 +5,7 @@
  * command (or a player's private `journal-note`); nothing here moves coins or items.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Bell, EyeOff, Lock, Map as MapIcon, Pin, Plus, X } from "lucide-react";
+import { Bell, EyeOff, Lock, Map as MapIcon, Pin, Plus, Trash2, X } from "lucide-react";
 import { AppLink } from "@/components/app-link";
 import { PlayerQuestRenown, QuestGiverFaction, QuestRenownEditor, QuestRenownOffer } from "@/components/quest-renown";
 import { FantasyIcon } from "@/components/fantasy-icon";
@@ -94,12 +94,37 @@ export function QuestsScreen({ initialQuest }: { initialQuest?: string }) {
   return seat.role === "dm" ? <DmQuests initialQuest={initialQuest} /> : <PlayerQuestLog initialQuest={initialQuest} />;
 }
 
-function QuestRow({ q, t, selected, onOpen, updated, followed }: { q: Quest; t: Table; selected: boolean; onOpen: () => void; updated?: boolean; followed?: boolean }) {
+function QuestRow({
+  q,
+  t,
+  selected,
+  onOpen,
+  updated,
+  followed,
+  pick,
+  onDelete,
+}: {
+  q: Quest;
+  t: Table;
+  selected: boolean;
+  onOpen: () => void;
+  updated?: boolean;
+  followed?: boolean;
+  /** Drafts: a tick box to choose this draft for Delete selected. */
+  pick?: { checked: boolean; onChange: (checked: boolean) => void };
+  /** Drafts: delete this one (asks first). */
+  onDelete?: () => void;
+}) {
   const seat = useSeat();
   const next = nextObjective(q);
   const where = placeName(t, next?.locationId ?? q.locationIds[0]);
   return (
-    <li>
+    <li className={cn(pick && "quest-row-pickable")}>
+      {pick && (
+        <label className="quest-row-pick">
+          <input type="checkbox" checked={pick.checked} aria-label={`Select ${q.title}`} onChange={(e) => pick.onChange(e.target.checked)} />
+        </label>
+      )}
       <button type="button" className={cn("quest-row", selected && "selected")} aria-current={selected ? "true" : undefined} onClick={onOpen}>
         <FantasyIcon ui="scroll" size={30} className="quest-row-icon" />
         <span className="quest-row-body">
@@ -116,6 +141,11 @@ function QuestRow({ q, t, selected, onOpen, updated, followed }: { q: Quest; t: 
         </span>
         <span aria-hidden="true" className="quest-row-chevron">›</span>
       </button>
+      {onDelete && (
+        <button type="button" className="quest-row-delete" aria-label={`Delete ${q.title}`} title="Delete draft" onClick={onDelete}>
+          <Trash2 size={18} aria-hidden="true" />
+        </button>
+      )}
     </li>
   );
 }
@@ -461,6 +491,9 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
   const [creating, setCreating] = useState(initialQuest === "new");
   const [query, setQuery] = useState("");
   const [view, setView] = useState<"list" | "web">("list");
+  // Drafts chosen for Delete selected, and the drafts waiting in the confirm sheet.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [deleting, setDeleting] = useState<Quest[] | null>(null);
   const open = (id: string) => {
     setCreating(false);
     setSelected(id);
@@ -493,6 +526,16 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
   ) : null;
   return (
     <div className={cn("quest-screen dm", (detail ? "has-detail" : ""))}>
+      {deleting && (
+        <DeleteDrafts
+          drafts={deleting}
+          close={() => setDeleting(null)}
+          onDeleted={(ids) => {
+            setPicked(new Set([...picked].filter((id) => !ids.includes(id))));
+            if (ids.includes(selected)) setSelected("");
+          }}
+        />
+      )}
       <div className="quest-toolbar">
         <ViewToggle value={view} onChange={setView} />
         <QuestImport onImported={() => { setTab("drafts"); setView(hasConnections(questsOf(t)) ? "web" : "list"); }} />
@@ -520,10 +563,39 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
               { value: "archived", label: "Archived", count: tabs.archived.length },
             ]}
           />
+          {tab === "drafts" && tabs.drafts.length > 0 && (
+            <DraftSelection
+              shown={shown}
+              drafts={tabs.drafts}
+              picked={picked}
+              setPicked={setPicked}
+              onDelete={setDeleting}
+            />
+          )}
           {shown.length ? (
             <ul className="quest-list">
               {shown.map((q) => (
-                <QuestRow key={q.id} q={q} t={t} selected={q.id === selected && !creating} onOpen={() => open(q.id)} />
+                <QuestRow
+                  key={q.id}
+                  q={q}
+                  t={t}
+                  selected={q.id === selected && !creating}
+                  onOpen={() => open(q.id)}
+                  {...(tab === "drafts"
+                    ? {
+                        pick: {
+                          checked: picked.has(q.id),
+                          onChange: (on: boolean) => {
+                            const next = new Set(picked);
+                            if (on) next.add(q.id);
+                            else next.delete(q.id);
+                            setPicked(next);
+                          },
+                        },
+                        onDelete: () => setDeleting([q]),
+                      }
+                    : {})}
+                />
               ))}
             </ul>
           ) : (
@@ -878,6 +950,90 @@ function ArchiveButton({ quest }: { quest: Quest }) {
     </Button>
   );
 }
+/** Drafts tab: select all shown, Delete selected, Delete all drafts. */
+function DraftSelection({
+  shown,
+  drafts,
+  picked,
+  setPicked,
+  onDelete,
+}: {
+  shown: Quest[];
+  drafts: Quest[];
+  picked: Set<string>;
+  setPicked: (next: Set<string>) => void;
+  onDelete: (drafts: Quest[]) => void;
+}) {
+  // Only drafts still in the list count (one may have been revealed or deleted elsewhere).
+  const chosen = drafts.filter((q) => picked.has(q.id));
+  const allShown = shown.length > 0 && shown.every((q) => picked.has(q.id));
+  return (
+    <div className="quest-draft-bar" role="group" aria-label="Select drafts">
+      <label className="quest-draft-all">
+        <input
+          type="checkbox"
+          checked={allShown}
+          disabled={!shown.length}
+          onChange={(e) => {
+            const next = new Set(picked);
+            for (const q of shown) {
+              if (e.target.checked) next.add(q.id);
+              else next.delete(q.id);
+            }
+            setPicked(next);
+          }}
+        />
+        Select all{shown.length < drafts.length ? " shown" : ""}
+      </label>
+      <Button variant="secondary" disabled={!chosen.length} onClick={() => onDelete(chosen)}>
+        <Trash2 size={16} aria-hidden="true" /> Delete selected{chosen.length ? ` (${chosen.length})` : ""}
+      </Button>
+      <Button variant="ghost" onClick={() => onDelete(drafts)}>
+        Delete all drafts ({drafts.length})
+      </Button>
+    </div>
+  );
+}
+
+/** Deletes one or more never-revealed drafts in one all-or-nothing command, after asking. */
+function DeleteDrafts({ drafts, close, onDeleted }: { drafts: Quest[]; close: () => void; onDeleted: (ids: string[]) => void }) {
+  const { busy, run } = useQuestCommand();
+  // One command ID per confirm sheet, with the revisions as listed: a retry deletes nothing twice.
+  const [id] = useState(() => `drafts-delete-${crypto.randomUUID()}`);
+  const [snapshot] = useState(() => drafts.map((q) => ({ questId: q.id, revision: q.revision })));
+  const one = drafts.length === 1;
+  return (
+    <Modal open onOpenChange={(o) => !o && close()} title={one ? "Delete this draft?" : `Delete ${drafts.length} drafts?`}>
+      <p>
+        {one ? `Nobody has seen “${drafts[0]!.title}”.` : "Nobody has seen these drafts."} Deleting removes {one ? "it" : "them"} for good, with {one ? "its" : "their"} DM notes and connections.
+      </p>
+      {!one && (
+        <ul className="quest-delete-list">
+          {drafts.slice(0, 8).map((q) => (
+            <li key={q.id}>{q.title}</li>
+          ))}
+          {drafts.length > 8 && <li className="quest-muted">and {drafts.length - 8} more</li>}
+        </ul>
+      )}
+      <div className="quest-sheet-footer">
+        <Button variant="secondary" onClick={close}>Keep {one ? "it" : "them"}</Button>
+        <Button
+          variant="danger"
+          disabled={busy}
+          onClick={async () => {
+            if (await run({ id, kind: "quest-delete-drafts", drafts: snapshot }, one ? "Draft deleted." : `${drafts.length} drafts deleted.`)) {
+              onDeleted(snapshot.map((d) => d.questId));
+              close();
+            }
+          }}
+        >
+          {one ? "Delete draft" : `Delete ${drafts.length} drafts`}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
 function DeleteDraft({ quest, close, onDeleted }: { quest: Quest; close: () => void; onDeleted?: () => void }) {
   const { busy, run } = useQuestCommand();
   return (

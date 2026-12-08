@@ -5,7 +5,8 @@
 // and DM notes. The connections view lays the arcs out and lights a chain; the editor adds a
 // connection with a note. A player who knows two connected quests sees the link but not the note,
 // and nothing about a draft. The map zooms, pans and opens a panel per quest; Quests is a main
-// navigation tab for both roles. Importing again after the first run creates nothing twice. At 1280
+// navigation tab for both roles. Givers match NPCs or become hidden NPCs; drafts are deleted one at a
+// time, by ticking, or all at once. Importing again after the first run creates nothing twice. At 1280
 // and 390 px without sideways scrolling. Never targets a real campaign; every name is invented.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
@@ -88,7 +89,15 @@ try {
     await dialog.getByRole("checkbox", { name: /Import Wicks for the Winter/ }).uncheck();
     await dialog.getByText("3 of 5 rows ticked", { exact: false }).waitFor();
     await page.screenshot({ path: `test-results/quest-import/review-${width}.png`, fullPage: true });
-    await dialog.getByRole("button", { name: "Import 3 quests as drafts" }).click();
+    // Quest givers: Odette matches her NPC; the Customs House becomes a new hidden NPC.
+    const givers = dialog.locator("details.quest-import-givers");
+    assert.equal(await givers.getByLabel("Giver Odette Fenwick").inputValue(), "npc:odette");
+    assert.equal(await givers.getByLabel("Giver Customs House").inputValue(), "notes");
+    await givers.getByLabel("Giver Customs House").selectOption("new");
+    await givers.getByLabel("New NPC name for Customs House").fill("Customs Officer Brann");
+    assert.equal(await givers.getByLabel("Place new NPCs at").inputValue(), "corriden");
+    await dialog.getByText("Giver: Customs Officer Brann (new)").waitFor();
+    await dialog.getByRole("button", { name: "Import 3 quests as drafts and create 1 NPC" }).click();
     await dialog.waitFor({ state: "detached" });
     let saved = await quests(page);
     assert.deepEqual(saved.map((q) => q.title), ["The Unlit Lamp", "The Canal Ghost", "Smugglers' Crate"]);
@@ -99,7 +108,13 @@ try {
     assert.deepEqual(byTitle["The Canal Ghost"].after.map((a) => a.questId), [byTitle["The Unlit Lamp"].id]);
     assert.deepEqual(byTitle["Smugglers' Crate"].after.map((a) => a.questId), [byTitle["The Canal Ghost"].id]);
     assert.match(byTitle["The Canal Ghost"].dmNotes, new RegExp(SECRET));
-    assert.match(byTitle["Smugglers' Crate"].dmNotes, /^Quest giver: Customs House/);
+    const brann = await page.evaluate(async () => {
+      const { economySnapshot } = await import("/src/lib/quire/economy.ts");
+      return (await economySnapshot()).journal.world.npcs.find((n) => n.name === "Customs Officer Brann");
+    });
+    assert.ok(brann && brann.visible === false && brann.locationId === "corriden", "a hidden NPC at the chosen place");
+    assert.equal(byTitle["Smugglers' Crate"].giverNpcId, brann.id);
+    assert.doesNotMatch(byTitle["Smugglers' Crate"].dmNotes ?? "", /Quest giver/);
 
     // The same file again: every title is already in the campaign, so nothing is offered.
     await page.getByRole("button", { name: "Import quests", exact: true }).click();
@@ -178,7 +193,38 @@ try {
     await noOverflow(page, `player web ${width}`);
     await page.screenshot({ path: `test-results/quest-import/web-player-${width}.png`, fullPage: true });
     assert.equal(await page.getByRole("button", { name: "Import quests" }).count(), 0);
+    assert.equal(text.includes("Brann"), false, "a hidden NPC giver is never named");
     await seatAs(page, null);
+
+    // Drafts: delete one from its row, several by ticking, then all.
+    await reloadApplication(page, origin + "/features/quests");
+    await page.getByRole("button", { name: "Import quests", exact: true }).click();
+    await dialog.getByLabel("Paste quest rows").fill(["Quest,Type,Notes", "Draft One,Quest,a", "Draft Two,Quest,b", "Draft Three,Quest,c", "Draft Four,Quest,d"].join("\n"));
+    await dialog.getByRole("button", { name: "Find quests" }).click();
+    await dialog.getByRole("button", { name: "Import 4 quests as drafts" }).click();
+    await dialog.waitFor({ state: "detached" });
+    // The import opens the connections map; back to the list, where Drafts is already chosen.
+    await page.getByRole("button", { name: "List", exact: true }).click();
+    await page.getByRole("button", { name: "Delete Draft One" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Delete draft", exact: true }).click();
+    await page.getByRole("button", { name: "Delete Draft One" }).waitFor({ state: "detached" });
+    await page.getByLabel("Select Draft Two").check();
+    await page.getByLabel("Select Draft Three").check();
+    await page.getByRole("button", { name: "Delete selected (2)" }).click();
+    const sheet = page.getByRole("dialog", { name: "Delete 2 drafts?" });
+    await sheet.getByText("Draft Three").waitFor();
+    await noOverflow(page, `delete sheet ${width}`);
+    await page.screenshot({ path: `test-results/quest-import/drafts-delete-${width}.png`, fullPage: true });
+    await sheet.getByRole("button", { name: "Delete 2 drafts" }).click();
+    await sheet.waitFor({ state: "detached" });
+    let left = (await quests(page)).map((q) => q.title);
+    assert.deepEqual(left.filter((x) => x.startsWith("Draft")), ["Draft Four"]);
+    assert.ok(left.includes("Smugglers' Crate"));
+    await page.getByRole("button", { name: /^Delete all drafts \(2\)/ }).click();
+    await page.getByRole("dialog", { name: "Delete 2 drafts?" }).getByRole("button", { name: "Delete 2 drafts" }).click();
+    await page.getByText("No drafts.", { exact: false }).waitFor();
+    left = (await quests(page)).map((q) => q.title);
+    assert.deepEqual(left.sort(), ["The Canal Ghost", "The Unlit Lamp"], "revealed quests are never deleted");
 
     assert.deepEqual(errors, [], `page errors at ${width}`);
     await context.close();

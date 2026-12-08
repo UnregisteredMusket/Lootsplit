@@ -1,0 +1,9 @@
+{
+  "title": "Link quest givers on import, and delete drafts in bulk",
+  "audience": "dm",
+  "summary": "Import quests now matches each quest giver to one of your NPCs or creates it as a hidden NPC, and Drafts can be deleted one at a time, by ticking several, or all at once.",
+  "items": [
+    "Quest givers: each giver name in your list can link to an existing NPC (likely matches are chosen for you), become a new NPC hidden from players at a place you choose, or stay in the quest's DM notes.",
+    "Drafts: a bin on each draft, tick boxes with Select all and Delete selected, and Delete all drafts. Each asks first; quests players have seen are never deleted."
+  ]
+}

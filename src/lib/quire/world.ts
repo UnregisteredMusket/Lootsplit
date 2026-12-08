@@ -430,13 +430,15 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
     if (seat.role !== "dm") throw Error("Only the DM can perform this action.");
   };
   const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
-  const event = (summary: string, purseId?: string) =>
+  const event = (summary: string, purseId?: string, npcId?: string) =>
     journal.events.push({
       id: cmd.id + "-event",
       at,
       summary: summary.slice(0, 500),
       kind: "management",
       ...(purseId ? { purseId } : {}),
+      // Tagged with the NPC so players who can't see it don't learn it exists (session-records.ts).
+      ...(npcId ? { npcId } : {}),
     });
   const addNpc = (
     npc: Npc,
@@ -673,7 +675,7 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
   } else if (cmd.kind === "npc-create") {
     dm();
     addNpc(cmd.npc, cmd.copper, cmd.inventory);
-    event("A non-party NPC was created.");
+    event("A non-party NPC was created.", undefined, cmd.npc.id);
   } else if (cmd.kind === "npc-import") {
     dm();
     if (worldImportFingerprint(t) !== cmd.before)
