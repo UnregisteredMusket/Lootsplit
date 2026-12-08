@@ -345,7 +345,7 @@ export function libraryRecords(
   // Quests: the DM's every quest that isn't archived; a player's projected table holds only the
   // quests they were told about, without DM notes or hidden objectives.
   for (const q of questsOf(table).filter((q) => !q.archived)) {
-    const givers = [q.giverNpcId, ...((q as { otherGiverNpcIds?: string[] }).otherGiverNpcIds ?? [])].filter(Boolean) as string[];
+    const givers = [q.giverNpcId, ...(q.otherGiverNpcIds ?? [])].filter(Boolean) as string[];
     records.push({
       key: libraryRecordKey("quest", q.id),
       name: q.title,
