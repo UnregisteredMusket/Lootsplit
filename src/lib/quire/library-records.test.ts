@@ -4,6 +4,11 @@ import { readFileSync } from "node:fs";
 import { emptyCloudTable } from "./cloud.ts";
 import { readJournal } from "./journal.ts";
 import {
+  arrangeLibraryRecords,
+  libraryConnections,
+  libraryGraph,
+  libraryKeyFromHref,
+  recordSummary,
   libraryRecords,
   libraryRecordKey,
   libraryRecordHref,
@@ -147,4 +152,87 @@ test("Entries reflect saved edits without mutating or duplicating source data", 
     ).searchParams.get("npc"),
     "npc",
   );
+});
+
+/** The fixture with a shop, a quest, a pack-named place without a description, and a hidden keeper. */
+function connected() {
+  const table = fixture();
+  table.journal!.market!.locations.push(
+    { id: "marsh", kind: "region", parentId: null, name: "Synthetic Marsh", description: "" },
+    { id: "dock", kind: "area", parentId: "city", name: "Erlefurt Docks", description: "Wet planks." },
+  );
+  table.shops = [
+    { id: "smith", name: "Birger's Forge", keeper: "Jarl Birger", place: "", category: "smith", notes: "Hot iron.", locationId: "dock", closed: false } as never,
+    { id: "den", name: "Quiet Den", keeper: "Hidden NPC", place: "", category: "general", notes: "", locationId: "dock", closed: false } as never,
+  ];
+  (table.journal as { quests?: unknown }).quests = {
+    quests: [
+      {
+        id: "q-open", title: "Birger's Errand", status: "active", audience: { kind: "party" }, summary: "Fetch iron for the Jarl.", giverNpcId: "npc",
+        locationIds: ["dock"], markers: [], areas: [], objectives: [], rewardLinks: [], log: [], createdAt: 1, updatedAt: 1, editedAt: 1, revision: 0,
+      },
+    ],
+  };
+  return table;
+}
+
+test("Connections: each entry links its place, keeper, giver and parent; both ways; only readable entries", () => {
+  const rows = libraryRecords(connected(), dm);
+  const forge = rows.find((r) => r.key === libraryRecordKey("shop", "smith"))!;
+  assert.deepEqual(forge.relations.map((x) => [x.label, x.key]), [
+    ["In", libraryRecordKey("location", "dock")],
+    ["Kept by", libraryRecordKey("npc", "npc")],
+  ]);
+  const quest = rows.find((r) => r.kind === "Quest")!;
+  assert.deepEqual(quest.relations.map((x) => x.label), ["Given by", "Where"]);
+  // The Jarl: the forge he keeps and the quest he gives point at him.
+  const { into } = libraryConnections(rows, libraryRecordKey("npc", "npc"));
+  assert.deepEqual(into.map((i) => i.record.name).sort(), ["Birger's Errand", "Birger's Forge"]);
+  // A player never sees the hidden keeper, nor a link to them.
+  const seen = libraryRecords(connected(), player);
+  const den = seen.find((r) => r.key === libraryRecordKey("shop", "den"));
+  assert.ok(!den || den.relations.every((x) => !x.key.includes("hidden")));
+  assert.ok(seen.every((r) => r.relations.every((x) => seen.some((y) => y.key === x.key))), "links only between readable entries");
+  // A draft quest never reaches a player, even from a table that wasn't projected.
+  const withDraft = connected();
+  (withDraft.journal as { quests: { quests: { audience: unknown }[] } }).quests.quests[0]!.audience = { kind: "none" };
+  assert.ok(!libraryRecords(withDraft, player).some((r) => r.kind === "Quest"));
+  assert.ok(libraryRecords(withDraft, dm).some((r) => r.kind === "Quest"));
+  assert.ok(!JSON.stringify(seen).includes("Hidden NPC\",\"kind\":\"NPC"));
+});
+
+test("A place without a description shows its pack's text to the DM only", () => {
+  const marsh = (rows: ReturnType<typeof libraryRecords>) => rows.find((r) => r.key === libraryRecordKey("location", "marsh"))!;
+  const forDm = marsh(libraryRecords(connected(), dm));
+  assert.ok(forDm.description.length > 0);
+  assert.ok(forDm.fields.some(([label, value]) => label === "Description" && value.includes("DM only")));
+  assert.ok(forDm.relations.some((x) => x.label === "Source text"));
+  assert.equal(marsh(libraryRecords(connected(), player))?.description ?? "", "");
+});
+
+test("Summaries, sorting by place, In a place and the connections graph", () => {
+  assert.equal(recordSummary({ description: "Short." }), "Short.");
+  const long = `${"The tide is high. ".repeat(10)}And then the long part goes on and on without stopping anywhere soon at all.`;
+  assert.ok(recordSummary({ description: long }, 120).length <= 120);
+  assert.ok(recordSummary({ description: long }, 120).endsWith("."));
+  const table = connected();
+  const rows = libraryRecords(table, dm);
+  const market = table.journal!.market as never;
+  const inCity = arrangeLibraryRecords(rows, { within: "city", market });
+  assert.ok(inCity.some((r) => r.name === "Birger's Forge"), "a shop in a district of the city");
+  assert.ok(!inCity.some((r) => r.name === "Synthetic Marsh"));
+  const byPlace = arrangeLibraryRecords(rows, { sort: "place", market });
+  assert.ok(byPlace.findIndex((r) => r.name === "Birger's Forge") < byPlace.findIndex((r) => r.kind === "Item" || r.kind === "Monster"), "no place sorts last");
+  const graph = libraryGraph(rows, libraryRecordKey("npc", "npc"));
+  assert.equal(graph.nodes.find((n) => n.ring === 0)!.record.name, "Jarl Birger");
+  assert.deepEqual(graph.nodes.filter((n) => n.ring === 1).map((n) => n.record.name).sort(), ["Birger's Errand", "Birger's Forge", "Erlefurt"]);
+  const two = libraryGraph(rows, libraryRecordKey("npc", "npc"), { depth: 2 });
+  assert.ok(two.nodes.some((n) => n.ring === 2 && n.record.name === "Erlefurt Docks"));
+  const hidden = libraryGraph(rows, libraryRecordKey("npc", "npc"), { hiddenKinds: new Set(["Quest"]) });
+  assert.ok(!hidden.nodes.some((n) => n.record.kind === "Quest"));
+  const capped = libraryGraph(rows, libraryRecordKey("location", "dock"), { limit: 1 });
+  assert.equal(capped.nodes.length, 2);
+  assert.ok(capped.more > 0);
+  assert.equal(libraryKeyFromHref(libraryRecordHref("npc", "npc")), libraryRecordKey("npc", "npc"));
+  assert.equal(libraryKeyFromHref("/maps?map=x"), undefined);
 });

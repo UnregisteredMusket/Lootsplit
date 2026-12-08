@@ -1,3 +1,10 @@
+# Library descriptions, connections and map summaries — December 8, 2026 (owner: "improve the database/ library functionality … see descriptions … an interactive visual element … quick summary on the map, with an option to 'click to see more'")
+
+- `library-records.ts`: every `LibraryRecord` carries `relations` (place, parent, keeper NPC by name, quest giver/places/after, map/marker, pack related; filtered to entries the seat can read), `locationId` and `mapRecord`; quests are records; NPC accounts are no longer duplicated as Character records; a DM sees a pack entry's text on a same-named place/shop/NPC without a description. Helpers `recordSummary`, `libraryConnections`, `libraryGraph` (radial, one or two steps, kind filter, ring cap), `arrangeLibraryRecords` (sort name/type/place, In a place with descendants), `libraryKeyFromHref`.
+- Library → Campaign records (`library-records-section.tsx`): summary and place per row, In a place, Sort by, entry with full description, Connected entries, Show on map, Show connections, DM place description editor (`market-location`); Connections tab (`library-connections.tsx`, pan/zoom like quest connections).
+- Map place card (`map-place-card.tsx`): quick summary (first sentences + two details) and See more in the Library, for one record and each row of several.
+- Tests `library-records.test.ts`; audit `scripts/library-connections-browser-audit.mjs`.
+
 # Quest import fidelity — December 8, 2026 (owner: "Ensure Lootsplitter can import this document in its entirety utilizing the quest feature")
 
 - Import quests (`quest-import.ts`, `quest-import.tsx`) maps every column: new roles Objectives (one per line, numbering stripped, "Optional:" → optional, hidden by default with a review switch), Promised reward, Where (places matched by name into `locationIds`, text kept in DM notes), Status (Completed/Failed → `quest-close` after the draft; others in notes) and Actual outcome (a DM-only `quest-log` line after the close; privacy review). Every other column goes to DM notes ("None" kept); nothing in a row is dropped.
