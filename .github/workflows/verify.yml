@@ -482,6 +482,9 @@ jobs:
       - name: dev-npc-lifecycle
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-npc-lifecycle 240 node scripts/npc-lifecycle-browser-audit.mjs
+      - name: dev-generator-foundation
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-generator-foundation 240 node scripts/generator-foundation-browser-audit.mjs
       - name: dev-session-journal-import
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-session-journal-import 240 node scripts/session-journal-import-browser-audit.mjs

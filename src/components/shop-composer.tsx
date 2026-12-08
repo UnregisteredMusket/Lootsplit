@@ -4,13 +4,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { Dices } from "lucide-react";
 import { toast } from "sonner";
-import { composeShelf, suggestedBuyRate, type RarityFlags } from "@/lib/quire/compose";
+import { composeShelf, shelfAllows, suggestedBuyRate, type RarityFlags } from "@/lib/quire/compose";
+import { generatedName, nameListsOf, shopTypeCategory } from "@/lib/quire/generator-settings";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { RARITIES, SHOP_KINDS, WEALTHS } from "@/lib/quire/labels";
 import { formatCopper } from "@/lib/quire/money";
 import { useDollarText, usePrefs } from "@/lib/quire/prefs";
 import {
-  nameFromLexicon,
   randomPerson,
   randomPlace,
   randomShopTitle,
@@ -27,7 +27,7 @@ import { newShopDefaults, rarityAllowed, settlementMaxRarity } from "@/lib/quire
 
 export function ShopComposer() {
   const navigate = useNavigate();
-  const { catalog, lexicon, realm, journal, openShelfOutcome } = useEconomy();
+  const { catalog, lexicon, realm, journal, openShelfOutcome, shopTypes } = useEconomy();
   const market = readMarketLocations(journal.market);
   const [locationId, setLocationId] = useState(market.currentLocationId ?? "");
   const [image, setImage] = useState<string>();
@@ -38,7 +38,15 @@ export function ShopComposer() {
   const shelfRef = useRef<HTMLHeadingElement>(null);
   const [shelfSeed, setShelfSeed] = useState(3);
   const [nameSeed, setNameSeed] = useState(11);
-  const [category, setCategory] = useState<ShopCategory>("general");
+  const [baseCategory, setCategory] = useState<ShopCategory>("general");
+  // Custom shop types and name lists (Catalog → Shop types / Names; owner, 2026-12-08).
+  const [shopTypeId, setShopTypeId] = useState("");
+  const [nameList, setNameList] = useState("");
+  const shopType = shopTypes.find((type) => type.id === shopTypeId);
+  const category: ShopCategory = shopType ? shopTypeCategory(shopType) : baseCategory;
+  const nameLists = nameListsOf(lexicon);
+  const listFor = (kind: "shop" | "person" | "place") =>
+    nameList || (kind === "shop" ? shopType?.shopNameList : kind === "person" ? shopType?.keeperNameList : undefined);
   const [wealth, setWealth] = useState<Wealth>("modest");
   const [flags, setFlags] = useState<RarityFlags>({
     common: true,
@@ -80,6 +88,8 @@ export function ShopComposer() {
     sellRate,
     buyRate,
     shelfSeed,
+    shopTypeId,
+    nameList,
   });
   const baseline = useRef<string | null>(null);
   if (seeded.current && baseline.current === null) baseline.current = draft;
@@ -131,6 +141,7 @@ export function ShopComposer() {
         realm,
         selection,
         itemCount,
+        ...(shopType ? { shopType } : {}),
         ...(maxRarity ? { maxRarity } : {}),
         ...(quantityMode === "suggested"
           ? {}
@@ -152,12 +163,13 @@ export function ShopComposer() {
     quantityMode,
     quantity,
     maxRarity,
+    shopType,
   ]);
   const available = catalog.filter(
     (item) =>
       flags[item.rarity] &&
       rarityAllowed(item.rarity, maxRarity) &&
-      (category === "mixed" || item.category === category),
+      shelfAllows(item, { category, ...(shopType ? { shopType } : {}) }),
   ).length;
   const currentPreviewPage = Math.min(previewPage, Math.max(0, Math.ceil(lines.length / 25) - 1));
 
@@ -174,20 +186,21 @@ export function ShopComposer() {
   function roll(kind: "shop" | "person" | "place") {
     const rng = rngFrom(nameSeed);
     if (kind === "shop")
-      setName(nameFromLexicon("shop", lexicon, () => randomShopTitle(category, place, rng), rng));
-    if (kind === "person") setKeeper(nameFromLexicon("person", lexicon, randomPerson, rng));
-    if (kind === "place") setPlace(nameFromLexicon("place", lexicon, randomPlace, rng));
+      setName(generatedName(lexicon, "shop", listFor("shop"), () => randomShopTitle(category, place, rng), rng));
+    if (kind === "person") setKeeper(generatedName(lexicon, "person", listFor("person"), randomPerson, rng));
+    if (kind === "place") setPlace(generatedName(lexicon, "place", listFor("place"), randomPlace, rng));
     setNameSeed((current) => current + 1);
   }
 
   function shuffleShop() {
     const nextSeed = shelfSeed + 1;
     const rng = rngFrom(nextSeed + 97);
-    const nextPlace = nameFromLexicon("place", lexicon, randomPlace, rng);
-    const nextKeeper = nameFromLexicon("person", lexicon, randomPerson, rng);
-    const nextName = nameFromLexicon(
-      "shop",
+    const nextPlace = generatedName(lexicon, "place", listFor("place"), randomPlace, rng);
+    const nextKeeper = generatedName(lexicon, "person", listFor("person"), randomPerson, rng);
+    const nextName = generatedName(
       lexicon,
+      "shop",
+      listFor("shop"),
       () => randomShopTitle(category, nextPlace, rng),
       rng,
     );
@@ -311,7 +324,50 @@ export function ShopComposer() {
           onChange={setImage}
           onBusyChange={setImageBusy}
         />
-        <Choice label="Type of shop" value={category} options={SHOP_KINDS} onChange={setCategory} />
+        {shopTypes.length > 0 ? (
+          <label className="text-sm">
+            Your shop type
+            <Select
+              aria-label="Your shop type"
+              className="mt-1"
+              value={shopTypeId}
+              onChange={(event) => setShopTypeId(event.target.value)}
+            >
+              <option value="">None: use the built-in type below</option>
+              {shopTypes.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {type.name}
+                </option>
+              ))}
+            </Select>
+            <span className="mt-1 block text-muted">Edit your shop types in Catalog → Shop types.</span>
+          </label>
+        ) : null}
+        {!shopType ? (
+          <Choice label="Type of shop" value={baseCategory} options={SHOP_KINDS} onChange={setCategory} />
+        ) : null}
+        {nameLists.length > 0 ? (
+          <label className="text-sm">
+            Names from
+            <Select
+              aria-label="Names from"
+              className="mt-1"
+              value={nameList}
+              onChange={(event) => setNameList(event.target.value)}
+            >
+              <option value="">
+                {shopType?.shopNameList || shopType?.keeperNameList
+                  ? "The shop type's name lists"
+                  : "All saved names and the built-in generator"}
+              </option>
+              {nameLists.map((list) => (
+                <option key={list} value={list}>
+                  {list}
+                </option>
+              ))}
+            </Select>
+          </label>
+        ) : null}
         <Choice label="Wealth" value={wealth} options={WEALTHS} onChange={chooseWealth} />
         <fieldset>
           <legend className="mb-2 text-sm font-medium">What it carries</legend>
@@ -388,8 +444,9 @@ export function ShopComposer() {
           </label>
         ) : null}
         <p className="text-sm text-muted">
-          {lines.length} item types selected from {available} matching catalog items. Choose Mixed
-          market to include every shop category.
+          {lines.length} item types selected from {available} matching catalog items
+          {shopType ? ` (${shopType.name})` : ". Choose Mixed market to include every shop category"}. Items
+          with &quot;Use in generators&quot; cleared in the catalog are left out.
         </p>
         <label className="text-sm font-medium">
           Stock quantities

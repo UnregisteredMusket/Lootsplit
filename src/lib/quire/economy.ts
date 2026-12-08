@@ -1,4 +1,5 @@
 import { mapAssetReferences } from "./map-assets-references.ts";
+import { NAME_LIST_MAX, readShopTypes, validateShopTypes, type ShopType } from "./generator-settings.ts";
 import { activeCampaignId } from "./campaign-context.ts";
 import { assertShipTradingHere, validateFleet } from "./ships.ts";
 import { validateBlacksmith } from "./blacksmith-validation.ts";
@@ -452,19 +453,71 @@ export async function addLexemeRows(rows: Array<Omit<Lexeme, "id">>): Promise<nu
   const existing = await request<Lexeme[]>(
     db.transaction("lexicon").objectStore("lexicon").getAll(),
   );
-  const keys = new Set(existing.map((row) => `${row.kind}|${row.name.toLowerCase()}`));
-  const fresh = rows.filter(
-    (row) => row.name.trim() && !keys.has(`${row.kind}|${row.name.trim().toLowerCase()}`),
-  );
+  // A name may sit in several name lists (generator-settings.ts), once per list.
+  const key = (row: Pick<Lexeme, "kind" | "name" | "list">) =>
+    `${row.kind}|${row.list?.trim().toLowerCase() ?? ""}|${row.name.trim().toLowerCase()}`;
+  const keys = new Set(existing.map(key));
+  const fresh: Array<Omit<Lexeme, "id">> = [];
+  for (const row of rows) {
+    if (!row.name.trim() || keys.has(key(row))) continue;
+    keys.add(key(row));
+    fresh.push(row);
+  }
   if (fresh.length === 0) return 0;
   const tx = db.transaction("lexicon", "readwrite");
   const done = finish(tx);
   for (const row of fresh) {
-    const lexeme: Lexeme = { ...row, id: crypto.randomUUID(), name: row.name.trim() };
+    const list = row.list?.trim().slice(0, NAME_LIST_MAX);
+    const { list: _list, ...rest } = row;
+    const lexeme: Lexeme = { ...rest, ...(list ? { list } : {}), id: crypto.randomUUID(), name: row.name.trim() };
     tx.objectStore("lexicon").put(lexeme);
   }
   await done;
   return fresh.length;
+}
+
+/** Renames a name list (or merges it into another); its names keep their IDs. */
+export async function renameNameList(from: string, to: string): Promise<number> {
+  const next = to.trim().slice(0, NAME_LIST_MAX);
+  if (!next) throw Error("Give the name list a name.");
+  const db = await quireDb();
+  const tx = db.transaction("lexicon", "readwrite");
+  const done = finish(tx);
+  const rows = await request<Lexeme[]>(tx.objectStore("lexicon").getAll());
+  let changed = 0;
+  for (const row of rows)
+    if (row.list === from) {
+      tx.objectStore("lexicon").put({ ...row, list: next });
+      changed += 1;
+    }
+  await done;
+  return changed;
+}
+
+/** Removes a name list and the names saved in it (the DM confirms first). */
+export async function removeNameList(list: string): Promise<number> {
+  const db = await quireDb();
+  const tx = db.transaction("lexicon", "readwrite");
+  const done = finish(tx);
+  const rows = await request<Lexeme[]>(tx.objectStore("lexicon").getAll());
+  const gone = rows.filter((row) => row.list === list);
+  for (const row of gone) tx.objectStore("lexicon").delete(row.id);
+  await done;
+  return gone.length;
+}
+
+/** The campaign's custom shop types (generator-settings.ts). */
+export async function loadShopTypes(): Promise<ShopType[]> {
+  const db = await quireDb();
+  const row = await request<{ rows: unknown } | undefined>(db.transaction("meta").objectStore("meta").get("shopTypes"));
+  return readShopTypes(row?.rows);
+}
+
+export async function saveShopTypes(rows: ShopType[]): Promise<ShopType[]> {
+  const next = validateShopTypes(rows);
+  const db = await quireDb();
+  await request(db.transaction("meta", "readwrite").objectStore("meta").put({ id: "shopTypes", rows: next }));
+  return next;
 }
 
 export async function removeLexeme(id: string): Promise<void> {
@@ -2102,6 +2155,8 @@ export type QuireFile = {
   ledger: LedgerLine[];
   catalog?: CatalogItem[];
   lexicon?: Lexeme[];
+  /** Custom shop types for generators (generator-settings.ts); absent in older files. */
+  shopTypes?: ShopType[];
   settings?: RealmSettings;
   seatLock?: SeatLock;
   listings?: Listing[];
@@ -2159,6 +2214,7 @@ export async function snapshot(): Promise<QuireFile> {
   const metadata = readCampaignMetadata(tx);
   const gifts = request<{ gifts: unknown } | undefined>(tx.objectStore("meta").get("gifts"));
   const sales = request(tx.objectStore("meta").get("sales"));
+  const shopTypesRow = request<{ rows: unknown } | undefined>(tx.objectStore("meta").get("shopTypes"));
   const done = finish(tx);
   const seatLock = readSeatLock(await lockRow);
   const file: QuireFile = {
@@ -2178,6 +2234,7 @@ export async function snapshot(): Promise<QuireFile> {
     ledger: await ledger,
     catalog: await catalog,
     lexicon: await lexicon,
+    shopTypes: readShopTypes((await shopTypesRow)?.rows),
     settings: clampRealm(await settingsRow),
     seatLock: seatLock ?? undefined,
     appVersion: APP_VERSION,
@@ -2461,6 +2518,8 @@ export function readQuireFile(value: unknown): QuireFile {
         `The ${key} contain invalid or duplicate data. The current campaign was not changed.`,
       );
   }
+  if (file.shopTypes !== undefined && !Array.isArray(file.shopTypes))
+    throw Error("The shop types contain invalid data. The current campaign was not changed.");
   const diagnostics = validateBackupReferences({ ...(file as QuireFile), ...metadata, journal });
   validateEstate({ ...(file as QuireFile), journal });
   validateFleet({ ...(file as QuireFile), journal });
@@ -2549,6 +2608,8 @@ export async function restore(file: QuireFile): Promise<void> {
       tx.objectStore("lexicon").clear();
       for (const lexeme of file.lexicon) tx.objectStore("lexicon").put(lexeme);
     }
+    if (Array.isArray(file.shopTypes))
+      tx.objectStore("meta").put({ id: "shopTypes", rows: readShopTypes(file.shopTypes) });
     tx.objectStore("meta").put({ id: "gifts", gifts: prepared.gifts });
     tx.objectStore("meta").put({ id: "sales", sales: prepared.sales });
     if (file.shareBase) tx.objectStore("meta").put({ id: "shareBase", value: file.shareBase });

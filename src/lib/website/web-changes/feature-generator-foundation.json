@@ -1,0 +1,11 @@
+{
+  "title": "Generators: your own items, name lists and shop types",
+  "audience": "dm",
+  "summary": "Choose which catalog items generators may use, keep saved names in named lists, and define your campaign's own shop types for Create a shop.",
+  "items": [
+    "Every catalog item has a \"Use in generators\" checkbox; custom items are included unless you untick them.",
+    "Saved names can go in name lists: paste many at once, rename or remove a list, and roll names from one list.",
+    "Catalog → Shop types: choose the categories and items a type of shop stocks and where its shop and keeper names come from.",
+    "Create a shop can use your shop types and name lists. Everything is saved with the campaign and its backups."
+  ]
+}

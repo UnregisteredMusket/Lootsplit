@@ -19,12 +19,14 @@ import { useSeat } from "@/lib/quire/seat";
 import { useReferenceAccess } from "@/lib/quire/use-reference-access";
 import { randomPerson, randomPlace, randomShopTitle } from "@/lib/quire/names";
 import type { CatalogItem, ItemCategory, ItemRarity, LexemeKind } from "@/lib/quire/types";
+import { nameListsOf, usableInGenerators } from "@/lib/quire/generator-settings";
+import { ShopTypesPane } from "@/components/shop-types-editor";
 
 export const Route = createFileRoute("/catalog")({
   component: CatalogPage,
 });
 
-type Pane = "goods" | "names" | "book" | "open5e";
+type Pane = "goods" | "types" | "names" | "book" | "open5e";
 
 function CatalogPage() {
   const seat = useSeat();
@@ -34,10 +36,10 @@ function CatalogPage() {
   const locationSearch = useRouterState({ select: (state) => state.location.searchStr });
   useEffect(() => {
     const p = new URLSearchParams(locationSearch).get("pane");
-    if (["goods", "names", "book", "open5e"].includes(p || "")) setPane(p as Pane);
+    if (["goods", "types", "names", "book", "open5e"].includes(p || "")) setPane(p as Pane);
   }, [locationSearch]);
   const dm = seat.role === "dm";
-  const activePane = !dm && (pane === "goods" || pane === "book") ? "open5e" : pane;
+  const activePane = !dm && (pane === "goods" || pane === "book" || pane === "types") ? "open5e" : pane;
   return (
     <Shell>
       <h1 className="font-display text-4xl tracking-tight">Catalog</h1>
@@ -59,6 +61,7 @@ function CatalogPage() {
               onChange={setPane}
               options={[
                 ...(dm ? [{ value: "goods" as Pane, label: "Items" }] : []),
+                ...(dm ? [{ value: "types" as Pane, label: "Shop types" }] : []),
                 { value: "open5e", label: "Open5e" },
                 { value: "names", label: "Names" },
                 ...(dm ? [{ value: "book" as Pane, label: "Book" }] : []),
@@ -66,6 +69,7 @@ function CatalogPage() {
             />
           </div>
           {activePane === "goods" && dm ? <GoodsPane /> : null}
+          {activePane === "types" && dm ? <ShopTypesPane /> : null}
           {activePane === "names" ? (
             dm ? (
               <NamesPane />
@@ -98,6 +102,7 @@ function GoodsPane() {
   const [price, setPrice] = useState("");
   const [rarity, setRarity] = useState<ItemRarity>("common");
   const [kind, setKind] = useState<ItemCategory>("general");
+  const [forGenerators, setForGenerators] = useState(true);
   const [inventCategory, setInventCategory] = useState<ItemCategory>("general");
   const [count, setCount] = useState(4);
   const [flags, setFlags] = useState({
@@ -141,6 +146,7 @@ function GoodsPane() {
       notes: "",
       origin: "hand",
       service: false,
+      ...(forGenerators ? {} : { generator: false as const }),
     };
     // Fields clear only once the item is saved; an error keeps them for a retry.
     void addGoods([item]).then(
@@ -195,6 +201,15 @@ function GoodsPane() {
             </option>
           ))}
         </SearchSelect>
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="size-5 accent-accent"
+            checked={forGenerators}
+            onChange={(event) => setForGenerators(event.target.checked)}
+          />
+          Use in generators (shops and other generated drafts may include it)
+        </label>
         <Button type="submit" variant="secondary">
           Add to the catalog
         </Button>
@@ -319,6 +334,19 @@ function GoodsPane() {
                     });
                 }}
               />
+              <label className="flex min-h-11 shrink-0 items-center gap-1 text-sm" title="Use in generators">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-accent"
+                  aria-label={`Use ${item.name} in generators`}
+                  checked={usableInGenerators(item)}
+                  onChange={(event) => {
+                    const { generator: _generator, ...rest } = item;
+                    void saveGood(event.target.checked ? rest : { ...rest, generator: false });
+                  }}
+                />
+                Generators
+              </label>
               {savedId === item.id ? <SavedTick saved /> : null}
               <RemoveButton
                 className="shrink-0"
@@ -339,18 +367,42 @@ function GoodsPane() {
 }
 
 function NamesPane() {
-  const { lexicon, addNames, deleteName } = useEconomy();
+  const { lexicon, addNames, deleteName, renameNameList, removeNameList } = useEconomy();
   const [kind, setKind] = useState<LexemeKind | "all">("all");
+  const [listFilter, setListFilter] = useState("");
   const [name, setName] = useState("");
   const [addKind, setAddKind] = useState<LexemeKind>("person");
-  const shown = lexicon.filter((row) => kind === "all" || row.kind === kind);
+  const [list, setList] = useState("");
+  const [many, setMany] = useState("");
+  const [renaming, setRenaming] = useState("");
+  const lists = nameListsOf(lexicon);
+  const shown = lexicon.filter(
+    (row) =>
+      (kind === "all" || row.kind === kind) &&
+      (listFilter === "" || (listFilter === NO_LIST ? !row.list : row.list === listFilter)),
+  );
+  const listed = list.trim() ? { list: list.trim().slice(0, 60) } : {};
 
   function save(event: FormEvent) {
     event.preventDefault();
     if (!name.trim()) return;
-    void addNames([{ name: name.trim(), kind: addKind, bookId: "", notes: "" }]).then(() =>
+    void addNames([{ name: name.trim(), kind: addKind, bookId: "", notes: "", ...listed }]).then(() =>
       setName(""),
     );
+  }
+
+  function saveMany() {
+    const rows = many
+      .split(/\r?\n/)
+      .map((line) => line.trim().slice(0, 120))
+      .filter(Boolean)
+      .slice(0, 2000)
+      .map((line) => ({ name: line, kind: addKind, bookId: "", notes: "", ...listed }));
+    if (!rows.length) return;
+    void addNames(rows).then((added) => {
+      toast.success(`Saved ${added} name${added === 1 ? "" : "s"}${listed.list ? ` to ${listed.list}` : ""}.`);
+      setMany("");
+    });
   }
 
   function roll() {
@@ -363,6 +415,10 @@ function NamesPane() {
     <div className="mt-6">
       <NameGenerator />
       <h2 className="mb-3 font-display text-2xl">Saved names</h2>
+      <p className="mb-3 text-sm text-muted">
+        Generators use these names. Put names in a name list (for a culture, a city or a campaign)
+        and a generator can draw from just that list.
+      </p>
       <form className="flex flex-col gap-2" onSubmit={save}>
         <div className="flex gap-2">
           <TextInput
@@ -392,11 +448,83 @@ function NamesPane() {
             </option>
           ))}
         </SearchSelect>
+        <TextInput
+          value={list}
+          onChange={(event) => setList(event.target.value)}
+          placeholder="Name list (optional), e.g. Jungle villages"
+          aria-label="Name list"
+          list="name-list-options"
+          maxLength={60}
+        />
+        <datalist id="name-list-options">
+          {lists.map((option) => (
+            <option key={option} value={option} />
+          ))}
+        </datalist>
         <Button type="submit" variant="secondary">
           Save name
         </Button>
+        <details className="text-sm">
+          <summary className="min-h-11 cursor-pointer">Add many names at once</summary>
+          <textarea
+            aria-label="Names, one per line"
+            className="mt-2 min-h-32 w-full rounded-sm border border-border bg-subtle p-3 text-base text-fg"
+            placeholder={"One name per line\nThey are saved as the kind and list above"}
+            value={many}
+            onChange={(event) => setMany(event.target.value)}
+          />
+          <Button type="button" variant="secondary" className="mt-2" onClick={saveMany}>
+            Save these names
+          </Button>
+        </details>
       </form>
-      <div className="mt-6">
+      {lists.length > 0 ? (
+        <section className="mt-6" aria-label="Name lists">
+          <h3 className="font-display text-xl">Name lists</h3>
+          <ul className="mt-2 divide-y divide-border border-y border-border">
+            {lists.map((option) => {
+              const count = lexicon.filter((row) => row.list === option).length;
+              return (
+                <li key={option} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  {renaming === option ? (
+                    <form
+                      className="flex flex-1 gap-2"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const next = String(new FormData(event.currentTarget).get("to") ?? "");
+                        void renameNameList(option, next).then(() => setRenaming(""));
+                      }}
+                    >
+                      <TextInput name="to" defaultValue={option} aria-label={`New name for ${option}`} maxLength={60} />
+                      <Button type="submit" variant="secondary">
+                        Rename
+                      </Button>
+                    </form>
+                  ) : (
+                    <span>
+                      {option} <span className="text-sm text-muted">({count})</span>
+                    </span>
+                  )}
+                  <span className="flex gap-2">
+                    {renaming !== option ? (
+                      <Button variant="secondary" onClick={() => setRenaming(option)}>
+                        Rename
+                      </Button>
+                    ) : null}
+                    <RemoveButton
+                      label="Remove list"
+                      title={`Remove the name list ${option}?`}
+                      body={`Its ${count} saved name${count === 1 ? "" : "s"} are removed too. Shops and NPCs already named from it keep their names.`}
+                      onRemove={() => void removeNameList(option)}
+                    />
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+      <div className="mt-6 grid gap-2 sm:grid-cols-2">
         <SearchSelect
           aria-label="Filter names"
           value={kind}
@@ -406,6 +534,19 @@ function NamesPane() {
           {LEXEME_KINDS.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
+            </option>
+          ))}
+        </SearchSelect>
+        <SearchSelect
+          aria-label="Filter by name list"
+          value={listFilter}
+          onValueChange={(selectedValue) => setListFilter(selectedValue)}
+        >
+          <option value="">All name lists</option>
+          <option value={NO_LIST}>Not in a list</option>
+          {lists.map((option) => (
+            <option key={option} value={option}>
+              {option}
             </option>
           ))}
         </SearchSelect>
@@ -420,7 +561,10 @@ function NamesPane() {
           <li key={row.id} className="flex items-baseline justify-between gap-3 py-3">
             <span>
               <span className="block">{row.name}</span>
-              <span className="text-sm text-muted">{labelOf(LEXEME_KINDS, row.kind)}</span>
+              <span className="text-sm text-muted">
+                {labelOf(LEXEME_KINDS, row.kind)}
+                {row.list ? ` · ${row.list}` : ""}
+              </span>
             </span>
             <RemoveButton
               label="Remove"
@@ -434,3 +578,5 @@ function NamesPane() {
     </div>
   );
 }
+
+const NO_LIST = "\u0000none";
