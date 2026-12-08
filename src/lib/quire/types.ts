@@ -154,6 +154,8 @@ export type CatalogItem = {
   notes: string;
   origin: "stock" | "hand" | "pdf" | "open5e";
   service: boolean;
+  /** "Use in generators" cleared (generator-settings.ts). Absent: generators may use the item. */
+  generator?: false;
 };
 
 export type LexemeKind = "person" | "place" | "shop" | "continent" | "country" | "region";
@@ -164,6 +166,8 @@ export type Lexeme = {
   kind: LexemeKind;
   bookId: string;
   notes: string;
+  /** The name list it belongs to (generator-settings.ts); absent: no list. */
+  list?: string;
 };
 
 export type RealmSettings = {

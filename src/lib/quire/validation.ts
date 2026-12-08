@@ -179,7 +179,7 @@ export function validateBackupRows(value: Record<string, unknown>): void {
   const catalog = z.object({ id, name: z.string(), category: z.string(), rarity: z.string(),
     baseCopper: amount, notes: z.string(), origin: z.string(), service: z.boolean().optional() });
   const lexicon = z.object({ id, name: z.string(), kind: z.enum(["person", "place", "shop", "continent", "country", "region"]),
-    bookId: z.string(), notes: z.string() });
+    bookId: z.string(), notes: z.string(), list: z.string().max(60).optional() });
   for (const [key, schema] of Object.entries({ books: book, articles: article, catalog, lexicon })) {
     if (value[key] === undefined && (key === "catalog" || key === "lexicon")) continue;
     if (!z.array(schema).safeParse(value[key]).success)

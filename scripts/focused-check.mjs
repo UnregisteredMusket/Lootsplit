@@ -52,6 +52,7 @@ const featureAudits = {
   "encounter-delete": "scripts/encounter-delete-browser-audit.mjs",
   "journal-delete": "scripts/journal-delete-browser-audit.mjs",
   "npc-lifecycle": "scripts/npc-lifecycle-browser-audit.mjs",
+  "generator-foundation": "scripts/generator-foundation-browser-audit.mjs",
   "session-journal-import": "scripts/session-journal-import-browser-audit.mjs",
   "duplicate-filters": "scripts/duplicate-filters-browser-audit.mjs",
   services: "scripts/services-browser-audit.mjs",

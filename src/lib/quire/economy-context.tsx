@@ -1,3 +1,4 @@
+import type { ShopType } from "./generator-settings.ts";
 import { activeCampaignId } from "./campaign-context.ts";
 import { currentCampaignBackupKey, noteCampaignDownload } from "../account/campaign-backup-client.ts";
 import { announceWorkspaceChange, subscribeWorkspaceChanges } from "./workspace-events.ts";
@@ -55,6 +56,10 @@ import {
   removeCatalog,
   removeHolding,
   removeLexeme,
+  renameNameList,
+  removeNameList,
+  loadShopTypes,
+  saveShopTypes,
   removePurse,
   removeShop,
   removeStock,
@@ -150,6 +155,8 @@ type EconomyApi = {
   ledger: LedgerLine[];
   catalog: CatalogItem[];
   lexicon: Lexeme[];
+  /** The campaign's custom shop types for generators (generator-settings.ts). */
+  shopTypes: ShopType[];
   realm: RealmSettings;
   reload: () => Promise<void>;
   createShop: (shop?: Partial<Shop>) => Promise<string>;
@@ -359,6 +366,11 @@ type EconomyApi = {
   restoreGoods: () => Promise<void>;
   addNames: (rows: Array<Omit<Lexeme, "id">>) => Promise<number>;
   deleteName: (id: string) => Promise<void>;
+  /** Name lists (generator-settings.ts): rename or merge one, or remove it with its names. */
+  renameNameList: (from: string, to: string) => Promise<void>;
+  removeNameList: (list: string) => Promise<void>;
+  /** Replaces the campaign's shop types; resolves `true` when saved, `false` after a shown error. */
+  saveShopTypes: (rows: ShopType[]) => Promise<boolean>;
   download: () => Promise<void>;
   restoreFile: (file: File, password?: string) => Promise<void>;
   resetAll: () => Promise<void>;
@@ -411,6 +423,7 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
   const [ledger, setLedger] = useState<LedgerLine[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
   const [lexicon, setLexicon] = useState<Lexeme[]>([]);
+  const [shopTypes, setShopTypes] = useState<ShopType[]>([]);
   const [realm, setRealmState] = useState<RealmSettings>(DEFAULT_REALM);
   const [listings, setListings] = useState<Listing[]>([]);
   const [loans, setLoans] = useState<LoanAsk[]>([]);
@@ -459,6 +472,7 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
       sheets: nextSheets,
       journal: nextJournal,
     } = await economyView();
+    const nextShopTypes = await loadShopTypes();
     if (sequence !== reloadSequence.current || campaignKey !== activeCampaignId()) return;
     if (viewing !== getPreview()) return;
     setLoadedFor(viewing);
@@ -469,6 +483,7 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
     setLedger(nextLedger);
     setCatalog(nextCatalog);
     setLexicon(nextLexicon);
+    setShopTypes(nextShopTypes);
     setRealmState(nextRealm);
     setListings(nextListings);
     setLoans(nextLoans);
@@ -854,6 +869,7 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
       ledger,
       catalog,
       lexicon,
+      shopTypes,
       realm,
       listings,
       loans,
@@ -1428,6 +1444,21 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
           dmOnly();
           await removeLexeme(id);
         }),
+      renameNameList: (from, to) =>
+        run(async () => {
+          dmOnly();
+          await renameNameList(from, to);
+        }, "Name list renamed."),
+      removeNameList: (list) =>
+        run(async () => {
+          dmOnly();
+          await removeNameList(list);
+        }, "Name list removed."),
+      saveShopTypes: (rows) =>
+        attempt(async () => {
+          dmOnly();
+          await saveShopTypes(rows);
+        }),
       download: async () => {
         const lock = await loadSeatLock();
         if (lock?.protectSaves)
@@ -1528,6 +1559,7 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
     ledger,
     catalog,
     lexicon,
+    shopTypes,
     realm,
     listings,
     loans,
@@ -1551,6 +1583,7 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
             ledger: [],
             catalog: [],
             lexicon: [],
+            shopTypes: [],
             listings: [],
             loans: [],
             sheets: [],

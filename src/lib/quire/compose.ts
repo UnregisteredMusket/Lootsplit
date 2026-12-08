@@ -1,5 +1,6 @@
 import { BUY_RATE, scalePrice } from "./scale.ts";
 import type { CatalogItem, ItemRarity, RealmSettings, Shop, ShopCategory, Wealth } from "./types.ts";
+import { shopTypeAllows, usableInGenerators, type ShopType } from "./generator-settings.ts";
 
 export type RarityFlags = Record<ItemRarity, boolean>;
 
@@ -19,7 +20,15 @@ export type ComposeInput = {
    * new shop's place. Omit for no cap. Only generated stock is capped; hand-added stock never is.
    */
   maxRarity?: ItemRarity;
+  /** A custom shop type (generator-settings.ts): its categories and items replace `category`. */
+  shopType?: ShopType;
 };
+
+/** Whether a catalog item may go on a generated shelf (rarity aside). */
+export function shelfAllows(item: CatalogItem, input: Pick<ComposeInput, "category" | "shopType">): boolean {
+  if (input.shopType) return shopTypeAllows(input.shopType, item);
+  return usableInGenerators(item) && (input.category === "mixed" || item.category === input.category);
+}
 
 export type ShelfDraft = {
   service?: boolean;
@@ -68,7 +77,7 @@ export function composeShelf(catalog: CatalogItem[], input: ComposeInput, rng: (
   const depth = Math.min(1.8, Math.max(0.35, input.depth));
   const rarest = input.maxRarity === undefined ? ORDER.length - 1 : ORDER.indexOf(input.maxRarity);
   const wanted = ORDER.filter((rarity, index) => input.flags[rarity] && index <= rarest);
-  const pool = catalog.filter((item) => wanted.includes(item.rarity) && (input.category === "mixed" || item.category === input.category));
+  const pool = catalog.filter((item) => wanted.includes(item.rarity) && shelfAllows(item, input));
   const shuffled = shuffle(pool, rng);
   const lines: ShelfDraft[] = [];
   const draft = (item: CatalogItem) => ({

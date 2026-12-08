@@ -1,3 +1,10 @@
+# Generator foundation — December 8, 2026 (owner: "If I add a custom item it should be usable in the generator with a checkbox. Yes the campaign should be editable by name list and shop types.")
+
+- `CatalogItem.generator === false` ("Use in generators" cleared) keeps an item out of every generator (`compose.ts` `shelfAllows`, `generator-settings.ts`). Absent = included, so existing catalogs behave as before. Checkbox on the add form and on each item (Catalog → Items).
+- `Lexeme.list`: saved names may belong to a name list; bulk add (one per line), rename/merge and remove a list (Catalog → Names). A name may be in several lists once each.
+- Custom shop types (meta row `shopTypes`, in snapshots and restores): categories, always-allowed items, shop/keeper name lists (Catalog → Shop types). Create a shop: "Your shop type" and "Names from".
+- Tests `generator-settings.test.ts`; audit `scripts/generator-foundation-browser-audit.mjs`.
+
 # NPC lifecycle — December 8, 2026 (owner: NPCs deleted by the DM after a warning; deceased NPCs and graveyards; NPC list divided by tags; deceased is a DM toggle, never automatic at 0 HP)
 
 - Tabletop protocol 36. `Npc.tags` (≤ 12, unique, DM only), `Npc.deceased { graveyardId?, note? }` (players who can see the NPC get `{ graveyardId }`), `Npc.heirPurseId` (DM only), `MarketLocation.graveyard`. Older apps get NPCs without the three fields and their saves keep them; their place saves keep the graveyard mark; staged lifecycle commands ask them to update.
