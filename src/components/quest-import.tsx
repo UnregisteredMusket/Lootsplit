@@ -4,11 +4,18 @@
 // opened, so pressing Import again after an error never makes a quest twice.
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Button, Modal, Select } from "./ui";
+import { Button, Modal, Select, TextInput } from "./ui";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { questsOf } from "@/lib/quire/quests";
 import { MAX_QUESTS } from "@/lib/quire/quests-schema";
+import { readMarketLocations } from "@/lib/quire/shop-locations";
 import {
+  giverCommands,
+  giverKey,
+  giverMap,
+  giverNames,
+  suggestGiver,
+  type GiverChoice,
   columnRoleLabels,
   columnRoles,
   importCommands,
@@ -43,16 +50,30 @@ export function QuestImport({ onImported }: { onImported?: () => void }) {
   const [error, setError] = useState("");
   const existing = questsOf({ journal: economy.journal });
   const npcs = economy.journal?.world?.npcs ?? [];
+  const market = readMarketLocations(economy.journal?.market);
   const rows = useMemo(() => (tables ? rowsFrom(tables, plans) : []), [tables, plans]);
-  const planned = useMemo(
-    () => planQuests(rows, { importId, existing: existing.map((q) => ({ id: q.id, title: q.title })), npcs }),
+  // Quest givers: one choice per distinct name (existing NPC, new hidden NPC, or DM notes).
+  const givers = useMemo(() => giverNames(rows), [rows]);
+  const [giverChoices, setGiverChoices] = useState<Map<string, GiverChoice>>(new Map());
+  const choices = useMemo(
+    () => new Map(givers.map((g) => [g.key, giverChoices.get(g.key) ?? suggestGiver(g.name, npcs)])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, importId],
+    [givers, giverChoices],
+  );
+  const [npcPlace, setNpcPlace] = useState("");
+  const place = market.locations.some((l) => l.id === npcPlace) ? npcPlace : (market.currentLocationId ?? market.locations[0]?.id ?? "");
+  const planned = useMemo(
+    () => planQuests(rows, { importId, existing: existing.map((q) => ({ id: q.id, title: q.title })), npcs, givers: giverMap(choices, importId) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [rows, importId, choices],
   );
   const chosen = planned.filter((p) => !p.duplicateOf && !skip.has(p.row.key));
   const ids = new Set([...existing.map((q) => q.id), ...chosen.map((p) => p.id)]);
-  const commands = importCommands(chosen, ids);
-  const links = commands.reduce((n, c) => n + (c.quest.after?.length ?? 0), 0);
+  const newNpcs = giverCommands(choices, { importId, locationId: place, usedKeys: new Set(chosen.map((p) => giverKey(p.row.giver))) });
+  const needsPlace = newNpcs.length > 0 && !place;
+  const commands = [...newNpcs, ...importCommands(chosen, ids)];
+  const questCount = chosen.length;
+  const links = chosen.reduce((n, p) => n + p.after.filter((a) => ids.has(a.questId)).length, 0);
   const room = MAX_QUESTS - existing.length;
   const begin = (next: SheetTable[]) => {
     const p = planColumns(next);
@@ -61,6 +82,7 @@ export function QuestImport({ onImported }: { onImported?: () => void }) {
     setPlans(p);
     setSkip(new Set());
     setDone(new Set());
+    setGiverChoices(new Map());
     setImportId(crypto.randomUUID().slice(0, 8));
   };
   const reset = () => {
@@ -88,12 +110,14 @@ export function QuestImport({ onImported }: { onImported?: () => void }) {
         finished.add(cmd.id);
         setDone(new Set(finished));
       }
-      toast.success(`${commands.length} quests imported as drafts. Only you can see them until you reveal them.`);
+      toast.success(
+        `${questCount} quests imported as drafts${newNpcs.length ? `, with ${newNpcs.length} new hidden NPCs` : ""}. Only you can see them until you reveal them.`,
+      );
       reset();
       setOpen(false);
       onImported?.();
     } catch (e) {
-      setError(`${e instanceof Error ? e.message : "The import stopped."} ${finished.size} of ${commands.length} were created. Press Import again to finish; nothing is created twice.`);
+      setError(`${e instanceof Error ? e.message : "The import stopped."} ${finished.size} of ${commands.length} steps were done. Press Import again to finish; nothing is created twice.`);
     } finally {
       setBusy("");
     }
@@ -191,10 +215,76 @@ export function QuestImport({ onImported }: { onImported?: () => void }) {
                 <p className="quest-muted">Columns left as DM notes are copied into each quest's DM notes. Nothing is shown to players until you reveal a quest; then they see its name, type and arc.</p>
               </details>
               <p role="status">
-                {commands.length} of {planned.length} rows ticked · {links} connections
+                {questCount} of {planned.length} rows ticked · {links} connections
                 {planned.some((p) => p.duplicateOf) ? " · repeated titles are left out" : ""}
               </p>
-              {commands.length > room && <p role="alert">This campaign has room for {room} more quests. Untick some rows.</p>}
+              {questCount > room && <p role="alert">This campaign has room for {room} more quests. Untick some rows.</p>}
+              {givers.length > 0 && (
+                <details className="quest-import-givers" open>
+                  <summary>Quest givers ({givers.length})</summary>
+                  <p className="quest-muted">
+                    Link each giver to one of your NPCs, create a new NPC hidden from players, or keep the name in the quest's DM notes.
+                  </p>
+                  {givers.map((g) => {
+                    const c = choices.get(g.key)!;
+                    const value = c.kind === "npc" ? `npc:${c.npcId}` : c.kind;
+                    return (
+                      <div key={g.key} className="quest-import-giver">
+                        <span>
+                          <strong>{g.name}</strong>
+                          <small>
+                            {g.count} {g.count === 1 ? "row" : "rows"}
+                          </small>
+                        </span>
+                        <Select
+                          aria-label={`Giver ${g.name}`}
+                          value={value}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            const next = new Map(giverChoices);
+                            next.set(g.key, v === "new" ? { kind: "new", name: g.name } : v === "notes" ? { kind: "notes" } : { kind: "npc", npcId: v.slice(4) });
+                            setGiverChoices(next);
+                          }}
+                        >
+                          <option value="notes">Keep in DM notes</option>
+                          <option value="new">Create a hidden NPC</option>
+                          {[...npcs]
+                            .sort((a, b) => a.name.localeCompare(b.name))
+                            .map((n) => (
+                              <option key={n.id} value={`npc:${n.id}`}>
+                                {n.name}
+                                {n.visible ? "" : " (hidden)"}
+                              </option>
+                            ))}
+                        </Select>
+                        {c.kind === "new" && (
+                          <TextInput
+                            aria-label={`New NPC name for ${g.name}`}
+                            maxLength={160}
+                            value={c.name}
+                            onChange={(e) => setGiverChoices(new Map(giverChoices).set(g.key, { kind: "new", name: e.target.value }))}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
+                  {newNpcs.length > 0 &&
+                    (market.locations.length ? (
+                      <label className="quest-import-column">
+                        <span>Place new NPCs at</span>
+                        <Select aria-label="Place new NPCs at" value={place} onChange={(e) => setNpcPlace(e.target.value)}>
+                          {market.locations.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </label>
+                    ) : (
+                      <p role="alert">New NPCs need a place. Add one in World → Places, or keep these givers in notes.</p>
+                    ))}
+                </details>
+              )}
               <ol className="quest-import-rows" aria-label="Quests found">
                 {planned.map((p) => (
                   <li key={p.row.key}>
@@ -214,7 +304,7 @@ export function QuestImport({ onImported }: { onImported?: () => void }) {
                       <span className="grid gap-1">
                         <strong>{p.row.title}</strong>
                         <small>
-                          {[p.row.category, p.row.arc, p.giverNpcId ? `Giver: ${npcs.find((n) => n.id === p.giverNpcId)?.name}` : p.row.giver ? `Giver (in notes): ${p.row.giver}` : ""]
+                          {[p.row.category, p.row.arc, p.giverNpcId ? `Giver: ${npcs.find((n) => n.id === p.giverNpcId)?.name ?? `${(choices.get(giverKey(p.row.giver)) as { name?: string } | undefined)?.name ?? p.row.giver} (new)`}` : p.row.giver ? `Giver (in notes): ${p.row.giver}` : ""]
                             .filter(Boolean)
                             .join(" · ")}
                         </small>
@@ -229,8 +319,9 @@ export function QuestImport({ onImported }: { onImported?: () => void }) {
               </ol>
               {error && <p role="alert">{error}</p>}
               <div className="flex flex-wrap gap-2">
-                <Button disabled={!!busy || !commands.length || commands.length > room} onClick={run}>
-                  {busy || `Import ${commands.length} ${commands.length === 1 ? "quest" : "quests"} as drafts`}
+                <Button disabled={!!busy || !questCount || questCount > room || needsPlace} onClick={run}>
+                  {busy ||
+                    `Import ${questCount} ${questCount === 1 ? "quest" : "quests"} as drafts${newNpcs.length ? ` and create ${newNpcs.length} ${newNpcs.length === 1 ? "NPC" : "NPCs"}` : ""}`}
                 </Button>
                 <Button variant="secondary" disabled={!!busy} onClick={reset}>
                   Choose another file

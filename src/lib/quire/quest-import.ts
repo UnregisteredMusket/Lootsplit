@@ -332,7 +332,13 @@ export type PlannedQuest = {
  */
 export function planQuests(
   rows: ImportRow[],
-  context: { importId: string; existing: { id: string; title: string }[]; npcs: { id: string; name: string }[] },
+  context: {
+    importId: string;
+    existing: { id: string; title: string }[];
+    npcs: { id: string; name: string }[];
+    /** The DM's choices from the givers step: folded giver name → NPC ID (existing or new). */
+    givers?: ReadonlyMap<string, string>;
+  },
 ): PlannedQuest[] {
   // Each quest's ID is a hash of the random import ID and the row: fixed for this review (so a retry
   // never makes a quest twice) but unrelated between rows, so players who see some imported quests
@@ -345,8 +351,9 @@ export function planQuests(
     const first = byTitle.get(key);
     if (first) p.duplicateOf = first;
     else byTitle.set(key, p.id);
-    const giver = context.npcs.find((n) => fold(n.name).trim() === fold(p.row.giver).trim());
-    if (giver) p.giverNpcId = giver.id;
+    const chosen = context.givers?.get(giverKey(p.row.giver));
+    const giver = chosen ?? (context.givers ? undefined : context.npcs.find((n) => giverKey(n.name) === giverKey(p.row.giver))?.id);
+    if (giver && p.row.giver) p.giverNpcId = giver;
   }
   const titles = [...context.existing.map((q) => q.title), ...rows.map((r) => r.title)];
   const idOf = (title: string) => byTitle.get(fold(title).trim())!;
@@ -368,6 +375,85 @@ export function planQuests(
       }
   }
   return planned;
+}
+
+// --- Quest givers ---
+
+/** How one giver name from the list is handled: an existing NPC, a new hidden NPC, or DM notes. */
+export type GiverChoice = { kind: "npc"; npcId: string } | { kind: "new"; name: string } | { kind: "notes" };
+
+/** A giver cell as a key: case, apostrophes and spacing don't matter. */
+export const giverKey = (name: string) => fold(name).replace(/\s+/g, " ").trim();
+
+/** Each distinct giver name in the rows, in first-seen order, with how many rows name it. */
+export function giverNames(rows: readonly ImportRow[]) {
+  const out = new Map<string, { name: string; count: number }>();
+  for (const r of rows) {
+    const key = giverKey(r.giver);
+    if (!key) continue;
+    const seen = out.get(key);
+    if (seen) seen.count++;
+    else out.set(key, { name: r.giver.trim(), count: 1 });
+  }
+  return [...out].map(([key, v]) => ({ key, ...v }));
+}
+
+/**
+ * A first guess for a giver: the NPC with exactly that name, else the one NPC whose name contains it
+ * as whole words or is contained in it ("Gunnvarr" and "Gunnvarr the Bold"), else DM notes. Nothing
+ * is created unless the DM chooses it.
+ */
+export function suggestGiver(name: string, npcs: readonly { id: string; name: string }[]): GiverChoice {
+  const key = giverKey(name);
+  const exact = npcs.find((n) => giverKey(n.name) === key);
+  if (exact) return { kind: "npc", npcId: exact.id };
+  const words = (a: string, b: string) => b.length >= 3 && new RegExp(`(^|[^\\p{L}\\p{N}])${b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "u").test(a);
+  const near = npcs.filter((n) => words(giverKey(n.name), key) || words(key, giverKey(n.name)));
+  return near.length === 1 ? { kind: "npc", npcId: near[0]!.id } : { kind: "notes" };
+}
+
+/** The ID a new giver NPC gets: fixed for this review, so a retry never makes it twice. */
+export const newGiverId = (importId: string, key: string) => `npc-${hashId(`${importId}|giver|${key}`)}`;
+
+/** Folded giver name → NPC ID, for `planQuests`, from the DM's choices. */
+export function giverMap(choices: ReadonlyMap<string, GiverChoice>, importId: string) {
+  const map = new Map<string, string>();
+  for (const [key, c] of choices) {
+    if (c.kind === "npc") map.set(key, c.npcId);
+    else if (c.kind === "new") map.set(key, newGiverId(importId, key));
+  }
+  return map;
+}
+
+/**
+ * One `npc-create` per new giver: hidden from players, at the chosen place, no coins or goods. Only
+ * givers named by a chosen row are created.
+ */
+export function giverCommands(
+  choices: ReadonlyMap<string, GiverChoice>,
+  context: { importId: string; locationId: string; usedKeys: ReadonlySet<string> },
+) {
+  return [...choices].flatMap(([key, c]) =>
+    c.kind === "new" && context.usedKeys.has(key) && c.name.trim()
+      ? [
+          {
+            id: `${newGiverId(context.importId, key)}-create`,
+            kind: "npc-create" as const,
+            npc: {
+              id: newGiverId(context.importId, key),
+              name: c.name.trim().slice(0, 160),
+              description: "",
+              locationId: context.locationId,
+              visible: false,
+              barterAllowed: false,
+              controllerPurseId: null,
+            },
+            copper: 0,
+            inventory: [],
+          },
+        ]
+      : [],
+  );
 }
 
 /** 64 bits of FNV-1a (two lanes), as hex. */

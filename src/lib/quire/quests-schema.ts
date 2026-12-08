@@ -315,6 +315,20 @@ export const questCommands = [
     .strict(),
   /** Only a never-revealed draft can be deleted; a revealed quest is archived instead. */
   z.object({ id, kind: z.literal("quest-delete"), ...expected }).strict(),
+  /**
+   * Several never-revealed drafts deleted at once (Drafts: select, Delete all; owner 2026-12-07).
+   * All or nothing: if any one was revealed or changed since it was listed, none is deleted.
+   */
+  z
+    .object({
+      id,
+      kind: z.literal("quest-delete-drafts"),
+      drafts: z
+        .array(z.object({ questId: id, revision: z.number().int().min(0) }).strict())
+        .min(1)
+        .max(MAX_QUESTS),
+    })
+    .strict(),
 ] as const;
 export type QuestCommand = z.infer<(typeof questCommands)[number]>;
 export const questKinds: ReadonlySet<string> = new Set(questCommands.map((c) => c.shape.kind.value));

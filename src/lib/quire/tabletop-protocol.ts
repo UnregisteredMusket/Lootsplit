@@ -1457,6 +1457,9 @@ export function tabletopResponse<T extends { table: CloudTable; draft: string }>
     Array.isArray(draft) &&
     draft.some((c) => {
       if (!c || typeof c !== "object") return false;
+      // Deleting several quest drafts (2026-12-07). Quest commands are sent directly, never staged,
+      // so this is a guard only: no released app parses the kind.
+      if (c.kind === "quest-delete-drafts") return true;
       // Protocol 35: an NPC's "Track downtime hours".
       if (
         (c.kind === "npc-save" || c.kind === "npc-create") &&

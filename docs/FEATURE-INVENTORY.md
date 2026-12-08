@@ -1,3 +1,8 @@
+# Quest givers on import and bulk draft delete — December 7, 2026 (owner: "Yes" to matching givers to NPCs; "add the ability to click delete in drafts, check boxes to select multiple drafts, or delete all")
+
+- **Import quests → Quest givers:** per giver name, link an NPC (suggested), create a hidden NPC at a chosen place, or keep in DM notes.
+- **Drafts:** bin per row, tick boxes, Select all, Delete selected, Delete all drafts (`quest-delete-drafts`, all or nothing, never revealed quests).
+
 # Quest import, type, arc and connections — December 5, 2026 (owner: "import this quest index … build a quest viewer feature to show connected quests")
 
 - **Quests** gain an optional Type, Arc or chapter and Comes after links (DM-only notes); a Connections section on every quest and a List / Connections view for the DM and players (players: links only between quests they know). See docs/QUESTS.md "Connections".

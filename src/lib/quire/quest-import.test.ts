@@ -3,7 +3,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   clauses,
+  giverCommands,
+  giverMap,
+  giverNames,
   guessRole,
+  importNotes,
+  newGiverId,
+  suggestGiver,
+  type GiverChoice,
   importCommands,
   namedTitles,
   planColumns,
@@ -209,3 +216,45 @@ async function tinyXlsx(sheets: Record<string, string[][]>) {
   }
   return out;
 }
+
+test("quest givers: suggestions, choices and new hidden NPCs", () => {
+  const tables = [readDelimited(CSV_GIVERS, "Index")];
+  const rows = rowsFrom(tables, planColumns(tables));
+  const names = giverNames(rows);
+  assert.deepEqual(names.map((n) => [n.name, n.count]), [["Odette Fenwick", 2], ["the Harbourmaster", 1], ["Brother Ansel", 1]]);
+  const npcs = [
+    { id: "npc-odette", name: "odette  fenwick" },
+    { id: "npc-harbour", name: "Harbourmaster" },
+    { id: "npc-ansel-1", name: "Ansel" },
+    { id: "npc-ansel-2", name: "Ansel the Younger" },
+  ];
+  assert.deepEqual(suggestGiver("Odette Fenwick", npcs), { kind: "npc", npcId: "npc-odette" }, "exact, case and spaces ignored");
+  assert.deepEqual(suggestGiver("the Harbourmaster", npcs), { kind: "npc", npcId: "npc-harbour" }, "one NPC named inside the cell");
+  assert.deepEqual(suggestGiver("Brother Ansel", npcs), { kind: "npc", npcId: "npc-ansel-1" }, "only Ansel is a whole-word part of it");
+  assert.deepEqual(suggestGiver("Ans", npcs), { kind: "notes" }, "two NPCs contain it: no guess");
+  const choices = new Map<string, GiverChoice>([
+    [names[0]!.key, { kind: "npc", npcId: "npc-odette" }],
+    [names[1]!.key, { kind: "new", name: "Harbourmaster Quill" }],
+    [names[2]!.key, { kind: "notes" }],
+  ]);
+  const planned = planQuests(rows, { importId: "g1", existing: [], npcs, givers: giverMap(choices, "g1") });
+  const newId = newGiverId("g1", names[1]!.key);
+  assert.deepEqual(planned.map((p) => p.giverNpcId), ["npc-odette", newId, undefined, "npc-odette"]);
+  assert.match(importNotes(planned[2]!), /^Quest giver: Brother Ansel/, "left in notes");
+  assert.doesNotMatch(importNotes(planned[1]!), /Quest giver/);
+  const create = giverCommands(choices, { importId: "g1", locationId: "corriden", usedKeys: new Set(names.map((n) => n.key)) });
+  assert.equal(create.length, 1);
+  assert.deepEqual(create[0]!.npc, { id: newId, name: "Harbourmaster Quill", description: "", locationId: "corriden", visible: false, barterAllowed: false, controllerPurseId: null });
+  assert.equal(create[0]!.copper, 0);
+  // Only givers of chosen rows are created; IDs are stable for a retry.
+  assert.equal(giverCommands(choices, { importId: "g1", locationId: "corriden", usedKeys: new Set() }).length, 0);
+  assert.equal(newGiverId("g1", names[1]!.key), newId);
+});
+
+const CSV_GIVERS = [
+  "Quest,Type,Questgiver",
+  "First Light,Quest,Odette Fenwick",
+  "Harbour Dues,Quest,the Harbourmaster",
+  "Chapel Bells,Event,Brother Ansel",
+  "Second Light,Quest,ODETTE FENWICK",
+].join("\n");

@@ -398,6 +398,21 @@ export function applyQuestCommand(t: CloudTable, seat: CloudSeat, cmd: QuestComm
     return;
   }
 
+  if (cmd.kind === "quest-delete-drafts") {
+    const ids = new Set(cmd.drafts.map((d) => d.questId));
+    if (ids.size !== cmd.drafts.length) throw Error("Each draft can be listed once.");
+    for (const d of cmd.drafts) {
+      const quest = state.quests.find((q) => q.id === d.questId);
+      if (!quest || quest.revision !== d.revision) throw Error(STALE_QUEST);
+      if (quest.revealedAt !== undefined || revealed(quest))
+        throw Error(`Players have seen "${quest.title}". Archive it instead; its history is kept. Nothing was deleted.`);
+    }
+    state.quests = state.quests.filter((q) => !ids.has(q.id));
+    save();
+    activity(cmd.drafts.length === 1 ? "Quest draft deleted." : `${cmd.drafts.length} quest drafts deleted.`);
+    return;
+  }
+
   const quest = state.quests.find((q) => q.id === cmd.questId);
   if (!quest || quest.revision !== cmd.revision) throw Error(STALE_QUEST);
   const finish = (summary: string, shared: boolean) => {

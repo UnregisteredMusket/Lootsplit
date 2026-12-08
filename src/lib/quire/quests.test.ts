@@ -538,3 +538,20 @@ test("connections: type, arc and links are saved; players see links only between
   assert.equal(JSON.stringify(projectRecord(t, player("aria"))).includes("q3"), false);
   assert.deepEqual(questsOf(projectRecord(t, player("bram"))).find((q) => q.id === "q3")!.after, [{ questId: "q2" }], "the missing q9 is dropped");
 });
+
+test("deleting several drafts at once is all or nothing, DM only", () => {
+  let t = campaign();
+  for (const id of ["d1", "d2", "d3"]) t = run(t, { id, kind: "quest-save", questId: null, revision: null, quest: draft({ title: `Draft ${id}` }) });
+  t = run(t, { id: "r-d3", kind: "quest-reveal", questId: "d3", revision: rev(t, "d3"), audience: { kind: "party" } });
+  const del = (ids: string[], id = "del") => ({ id, kind: "quest-delete-drafts" as const, drafts: ids.map((q) => ({ questId: q, revision: rev(t, q) })) });
+  // A revealed quest in the list refuses the whole command.
+  assert.throws(() => run(t, del(["d1", "d3"])), /Players have seen "Draft d3".*Nothing was deleted/);
+  assert.equal(questsOf(t).length, 3);
+  // A stale revision refuses it too.
+  assert.throws(() => run(t, { id: "x", kind: "quest-delete-drafts", drafts: [{ questId: "d1", revision: 99 }] }), /changed/i);
+  assert.throws(() => run(t, { id: "x", kind: "quest-delete-drafts", drafts: [{ questId: "d1", revision: 0 }, { questId: "d1", revision: 0 }] }), /once/);
+  assert.throws(() => applyCommand(t, player("aria"), del(["d1"])), /Only the DM/);
+  t = run(t, del(["d1", "d2"]));
+  assert.deepEqual(questsOf(t).map((q) => q.id), ["d3"]);
+  assert.ok(t.journal!.events.some((e) => e.summary === "2 quest drafts deleted." && e.dmOnly));
+});
