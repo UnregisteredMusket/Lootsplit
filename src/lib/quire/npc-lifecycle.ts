@@ -24,6 +24,7 @@ import { readFleet } from "./ships-schema.ts";
 import { readNpcBarter } from "./npc-barter.ts";
 import { readQuests } from "./quests-schema.ts";
 import { dropDeletedClaims } from "./loot-claims.ts";
+import { characterVisible } from "./character-position.ts";
 
 /** Barter attempts still waiting on someone (npc-barter-schema.ts statuses). */
 const OPEN_BARTER = ["countered", "queued", "confirm"];
@@ -169,7 +170,8 @@ export function deleteNpc(
   const heir = npc.heirPurseId ? t.purses.find((p) => p.id === npc.heirPurseId && p.kind === "character") : undefined;
   if (npc.heirPurseId && !heir) throw Error("The heir no longer exists. Choose another heir or none.");
   // Hidden NPCs stay unnamed in what the heir's player can read.
-  const from = npc.visible ? `Inheritance from ${npc.name}` : "Inheritance";
+  const shown = npc.visible && characterVisible(t, purse);
+  const from = shown ? `Inheritance from ${npc.name}` : "Inheritance";
 
   // Properties: handed over to the heir, or removed with the NPC.
   const properties = t.holdings.filter((h) => h.purseId === npc.id && h.kind === "property");
@@ -183,6 +185,10 @@ export function deleteNpc(
         at,
       ),
     );
+    // A hidden NPC's name stays off the deeds its heir now holds (privacy review 2026-12-08).
+    if (!shown)
+      for (const h of t.holdings)
+        if (h.purseId === heir.id && h.deed?.buyerId === npc.id) h.deed = { ...h.deed, buyerName: "Unknown" };
   } else {
     for (const h of properties) assertEstateDisposable(t, h.id);
     for (const h of properties) removeEstateSite(t, h.id);
@@ -244,6 +250,8 @@ export function deleteNpc(
         // The token stays on the map (a body, a memory) as a plain token with the same label.
         token.kind = "other";
         delete token.entityId;
+        // A hidden NPC's token was kept from players by its NPC; as a plain token it is DM only.
+        if (!shown) token.visibility = "dm";
         changed = true;
       }
     if (changed && map.tabletop) map.tabletop.revision += 1;

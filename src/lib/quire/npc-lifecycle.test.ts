@@ -254,3 +254,23 @@ test("this device deletes an NPC exactly as a shared room does, once", async () 
     shared.holdings.filter((h) => h.purseId === "hero").map((h) => [h.name, h.quantity]).sort(),
   );
 });
+
+test("a hidden NPC's map token stays DM only after it is deleted (privacy review)", () => {
+  let t = fixture();
+  t = save(t, { ...npcOf(t)!, visible: false });
+  const w = readWorld(t.journal!.world);
+  w.maps = [
+    {
+      id: "m", name: "Map", image: "data:image/png;base64,aA==", locationId: null, anchors: [], markers: [], visible: true,
+      grid: { columns: 10, rows: 10, feetPerTile: 5, diagonal: "equal", x: 0, y: 0, width: 1, height: 1 },
+      tokens: [{ id: "tk", label: "Mara", kind: "character", entityId: "mara", column: 1, row: 1, visibility: "party" }],
+    } as never,
+  ];
+  t.journal!.world = w;
+  assert.ok(!JSON.stringify(projectRecord(t, hero)).includes("Mara"));
+  t = run(t, { kind: "npc-delete", npcId: "mara", before: npcOf(t)! });
+  const token = readWorld(t.journal!.world).maps[0]!.tokens![0]!;
+  assert.equal(token.kind, "other");
+  assert.equal(token.visibility, "dm");
+  assert.ok(!JSON.stringify(projectRecord(t, hero)).includes("Mara"));
+});
