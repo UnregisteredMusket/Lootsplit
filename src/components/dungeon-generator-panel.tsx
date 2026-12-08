@@ -26,12 +26,12 @@ export function drawDungeon(canvas: HTMLCanvasElement, d: Dungeon, tile = TILE) 
   canvas.height = d.rows * tile;
   const g = canvas.getContext("2d");
   if (!g) return;
-  g.fillStyle = "#2b2622";
+  g.fillStyle = "rgb(43, 38, 34)";
   g.fillRect(0, 0, canvas.width, canvas.height);
   for (let y = 0; y < d.rows; y += 1)
     for (let x = 0; x < d.columns; x += 1)
       if (d.floor[y * d.columns + x]) {
-        g.fillStyle = "#e9dcc0";
+        g.fillStyle = "rgb(233, 220, 192)";
         g.fillRect(x * tile, y * tile, tile, tile);
       }
   g.strokeStyle = "rgba(90, 70, 50, 0.35)";
@@ -39,7 +39,7 @@ export function drawDungeon(canvas: HTMLCanvasElement, d: Dungeon, tile = TILE) 
   for (let y = 0; y < d.rows; y += 1)
     for (let x = 0; x < d.columns; x += 1)
       if (d.floor[y * d.columns + x]) g.strokeRect(x * tile + 0.5, y * tile + 0.5, tile - 1, tile - 1);
-  g.strokeStyle = "#1a1512";
+  g.strokeStyle = "rgb(26, 21, 18)";
   g.lineWidth = 3;
   const rock = (x: number, y: number) => x < 0 || y < 0 || x >= d.columns || y >= d.rows || !d.floor[y * d.columns + x];
   g.beginPath();
