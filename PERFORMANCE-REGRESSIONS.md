@@ -410,6 +410,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Packaged Worker / interface (balanced v2) / Run actions/upload-artifact@v4 | open | 2 | 3s → 5s | +2s | +66.67% |
 | Development / gameplay (balanced v2) / Set up job | open | 2 | 1s → 3s | +2s | +200% |
 | Development / desktop (balanced v2) / dev-map-tiles | open | 4 | 35s → 169s | +134s | +382.86% |
+| rehearsal / Verify synthetic recovery on the dedicated empty standby | open | 2 | 1s → 5s | +4s | +400% |
 | Packaged Worker / accounts (balanced v2) | open | 2 | 497s → 702s | +205s | +41.25% |
 | Packaged Worker / accounts (balanced v2) / Run actions/upload-artifact@v4 | open | 2 | 3s → 7s | +4s | +133.33% |
 | Packaged Worker / accounts (balanced v2) / Run npx playwright install --with-deps chromium | open | 2 | 21s → 32s | +11s | +52.38% |
@@ -1014,6 +1015,11 @@ Open trends require investigation. Resolved trends retain their history; each ve
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-07T22:06:30Z | step: rehearsal / Verify synthetic recovery on the dedicated empty standby | 2s → 5s | +3s | +150% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39228550754/job/117980687276) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47930311533/job/147016654668) |
+| 2026-12-07T19:11:31Z | job: Dependency vulnerabilities (OSV-Scanner) / osv-scan | 30s → 106s | +76s | +253.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40282385797/job/121438326465) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47899098540/job/146909509944) |
+| 2026-12-07T19:10:02Z | step: GitHub Actions security (zizmor) / Run zizmorcore/zizmor-action@85b2b9fb8e3325e7a23d7d0a9d7ba5ae0f999e3e | 10s → 12s | +2s | +20% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/41406666801/job/125150158241) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47899098540/job/146909509850) |
+| 2026-12-07T19:09:50Z | step: GitHub Actions security (zizmor) / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | 2s → 3s | +1s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/41406666801/job/125150158241) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47899098540/job/146909509850) |
+| 2026-12-07T19:09:48Z | step: Accessibility (axe-core) / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | 2s → 3s | +1s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40282385797/job/121438326206) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47899098540/job/146909509226) |
 | 2026-12-05T08:30:04Z | step: Packaged Worker / features / Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 | 5s → 8s | +3s | +60% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39768391583/job/119792235264) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47498865315/job/145609495630) |
 | 2026-12-05T08:23:49Z | step: Committed secrets (gitleaks) / Set up job | 2s → 3s | +1s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39755862666/job/119747581125) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47498865717/job/145608104658) |
 | 2026-12-05T07:51:58Z | step: Development / world / dev-quest-import | 13s → 17s | +4s | +30.77% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47490604032/job/145582287192) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47494911512/job/145595887860) |
