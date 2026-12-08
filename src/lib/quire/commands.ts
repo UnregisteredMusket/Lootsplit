@@ -241,6 +241,11 @@ export const commandSchema = z.discriminatedUnion("kind", [
     /** A note about one quest the writer can read (players' private "My notes"). */
     questId: id.optional(),
   }),
+  /**
+   * Delete journal entries (owner, 2026-12-08: "Journal entries can be deleted by the DM or whoever
+   * makes the entry"). All or nothing; archived session reports keep their own copies.
+   */
+  z.object({ ...base, kind: z.literal("journal-delete"), entryIds: z.array(id).min(1).max(500) }),
   z.object({ ...base, kind: z.literal("character-editing"), purseId: id, allowed: z.boolean() }),
   z.object({
     ...base,
@@ -1162,6 +1167,25 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
         throw Error("This journal entry identity already exists.");
       (journal.entries ??= []).push({ ...cmd, id: entryId, at, authorId: seat.id });
     } else (journal.entries ??= []).push({ ...cmd, at, authorId: seat.id });
+  } else if (cmd.kind === "journal-delete") {
+    const ids = new Set(cmd.entryIds);
+    if (ids.size !== cmd.entryIds.length) throw Error("Each entry can be listed once.");
+    for (const entryId of ids) {
+      const entry = journal.entries?.find((e) => e.id === entryId);
+      // The same answer for a missing entry and one this seat can't touch: no existence oracle.
+      // A player's own entries always name one of their characters, which also tells apart the
+      // seats sharing one device (all "local" there).
+      if (!entry || (seat.role !== "dm" && (entry.authorId !== seat.id || !seat.purseIds.includes(entry.purseId))))
+        throw Error("You can delete only journal entries you wrote. Nothing was deleted.");
+    }
+    journal.entries = (journal.entries ?? []).filter((e) => !ids.has(e.id));
+    journal.events.push({
+      id: `${cmd.id}-event`,
+      at,
+      summary: ids.size === 1 ? "A journal entry was deleted." : `${ids.size} journal entries were deleted.`,
+      kind: "management",
+      dmOnly: true,
+    });
   } else if (cmd.kind === "character-permission") {
     dm();
     const p = own(cmd.purseId);

@@ -1,0 +1,10 @@
+{
+  "title": "Delete journal entries",
+  "audience": "everyone",
+  "summary": "Journal entries can now be deleted: the DM can delete any entry, and everyone else the entries they wrote.",
+  "items": [
+    "Delete entry on an entry's page removes it after asking.",
+    "Select entries adds tick boxes to the journal contents, with Select all shown and Delete selected, to remove several at once.",
+    "Archived session reports keep their own copies."
+  ]
+}

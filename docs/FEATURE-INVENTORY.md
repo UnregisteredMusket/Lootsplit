@@ -1,3 +1,7 @@
+# Delete journal entries — December 8, 2026 (owner: "Journal entries can be deleted by the DM or whoever makes the entry")
+
+- `journal-delete { entryIds }` (≤ 500, all or nothing): the DM any entry; a player only entries whose `authorId` is their seat and whose `purseId` is one of their characters (seats sharing one device are all "local"). One DM-only activity line. Archived reports keep their copies. Journal: Delete entry on the page; Select entries → tick boxes, Select all shown, Delete selected. Test `journal-delete.test.ts`; audit `scripts/journal-delete-browser-audit.mjs`.
+
 # Quest givers on import and bulk draft delete — December 7, 2026 (owner: "Yes" to matching givers to NPCs; "add the ability to click delete in drafts, check boxes to select multiple drafts, or delete all")
 
 - **Import quests → Quest givers:** per giver name, link an NPC (suggested), create a hidden NPC at a chosen place, or keep in DM notes.
