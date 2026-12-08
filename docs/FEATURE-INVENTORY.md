@@ -1,3 +1,7 @@
+# Encounters back to draft and deleted — December 8, 2026 (owner: "Encounters can be saved to drafts or deleted")
+
+- `encounters/to-draft` (active or review → draft; loot added from loot tables at conclude is removed) and `encounters/delete` (any non-awarded encounter; a repeat delete is a success; refused while the encounter runs on a map), on the Worker (`cloudflare/encounters.mjs`) and the device (`src/lib/encounters/local.ts`). Editor: Back to draft, Delete encounter. Saved encounters: Select → tick boxes → Delete selected (awarded ones can't be ticked). Test `encounter-delete.test.ts`; audit `scripts/encounter-delete-browser-audit.mjs`.
+
 # Quest givers on import and bulk draft delete — December 7, 2026 (owner: "Yes" to matching givers to NPCs; "add the ability to click delete in drafts, check boxes to select multiple drafts, or delete all")
 
 - **Import quests → Quest givers:** per giver name, link an NPC (suggested), create a hidden NPC at a chosen place, or keep in DM notes.
