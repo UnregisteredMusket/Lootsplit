@@ -5,6 +5,8 @@ import {
   type CampaignMap,
   type Trade,
 } from "./world-schema.ts";
+import { npcLifecycleFields } from "./world-schema.ts";
+import { deleteNpc, validateNpcLifecycle } from "./npc-lifecycle.ts";
 import type { CloudTable, CloudSeat } from "./cloud.ts";
 import type { Holding } from "./types.ts";
 import { validateConnectedMaps } from "./connected-maps.ts";
@@ -327,7 +329,7 @@ function eligible(t: CloudTable, trade: Pick<Trade, "left" | "right">, seat?: Pi
     const npc = w.npcs.find((n) => n.id === side.purseId);
     // Split the party: the NPC must be where the other participant's group is.
     const other = side === trade.left ? trade.right : trade.left;
-    if (npc && (!npc.barterAllowed || !npcAvailableHere(npc, t, actingGroups(t, other.purseId))))
+    if (npc && (!npc.barterAllowed || npc.deceased || !npcAvailableHere(npc, t, actingGroups(t, other.purseId))))
       throw Error(NPC_NO_BARTER);
     for (const item of side.items) {
       const h = t.holdings.find((h) => h.id === item.holdingId && h.purseId === side.purseId);
@@ -674,6 +676,7 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
     event("Map markers updated");
   } else if (cmd.kind === "npc-create") {
     dm();
+    validateNpcLifecycle(t, cmd.npc);
     addNpc(cmd.npc, cmd.copper, cmd.inventory);
     event("A non-party NPC was created.", undefined, cmd.npc.id);
   } else if (cmd.kind === "npc-import") {
@@ -709,10 +712,21 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
         : wave1Client && current
           ? { ...current, services: current.services!.filter((k) => !wave2.includes(k)) }
           : current;
+    // Clients before tabletop protocol 36 never see tags, Deceased or the heir: a field neither side
+    // sends is compared without and kept as stored; a field the client sent (or had) is saved.
+    const kept = npcLifecycleFields.filter((f) => cmd.before[f] === undefined && cmd.npc[f] === undefined);
     const compared =
-      untracked && servicesCompared ? { ...servicesCompared, downtimeTracked: undefined } : servicesCompared;
+      servicesCompared &&
+      Object.fromEntries(
+        Object.entries(untracked ? { ...servicesCompared, downtimeTracked: undefined } : servicesCompared).filter(
+          ([k]) => !(kept as readonly string[]).includes(k),
+        ),
+      );
     if (!same(compared, cmd.before) || cmd.before.id !== cmd.npc.id)
       throw Error("NPC configuration changed. Reload before saving.");
+    validateNpcLifecycle(t, cmd.npc);
+    // A field cleared by a current client (it had it, now it doesn't) is removed.
+    for (const f of npcLifecycleFields) if (!kept.includes(f as never) && cmd.npc[f] === undefined) delete current![f];
     Object.assign(
       current!,
       cmd.npc,
@@ -744,6 +758,9 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
       }
     }
     event("NPC configuration updated.");
+  } else if (cmd.kind === "npc-delete") {
+    dm();
+    deleteNpc(t, seat, cmd, at);
   } else if (cmd.kind === "npc-funds") {
     dm();
     const p = t.purses.find((p) => p.id === cmd.npcId);
@@ -781,6 +798,7 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
     if (!npc) throw Error(seat.role === "dm" ? "NPC no longer exists." : NPC_NOT_HERE);
     // Before any check of the character, so its answer can't tell a hidden NPC from a guess.
     if (seat.role !== "dm" && !npcVisible(npc, t)) throw Error(NPC_NOT_HERE);
+    if (npc.deceased) throw Error(`${npc.name} has died and can't be messaged.`);
     if (!t.purses.some((p) => p.id === cmd.purseId && p.kind === "character" && !p.nonParty))
       throw Error("Choose an existing party character.");
     if (cmd.asNpc) {

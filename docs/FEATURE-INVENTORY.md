@@ -1,3 +1,10 @@
+# NPC lifecycle — December 8, 2026 (owner: NPCs deleted by the DM after a warning; deceased NPCs and graveyards; NPC list divided by tags; deceased is a DM toggle, never automatic at 0 HP)
+
+- Tabletop protocol 36. `Npc.tags` (≤ 12, unique, DM only), `Npc.deceased { graveyardId?, note? }` (players who can see the NPC get `{ graveyardId }`), `Npc.heirPurseId` (DM only), `MarketLocation.graveyard`. Older apps get NPCs without the three fields and their saves keep them; their place saves keep the graveyard mark; staged lifecycle commands ask them to update.
+- A deceased NPC can't trade, barter, offer services, take messages or train (world.ts, npc-barter.ts, services.ts, downtime-activities.ts); its coins and goods stay.
+- `npc-delete { npcId, before }` (DM only, `npc-lifecycle.ts`): refused with a list while in use; coins, items and properties (by the property handover) go to the heir, otherwise deleted; ledger lines on both sides; quest givers cleared (revision bumped), map tokens kept as plain tokens, other NPCs' heir choice cleared; history, conversations and chronicles kept; DM-only event.
+- People & NPCs: Group NPCs by (Tag, Place, Living and graveyards), tag buttons, Deceased/graveyard/heir/tags in Configure NPC, Delete NPC with a warning. Locations: Graveyard checkbox. Tests `npc-lifecycle.test.ts`, `npc-groups.test.ts`; audit `scripts/npc-lifecycle-browser-audit.mjs`.
+
 # Delete journal entries — December 8, 2026 (owner: "Journal entries can be deleted by the DM or whoever makes the entry")
 
 - `journal-delete { entryIds }` (≤ 500, all or nothing): the DM any entry; a player only entries whose `authorId` is their seat and whose `purseId` is one of their characters (seats sharing one device are all "local"). One DM-only activity line. Archived reports keep their copies. Journal: Delete entry on the page; Select entries → tick boxes, Select all shown, Delete selected. Test `journal-delete.test.ts`; audit `scripts/journal-delete-browser-audit.mjs`.

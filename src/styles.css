@@ -5329,3 +5329,11 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
 @media (max-width: theme(--bp-phone)) { .dice-roll-caption { top:calc(4.25rem + env(safe-area-inset-top)); width:calc(100vw - 2rem); justify-content:space-between; font-size:1rem; } }
 .dice-roll-caption button { flex:none; font-family:var(--font-sans); font-size:.85rem; }
 @media (prefers-reduced-motion: reduce) { .dice-roll-overlay { display:none; } }
+/* NPC lifecycle (2026-12-08): sort controls, tags, deceased label, groups. */
+.npc-sort { display: grid; gap: .5rem; margin: 1rem 0 .5rem; }
+.npc-sort select { margin-left: .5rem; }
+.npc-tags { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .25rem; }
+.npc-tags span { padding: 0 .5rem; border: 1px solid var(--color-border); border-radius: 999px; font-size: .78rem; color: var(--color-muted); }
+.npc-deceased { font-style: italic; color: var(--color-muted); }
+.npc-group > h3 { margin: 1.25rem 0 .5rem; }
+.npc-delete { margin-top: 1rem; }

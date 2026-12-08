@@ -192,6 +192,8 @@ function eligibility(t: Table, trainerId: string, npcId: string, className: stri
   // Historical bookkeeping still requires current visible identities and ownership.
   // The DM explicitly verifies location and level as they were when training occurred.
   if (historical) return { trainer, npc, verify: true };
+  const dead = t.journal?.world?.npcs.find((n) => (n.id === trainer.id || n.id === npc.id) && n.deceased);
+  if (dead) throw Error(`${dead.name} has died.`);
   const a = characterPosition(t, trainer),
     b = characterPosition(t, npc);
   if (a.downtime || b.downtime)

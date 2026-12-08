@@ -267,8 +267,62 @@ export const EXPECTED_PRICE_PROTOCOL = 34;
  * so an older app's own device campaigns keep their old roster.
  */
 export const DOWNTIME_TRACKING_PROTOCOL = 35;
+/**
+ * Protocol 36 (2026-12-08, NPC lifecycle; owner): an NPC may carry `tags`, `deceased` (ticked by
+ * the DM, never automatic) and `heirPurseId`, a place may be marked `graveyard`, and the DM may
+ * delete an NPC (`npc-delete`). Older clients have a strict NPC schema, so protocols 0-35 receive
+ * NPCs (and archived snapshots) without the three fields; their NPC saves keep what is stored
+ * (world.ts npc-save) and a staged command carrying them asks them to finish on the updated
+ * website. Places are read with a non-strict schema, so older apps simply drop the graveyard mark
+ * and their place saves keep it (commands.ts market-location).
+ */
+export const NPC_LIFECYCLE_PROTOCOL = 36;
 /** The protocol current clients declare. */
-export const CURRENT_TABLETOP_PROTOCOL = DOWNTIME_TRACKING_PROTOCOL;
+export const CURRENT_TABLETOP_PROTOCOL = NPC_LIFECYCLE_PROTOCOL;
+const LIFECYCLE_FIELDS = ["tags", "deceased", "heirPurseId"] as const;
+const lifecycleText = (text: string) => /"(deceased|heirPurseId|tags)"/.test(text);
+const hasLifecycle = (n: object | null | undefined) =>
+  !!n && LIFECYCLE_FIELDS.some((f) => (n as Record<string, unknown>)[f] !== undefined);
+/** Whether a table (or a stored backup body) holds an NPC's tags, Deceased or heir. */
+export function hasNpcLifecycle(table: CloudTable): boolean {
+  return (
+    !!table.journal?.world?.npcs?.some((n) => hasLifecycle(n)) ||
+    !!table.journal?.reports?.some((r) => lifecycleText(r.snapshot ?? ""))
+  );
+}
+/** The table as protocols 0-35 read it: NPCs without tags, Deceased or heir. */
+export function lifecycleFreeTable(table: CloudTable): CloudTable {
+  if (!hasNpcLifecycle(table)) return table;
+  const world = table.journal?.world;
+  const reports = table.journal?.reports?.map((report) => {
+    if (!lifecycleText(report.snapshot ?? "")) return report;
+    try {
+      return { ...report, snapshot: JSON.stringify(lifecycleFreeTable(JSON.parse(report.snapshot))) };
+    } catch {
+      return report; // Preserve existing unreadable-archive evidence for the recovery reader.
+    }
+  });
+  return {
+    ...table,
+    journal: {
+      ...table.journal!,
+      ...(world?.npcs
+        ? {
+            world: {
+              ...world,
+              npcs: world.npcs.map((n) => {
+                if (!hasLifecycle(n)) return n;
+                const plain = { ...n };
+                for (const f of LIFECYCLE_FIELDS) delete plain[f];
+                return plain;
+              }),
+            },
+          }
+        : {}),
+      ...(reports ? { reports } : {}),
+    },
+  };
+}
 const trackingText = (text: string) => text.includes('"downtimeTracked"');
 /** Whether a table (or a stored backup body) holds an NPC's "Track downtime hours" choice. */
 export function hasDowntimeTracking(table: CloudTable): boolean {
@@ -1347,6 +1401,8 @@ export function upgradeOldClientCommands<C extends { kind: string }>(
   return result;
 }
 export function tableForProtocol(table: CloudTable, protocol = 0): CloudTable {
+  if (protocol >= NPC_LIFECYCLE_PROTOCOL) return table;
+  table = lifecycleFreeTable(table);
   if (protocol >= DOWNTIME_TRACKING_PROTOCOL) return table;
   table = trackingFreeTable(table);
   if (protocol >= XP_PROTOCOL) return table;
@@ -1444,10 +1500,12 @@ export function tabletopResponse<T extends { table: CloudTable; draft: string }>
   value: T,
   protocol?: number,
 ): T {
-  if (protocol && protocol >= DOWNTIME_TRACKING_PROTOCOL) return withImageReferences(value);
-  // Protocols 0-34 read NPCs without "Track downtime hours". Copy every property descriptor: the
-  // response carries a non-enumerable image map (cloud.server.ts) that a spread would drop.
-  const tracked = trackingFreeTable(value.table);
+  if (protocol && protocol >= NPC_LIFECYCLE_PROTOCOL) return withImageReferences(value);
+  // Protocols 0-35 read NPCs without tags, Deceased or heir; 0-34 also without "Track downtime
+  // hours". Copy every property descriptor: the response carries a non-enumerable image map
+  // (cloud.server.ts) that a spread would drop.
+  const lifecycle = lifecycleFreeTable(value.table);
+  const tracked = protocol && protocol >= DOWNTIME_TRACKING_PROTOCOL ? lifecycle : trackingFreeTable(lifecycle);
   if (tracked !== value.table) {
     value = Object.create(Object.getPrototypeOf(value), Object.getOwnPropertyDescriptors(value)) as T;
     value.table = tracked;
@@ -1462,6 +1520,12 @@ export function tabletopResponse<T extends { table: CloudTable; draft: string }>
       if (c.kind === "quest-delete-drafts") return true;
       // Deleting journal entries (2026-12-08): no released app parses the kind.
       if (c.kind === "journal-delete") return true;
+      // Protocol 36: NPC lifecycle (tags, Deceased, heir; deleting an NPC).
+      if (c.kind === "npc-delete") return true;
+      if ((c.kind === "npc-save" || c.kind === "npc-create") && [c.npc, c.before].some((n) => hasLifecycle(n)))
+        return true;
+      if (c.kind === "market-location" && [c.before, c.after].some((l) => l?.graveyard !== undefined)) return true;
+      if (protocol && protocol >= DOWNTIME_TRACKING_PROTOCOL) return false;
       // Protocol 35: an NPC's "Track downtime hours".
       if (
         (c.kind === "npc-save" || c.kind === "npc-create") &&

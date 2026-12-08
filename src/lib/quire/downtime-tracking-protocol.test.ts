@@ -45,9 +45,9 @@ function fixture(withReport = false): CloudTable {
   return t;
 }
 
-test("current clients declare protocol 35", () => {
+test("protocol 35 introduced downtime tracking; current clients declare a later protocol", () => {
   assert.equal(DOWNTIME_TRACKING_PROTOCOL, 35);
-  assert.equal(CURRENT_TABLETOP_PROTOCOL, DOWNTIME_TRACKING_PROTOCOL);
+  assert.ok(CURRENT_TABLETOP_PROTOCOL >= DOWNTIME_TRACKING_PROTOCOL);
 });
 
 test("protocols 0-34 receive NPCs and archived snapshots without the choice", () => {

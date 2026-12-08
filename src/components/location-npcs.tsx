@@ -31,6 +31,8 @@ import { NpcBarterConfigForm } from "./npc-barter-desk";
 import { npcAnswersBarter } from "@/lib/quire/npc-barter";
 import { npcPinOpensHub } from "@/lib/quire/place-hub";
 import { requestConfirm } from "@/lib/quire/confirm-store";
+import { useEconomy } from "@/lib/quire/economy-context";
+import { groupNpcs, type NpcGrouping } from "@/lib/quire/npc-groups";
 import { ItemDetailsFields } from "./item-details-fields";
 import { itemDetailsProblem, type ItemDetails } from "@/lib/quire/item-details";
 
@@ -61,10 +63,16 @@ export function LocationNpcs() {
     el?.scrollIntoView({ block: "start" });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per chosen NPC
   }, [npc?.id]);
-  // An element, not a component type, so open card details survive re-renders.
-  const npcCards = (
-    <>
-      {(npc ? npcs.filter((n) => n.id !== npc.id) : npcs).map((n) => (
+  // Sorting the list (owner, 2026-12-08): by tag, by place, or the living and each graveyard.
+  const tags = [...new Set(npcs.flatMap((n) => n.tags ?? []))].sort((a, b) => a.localeCompare(b));
+  const [groupBy, setGroupBy] = useState<NpcGrouping>(),
+    [tagFilter, setTagFilter] = useState("");
+  const grouping: NpcGrouping = groupBy ?? (tags.length ? "tag" : "none");
+  const listed = (npc ? npcs.filter((n) => n.id !== npc.id) : npcs).filter(
+    (n) => !tagFilter || n.tags?.includes(tagFilter),
+  );
+  const groups = groupNpcs(listed, grouping, market);
+  const card = (n: Npc) => (
           <article className="world-card" key={n.id}>
             <div className="world-row">
               {n.portrait && <img width={64} height={64} src={n.portrait} alt={n.name} />}
@@ -90,6 +98,21 @@ export function LocationNpcs() {
                   · {npcAvailableHere(n, t, seatGroups(t, seat)) ? "Nearby" : "Away / hidden"} ·{" "}
                   {n.barterAllowed ? "Bartering allowed" : "No bartering"}
                 </p>
+                {n.deceased && (
+                  <p className="npc-deceased">
+                    Deceased
+                    {n.deceased.graveyardId
+                      ? ` · rests at ${locationLabel(market, n.deceased.graveyardId)}`
+                      : ""}
+                  </p>
+                )}
+                {dm && n.tags?.length ? (
+                  <p className="npc-tags" aria-label={`Tags for ${n.name}`}>
+                    {n.tags.map((tag) => (
+                      <span key={tag}>{tag}</span>
+                    ))}
+                  </p>
+                ) : null}
               </span>
             </div>
             <MapRecordStrip reference={{ kind: "npc", id: n.id }} />
@@ -131,7 +154,54 @@ export function LocationNpcs() {
               )}
             </details>
           </article>
-        ))}
+  );
+  // An element, not a component type, so open card details survive re-renders.
+  const npcCards = (
+    <>
+      {(npcs.length > 1 || tags.length > 0) && (
+        <div className="npc-sort" role="group" aria-label="Sort the NPC list">
+          <label>
+            Group NPCs by
+            <select value={grouping} onChange={(e) => setGroupBy(e.target.value as NpcGrouping)}>
+              <option value="none">No grouping</option>
+              {dm && <option value="tag">Tag</option>}
+              <option value="place">Place</option>
+              <option value="status">Living and graveyards</option>
+            </select>
+          </label>
+          {dm && tags.length > 0 && (
+            <div className="loot-chips" role="group" aria-label="Show NPCs with a tag">
+              <button type="button" className="loot-chip" aria-pressed={!tagFilter} onClick={() => setTagFilter("")}>
+                All tags
+              </button>
+              {tags.map((tag) => (
+                <button
+                  type="button"
+                  key={tag}
+                  className="loot-chip"
+                  aria-pressed={tagFilter === tag}
+                  onClick={() => setTagFilter(tagFilter === tag ? "" : tag)}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {groups.map((g) =>
+        g.title === null ? (
+          g.npcs.map(card)
+        ) : (
+          <section key={g.title} aria-label={g.title} className="npc-group">
+            <h3>
+              {g.title} <span className="text-muted">({g.npcs.length})</span>
+            </h3>
+            {g.npcs.map(card)}
+          </section>
+        ),
+      )}
+      {!listed.length && tagFilter && <p>No NPCs here have the tag {tagFilter}.</p>}
     </>
   );
   let imported: ReturnType<typeof npcImportSchema.parse> | undefined;
@@ -155,8 +225,13 @@ export function LocationNpcs() {
         <SearchSelect aria-label="Find an NPC" value={selected} onValueChange={setSelected}>
           <option value="">Choose an NPC</option>
           {npcs.map((n) => (
-            <option key={n.id} value={n.id} data-keywords={n.description.slice(0, 400)}>
+            <option
+              key={n.id}
+              value={n.id}
+              data-keywords={`${(n.tags ?? []).join(" ")} ${n.deceased ? "deceased" : ""} ${n.description.slice(0, 400)}`}
+            >
               {n.name} · {locationLabel(market, n.locationId)}
+              {n.deceased ? " · deceased" : ""}
             </option>
           ))}
         </SearchSelect>
@@ -326,7 +401,9 @@ function NpcEditor({
       },
     ),
     [copper, setCopper] = useState("0"),
-    [uploadBusy, setUploadBusy] = useState(false);
+    [uploadBusy, setUploadBusy] = useState(false),
+    [tagText, setTagText] = useState((npc ?? template)?.tags?.join(", ") ?? "");
+  const graveyards = market.locations.filter((l) => l.graveyard);
   return (
     <section className="world-card" aria-label="NPC editor">
       <h2 ref={heading} tabIndex={-1} style={{ scrollMarginTop: "6rem" }}>
@@ -456,6 +533,121 @@ function NpcEditor({
           A delegated controller can speak and accept or counter offers for this NPC. Configuration
           and stock remain DM-controlled.
         </p>
+        <label>
+          Tags
+          <input
+            aria-label="NPC tags"
+            maxLength={400}
+            placeholder="Guild, informant, Jungle Saga"
+            value={tagText}
+            onChange={(e) => {
+              setTagText(e.target.value);
+              const tags = [
+                ...new Map(
+                  e.target.value
+                    .split(",")
+                    .map((x) => x.trim().slice(0, 32))
+                    .filter(Boolean)
+                    .map((x) => [x.toLocaleLowerCase(), x]),
+                ).values(),
+              ].slice(0, 12);
+              const next = { ...draft };
+              if (tags.length) next.tags = tags;
+              else delete next.tags;
+              setDraft(next);
+            }}
+          />
+          <small>Separate tags with commas (up to 12). Tags sort and filter the NPC list; players never see them.</small>
+        </label>
+        <fieldset>
+          <legend>Deceased</legend>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!draft.deceased}
+              onChange={(e) => {
+                const next = { ...draft };
+                if (e.target.checked) next.deceased = graveyards[0] ? { graveyardId: graveyards[0].id } : {};
+                else delete next.deceased;
+                setDraft(next);
+              }}
+            />{" "}
+            This NPC has died
+          </label>
+          <small>
+            Only you set this; nothing marks an NPC deceased on its own (not even 0 HP). A deceased NPC
+            keeps its coins and goods but trades, barters, offers services, takes messages and trains
+            no one. Players who can see the NPC see that it died and where it rests.
+          </small>
+          {draft.deceased && (
+            <>
+              <label>
+                Resting place
+                <select
+                  aria-label="Graveyard"
+                  value={draft.deceased.graveyardId ?? ""}
+                  onChange={(e) => {
+                    const deceased = { ...draft.deceased };
+                    if (e.target.value) deceased.graveyardId = e.target.value;
+                    else delete deceased.graveyardId;
+                    setDraft({ ...draft, deceased });
+                  }}
+                >
+                  <option value="">No graveyard</option>
+                  {graveyards.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {locationLabel(market, g.id)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!graveyards.length && (
+                <small>
+                  Mark a place as a graveyard in Locations (it doesn't have to be on a map) to give the
+                  dead a resting place.
+                </small>
+              )}
+              <label>
+                DM note
+                <input
+                  aria-label="Deceased note"
+                  maxLength={300}
+                  value={draft.deceased.note ?? ""}
+                  onChange={(e) => {
+                    const deceased = { ...draft.deceased };
+                    if (e.target.value.trim()) deceased.note = e.target.value;
+                    else delete deceased.note;
+                    setDraft({ ...draft, deceased });
+                  }}
+                />
+              </label>
+            </>
+          )}
+        </fieldset>
+        <label>
+          Heir
+          <select
+            aria-label="NPC heir"
+            value={draft.heirPurseId ?? ""}
+            onChange={(e) => {
+              const next = { ...draft };
+              if (e.target.value) next.heirPurseId = e.target.value;
+              else delete next.heirPurseId;
+              setDraft(next);
+            }}
+          >
+            <option value="">No heir: coins and goods are deleted with the NPC</option>
+            {table.purses
+              .filter((p) => p.kind === "character" && p.id !== draft.id)
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {p.control === "npc" || p.nonParty ? " (NPC)" : ""}
+                </option>
+              ))}
+          </select>
+          <small>If you delete this NPC, its coins, items and properties go to its heir.</small>
+        </label>
         {!npc && (
           <label>
             Starting funds (copper)
@@ -488,7 +680,62 @@ function NpcEditor({
       >
         Close editor
       </Button>
+      {npc && <DeleteNpc npc={npc} table={table} onDeleted={close} />}
     </section>
+  );
+}
+/** Delete NPC (owner, 2026-12-08): DM only, after a warning that says where its things go. */
+function DeleteNpc({ npc, table, onDeleted }: { npc: Npc; table: CloudTable; onDeleted: () => void }) {
+  const { commandOutcome } = useEconomy(),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const heir = npc.heirPurseId ? table.purses.find((p) => p.id === npc.heirPurseId) : undefined;
+  const purse = table.purses.find((p) => p.id === npc.id);
+  const lots = table.holdings.filter((h) => h.purseId === npc.id).length;
+  const worth = purse ? formatCopper(toCopper(purse.coins)) : "no coins";
+  return (
+    <div className="npc-delete">
+      <Button
+        variant="danger"
+        disabled={busy}
+        onClick={() => {
+          void requestConfirm({
+            title: `Delete ${npc.name}?`,
+            tone: "danger",
+            confirmLabel: "Delete NPC",
+            body: (
+              <>
+                <p>
+                  {heir
+                    ? `${npc.name}'s ${worth} and ${lots} item or property lot(s) go to ${heir.name}, the heir.`
+                    : `${npc.name}'s ${worth} and ${lots} item or property lot(s) are deleted with it. Choose an heir first to pass them on.`}
+                </p>
+                <p>
+                  The NPC can't be restored. Transaction history, conversations and quest chronicles
+                  are kept; quests it gave lose their giver, and its map tokens stay as plain tokens.
+                  To keep the NPC as a record, mark it Deceased instead.
+                </p>
+              </>
+            ),
+          }).then(async (yes) => {
+            if (!yes) return;
+            setBusy(true);
+            setError("");
+            try {
+              await commandOutcome({ kind: "npc-delete", npcId: npc.id, before: npc });
+              onDeleted();
+            } catch (e) {
+              setError(e instanceof Error ? e.message : "The NPC could not be deleted.");
+            } finally {
+              setBusy(false);
+            }
+          });
+        }}
+      >
+        {busy ? "Deleting…" : "Delete NPC"}
+      </Button>
+      {error && <p role="alert">{error}</p>}
+    </div>
   );
 }
 function NpcSmithToggle({ npc }: { npc: Npc }) {
@@ -772,5 +1019,10 @@ export function NpcMapService({ npcId, onFarewell }: { npcId: string; onFarewell
 /** Duplicate NPC (design Q9): the same configuration as a new record. Funds, inventory,
  * messages, a controlling character and service profiles stay with the original. */
 function npcCopy(n: Npc): Npc {
-  return { ...structuredClone(n), id: crypto.randomUUID(), name: copyName(n.name, 160), controllerPurseId: null };
+  // A copy keeps the tags but starts alive, with no heir.
+  const copy: Npc = { ...structuredClone(n), id: crypto.randomUUID(), name: copyName(n.name, 160), controllerPurseId: null };
+  delete copy.deceased;
+  delete copy.heirPurseId;
+  return copy;
 }
+
