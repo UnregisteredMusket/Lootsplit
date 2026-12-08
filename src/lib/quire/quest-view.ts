@@ -68,6 +68,22 @@ export function stampLabel(t: Table, entry: { sessionId?: string; day?: number; 
 export function giverName(t: Table, q: Quest) {
   return q.giverNpcId ? t.journal?.world?.npcs.find((n) => n.id === q.giverNpcId)?.name : undefined;
 }
+/** Every quest-giver's id: the giver first, then the others (protocol 38). */
+export function giverIds(q: Quest): string[] {
+  return [...(q.giverNpcId ? [q.giverNpcId] : []), ...(q.otherGiverNpcIds ?? [])];
+}
+/** The other quest-givers this seat can read, by name (the giver is `giverName`). */
+export function otherGiverNames(t: Table, q: Quest): Array<{ id: string; name: string }> {
+  const npcs = t.journal?.world?.npcs ?? [];
+  return (q.otherGiverNpcIds ?? []).flatMap((id) => {
+    const npc = npcs.find((n) => n.id === id);
+    return npc ? [{ id, name: npc.name }] : [];
+  });
+}
+/** "Benna, Grindal": every quest-giver's name, for search and short lines. */
+export function giverNames(t: Table, q: Quest): string {
+  return [giverName(t, q), ...otherGiverNames(t, q).map((g) => g.name)].filter(Boolean).join(", ");
+}
 
 /**
  * Quests "here": an open, visible objective's place, the quest's own place, or its giver's place is
@@ -85,14 +101,14 @@ export function questsHere(t: Table, viewer: Viewer, group?: string): Quest[] {
     .filter((q) => {
       if (q.objectives.some((o) => o.state === "open" && !o.hidden && within(o.locationId))) return true;
       if (q.locationIds.some((id) => within(id))) return true;
-      const giver = t.journal?.world?.npcs.find((n) => n.id === q.giverNpcId);
-      return !!giver && within(giver.locationId);
+      const npcs = t.journal?.world?.npcs ?? [];
+      return giverIds(q).some((id) => within(npcs.find((n) => n.id === id)?.locationId));
     })
     .sort(questOrder);
 }
 export function npcQuests(t: Table, npcId: string, viewer: Viewer): Quest[] {
   return questsOf(t)
-    .filter((q) => q.giverNpcId === npcId && !q.archived && (viewer.role === "dm" || revealed(q)))
+    .filter((q) => giverIds(q).includes(npcId) && !q.archived && (viewer.role === "dm" || revealed(q)))
     .sort(questOrder);
 }
 /**
@@ -201,6 +217,8 @@ export function questDraft(q: Quest): QuestDraft {
     arc: q.arc ?? "",
     after: (q.after ?? []).map((a) => ({ questId: a.questId, ...(a.note ? { note: a.note } : {}) })),
     ...(q.giverNpcId ? { giverNpcId: q.giverNpcId } : {}),
+    // Always sent, so a save can clear them (older apps leave them out and keep them).
+    otherGiverNpcIds: q.otherGiverNpcIds ?? [],
     locationIds: q.locationIds,
     markers: q.markers.map((m) => ({ mapId: m.mapId, markerId: m.markerId })),
     areas: q.areas.map((a) => ({ id: a.id, mapId: a.mapId, x: a.x, y: a.y, r: a.r, ...(a.label ? { label: a.label } : {}), ...(a.objectiveId ? { objectiveId: a.objectiveId } : {}) })),

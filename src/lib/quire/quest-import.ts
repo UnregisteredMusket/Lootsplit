@@ -5,7 +5,16 @@
 // file is read on the device (quest-import.tsx). Only the chosen rows are sent, as `quest-save`
 // commands whose IDs are fixed when the review opens, so a retried import never makes a quest twice.
 
-import { MAX_QUEST_AFTER, MAX_QUESTS, type QuestDraft } from "./quests-schema.ts";
+import {
+  MAX_QUEST_AFTER,
+  MAX_QUEST_LOCATIONS,
+  MAX_QUEST_OBJECTIVES,
+  MAX_QUEST_OTHER_GIVERS,
+  MAX_QUESTS,
+  QUEST_TEXT,
+  shortenQuestText,
+  type QuestDraft,
+} from "./quests-schema.ts";
 
 export type SheetTable = { name: string; rows: string[][] };
 
@@ -161,6 +170,11 @@ export const columnRoles = [
   "summary",
   "after",
   "leadsTo",
+  "objectives",
+  "reward",
+  "location",
+  "status",
+  "outcome",
   "notes",
   "ignore",
 ] as const;
@@ -173,6 +187,11 @@ export const columnRoleLabels: Record<ColumnRole, string> = {
   summary: "What players read",
   after: "Comes after",
   leadsTo: "Leads to",
+  objectives: "Objectives (one per line)",
+  reward: "Promised reward",
+  location: "Where (places)",
+  status: "Status",
+  outcome: "Actual outcome",
   notes: "DM notes",
   ignore: "Leave out",
 };
@@ -180,6 +199,13 @@ export const columnRoleLabels: Record<ColumnRole, string> = {
 /** A first guess from the heading; every column can be changed in the review. */
 export function guessRole(heading: string): ColumnRole {
   const h = heading.toLowerCase();
+  // DM-only columns first: "Objective (DM summary)" and "DM synopsis" are notes, not objectives.
+  if (/\bdm\b|synopsis|secret|\bnotes?\b/.test(h)) return "notes";
+  if (/actual|result/.test(h)) return "outcome";
+  if (/^(status|state|progress)\b/.test(h)) return "status";
+  if (/reward|payment|bounty/.test(h)) return "reward";
+  if (/objectives|steps|tasks|goals/.test(h)) return "objectives";
+  if (/location|where|^place/.test(h)) return "location";
   if (/prereq|trigger|requires?|unlocked by|comes after|depends/.test(h)) return "after";
   if (/outcome|follow|unlocks|leads to|next/.test(h) && !/actual/.test(h)) return "leadsTo";
   if (/giver|given by|patron|contact/.test(h)) return "giver";
@@ -215,6 +241,15 @@ export type ImportRow = {
   /** Text naming earlier quests, and text naming later quests, as written. */
   afterText: string[];
   leadsToText: string[];
+  /** Objective cells (one objective per line), the promised reward, the place text as written. */
+  objectives: string[];
+  reward: string;
+  location: string;
+  /** The status as written ("Completed", "Not started"…) and what actually happened. */
+  status: string;
+  outcome: string;
+  /** Rows of the same quest merged into this one ("Spring row 14"). */
+  mergedFrom?: string[];
 };
 
 export type ColumnPlan = { sheet: string; headings: string[]; roles: ColumnRole[]; header: number };
@@ -230,6 +265,8 @@ export function planColumns(tables: SheetTable[]): ColumnPlan[] {
 }
 
 const EMPTY = /^(?:—|–|-|none|n\/a|na|tbd)?$/i;
+/** In DM notes a written "None" says something ("Downtime: None"); only a dash or blank is empty. */
+const EMPTY_NOTE = /^(?:—|–|-)?$/;
 
 export function rowsFrom(tables: SheetTable[], plans: ColumnPlan[]): ImportRow[] {
   const out: ImportRow[] = [];
@@ -244,7 +281,9 @@ export function rowsFrom(tables: SheetTable[], plans: ColumnPlan[]): ImportRow[]
       const notes = plan.roles.flatMap((r, c) => {
         const cell = (cells[c] ?? "").trim();
         // Connection columns are kept as written too: conditions like "week 7" have no link.
-        if (!["notes", "after", "leadsTo"].includes(r) || EMPTY.test(cell) || /^not started$/i.test(cell)) return [];
+        // The place text too: places are linked by name, and the words ("or the Sheltering Wood
+        // if…") stay with the DM.
+        if (!["notes", "after", "leadsTo", "location"].includes(r) || EMPTY_NOTE.test(cell) || /^not started$/i.test(cell)) return [];
         return [`${plan.headings[c] || "Note"}: ${cell}`];
       });
       const arcColumn = value("arc")[0];
@@ -261,6 +300,11 @@ export function rowsFrom(tables: SheetTable[], plans: ColumnPlan[]): ImportRow[]
         notes: notes.join("\n"),
         afterText: value("after"),
         leadsToText: value("leadsTo"),
+        objectives: value("objectives"),
+        reward: value("reward").join("\n"),
+        location: value("location").join("; "),
+        status: value("status")[0] ?? "",
+        outcome: value("outcome").join("\n"),
       });
     });
   }
@@ -320,10 +364,73 @@ export type PlannedQuest = {
   /** The quest-save command ID, which is also the new quest's ID. */
   id: string;
   giverNpcId?: string;
+  /** More quest-givers named in the row (protocol 38). */
+  otherGiverNpcIds: string[];
+  /** Giver names no NPC was chosen for: kept in DM notes. */
+  giversInNotes: string[];
   after: { questId: string; title: string; note: string }[];
-  /** An earlier row or an existing quest has this title. */
+  /** Another row of this file is the same quest (same title): merged into that row's quest. */
   duplicateOf?: string;
+  /** A quest already in the campaign has this title: updated if the DM ticks it. */
+  existingId?: string;
 };
+
+/** How much a row says: the fullest row of a repeated title becomes the quest. */
+const rowWeight = (r: ImportRow) =>
+  [r.summary, r.notes, r.reward, r.location, r.outcome, ...r.objectives, ...r.afterText, ...r.leadsToText].join("").length;
+
+/**
+ * One row per quest: a title written on several rows (a stub pointing to the full entry, or the
+ * same quest in two seasons) becomes one row, the fullest. Its empty cells are filled from the
+ * others, and their other text is kept in its DM notes, so nothing written is lost.
+ */
+export function mergeRepeats(rows: readonly ImportRow[]): { rows: ImportRow[]; repeats: Map<string, string> } {
+  const groups = new Map<string, ImportRow[]>();
+  for (const r of rows) {
+    const key = fold(r.title).trim();
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  /** Row key of a repeat → row key of the row it was merged into. */
+  const repeats = new Map<string, string>();
+  const merged = new Map<string, ImportRow>();
+  for (const group of groups.values()) {
+    if (group.length === 1) continue;
+    const primary = group.reduce((best, r) => (rowWeight(r) > rowWeight(best) ? r : best));
+    let row: ImportRow = { ...primary, mergedFrom: [] };
+    for (const other of group) {
+      if (other === primary) continue;
+      repeats.set(other.key, primary.key);
+      const where = `${other.sheet} row ${other.line}`;
+      // The other row's own text where it differs ("See the autumn entry"), so nothing is lost.
+      const differs = (label: string, mine: string, theirs: string) => (theirs && theirs !== mine ? [`${label}: ${theirs}`] : []);
+      const extra = [
+        ...differs("What players read", row.summary, other.summary),
+        ...differs("Objectives", row.objectives.join("\n"), other.objectives.join("\n")),
+        ...differs("Promised reward", row.reward, other.reward),
+        ...differs("Actual outcome", row.outcome, other.outcome),
+        ...(other.status && other.status !== row.status && !/^not started$/i.test(other.status) ? [`Status: ${other.status}`] : []),
+        ...other.notes.split("\n").filter((line) => line && !row.notes.split("\n").includes(line)),
+      ];
+      row = {
+        ...row,
+        category: row.category || other.category,
+        giver: row.giver || other.giver,
+        summary: row.summary || other.summary,
+        reward: row.reward || other.reward,
+        location: row.location || other.location,
+        status: row.status && !/^not started$/i.test(row.status) ? row.status : other.status || row.status,
+        outcome: row.outcome || other.outcome,
+        objectives: row.objectives.length ? row.objectives : other.objectives,
+        afterText: [...row.afterText, ...other.afterText.filter((t) => !row.afterText.includes(t))],
+        leadsToText: [...row.leadsToText, ...other.leadsToText.filter((t) => !row.leadsToText.includes(t))],
+        notes: [row.notes, ...(extra.length ? [`Also listed on ${where}:`, ...extra] : [])].filter(Boolean).join("\n"),
+        mergedFrom: [...(row.mergedFrom ?? []), where],
+      };
+    }
+    merged.set(primary.key, row);
+  }
+  return { rows: rows.map((r) => merged.get(r.key) ?? r), repeats };
+}
 
 /**
  * Turns rows into quests: an ID each, the giver matched to an NPC by name, and connections from
@@ -343,35 +450,61 @@ export function planQuests(
   // Each quest's ID is a hash of the random import ID and the row: fixed for this review (so a retry
   // never makes a quest twice) but unrelated between rows, so players who see some imported quests
   // can't count or place the ones still hidden.
-  const planned: PlannedQuest[] = rows.map((row) => ({ row, id: `quest-${hashId(`${context.importId}|${row.key}`)}`, after: [] }));
+  const { rows: mergedRows, repeats } = mergeRepeats(rows);
+  rows = mergedRows;
+  const planned: PlannedQuest[] = rows.map((row) => ({
+    row,
+    id: `quest-${hashId(`${context.importId}|${row.key}`)}`,
+    after: [],
+    otherGiverNpcIds: [],
+    giversInNotes: [],
+  }));
   const byTitle = new Map<string, string>();
-  for (const q of context.existing) if (!byTitle.has(fold(q.title).trim())) byTitle.set(fold(q.title).trim(), q.id);
+  const existingIds = new Set<string>();
+  for (const q of context.existing)
+    if (!byTitle.has(fold(q.title).trim())) {
+      byTitle.set(fold(q.title).trim(), q.id);
+      existingIds.add(q.id);
+    }
+  const idOfRow = new Map(planned.map((p) => [p.row.key, p.id]));
   for (const p of planned) {
     const key = fold(p.row.title).trim();
+    const repeatOf = repeats.get(p.row.key);
     const first = byTitle.get(key);
-    if (first) p.duplicateOf = first;
-    else byTitle.set(key, p.id);
-    const chosen = context.givers?.get(giverKey(p.row.giver));
-    const giver = chosen ?? (context.givers ? undefined : context.npcs.find((n) => giverKey(n.name) === giverKey(p.row.giver))?.id);
-    if (giver && p.row.giver) p.giverNpcId = giver;
+    if (repeatOf) p.duplicateOf = idOfRow.get(repeatOf);
+    else if (first && existingIds.has(first)) p.existingId = first;
+    else if (!first) byTitle.set(key, p.id);
+    const ids: string[] = [];
+    for (const name of splitGivers(p.row.giver)) {
+      const chosen = context.givers ? context.givers.get(giverKey(name)) : context.npcs.find((n) => giverKey(n.name) === giverKey(name))?.id;
+      if (!chosen) p.giversInNotes.push(name);
+      else if (!ids.includes(chosen)) ids.push(chosen);
+    }
+    if (ids[0]) p.giverNpcId = ids[0];
+    p.otherGiverNpcIds = ids.slice(1, 1 + MAX_QUEST_OTHER_GIVERS);
+    // More givers than a quest holds: the rest are named in DM notes.
+    for (const extra of ids.slice(1 + MAX_QUEST_OTHER_GIVERS))
+      p.giversInNotes.push(context.npcs.find((n) => n.id === extra)?.name ?? "");
   }
+  // A row merged into another, or an existing quest's row, links through that quest.
+  const linkId = (p: PlannedQuest) => p.existingId ?? p.duplicateOf ?? p.id;
   const titles = [...context.existing.map((q) => q.title), ...rows.map((r) => r.title)];
   const idOf = (title: string) => byTitle.get(fold(title).trim())!;
   const titleOf = new Map([...context.existing.map((q) => [q.id, q.title] as const), ...planned.map((p) => [p.id, p.row.title] as const)]);
   const link = (target: PlannedQuest, fromId: string, note: string) => {
-    if (fromId === target.id || target.after.some((a) => a.questId === fromId) || target.after.length >= MAX_QUEST_AFTER) return;
+    if (fromId === target.id || fromId === target.existingId || target.after.some((a) => a.questId === fromId) || target.after.length >= MAX_QUEST_AFTER) return;
     target.after.push({ questId: fromId, title: titleOf.get(fromId) ?? "", note: note.slice(0, 200) });
   };
   for (const p of planned) {
-    // A duplicate row's links belong to the quest it repeats.
-    const self = p.duplicateOf ? planned.find((x) => x.id === p.duplicateOf) : p;
-    if (!self) continue;
+    // A repeated row's links were merged into the row it repeats.
+    if (p.duplicateOf) continue;
+    const self = p;
     for (const clause of clauses(p.row.afterText))
       for (const title of namedTitles(clause, titles)) link(self, idOf(title), clause);
     for (const clause of clauses(p.row.leadsToText))
       for (const title of namedTitles(clause, titles)) {
-        const target = planned.find((x) => x.id === idOf(title));
-        if (target) link(target, self.id, clause);
+        const target = planned.find((x) => !x.duplicateOf && linkId(x) === idOf(title));
+        if (target) link(target, linkId(self), clause);
       }
   }
   return planned;
@@ -379,23 +512,49 @@ export function planQuests(
 
 // --- Quest givers ---
 
-/** How one giver name from the list is handled: an existing NPC, a new hidden NPC, or DM notes. */
-export type GiverChoice = { kind: "npc"; npcId: string } | { kind: "new"; name: string } | { kind: "notes" };
+/**
+ * How one giver name from the list is handled: an existing NPC, a new hidden NPC, the same NPC as
+ * another name in the list ("Hrafen" and "Hrafen av Skeir"), or DM notes.
+ */
+export type GiverChoice =
+  | { kind: "npc"; npcId: string }
+  | { kind: "new"; name: string }
+  | { kind: "same"; key: string }
+  | { kind: "notes" };
+
+/** The people a giver cell names: "Benna / Grindal", "Hrafen; Hlökk", "Ása & Hlökk". */
+export function splitGivers(cell: string) {
+  return cell
+    .split(/\s*[/;,&+]\s*|\s+(?:and|or)\s+/i)
+    .map((n) => n.trim())
+    .filter((n) => n && !EMPTY.test(n));
+}
 
 /** A giver cell as a key: case, apostrophes and spacing don't matter. */
 export const giverKey = (name: string) => fold(name).replace(/\s+/g, " ").trim();
 
-/** Each distinct giver name in the rows, in first-seen order, with how many rows name it. */
+/** Whether `short` is whole words of `long` ("Hrafen" in "Chief Hrafen av Skeir"). */
+const wordsOf = (long: string, short: string) =>
+  short.length >= 3 && long !== short && new RegExp(`(^|[^\\p{L}\\p{N}])${short.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "u").test(long);
+
+/**
+ * Each person the rows name as a giver, in first-seen order, with how many rows name them. A
+ * name that is part of exactly one longer name in the list (a short form) says which: `aliasOf`.
+ */
 export function giverNames(rows: readonly ImportRow[]) {
   const out = new Map<string, { name: string; count: number }>();
-  for (const r of rows) {
-    const key = giverKey(r.giver);
-    if (!key) continue;
-    const seen = out.get(key);
-    if (seen) seen.count++;
-    else out.set(key, { name: r.giver.trim(), count: 1 });
-  }
-  return [...out].map(([key, v]) => ({ key, ...v }));
+  for (const r of rows)
+    for (const name of splitGivers(r.giver)) {
+      const key = giverKey(name);
+      const seen = out.get(key);
+      if (seen) seen.count++;
+      else out.set(key, { name, count: 1 });
+    }
+  const keys = [...out.keys()];
+  return [...out].map(([key, v]) => {
+    const longer = keys.filter((k) => wordsOf(k, key));
+    return { key, ...v, ...(longer.length === 1 ? { aliasOf: longer[0] } : {}) };
+  });
 }
 
 /**
@@ -407,22 +566,46 @@ export function suggestGiver(name: string, npcs: readonly { id: string; name: st
   const key = giverKey(name);
   const exact = npcs.find((n) => giverKey(n.name) === key);
   if (exact) return { kind: "npc", npcId: exact.id };
-  const words = (a: string, b: string) => b.length >= 3 && new RegExp(`(^|[^\\p{L}\\p{N}])${b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`, "u").test(a);
-  const near = npcs.filter((n) => words(giverKey(n.name), key) || words(key, giverKey(n.name)));
+  const near = npcs.filter((n) => wordsOf(giverKey(n.name), key) || wordsOf(key, giverKey(n.name)));
   return near.length === 1 ? { kind: "npc", npcId: near[0]!.id } : { kind: "notes" };
 }
 
 /** The ID a new giver NPC gets: fixed for this review, so a retry never makes it twice. */
 export const newGiverId = (importId: string, key: string) => `npc-${hashId(`${importId}|giver|${key}`)}`;
 
+/** The choice a name ends at, following "same as" (never round in a circle). */
+function resolveGiver(choices: ReadonlyMap<string, GiverChoice>, key: string) {
+  const seen = new Set<string>();
+  let c = choices.get(key);
+  while (c?.kind === "same" && !seen.has(c.key)) {
+    seen.add(c.key);
+    key = c.key;
+    c = choices.get(key);
+  }
+  return c && c.kind !== "same" ? { key, choice: c } : undefined;
+}
+
 /** Folded giver name → NPC ID, for `planQuests`, from the DM's choices. */
 export function giverMap(choices: ReadonlyMap<string, GiverChoice>, importId: string) {
   const map = new Map<string, string>();
-  for (const [key, c] of choices) {
-    if (c.kind === "npc") map.set(key, c.npcId);
-    else if (c.kind === "new") map.set(key, newGiverId(importId, key));
+  for (const key of choices.keys()) {
+    const r = resolveGiver(choices, key);
+    if (r?.choice.kind === "npc") map.set(key, r.choice.npcId);
+    else if (r?.choice.kind === "new") map.set(key, newGiverId(importId, r.key));
   }
   return map;
+}
+
+/** Folded keys of the givers the chosen rows name, and the names they stand for. */
+export function usedGiverKeys(rows: readonly ImportRow[], choices: ReadonlyMap<string, GiverChoice>) {
+  const keys = new Set<string>();
+  for (const r of rows)
+    for (const name of splitGivers(r.giver)) {
+      keys.add(giverKey(name));
+      const resolved = resolveGiver(choices, giverKey(name));
+      if (resolved) keys.add(resolved.key);
+    }
+  return keys;
 }
 
 /**
@@ -469,31 +652,188 @@ function hashId(text: string) {
   return a.toString(16).padStart(8, "0") + b.toString(16).padStart(8, "0");
 }
 
-/** DM notes for an imported quest: the row's other columns, then the giver when no NPC matched. */
-export function importNotes(p: PlannedQuest) {
-  const lines = [...(p.row.giver && !p.giverNpcId ? [`Quest giver: ${p.row.giver}`] : []), p.row.notes].filter(Boolean);
-  const text = lines.join("\n");
-  return text.length > 4000 ? `${text.slice(0, 3999)}…` : text;
+/** A quest's status as a spreadsheet writes it. "Completed" and "Failed" close the quest. */
+export function closingStatus(status: string): "completed" | "failed" | undefined {
+  const s = status.trim().toLowerCase();
+  if (/^(completed?|done|finished|succeeded|success)$/.test(s)) return "completed";
+  if (/^(failed|lost|botched)$/.test(s)) return "failed";
+  return undefined;
 }
 
-/** One `quest-save` per chosen row: a DM-only draft whose ID is the command ID. */
-export function importCommands(chosen: PlannedQuest[], allIds: ReadonlySet<string>) {
-  return chosen.map((p) => {
-    const quest: QuestDraft = {
-      title: p.row.title,
-      summary: p.row.summary,
-      ...(p.row.category ? { category: p.row.category } : {}),
-      ...(p.row.arc ? { arc: p.row.arc } : {}),
-      // Links to rows left out of the import are dropped; links to existing quests are kept.
-      after: p.after.filter((a) => allIds.has(a.questId)).map((a) => ({ questId: a.questId, ...(a.note ? { note: a.note } : {}) })),
-      ...(p.giverNpcId ? { giverNpcId: p.giverNpcId } : {}),
-      locationIds: [],
-      markers: [],
-      areas: [],
-      objectives: [],
-      ...(importNotes(p) ? { dmNotes: importNotes(p) } : {}),
-    };
-    return { id: p.id, kind: "quest-save" as const, questId: null, revision: null, quest };
+const NUMBERED = /^\s*(?:\d+[.)]|[-•*–—]|\(?[a-z]\)|step\s+\d+[:.)]?)\s+/i;
+const OPTIONAL = /^\s*(?:\(optional\)|optional\s*[:\-–—]|\[optional\])\s*/i;
+
+/**
+ * The objectives a cell lists, one per line ("1. Find the body", "Optional: Ask Ása"): numbering
+ * left out, "Optional:" ticks Optional. Lines past a quest's limit, or longer than an objective
+ * holds, are kept whole in DM notes (`overflow`).
+ */
+export function parseObjectives(cells: readonly string[]) {
+  const items: { text: string; optional: boolean }[] = [];
+  const overflow: string[] = [];
+  for (const raw of cells.flatMap((c) => c.split(/\n+/))) {
+    let text = raw.replace(NUMBERED, "").trim();
+    if (!text) continue;
+    const optional = OPTIONAL.test(text);
+    if (optional) text = text.replace(OPTIONAL, "").trim();
+    if (!text) continue;
+    if (items.length >= MAX_QUEST_OBJECTIVES) {
+      overflow.push(raw.trim());
+      continue;
+    }
+    if (text.length > QUEST_TEXT.objective) overflow.push(raw.trim());
+    items.push({ text: shortenQuestText(text, QUEST_TEXT.objective), optional });
+  }
+  return { items, overflow };
+}
+
+/** Places named in the "Where" text, by their names in this campaign (whole words, longest first). */
+export function matchPlaces(text: string, places: readonly { id: string; name: string }[]) {
+  if (!text.trim()) return [];
+  const byName = new Map<string, string>();
+  for (const p of places) if (p.name.trim().length >= 3 && !byName.has(p.name)) byName.set(p.name, p.id);
+  const found = namedTitles(text, [...byName.keys()]).map((name) => byName.get(name)!);
+  // In the order the text names them.
+  const at = (id: string) => fold(text).indexOf(fold(places.find((p) => p.id === id)!.name));
+  return [...new Set(found)].sort((a, b) => at(a) - at(b)).slice(0, MAX_QUEST_LOCATIONS);
+}
+
+/** DM notes for an imported quest: the row's other columns, givers not linked, and anything kept whole. */
+export function importNotes(p: PlannedQuest, extra: { overflow?: string[]; closed?: boolean } = {}) {
+  const status = p.row.status.trim();
+  const lines = [
+    ...(p.giversInNotes.length ? [`Quest giver: ${p.giversInNotes.filter(Boolean).join(" / ")}`] : []),
+    p.row.notes,
+    // A status the quest can't hold ("Skipped", "Deferred", "In progress") stays as written.
+    ...(status && !/^not started$/i.test(status) && !closingStatus(status) ? [`Status: ${status}`] : []),
+    // What actually happened: the closing chronicle line when it fits, here otherwise.
+    ...(p.row.outcome && !(extra.closed && p.row.outcome.length <= 1000) ? [`Actual outcome: ${p.row.outcome}`] : []),
+    ...(extra.overflow?.length ? ["Objectives as written:", ...extra.overflow] : []),
+    ...(p.row.reward.length > QUEST_TEXT.reward ? [`Promised reward: ${p.row.reward}`] : []),
+  ].filter(Boolean);
+  return shortenQuestText(lines.join("\n"), QUEST_TEXT.dmNotes);
+}
+
+/** Choices made in the review that shape every imported quest. */
+export type ImportOptions = {
+  importId: string;
+  /** Places to match "Where" text against. */
+  places: readonly { id: string; name: string }[];
+  /** Imported objectives start hidden from players (reveal each in play). */
+  hideObjectives: boolean;
+};
+
+/** The quest body a row describes. */
+export function rowDraft(p: PlannedQuest, allIds: ReadonlySet<string>, options: ImportOptions): QuestDraft {
+  const { items, overflow } = parseObjectives(p.row.objectives);
+  const closing = closingStatus(p.row.status);
+  const notes = importNotes(p, { overflow, closed: !!closing });
+  return {
+    title: p.row.title,
+    summary: p.row.summary,
+    ...(p.row.category ? { category: p.row.category } : {}),
+    ...(p.row.arc ? { arc: p.row.arc } : {}),
+    // Links to rows left out of the import are dropped; links to existing quests are kept.
+    after: p.after.filter((a) => allIds.has(a.questId)).map((a) => ({ questId: a.questId, ...(a.note ? { note: a.note } : {}) })),
+    ...(p.giverNpcId ? { giverNpcId: p.giverNpcId } : {}),
+    ...(p.otherGiverNpcIds.length ? { otherGiverNpcIds: p.otherGiverNpcIds } : {}),
+    locationIds: matchPlaces(p.row.location, options.places),
+    markers: [],
+    areas: [],
+    objectives: items.map((o, i) => ({
+      id: `objective-${hashId(`${options.importId}|${p.row.key}|${i}`)}`,
+      text: o.text,
+      ...(options.hideObjectives ? { hidden: true } : {}),
+      ...(o.optional ? { optional: true } : {}),
+    })),
+    ...(p.row.reward ? { rewardText: shortenQuestText(p.row.reward, QUEST_TEXT.reward) } : {}),
+    ...(notes ? { dmNotes: notes } : {}),
+  };
+}
+
+/**
+ * A "Completed" or "Failed" row closes its quest. What actually happened is added as a DM-only
+ * chronicle line (spreadsheets often hold spoilers there); the DM can share it later.
+ */
+function closeCommand(p: PlannedQuest, questId: string, revision: number, importId: string) {
+  const status = closingStatus(p.row.status);
+  if (!status) return [];
+  const text = p.row.outcome && p.row.outcome.length <= 1000 ? p.row.outcome : undefined;
+  return [
+    { id: `close-${hashId(`${importId}|close|${p.row.key}`)}`, kind: "quest-close" as const, questId, revision, status, message: false },
+    ...(text
+      ? [{ id: `outcome-${hashId(`${importId}|outcome|${p.row.key}`)}`, kind: "quest-log" as const, questId, revision: revision + 1, text, shared: false, message: false }]
+      : []),
+  ];
+}
+
+/**
+ * One `quest-save` per chosen row: a DM-only draft whose ID is the command ID, then a
+ * `quest-close` for a row whose status says it is done or failed.
+ */
+export function importCommands(chosen: PlannedQuest[], allIds: ReadonlySet<string>, options?: ImportOptions) {
+  const opts: ImportOptions = options ?? { importId: "", places: [], hideObjectives: true };
+  return chosen.flatMap((p) => [
+    { id: p.id, kind: "quest-save" as const, questId: null, revision: null, quest: rowDraft(p, allIds, opts) },
+    ...closeCommand(p, p.id, 0, opts.importId),
+  ]);
+}
+
+/** An existing quest as the update step reads it. */
+export type ExistingQuest = { id: string; revision: number; status: string; draft: QuestDraft };
+
+/**
+ * The existing quest with what the row adds: the row's text where it has some, givers, places and
+ * connections joined, objectives whose text is new appended, and the row's notes added once.
+ * Undefined when the row adds nothing (importing the same file again changes nothing).
+ */
+export function mergedDraft(existing: QuestDraft, row: QuestDraft): QuestDraft | undefined {
+  const union = <T>(a: T[], b: T[], key: (x: T) => string, max: number) =>
+    [...a, ...b.filter((x) => !a.some((y) => key(y) === key(x)))].slice(0, max);
+  const giverNpcId = existing.giverNpcId ?? row.giverNpcId;
+  const others = union(existing.otherGiverNpcIds ?? [], [...(row.giverNpcId ? [row.giverNpcId] : []), ...(row.otherGiverNpcIds ?? [])], (x) => x, 99)
+    .filter((id) => id !== giverNpcId)
+    .slice(0, MAX_QUEST_OTHER_GIVERS);
+  const room = MAX_QUEST_OBJECTIVES - existing.objectives.length;
+  const known = new Set(existing.objectives.map((o) => fold(o.text).trim()));
+  const objectives = [...existing.objectives, ...row.objectives.filter((o) => !known.has(fold(o.text).trim())).slice(0, Math.max(0, room))];
+  const oldNotes = existing.dmNotes ?? "";
+  const newNotes = row.dmNotes ?? "";
+  const dmNotes = !newNotes || oldNotes.includes(newNotes) ? oldNotes : oldNotes ? shortenQuestText(`${oldNotes}\n\n${newNotes}`, QUEST_TEXT.dmNotes) : newNotes;
+  const merged: QuestDraft = {
+    ...existing,
+    summary: row.summary || existing.summary,
+    category: row.category || existing.category || "",
+    arc: row.arc || existing.arc || "",
+    after: union(existing.after ?? [], row.after ?? [], (a) => a.questId, MAX_QUEST_AFTER),
+    ...(giverNpcId ? { giverNpcId } : {}),
+    otherGiverNpcIds: others,
+    locationIds: union(existing.locationIds, row.locationIds, (x) => x, MAX_QUEST_LOCATIONS),
+    objectives,
+    ...(row.rewardText || existing.rewardText ? { rewardText: row.rewardText || existing.rewardText } : {}),
+    ...(dmNotes ? { dmNotes } : {}),
+  };
+  return JSON.stringify(merged) === JSON.stringify(existing) ? undefined : merged;
+}
+
+/**
+ * For ticked rows whose title is already a quest: one revision-checked `quest-save` that adds the
+ * row to it (`mergedDraft`), then a `quest-close` if the row's status closes it and the quest isn't
+ * already closed that way.
+ */
+export function updateCommands(chosen: PlannedQuest[], existing: readonly ExistingQuest[], allIds: ReadonlySet<string>, options: ImportOptions) {
+  return chosen.flatMap((p) => {
+    const quest = existing.find((q) => q.id === p.existingId);
+    if (!quest) return [];
+    // A quest that already has its giver doesn't need the row's unlinked giver names in its notes.
+    const row = quest.draft.giverNpcId ? { ...p, giversInNotes: [] } : p;
+    const draft = mergedDraft(quest.draft, rowDraft(row, allIds, options));
+    const save = draft
+      ? [{ id: `update-${hashId(`${options.importId}|update|${p.row.key}`)}`, kind: "quest-save" as const, questId: quest.id, revision: quest.revision, quest: draft }]
+      : [];
+    const status = closingStatus(p.row.status);
+    const close = status && status !== quest.status ? closeCommand(p, quest.id, quest.revision + save.length, options.importId) : [];
+    return [...save, ...close];
   });
 }
 

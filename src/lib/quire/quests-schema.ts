@@ -17,6 +17,17 @@ const revision = z.number().int().nonnegative();
 
 export const MAX_QUESTS = 300;
 export const MAX_QUEST_OBJECTIVES = 30;
+/**
+ * Text limits (tabletop protocol 38, 2026-12-08: a full quest index imports without cutting). Apps
+ * on protocols 0-37 read the old limits: longer texts reach them shortened (`shortenQuestText`)
+ * and their saves of an unchanged shortened text keep the full one (quests.ts).
+ */
+export const QUEST_TEXT = { objective: 500, reward: 1000, dmNotes: 8000 } as const;
+export const QUEST_TEXT_BEFORE_38 = { objective: 200, reward: 300, dmNotes: 4000 } as const;
+/** Further NPCs who also give a quest (protocol 38). */
+export const MAX_QUEST_OTHER_GIVERS = 5;
+/** The same text cut to `max` characters, ending with "…" when cut (deterministic). */
+export const shortenQuestText = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1)}…`);
 export const MAX_QUEST_LOG = 500;
 export const MAX_QUEST_REWARD_LINKS = 20;
 export const MAX_QUEST_LOCATIONS = 10;
@@ -65,7 +76,7 @@ export type QuestArea = z.infer<typeof questAreaSchema>;
 
 export const questObjectiveSchema = z.object({
   id,
-  text: z.string().trim().min(1).max(200),
+  text: z.string().trim().min(1).max(QUEST_TEXT.objective),
   state: z.enum(objectiveStates),
   /** DM only until revealed. */
   hidden: z.boolean().optional(),
@@ -155,12 +166,14 @@ export const questSchema = z.object({
   /** The quests this one comes after (connections). */
   after: z.array(questAfterSchema).max(MAX_QUEST_AFTER).optional(),
   giverNpcId: id.optional(),
+  /** Further NPCs who also give it (protocol 38); shown like the giver, to those who know them. */
+  otherGiverNpcIds: z.array(id).max(MAX_QUEST_OTHER_GIVERS).optional(),
   locationIds: z.array(id).max(MAX_QUEST_LOCATIONS).default([]),
   markers: z.array(questMarkerSchema).max(MAX_QUEST_MARKERS).default([]),
   areas: z.array(questAreaSchema).max(MAX_QUEST_AREAS).default([]),
   objectives: z.array(questObjectiveSchema).max(MAX_QUEST_OBJECTIVES).default([]),
   /** The promised reward, in words. Paying happens elsewhere. */
-  rewardText: z.string().max(300).optional(),
+  rewardText: z.string().max(QUEST_TEXT.reward).optional(),
   rewardLinks: z.array(questRewardLinkSchema).max(MAX_QUEST_REWARD_LINKS).default([]),
   /** The faction that gave the quest (factions PR C); DM only while that faction is hidden. */
   giverFactionId: z.string().regex(/^[A-Za-z0-9_-]{1,150}$/).optional(),
@@ -173,7 +186,7 @@ export const questSchema = z.object({
   /** The chronicle. Never pruned; a full log refuses new lines. */
   log: z.array(questLogEntrySchema).max(MAX_QUEST_LOG).default([]),
   /** Never sent to players. */
-  dmNotes: z.string().max(4000).optional(),
+  dmNotes: z.string().max(QUEST_TEXT.dmNotes).optional(),
   createdAt: at,
   /** The last change players can see (reveal, objective, shared entry, status): drives "Updated". */
   updatedAt: at,
@@ -210,6 +223,8 @@ export const questDraftSchema = z
     arc: z.string().trim().max(60).optional(),
     after: z.array(questAfterSchema.strict()).max(MAX_QUEST_AFTER).optional(),
     giverNpcId: id.optional(),
+    /** Left out by older apps (protocols 0-37): their saves keep the stored list. Empty clears it. */
+    otherGiverNpcIds: z.array(id).max(MAX_QUEST_OTHER_GIVERS).optional(),
     locationIds: z.array(id).max(MAX_QUEST_LOCATIONS).default([]),
     markers: z.array(questMarkerSchema.strict()).max(MAX_QUEST_MARKERS).default([]),
     areas: z.array(questAreaSchema.strict()).max(MAX_QUEST_AREAS).default([]),
@@ -218,7 +233,7 @@ export const questDraftSchema = z
         z
           .object({
             id,
-            text: z.string().trim().min(1).max(200),
+            text: z.string().trim().min(1).max(QUEST_TEXT.objective),
             hidden: z.boolean().optional(),
             optional: z.boolean().optional(),
             locationId: id.optional(),
@@ -228,8 +243,8 @@ export const questDraftSchema = z
       )
       .max(MAX_QUEST_OBJECTIVES)
       .default([]),
-    rewardText: z.string().max(300).optional(),
-    dmNotes: z.string().max(4000).optional(),
+    rewardText: z.string().max(QUEST_TEXT.reward).optional(),
+    dmNotes: z.string().max(QUEST_TEXT.dmNotes).optional(),
   })
   .strict();
 export type QuestDraft = z.infer<typeof questDraftSchema>;
