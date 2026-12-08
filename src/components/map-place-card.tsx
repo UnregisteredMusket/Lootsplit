@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { libraryKeyFromHref, libraryRecords, recordSummary, type LibraryRecord } from "@/lib/quire/library-records";
 import { groupInfo, partySplit, seatGroups } from "@/lib/quire/party-groups";
 import { useCanGoBack, useRouter } from "@tanstack/react-router";
 import { ChevronDown, ChevronUp, Link2, X } from "lucide-react";
@@ -79,6 +80,16 @@ export function MapPlaceCard({
     if (focusKey) heading.current?.focus();
   }, [focusKey]);
   useEffect(() => setCopied(""), [card?.reference?.kind, card?.reference?.id]);
+  // Library entries for this seat (the table is already this seat's view): each record's quick summary.
+  const library = useMemo(() => {
+    const byKey = new Map<string, LibraryRecord>();
+    for (const r of libraryRecords(table, seat)) byKey.set(r.key, r);
+    return byKey;
+  }, [table, seat]);
+  const entry = (r: MapRecord) => {
+    const key = libraryKeyFromHref(r.href);
+    return key ? library.get(key) : undefined;
+  };
   const market = readMarketLocations(table.journal?.market);
   const reference = card?.reference;
   const locationId = reference ? recordLocationId(table, reference) : undefined;
@@ -201,11 +212,6 @@ export function MapPlaceCard({
             {dm && !pin && reference.kind !== "location" && <li>Shown at its location</li>}
           </ul>
           <div className="map-place-links">
-            {card.href && (
-              <AppLink className="settings-link" href={card.href}>
-                Library record →
-              </AppLink>
-            )}
             {deepLinked && canGoBack && (
               <Button onClick={() => router.history.back()}>Back</Button>
             )}
@@ -218,7 +224,7 @@ export function MapPlaceCard({
                   </Button>
                 ))}
           </div>
-          {card.description && <p>{card.description}</p>}
+          <PlaceSummary record={card} entry={entry(card)} />
           {dm && (
             <section className="map-place-dm" aria-label="DM · this pin">
               <h3>DM · this pin</h3>
@@ -310,11 +316,41 @@ export function MapPlaceCard({
                       Open {m.name}
                     </Button>
                   ))}
-              {r.description && <p>{r.description}</p>}
+              <PlaceSummary record={r} entry={entry(r)} compact />
             </li>
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+/**
+ * The quick summary on the map (owner, 2026-12-08): the first sentences of the entry's description
+ * and a couple of its details, with "See more in the Library" for the whole entry.
+ */
+function PlaceSummary({ record, entry, compact = false }: { record: MapRecord; entry?: LibraryRecord; compact?: boolean }) {
+  const text = entry ? recordSummary(entry, compact ? 140 : 220) : recordSummary({ description: record.description ?? "" }, compact ? 140 : 220);
+  const details = (entry?.fields ?? []).filter(([label, value]) => value && !["Location", "Visibility", "Party"].includes(label)).slice(0, compact ? 0 : 2);
+  if (!text && !details.length && !record.href) return null;
+  return (
+    <div className="map-place-summary" aria-label={`Summary of ${record.label}`}>
+      {text ? <p>{text}</p> : !compact && entry ? <p className="map-place-summary-empty">No description yet.</p> : null}
+      {details.length > 0 && (
+        <dl>
+          {details.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {record.href && (
+        <AppLink className="settings-link" href={record.href}>
+          See more in the Library →
+        </AppLink>
+      )}
+    </div>
   );
 }

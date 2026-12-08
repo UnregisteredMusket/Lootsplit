@@ -3066,6 +3066,7 @@ function MapViewport({
             kind: "Location",
             point: a,
             reference: { kind: "location" as const, id: a.locationId },
+            href: libraryRecordHref("location", a.locationId),
           },
         })),
       ...(m.id === map.id

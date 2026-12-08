@@ -1,0 +1,13 @@
+{
+  "title": "Library entries show their descriptions and how everything connects",
+  "summary": "Campaign records in the Library now show a summary of every entry, open with the whole description and the entries it is connected to, and can be drawn as an interactive connections map. Map place cards give a quick summary with See more in the Library.",
+  "items": [
+    "Each row in Campaign records shows a short summary and where the entry is; In a place keeps one place and everything inside it, and Sort by orders by name, type or place.",
+    "An open entry lists its Connected entries both ways: a shop's place and keeper, a quest's giver and places, what is inside a place.",
+    "Show connections (or the Connections tab) draws an entry in the middle with everything it connects to, for the DM and for players, each seeing only entries they may read.",
+    "Quests are Library entries too, and an NPC's own account no longer appears a second time as a Character.",
+    "The DM can write a place's description straight from its entry; a place imported from a resource pack shows the pack's text to the DM until one is written.",
+    "On a map, a place card opens with a quick summary of its entry and See more in the Library."
+  ],
+  "audience": "everyone"
+}

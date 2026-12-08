@@ -1,3 +1,10 @@
+# Library descriptions, connections and map summaries — December 8, 2026 (owner: "improve the database/ library functionality … see descriptions … an interactive visual element … quick summary on the map, with an option to 'click to see more'")
+
+- `library-records.ts`: every `LibraryRecord` carries `relations` (place, parent, keeper NPC by name, quest giver/places/after, map/marker, pack related; filtered to entries the seat can read), `locationId` and `mapRecord`; quests are records; NPC accounts are no longer duplicated as Character records; a DM sees a pack entry's text on a same-named place/shop/NPC without a description. Helpers `recordSummary`, `libraryConnections`, `libraryGraph` (radial, one or two steps, kind filter, ring cap), `arrangeLibraryRecords` (sort name/type/place, In a place with descendants), `libraryKeyFromHref`.
+- Library → Campaign records (`library-records-section.tsx`): summary and place per row, In a place, Sort by, entry with full description, Connected entries, Show on map, Show connections, DM place description editor (`market-location`); Connections tab (`library-connections.tsx`, pan/zoom like quest connections).
+- Map place card (`map-place-card.tsx`): quick summary (first sentences + two details) and See more in the Library, for one record and each row of several.
+- Tests `library-records.test.ts`; audit `scripts/library-connections-browser-audit.mjs`.
+
 # Dungeon generator and Prepare a session — December 8, 2026 (owner: generators, no AI)
 
 - Maps → map settings → Generate a dungeon (`dungeon-generator.ts`, `dungeon-generator-panel.tsx`): seeded rooms-and-corridors or cellular-automata caves (16-80 squares a side, 2-30 key areas), drawn to a WebP/PNG within the 500 KB artwork limit, saved by `map-save` as a hidden Dungeon map with a 5-ft grid and DM-only key markers.
