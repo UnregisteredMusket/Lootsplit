@@ -555,3 +555,14 @@ test("deleting several drafts at once is all or nothing, DM only", () => {
   assert.deepEqual(questsOf(t).map((q) => q.id), ["d3"]);
   assert.ok(t.journal!.events.some((e) => e.summary === "2 quest drafts deleted." && e.dmOnly));
 });
+
+test("creating a hidden NPC tells only players who can see it", () => {
+  const t0 = campaign();
+  const place = (t0.journal!.market as { locations: { id: string }[] }).locations[0]!.id;
+  const t = run(t0, { id: "giver-abc", kind: "npc-create", npc: { id: "npc-secret", name: "Hidden Broker", description: "", locationId: place, visible: false, barterAllowed: false, controllerPurseId: null }, copper: 0, inventory: [] });
+  const event = t.journal!.events.find((e) => e.id === "giver-abc-event")!;
+  assert.equal(event.npcId, "npc-secret");
+  const seen = JSON.stringify(projectRecord(t, player("aria")));
+  assert.equal(seen.includes("giver-abc-event"), false, "the creation line is not sent to players");
+  assert.equal(seen.includes("npc-secret"), false);
+});

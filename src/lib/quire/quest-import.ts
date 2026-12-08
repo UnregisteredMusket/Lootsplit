@@ -437,7 +437,8 @@ export function giverCommands(
     c.kind === "new" && context.usedKeys.has(key) && c.name.trim()
       ? [
           {
-            id: `${newGiverId(context.importId, key)}-create`,
+            // Its own hash, so the new NPC's ID never shows in the command or its activity line.
+            id: `giver-${hashId(`${context.importId}|giver-command|${key}`)}`,
             kind: "npc-create" as const,
             npc: {
               id: newGiverId(context.importId, key),
