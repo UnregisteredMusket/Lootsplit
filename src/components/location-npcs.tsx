@@ -34,6 +34,7 @@ import { requestConfirm } from "@/lib/quire/confirm-store";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { groupNpcs, type NpcGrouping } from "@/lib/quire/npc-groups";
 import { ItemDetailsFields } from "./item-details-fields";
+import { NpcGeneratorPanel } from "./npc-generator-panel";
 import { itemDetailsProblem, type ItemDetails } from "@/lib/quire/item-details";
 
 export function LocationNpcs() {
@@ -115,6 +116,12 @@ export function LocationNpcs() {
                 ) : null}
               </span>
             </div>
+            {dm && n.dmNotes ? (
+              <details className="npc-dm-notes">
+                <summary aria-label={`DM notes for ${n.name}`}>DM notes</summary>
+                <p>{n.dmNotes}</p>
+              </details>
+            ) : null}
             <MapRecordStrip reference={{ kind: "npc", id: n.id }} />
             <NpcQuestStrip npcId={n.id} name={n.name} />
             <details className="npc-record-details">
@@ -260,6 +267,9 @@ export function LocationNpcs() {
               Create non-party NPC
             </Button>
           </div>
+          <Fold title="Generate an NPC" hint="Names, look, motive, coins and goods from your campaign.">
+            <NpcGeneratorPanel table={t} />
+          </Fold>
           {edit !== undefined && (
             <NpcEditor
               key={edit?.id ?? template?.id ?? "new"}
@@ -533,6 +543,21 @@ function NpcEditor({
           A delegated controller can speak and accept or counter offers for this NPC. Configuration
           and stock remain DM-controlled.
         </p>
+        <label>
+          DM notes
+          <textarea
+            aria-label="NPC DM notes"
+            maxLength={2000}
+            value={draft.dmNotes ?? ""}
+            onChange={(e) => {
+              const next = { ...draft };
+              if (e.target.value.trim()) next.dmNotes = e.target.value;
+              else delete next.dmNotes;
+              setDraft(next);
+            }}
+          />
+          <small>Only you see these: motives, secrets, stat notes. Players never do, even when the NPC is visible.</small>
+        </label>
         <label>
           Tags
           <input

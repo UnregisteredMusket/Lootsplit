@@ -160,6 +160,7 @@ export function projectRecord(
       // see the NPC see that it died and where it rests, not the DM's note.
       delete npc.tags;
       delete npc.heirPurseId;
+      delete npc.dmNotes;
       if (npc.deceased) npc.deceased = npc.deceased.graveyardId ? { graveyardId: npc.deceased.graveyardId } : {};
     }
     if (t.journal.downtimeActivities) {
