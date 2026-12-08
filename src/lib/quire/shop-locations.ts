@@ -10,6 +10,11 @@ export const marketLocationSchema = z.object({
   name: z.string().trim().min(1).max(160),
   description: z.string().max(4000),
   image: artworkSchema.optional(),
+  /**
+   * A graveyard (owner, 2026-12-08): deceased NPCs rest here. A place like any other, on a map or
+   * only in the list. Older apps drop the field when they read it; their saves keep it.
+   */
+  graveyard: z.literal(true).optional(),
 });
 export type MarketLocation = z.infer<typeof marketLocationSchema>;
 export const marketLocationsSchema = z

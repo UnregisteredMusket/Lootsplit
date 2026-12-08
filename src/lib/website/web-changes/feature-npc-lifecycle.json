@@ -1,0 +1,12 @@
+{
+  "title": "NPC tags, deceased NPCs, graveyards and deleting NPCs",
+  "audience": "everyone",
+  "summary": "The DM can tag NPCs and sort the NPC list by tag, mark an NPC deceased with a graveyard, name an heir, and delete an NPC after a warning.",
+  "items": [
+    "Tags sort and filter the NPC list: group by tag, by place, or by the living and each graveyard.",
+    "Deceased is only ever the DM's choice, never automatic at 0 HP. A deceased NPC keeps its things but no longer trades, barters, offers services, takes messages or trains. Players who can see the NPC see that it died and where it rests.",
+    "Any place can be marked a graveyard, on a map or only in the list.",
+    "Delete NPC asks first. Its coins, items and properties pass to its heir if it has one, otherwise they are deleted with it; history stays.",
+    "Update Lootsplitter to see and use these; older apps keep working and keep these settings."
+  ]
+}

@@ -90,7 +90,7 @@ export function formatCampaignMinute(minute: number): string {
 
 /** An NPC answers barter itself when it allows bartering and has no player controller. */
 export function npcAnswersBarter(npc: Npc): boolean {
-  return npc.barterAllowed && !npc.controllerPurseId;
+  return npc.barterAllowed && !npc.controllerPurseId && !npc.deceased;
 }
 
 export function npcBarterMode(npc: Npc, rules: BarterRules): BarterMode {

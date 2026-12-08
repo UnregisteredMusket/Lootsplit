@@ -122,7 +122,10 @@ export function MarketLocationsPanel() {
                 />
               ) : null}
               <div className="p-3">
-                <p className="text-sm capitalize text-muted">{location.kind}</p>
+                <p className="text-sm capitalize text-muted">
+                  {location.kind}
+                  {location.graveyard ? " · graveyard" : ""}
+                </p>
                 <h2 className="font-display text-xl">{location.name}</h2>
                 {settlementKind(location) ? <SettlementTierText locationId={location.id} /> : null}
                 {location.description ? (
@@ -194,7 +197,8 @@ function LocationEditor({
   const [parentId, setParentId] = useState(location?.parentId ?? ""),
     [name, setName] = useState(location?.name ?? "");
   const [description, setDescription] = useState(location?.description ?? ""),
-    [image, setImage] = useState(location?.image);
+    [image, setImage] = useState(location?.image),
+    [graveyard, setGraveyard] = useState(location?.graveyard === true);
   const [busy, setBusy] = useState(false),
     [imageBusy, setImageBusy] = useState(false),
     [error, setError] = useState("");
@@ -205,6 +209,7 @@ function LocationEditor({
     name,
     description,
     ...(image ? { image } : {}),
+    ...(graveyard ? { graveyard: true as const } : {}),
   };
   useDraftGuard(
     !busy &&
@@ -311,6 +316,19 @@ function LocationEditor({
           disabled={busy}
           onChange={(event) => setDescription(event.target.value)}
         />
+      </label>
+      <label className="block text-sm">
+        <input
+          type="checkbox"
+          checked={graveyard}
+          disabled={busy}
+          onChange={(event) => setGraveyard(event.target.checked)}
+        />{" "}
+        Graveyard
+        <span className="mt-1 block text-muted">
+          Deceased NPCs can rest here. Place it on a map like any location, or keep it only in the
+          list to sort the dead.
+        </span>
       </label>
       <MarketImageUpload
         label="Location image"

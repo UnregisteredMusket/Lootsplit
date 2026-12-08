@@ -206,8 +206,27 @@ export const npcSchema = z
      * characters and party NPCs are always tracked; other NPCs only with this ticked.
      */
     downtimeTracked: z.boolean().optional(),
+    /**
+     * NPC lifecycle (tabletop protocol 36; owner 2026-12-08). Tags sort and filter the NPC list.
+     * `deceased`: ticked by the DM only, never automatic at 0 HP (players who can see the NPC see it); a deceased NPC trades,
+     * barters, offers services, takes messages and trains no one. Its coins and goods stay.
+     * `heirPurseId`: the character or NPC who inherits its coins and goods if it is deleted.
+     */
+    tags: z.array(z.string().trim().min(1).max(32)).max(12).optional(),
+    deceased: z
+      .object({
+        /** A place marked as a graveyard (on a map or only in the list). */
+        graveyardId: id.optional(),
+        /** DM only. */
+        note: z.string().trim().max(300).optional(),
+      })
+      .strict()
+      .optional(),
+    heirPurseId: id.optional(),
   })
   .strict();
+/** The fields older apps (protocols 0-35) don't know; their saves keep what is stored. */
+export const npcLifecycleFields = ["tags", "deceased", "heirPurseId"] as const;
 export const npcItemSchema = z
   .object({
     name,
@@ -774,6 +793,11 @@ export const worldCommands = [
   z.object({ id, kind: z.literal("npc-save"), before: npcSchema, npc: npcSchema }),
   z.object({ id, kind: z.literal("npc-import"), before: z.string(), document: npcImportSchema }),
   z.object({ id, kind: z.literal("npc-funds"), npcId: id, before: copper, copper }),
+  /**
+   * Delete an NPC (owner, 2026-12-08), after a warning. Its coins and goods go to its heir when it
+   * has one, otherwise they are deleted with it. Refused while it is in active use.
+   */
+  z.object({ id, kind: z.literal("npc-delete"), npcId: id, before: npcSchema }),
   /**
    * The item may carry its charges, attunement requirement and presented record (protocol 28,
    * item-details.ts), set on the new holding by this same command.

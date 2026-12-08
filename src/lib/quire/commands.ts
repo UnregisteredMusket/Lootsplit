@@ -704,8 +704,18 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     dm();
     const market = readMarketLocations(journal.market);
     const current = market.locations.find((location) => location.id === cmd.locationId) ?? null;
-    if (!same(current, cmd.before))
+    // Apps before tabletop protocol 36 drop the graveyard mark when they read a place: compare
+    // without it and keep it (NPC lifecycle, owner 2026-12-08).
+    const olderApp = !!current?.graveyard && !!cmd.before && cmd.before.graveyard === undefined;
+    if (!same(olderApp ? { ...current, graveyard: undefined } : current, cmd.before))
       throw Error("This location changed elsewhere. Refresh before saving.");
+    if (olderApp && cmd.after) cmd.after.graveyard = true;
+    if (
+      current?.graveyard &&
+      !cmd.after?.graveyard &&
+      journal.world?.npcs.some((n) => n.deceased?.graveyardId === cmd.locationId)
+    )
+      throw Error("NPCs rest in this graveyard. Move them to another graveyard first.");
     if (cmd.after && cmd.after.id !== cmd.locationId)
       throw Error("Location identity cannot change.");
     if (

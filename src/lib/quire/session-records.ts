@@ -154,7 +154,14 @@ export function projectRecord(
     world.npcs = world.npcs.filter((npc) => readableNpcs.has(npc.id));
     projectNpcBarter(world, seat);
     // "Track downtime hours" is the DM's bookkeeping choice (tabletop protocol 35).
-    for (const npc of world.npcs) delete npc.downtimeTracked;
+    for (const npc of world.npcs) {
+      delete npc.downtimeTracked;
+      // NPC lifecycle (protocol 36): tags and the heir are the DM's bookkeeping; players who can
+      // see the NPC see that it died and where it rests, not the DM's note.
+      delete npc.tags;
+      delete npc.heirPurseId;
+      if (npc.deceased) npc.deceased = npc.deceased.graveyardId ? { graveyardId: npc.deceased.graveyardId } : {};
+    }
     if (t.journal.downtimeActivities) {
       const activities = readDowntimeActivities(t.journal.downtimeActivities);
       activities.windows = activities.windows.map((w) => ({

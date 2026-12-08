@@ -89,6 +89,8 @@ export function providerLock(t: Table, p: ServiceProvider, purseId: string | und
   const npc = t.journal?.world?.npcs.find((n) => n.id === p.npcId),
     shop = t.shops.find((s) => s.id === p.shopId);
   if (!npc) return "This service is no longer offered.";
+  // Deceased is the DM's choice (NPC lifecycle, protocol 36); it is never set automatically.
+  if (npc.deceased) return `${npc.name} has died.`;
   if (!npc.services?.includes(p.kind))
     return `${npc.name} doesn't offer ${serviceKindNames[p.kind].toLowerCase()} services right now.`;
   if (p.kind === "fence" && !blackMarketOn(t)) return `${npc.name} isn't dealing right now.`;
