@@ -17,6 +17,7 @@
  * stock, inventory or accounts (resource-packs.ts).
  */
 import { formatCopper } from "./money.ts";
+import { canReadNote } from "./chat-visibility.ts";
 import { resourcePackSchema, type ResourceEntry, type ResourcePack } from "./resource-packs.ts";
 import type { CloudTable } from "./cloud.ts";
 import type { Journal } from "./journal.ts";
@@ -112,6 +113,8 @@ export function describe(value: unknown, names: ReadonlyMap<string, string>, dep
   for (const [key, v] of Object.entries(value as Record<string, unknown>)) {
     if (v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length)) continue;
     if (key === "id" || key === "revision" || key === "seq") continue;
+    // Who is behind a seat or account (barter attempts, votes): never in a portable pack.
+    if (PRIVATE_KEYS.has(key)) continue;
     if (typeof v === "object" && !isCoins(v)) {
       const body = describe(v, names, depth + 1);
       if (!body) continue;
@@ -123,6 +126,8 @@ export function describe(value: unknown, names: ReadonlyMap<string, string>, dep
   }
   return lines.join("\n");
 }
+
+const PRIVATE_KEYS = new Set(["account", "seatId", "seatIds", "userId", "ownerId", "token", "reinvited"]);
 
 const slug = (s: string) =>
   s
@@ -315,7 +320,9 @@ export function campaignResourcePacks(input: CampaignExportInput): ResourcePackB
     );
 
   // --- Journal entries and sessions ---
-  for (const e of j.entries ?? [])
+  // A player's private notes and player-to-player messages: the DM's own screens never show them
+  // (journal-notes, canReadNote), so neither does the export, even from a device that holds them.
+  for (const e of (j.entries ?? []).filter((e) => e.visibility !== "player"))
     push({
       id: `entry-${e.id}`,
       kind: "reference",
@@ -379,7 +386,7 @@ export function campaignResourcePacks(input: CampaignExportInput): ResourcePackB
     ...Object.entries(world ?? {}).filter(([k]) => !["npcs", "maps"].includes(k)).map(([k, v]) => [`world ${k}`, v] as [string, unknown]),
     ["listings", table.listings],
     ["loan requests", table.loans],
-    ["table notes", table.notes],
+    ["table notes", table.notes.filter((n) => canReadNote(n, { role: "dm", purseIds: [] }))],
     ["handouts", table.handouts],
   ];
   for (const [key, value] of rest) {

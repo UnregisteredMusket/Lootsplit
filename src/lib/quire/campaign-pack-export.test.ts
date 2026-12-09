@@ -118,3 +118,13 @@ test("readable text: names for IDs, money, dates", () => {
   const names = new Map([["salt", "Saltmere"]]);
   assert.equal(describe({ locationId: "salt", baseCopper: 250, at: now, coins: coins(2) }, names), "Location: Saltmere\nBase copper: 2 gp, 5 sp\nAt: 2026-12-08 12:00 UTC\nCoins: 2 gp");
 });
+
+test("what the DM's own screens never show stays out: private player notes, whispers, accounts", () => {
+  const table = campaign();
+  table.journal!.entries!.push({ id: "e2", at: now, authorId: "wren", purseId: "wren", visibility: "player", title: "My secret", text: "Wren hides the key.", reportIds: [] });
+  table.notes.push({ id: "n1", at: now, from: "player", to: "player", purseId: "wren", recipientId: "fund", text: "Psst, between us." } as never, { id: "n2", at: now, from: "dm", to: "party", purseId: "", text: "Welcome all." } as never);
+  (table.journal!.world as unknown as Record<string, unknown>).npcBarter = { attempts: [{ npcId: "ida", account: "account:user_abc123", at: now }] };
+  const text = JSON.stringify(campaignResourcePacks({ name: "Saltmere Saga", exportedAt: now, table }));
+  for (const secret of ["Wren hides the key", "Psst, between us", "user_abc123"]) assert.equal(text.includes(secret), false, secret);
+  assert.ok(text.includes("Welcome all."));
+});
