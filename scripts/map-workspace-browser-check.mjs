@@ -96,7 +96,7 @@ export async function checkMapWorkspace(page, origin, output, width) {
   await canvas.press("Escape");
   await page.getByRole("button", { name: /map navigation menu$/i }).click();
   const nav = page.getByRole("region", { name: "Map and application navigation", exact: true });
-  for (const label of ["Desk", "Encounters", "Party", "Market", "Library", "Maps"])
+  for (const label of ["Desk", "Encounters", "Party", "Market", "Quests", "Library", "Maps"])
     await expect(nav.getByRole("link", { name: label, exact: true })).toBeVisible();
   await nav.getByRole("link", { name: "Encounters", exact: true }).click();
   await expect(page).toHaveURL(origin + "/encounters");

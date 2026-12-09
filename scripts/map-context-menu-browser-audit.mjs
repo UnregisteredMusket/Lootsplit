@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { expect } from "playwright/test";
 import { openApplication } from "./title-screen-navigation.mjs";
+import { openSetupToolbar } from "./map-workspace-browser.mjs";
 import { journalOf, openKeep, seatAs, seedKeep, settle, squarePoint } from "./map-tokens-fixture.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
@@ -111,7 +112,7 @@ try {
   // 3. Items run their flows at the point.
   await rightClick(4.5, 3.5);
   await menu.getByRole("menuitem", { name: /Marker here/ }).click();
-  await expect(page.getByRole("toolbar", { name: "Map setup" }).getByRole("button", { name: "Place marker", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect((await openSetupToolbar(page)).getByRole("button", { name: "Place marker", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".map-setup-panel input:visible").first()).toBeFocused();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");

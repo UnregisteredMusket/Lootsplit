@@ -134,6 +134,7 @@ import {
   DoorOpen,
   MapPinned,
   Users,
+  Wrench,
   ChevronsDown,
   ChevronRight,
   Plus,
@@ -190,6 +191,7 @@ import { useQuestMapSlot } from "./quests-map";
 import { questsOnMap } from "@/lib/quire/quest-view";
 import { nextObjective, questsHere } from "@/lib/quire/quest-view";
 import {
+  APPROXIMATE_PIN_ZOOM,
   groupMapRecords,
   mapRecordKinds,
   pingColors,
@@ -755,7 +757,9 @@ function CampaignMapWorkspace({ viewScope }: { viewScope: { key: string; ephemer
     return [
       ...inferredPins.flatMap((p) => {
         const reference = referenceFor(p);
-        return reference && placedKeys.has(recordKey(reference)) ? [] : [{ ...p, reference }];
+        return reference && placedKeys.has(recordKey(reference))
+          ? []
+          : [{ ...p, reference, approximate: p.kind !== "Ship" }];
       }),
       ...placed
         .filter((p) => dm || p.visibility === "party")
@@ -817,26 +821,30 @@ function CampaignMapWorkspace({ viewScope }: { viewScope: { key: string; ephemer
   const recordKey = (r: MapRecordReference) => JSON.stringify([r.kind, r.id]);
   const navigation = map && (
     <nav className="map-scene-navigation" aria-label="Connected map navigation">
-      <Button
-        disabled={!history.some((id) => maps.some((m) => m.id === id))}
-        onClick={() => {
-          const id = [...history].reverse().find((id) => maps.some((m) => m.id === id));
-          if (id) selectMap(id, undefined, true);
-        }}
-      >
-        Back to map
-      </Button>
-      <div className="map-breadcrumbs">
-        {mapAncestry(maps, map).map((m) => (
-          <Button
-            key={m.id}
-            aria-current={m.id === map.id ? "page" : undefined}
-            onClick={() => selectMap(m.id)}
-          >
-            {m.name}
-          </Button>
-        ))}
-      </div>
+      {/* Back and the breadcrumb only appear when they lead somewhere (UI audit M2). */}
+      {history.some((id) => maps.some((m) => m.id === id)) && (
+        <Button
+          onClick={() => {
+            const id = [...history].reverse().find((id) => maps.some((m) => m.id === id));
+            if (id) selectMap(id, undefined, true);
+          }}
+        >
+          Back to map
+        </Button>
+      )}
+      {mapAncestry(maps, map).length > 1 && (
+        <div className="map-breadcrumbs">
+          {mapAncestry(maps, map).map((m) => (
+            <Button
+              key={m.id}
+              aria-current={m.id === map.id ? "page" : undefined}
+              onClick={() => selectMap(m.id)}
+            >
+              {m.name}
+            </Button>
+          ))}
+        </div>
+      )}
       <label>
         Map
         <SearchSelect aria-label="Map" value={map.id} onValueChange={(id) => selectMap(id)}>
@@ -2056,7 +2064,9 @@ function MapViewport({
     [layersOpen, setLayersOpen] = useState(false),
     [initiativeOpen, setInitiativeOpen] = useState(false),
     [questsOpen, setQuestsOpen] = useState(false),
-    [railMore, setRailMore] = useState(false);
+    [railMore, setRailMore] = useState(false),
+    // Phones: the DM's setup tools sit behind one Map setup button (UI audit M1, 2026-12-09).
+    [phoneSetupOpen, setPhoneSetupOpen] = useState(false);
   // Desktop and landscape phones: vertical tools rail; phones keep today's bottom hotbar.
   const layout = useMapLayout(),
     rail = isRailLayout(layout),
@@ -2243,10 +2253,6 @@ function MapViewport({
     tileMode && map.grid && visible.includes("Combatant")
       ? (map.tokens ?? []).filter((t) => discToken(t) && (useDm || t.visibility === "party"))
       : [];
-  const groups = groupMapRecords(
-    records.filter((r) => !(r.kind === "Combatant" && discTokens.some((t) => t.id === r.id))),
-    visible,
-  );
   const currentDetails = details.flatMap((d) => {
     const match = records.filter((r) => r.id === d.id && r.kind === d.kind);
     return match.length
@@ -2298,6 +2304,21 @@ function MapViewport({
     pointers = useRef(new Map<number, { x: number; y: number }>()),
     moved = useRef(false),
     start = useRef({ x: 0, y: 0 });
+  // People, shops and property drawn at their place's anchor appear once the map is zoomed in
+  // (owner, 2026-12-09), so a world map with many anchored places stays readable. An open card
+  // keeps its pin.
+  const zoomedIn = view.scale >= APPROXIMATE_PIN_ZOOM;
+  const shownRecord = (r: MapRecord) =>
+    zoomedIn || !r.approximate || details.some((d) => d.id === r.id && d.kind === r.kind);
+  const waitingForZoom = records.filter(
+    (r) => r.point && !shownRecord(r) && visible.includes(r.kind),
+  ).length;
+  const groups = groupMapRecords(
+    records.filter(
+      (r) => shownRecord(r) && !(r.kind === "Combatant" && discTokens.some((t) => t.id === r.id)),
+    ),
+    visible,
+  );
   const ratio = map.tabletop?.media
     ? map.tabletop.media.width / map.tabletop.media.height
     : artwork.mapId === map.id
@@ -4205,8 +4226,21 @@ function MapViewport({
             </button>
           </div>
           {railNames && <ToolNamesHint />}
-          {setup && (
+          {setup && layout === "phone" && (
+            <button
+              className="map-setup-toggle map-glass map-icon-button"
+              aria-label="Map setup tools"
+              aria-expanded={phoneSetupOpen}
+              aria-controls="map-setup-tools"
+              title={phoneSetupOpen ? "Hide map setup tools" : "Show map setup tools"}
+              onClick={() => setPhoneSetupOpen((open) => !open)}
+            >
+              <Wrench size={20} aria-hidden="true" />
+            </button>
+          )}
+          {setup && (layout !== "phone" || phoneSetupOpen) && (
             <div
+              id="map-setup-tools"
               className="map-hotbar-anchor map-setup-anchor"
               data-layout={layout}
               data-tool-names={railNames ? "" : undefined}
@@ -4712,6 +4746,19 @@ function MapViewport({
             <output aria-label="Map zoom" aria-live="polite">
               {Math.round(view.scale * 100)}%
             </output>
+            {waitingForZoom > 0 && (
+              <button
+                className="map-icon-button map-zoom-reveal"
+                onClick={() =>
+                  zoom(APPROXIMATE_PIN_ZOOM / viewRef.current.scale, size.w / 2, size.h / 2)
+                }
+                aria-label={`Zoom in to show ${waitingForZoom} people, shops and properties at their places`}
+                title="Zoom in to show people, shops and properties at their places"
+              >
+                <Users size={16} aria-hidden="true" />
+                <span>{waitingForZoom}</span>
+              </button>
+            )}
           </div>
         </>
       )}

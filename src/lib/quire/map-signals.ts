@@ -40,7 +40,14 @@ export type MapRecord = {
   style?: "icon" | "portrait";
   /** Opened from the Here sheet without a pin on the viewed map. */
   detached?: boolean;
+  /**
+   * Drawn at its place's anchor rather than placed (people, shops, property). Shown only once the
+   * map is zoomed in to `APPROXIMATE_PIN_ZOOM` (owner, 2026-12-09), or while its card is open.
+   */
+  approximate?: boolean;
 };
+/** Zoom (1 = the whole map fits) at which approximate pins appear. */
+export const APPROXIMATE_PIN_ZOOM = 2;
 export const mapRecordKinds = [
   "Map",
   "Listing",

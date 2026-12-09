@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { expect } from "playwright/test";
+import { openSetupToolbar } from "./map-workspace-browser.mjs";
 
 export function mapMarkerColor(marker) {
   return marker.evaluate((el) => {
@@ -107,10 +108,7 @@ export async function checkMobileMapControls(page) {
     await expect.poll(() => unobstructed(button)).toBe(true);
   }
   // The DM's setup bar (row 2 on phones, a side rail in landscape) replaces More map tools.
-  for (const button of await page
-    .getByRole("toolbar", { name: "Map setup", exact: true })
-    .getByRole("button")
-    .all()) {
+  for (const button of await (await openSetupToolbar(page)).getByRole("button").all()) {
     await button.scrollIntoViewIfNeeded();
     await expect.poll(() => unobstructed(button)).toBe(true);
   }

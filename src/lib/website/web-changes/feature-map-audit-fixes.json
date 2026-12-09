@@ -1,0 +1,11 @@
+{
+  "title": "A clearer map: redesigned menu, tidier pins and party context",
+  "summary": "The map menu is redesigned, crowded world maps stay readable, and NPC cards tell the DM where the party is.",
+  "items": [
+    "The map menu (tap the map's name) is redesigned into Maps, Go to and Campaign groups with icons, and now includes Quests.",
+    "People, shops and properties shown at their place appear once you zoom in; a count on the zoom pill takes you there.",
+    "A DM opening an NPC away from the party sees Party elsewhere and a DM preview, with Barter and Shop locked as they are for players.",
+    "On phones, the DM's map setup tools open from one wrench button instead of a permanent second toolbar."
+  ],
+  "audience": "everyone"
+}

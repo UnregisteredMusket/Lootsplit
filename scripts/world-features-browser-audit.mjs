@@ -1,6 +1,7 @@
 import {
   openMapSettings,
   closeMapSettings,
+  openSetupToolbar,
   selectWorkspaceMap,
   selectMapType,
 } from "./map-workspace-browser.mjs";
@@ -355,6 +356,7 @@ try {
     }
     await closeMapSettings(page);
     await page.getByRole("button", { name: "Fit map", exact: true }).click();
+    await openSetupToolbar(page);
     await page.getByRole("button", { name: "Place marker", exact: true }).click();
     const region = page.getByRole("region", { name: "Interactive campaign map" });
     await region.scrollIntoViewIfNeeded();
