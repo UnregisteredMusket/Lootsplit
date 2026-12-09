@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { libraryKeyFromHref, libraryRecords, recordSummary, type LibraryRecord } from "@/lib/quire/library-records";
-import { groupInfo, partySplit, seatGroups } from "@/lib/quire/party-groups";
+import { groupInfo, groupPlace, partySplit, seatGroups } from "@/lib/quire/party-groups";
 import { useCanGoBack, useRouter } from "@tanstack/react-router";
 import { ChevronDown, ChevronUp, Link2, X } from "lucide-react";
 import type { MapRecord } from "@/lib/quire/map-signals";
@@ -10,7 +10,7 @@ import type { CloudTable } from "@/lib/quire/cloud";
 import { useSeat } from "@/lib/quire/seat";
 import { readServices } from "@/lib/quire/services-schema";
 import { approvedOffers, serviceLabel } from "@/lib/quire/services";
-import { locationPath, readMarketLocations } from "@/lib/quire/shop-locations";
+import { locationLabel, locationPath, readMarketLocations } from "@/lib/quire/shop-locations";
 import { settlementAt, settlementLabel } from "@/lib/quire/settlements";
 import {
   mapServiceAllowed,
@@ -102,6 +102,18 @@ export function MapPlaceCard({
     ? seatGroups(table, seat).filter((g) => partyAt(table, locationId, [g]))
     : [];
   const here = hereGroups.length > 0;
+  // The DM can open any card; say where the party actually is when it isn't here (UI audit N1).
+  const partyElsewhere =
+    dm && reference && reference.kind !== "location" && !here
+      ? [
+          ...new Set(
+            seatGroups(table, seat).map((g) => {
+              const at = groupPlace(table, g).locationId;
+              return at ? locationLabel(market, at) : "on the road";
+            }),
+          ),
+        ].join("; ")
+      : "";
   const pin = reference
     ? map.connected?.placements.find((p) => sameRecord(p.record, reference))
     : undefined;
@@ -208,6 +220,11 @@ export function MapPlaceCard({
               <li className="map-place-chip-here">Services: {shopServices.join(" · ")}</li>
             )}
             {!allowed && <li>Viewing only</li>}
+            {partyElsewhere && (
+              <li className="map-place-chip-away">
+                Party elsewhere: {partyElsewhere}
+              </li>
+            )}
             {dm && pin?.visibility === "dm" && <li>DM only pin</li>}
             {dm && !pin && reference.kind !== "location" && <li>Shown at its location</li>}
           </ul>

@@ -19,14 +19,21 @@ export async function mapBack(page) {
   await openMapNavigation(page);
   await page.getByRole("button", { name: "Back to map", exact: true }).click();
 }
+/** The DM's Map setup toolbar. On phones it opens from the Map setup tools button (UI audit M1). */
+export async function openSetupToolbar(page) {
+  const toggle = page.getByRole("button", { name: "Map setup tools", exact: true });
+  // After a resize the phone layout (and its button) can take a frame or two to appear.
+  if (page.viewportSize().width <= 650)
+    await toggle.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
+  if ((await toggle.isVisible()) && (await toggle.getAttribute("aria-expanded")) !== "true")
+    await toggle.click();
+  return page.getByRole("toolbar", { name: "Map setup", exact: true });
+}
 /** DM fog tools live in the setup rail; arming (or re-choosing) one opens its options beside
  * the rail, including Undo fog, Redo fog and the other fog actions. */
 export async function openFogOptions(page, tool = "Fog rectangle") {
   await closeMapSettings(page);
-  await page
-    .getByRole("toolbar", { name: "Map setup", exact: true })
-    .getByRole("button", { name: tool, exact: true })
-    .click();
+  await (await openSetupToolbar(page)).getByRole("button", { name: tool, exact: true }).click();
   await expect(page.getByRole("complementary", { name: "Tool options", exact: true })).toBeVisible();
 }
 

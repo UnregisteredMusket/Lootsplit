@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { expect } from "playwright/test";
 import { openApplication } from "./title-screen-navigation.mjs";
+import { openSetupToolbar } from "./map-workspace-browser.mjs";
 import { journalOf, noSidewaysScroll, openKeep, seedKeep } from "./map-tokens-fixture.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
@@ -114,7 +115,7 @@ try {
       await expect(page.getByRole("dialog", { name: "Turn on grid mode" })).toHaveCount(0);
       // An ungridded map gets an automatic hidden grid with grid mode off.
       await openKeep(page, origin, "glade");
-      await page.getByRole("toolbar", { name: "Map setup" }).getByRole("button", { name: "Combat token", exact: true }).click();
+      await (await openSetupToolbar(page)).getByRole("button", { name: "Combat token", exact: true }).click();
       await page.getByRole("button", { name: "Add tokens with an automatic grid", exact: true }).click();
       await expect
         .poll(async () => (await journalOf(page)).world.maps.find((m) => m.id === "glade").grid?.columns)

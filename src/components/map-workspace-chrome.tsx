@@ -10,7 +10,13 @@ import {
   SlidersHorizontal,
   X,
   Map as MapIcon,
+  ChevronRight,
+  MessageSquare,
+  Settings,
+  UserRound,
+  Smartphone,
 } from "lucide-react";
+import { FantasyIcon } from "./fantasy-icon";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { registerBackHandler } from "@/lib/mobile/back-handlers";
 import { mapBackStep, mapExitHref } from "@/lib/quire/map-navigation";
@@ -67,6 +73,34 @@ export function MapWorkspaceChrome({
   const navigate = useNavigate(),
     router = useRouter();
   const exitHref = mapExitHref();
+  // Maps reachable from this one (its child scenes and visible links).
+  const scenes = map
+    ? maps.filter(
+        (m) =>
+          m.connected?.parentMapId === map.id ||
+          map.connected?.links.some(
+            (l) => l.targetMapId === m.id && (app?.dm || l.visibility === "party"),
+          ),
+      )
+    : [];
+  // The same screens as the tab bar, in its order (Quests included since #513).
+  const sections: [string, string, string][] = [
+    ...((app?.dm
+      ? [
+          ["Desk", "/?view=home", "Desk"],
+          ["Encounters", "/encounters", "Encounters"],
+          ["Party", "/party", "Party"],
+        ]
+      : [
+          ["Home", "/?view=home", "Desk"],
+          ["Party & inventory", "/party", "Inventory"],
+          ["Campaign", "/share", "Campaign"],
+        ]) as [string, string, string][]),
+    ["Market", "/market", "Market"],
+    ["Quests", "/features/quests", "Quests"],
+    ["Library", "/library", "Library"],
+    ["Maps", "/maps", "Maps"],
+  ];
   const [query, setQuery] = useState(""),
     [searching, setSearching] = useState(false),
     [index, setIndex] = useState(0),
@@ -220,6 +254,17 @@ export function MapWorkspaceChrome({
           </div>
           {menu && (
             <section className="map-app-menu map-glass" aria-label="Map and application navigation">
+              {/* Redesigned 2026-12-09 (owner): grouped like a journal's contents page. */}
+              <header className="map-menu-head">
+                <span className="map-menu-crest" aria-hidden="true">
+                  <MapIcon size={20} />
+                </span>
+                <span className="map-menu-title">
+                  <small>{parent ? `${parent.name} ›` : "Now viewing"}</small>
+                  <strong>{map?.name || "Maps"}</strong>
+                  {subtitle && <small>{subtitle}</small>}
+                </span>
+              </header>
               <button
                 className="map-menu-settings"
                 aria-expanded={settingsOpen}
@@ -231,18 +276,12 @@ export function MapWorkspaceChrome({
                 <SlidersHorizontal size={16} aria-hidden="true" />
                 Map settings
               </button>
-              {navigation}
-              {map && (
-                <div className="map-connected-scene-list" aria-label="Connected scenes">
-                  {maps
-                    .filter(
-                      (m) =>
-                        m.connected?.parentMapId === map.id ||
-                        map.connected?.links.some(
-                          (l) => l.targetMapId === m.id && (app?.dm || l.visibility === "party"),
-                        ),
-                    )
-                    .map((m) => (
+              <div className="map-menu-group" role="group" aria-label="This map">
+                <h3>Maps</h3>
+                {navigation}
+                {map && scenes.length > 0 && (
+                  <div className="map-connected-scene-list" aria-label="Connected scenes">
+                    {scenes.map((m) => (
                       <button
                         key={m.id}
                         onClick={() => {
@@ -256,69 +295,96 @@ export function MapWorkspaceChrome({
                           setMenu(false);
                         }}
                       >
-                        <MapIcon size={16} />
-                        {m.name}
+                        <MapIcon size={16} aria-hidden="true" />
+                        <span>{m.name}</span>
+                        <ChevronRight size={16} aria-hidden="true" />
                       </button>
                     ))}
+                  </div>
+                )}
+              </div>
+              <nav aria-label="Sections" className="map-menu-sections">
+                <h3>Go to</h3>
+                <div>
+                  {sections.map(([name, href, icon]) => (
+                    <AppLink
+                      key={name}
+                      href={href}
+                      aria-current={name === "Maps" ? "page" : undefined}
+                    >
+                      <FantasyIcon ui={icon} size={28} />
+                      <span>{name}</span>
+                    </AppLink>
+                  ))}
                 </div>
-              )}
-              <nav aria-label="Sections">
-                {[
-                  ...(app?.dm
-                    ? [
-                        ["Desk", "/?view=home"],
-                        ["Encounters", "/encounters"],
-                        ["Party", "/party"],
-                      ]
-                    : [
-                        ["Home", "/?view=home"],
-                        ["Party & inventory", "/party"],
-                        ["Campaign", "/share"],
-                      ]),
-                  ["Market", "/market"],
-                  ["Library", "/library"],
-                  ["Maps", "/maps"],
-                ].map(([name, href]) => (
-                  <AppLink
-                    key={name}
-                    href={href}
-                    aria-current={name === "Maps" ? "page" : undefined}
-                  >
-                    {name}
-                  </AppLink>
-                ))}
               </nav>
               {app && (
-                <div className="map-app-actions">
-                  <button aria-label={`Select campaign: ${app.campaignName}`} onClick={app.openCampaign}>
-                    {app.campaignName}
+                <div className="map-menu-group map-app-actions" role="group" aria-label="Campaign">
+                  <h3>Campaign</h3>
+                  <button
+                    className="map-menu-row"
+                    aria-label={`Select campaign: ${app.campaignName}`}
+                    onClick={app.openCampaign}
+                  >
+                    <FantasyIcon ui="Campaign" size={24} />
+                    <span>
+                      <strong>{app.campaignName}</strong>
+                      <small>Switch campaign</small>
+                    </span>
+                    <ChevronRight size={16} aria-hidden="true" />
                   </button>
                   <button
+                    className="map-menu-row"
                     aria-label={app.dm ? "Dungeon master. Change role." : "Player. Change role."}
                     disabled={!app.seatKnown}
                     onClick={app.changeRole}
                   >
-                    {app.dm ? "Dungeon Master" : "Player"}
+                    <span className="map-menu-role" data-dm={app.dm || undefined}>
+                      {app.dm ? "DM" : "PC"}
+                    </span>
+                    <span>
+                      <strong>{app.dm ? "Dungeon Master" : "Player"}</strong>
+                      <small>Change role</small>
+                    </span>
+                    <ChevronRight size={16} aria-hidden="true" />
                   </button>
+                  <div className="map-menu-pair">
+                    <AppLink href="/share?chat=1">
+                      <MessageSquare size={16} aria-hidden="true" />
+                      Messages
+                      {app.unreadCount ? (
+                        <span className="map-menu-badge" aria-label={`${app.unreadCount} unread`}>
+                          {app.unreadCount}
+                        </span>
+                      ) : null}
+                    </AppLink>
+                    <button aria-label="Settings & Management" onClick={app.openManagement}>
+                      <Settings size={16} aria-hidden="true" />
+                      Settings & Management
+                    </button>
+                  </div>
                   <WorkspaceWindows />
-                  <AppLink href="/share?chat=1">
-                    Messages{app.unreadCount ? ` (${app.unreadCount})` : ""}
-                  </AppLink>
-                  <button aria-label="Settings & Management" onClick={app.openManagement}>
-                    Settings & Management
-                  </button>
                 </div>
               )}
-              <AppLink href="/account">My account</AppLink>
-              <AppLink href="/settings">Application settings</AppLink>
-              <button
-                onClick={() => {
-                  setMenu(false);
-                  setHidden(true);
-                }}
-              >
-                Hide interface
-              </button>
+              <footer className="map-menu-footer">
+                <AppLink href="/account">
+                  <UserRound size={16} aria-hidden="true" />
+                  My account
+                </AppLink>
+                <AppLink href="/settings">
+                  <Smartphone size={16} aria-hidden="true" />
+                  Application settings
+                </AppLink>
+                <button
+                  onClick={() => {
+                    setMenu(false);
+                    setHidden(true);
+                  }}
+                >
+                  <EyeOff size={16} aria-hidden="true" />
+                  Hide interface
+                </button>
+              </footer>
             </section>
           )}
           <div

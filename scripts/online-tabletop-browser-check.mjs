@@ -4,6 +4,7 @@ import {
   selectWorkspaceMap,
   selectMapType,
   openFogOptions,
+  openSetupToolbar,
 } from "./map-workspace-browser.mjs";
 import assert from "node:assert/strict";
 import { expect } from "playwright/test";
@@ -14,6 +15,7 @@ export async function checkOnlineTabletop(dm, player, origin, width, output, jou
   await navigateApplication(dm, origin + "/maps");
   await selectMapType(dm, "property");
   await closeMapSettings(dm);
+  await openSetupToolbar(dm);
   await dm.getByRole("button", { name: "Objects & inspector", exact: true }).click();
   const inspector = dm.getByRole("complementary", { name: "Map inspector" });
   await inspector.getByRole("button", { name: "Scene permissions & vision", exact: true }).click();
@@ -142,6 +144,7 @@ export async function checkOnlineTabletop(dm, player, origin, width, output, jou
   await expect.poll(() => alpha(0.2, 0.2)).toBe(0);
   await closeMapSettings(player);
   await closeMapSettings(dm);
+  await openSetupToolbar(dm);
   await dm.getByRole("button", { name: "Fog rectangle", exact: true }).click();
   await dm.getByRole("button", { name: "Close tool options", exact: true }).click();
   const dmView = dm.getByRole("region", { name: "Interactive campaign map", exact: true });
@@ -178,6 +181,7 @@ export async function checkOnlineTabletop(dm, player, origin, width, output, jou
   await expect(dm.getByText(/Fog is already consolidated/)).toBeVisible();
   await closeMapSettings(dm);
   await closeMapSettings(dm);
+  await openSetupToolbar(dm);
   await dm.getByRole("button", { name: "Fog rectangle", exact: true }).click();
   await dm.getByRole("button", { name: "Close tool options", exact: true }).click();
   await dm.mouse.move(rect.x + rect.width * 0.22, rect.y + rect.height * 0.22);

@@ -12,6 +12,7 @@ import {
   navigateApplication,
 } from "./title-screen-navigation.mjs";
 import { checkMobileMapControls } from "./fullscreen-map-browser-check.mjs";
+import { openSetupToolbar } from "./map-workspace-browser.mjs";
 import { FANTASY_LOOKS, themeVars } from "../src/lib/quire/theme.ts";
 import { buildWayfarers } from "./product-screenshot-fixture.mjs";
 import { chooseOption } from "./search-select-browser.mjs";
@@ -142,6 +143,8 @@ async function checkChrome(page, { role, appearance, width, height }) {
   const tag = `${role}-${width}x${height}-${appearance}`;
   await page.setViewportSize({ width, height });
   await expect(page.locator(".map-title-capsule")).toBeVisible();
+  // Phones: the DM's setup strip opens from its Map setup tools button (UI audit M1).
+  if (role === "dm") await openSetupToolbar(page);
   await page.waitForTimeout(150);
   const facts = await page.evaluate(() => {
     const box = (selector) => {
@@ -452,6 +455,7 @@ async function checkSetupRail(page) {
   await expect(search).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(search).toBeHidden();
+  await openSetupToolbar(page);
   await setupBar.getByRole("button", { name: "Place marker", exact: true }).click();
   await clickMap(0.5, 0.5);
   await expect(panel).toBeVisible();

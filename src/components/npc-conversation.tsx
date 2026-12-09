@@ -580,7 +580,14 @@ export function NpcConversation({
         setDrawer(true);
       },
     });
-    replies.push({ tag: "Shop", text: "What's for sale around here?", href: "/market", sub: "Opens the Market's shops at the party's location." });
+    // The Market opens at the party's location, so it only makes sense beside the NPC (UI audit N2).
+    replies.push({
+      tag: "Shop",
+      text: "What's for sale around here?",
+      href: "/market",
+      sub: "Opens the Market's shops at the party's location.",
+      disabled: near ? undefined : `${npc.name} isn't with the party.`,
+    });
     const services = servicesReply(providers, npc.name);
     replies.push(
       services.mode === "direct"
@@ -772,6 +779,12 @@ export function NpcConversation({
         </div>
         <span className="npc-talk-nameplate">{npc.name}</span>
         <p>{npc.description.split("\n")[0].slice(0, 120)}</p>
+        {dm && !near && (
+          <p className="npc-talk-preview" role="note">
+            DM preview: {npc.name} isn't with the party, so Barter and Shop are locked as they are for
+            players.
+          </p>
+        )}
         {characters.length > 1 ? (
           <label className="npc-talk-character">
             Speaking as

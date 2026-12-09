@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { expect } from "playwright/test";
 import { openApplication } from "./title-screen-navigation.mjs";
+import { openSetupToolbar } from "./map-workspace-browser.mjs";
 import { journalOf, noSidewaysScroll, openKeep, seedKeep, settle, squarePoint } from "./map-tokens-fixture.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
@@ -53,7 +54,7 @@ try {
     await openKeep(page, origin);
     if (width === 1280) {
       // Place party: the panel lists the party; ghosts follow the pointer as a cluster.
-      await page.getByRole("toolbar", { name: "Map setup" }).getByRole("button", { name: "Place party", exact: true }).click();
+      await (await openSetupToolbar(page)).getByRole("button", { name: "Place party", exact: true }).click();
       const panel = page.getByRole("dialog", { name: "Place party" });
       await expect(panel).toContainText("Ghosts follow the pointer and snap square by square.");
       await expect(panel.getByRole("checkbox", { name: /Mira/ })).toBeChecked();
@@ -74,7 +75,7 @@ try {
       await toast.getByRole("button", { name: "Undo", exact: true }).click();
       await expect.poll(async () => (await token(page, "mira-token")).column).toBe(12);
       // Line with spacing, rotated: a vertical line.
-      await page.getByRole("toolbar", { name: "Map setup" }).getByRole("button", { name: "Place party", exact: true }).click();
+      await (await openSetupToolbar(page)).getByRole("button", { name: "Place party", exact: true }).click();
       await panel.getByRole("radio", { name: "Line" }).click();
       await panel.getByRole("button", { name: "More spacing", exact: true }).click();
       await panel.getByRole("button", { name: /^Rotate/ }).click();
