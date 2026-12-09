@@ -159,7 +159,7 @@ try {
     const review = panel.getByLabel("Index workbook review");
     await review.getByText("5 of 5 entries to update · 2 kept as they are").waitFor();
     await review.getByText("Places: 2 of 2").click();
-    await review.getByText("Description: Peat fires and standing stones.").waitFor();
+    await review.getByText("Description (players read this): Peat fires and standing stones.").waitFor();
     await review.getByText("Kept as they are (2)").click();
     await review.getByText(/Saltmere: Already has a description/).waitFor();
     await review.getByText(/Saltmere Harbour: Already has a description/).waitFor();

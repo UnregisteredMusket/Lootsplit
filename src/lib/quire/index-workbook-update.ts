@@ -8,7 +8,8 @@
  * sources and quest details the campaign doesn't already hold are added to the DM notes; nothing
  * the DM wrote is replaced, and a cell that differs from text already there is listed as kept.
  * A place moves under another only where Lootsplitter's region › city/town › area rules allow it;
- * otherwise it stays where it is and its description says where the workbook put it. Changes are
+ * otherwise it stays where it is and the review says where the workbook put it. Lines players will
+ * read (descriptions, keepers, shop notes, quest text, a quest's places) are marked as such. Changes are
  * sent through the usual DM saves (`market-location`, `npc-save`, the shop save, `quest-save`), so
  * the server checks each one, and planning again afterwards finds nothing left to add.
  */
@@ -18,7 +19,8 @@ import type { Npc } from "./world-schema.ts";
 import type { Shop } from "./types.ts";
 import type { SheetTable } from "./quest-import.ts";
 
-export type IndexLine = { field: string; was: string; now: string };
+/** `players`: text players read once they can see the place, shop or quest. */
+export type IndexLine = { field: string; was: string; now: string; players?: true };
 export type IndexChange =
   | { kind: "place"; id: string; name: string; lines: IndexLine[]; before: MarketLocation; after: MarketLocation }
   | { kind: "npc"; id: string; name: string; lines: IndexLine[]; before: Npc; after: Npc }
@@ -136,7 +138,7 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
       if (!blank(desc) && !holds(before.description, desc)) {
         if (!before.description.trim()) {
           after.description = desc.slice(0, PLACE_TEXT);
-          lines.push({ field: "Description", was: "", now: after.description });
+          lines.push({ field: "Description", was: "", now: after.description, players: true });
         } else skipped.push({ sheet: "Places", name: before.name, reason: "Already has a description; yours is kept." });
       }
       const kind = (row.Type ?? "").trim().toLowerCase() as MarketLocation["kind"];
@@ -175,15 +177,7 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
       const why = parent
         ? `Lootsplitter puts a region at the top, a city or town in a region and an area in a city or town; ${parent.name} is a ${parent.kind}, so ${p.before.name} can't be a ${p.move!.kind} inside it.`
         : `Lootsplitter's ${p.move!.kind === "region" ? "regions sit at the top" : "places need a region, city or town above them"}.`;
-      const note = `Inside: ${p.move!.inside}.`;
-      if (!holds(p.after.description, note) && p.move!.inside) {
-        const was = p.after.description;
-        p.after.description = `${note}\n\n${p.after.description}`.trim().slice(0, PLACE_TEXT);
-        const shown = p.lines.find((l) => l.field === "Description");
-        if (shown) shown.now = p.after.description;
-        else p.lines.push({ field: "Description", was, now: p.after.description });
-      }
-      skipped.push({ sheet: "Places", name: p.before.name, reason: `Kept where it is. ${why} Its description now starts with "${note}"` });
+      skipped.push({ sheet: "Places", name: p.before.name, reason: `Kept where it is. ${why} The workbook puts it inside ${p.move!.inside}.` });
     }
     // Moves go first (in the order found), then the rest.
     for (const [id, p] of planned) if (p.lines.length) changes.push({ kind: "place", id, name: p.before.name, lines: p.lines, before: p.before, after: p.after });
@@ -235,7 +229,7 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
       const lines: IndexLine[] = [];
       if (!blank(row.Keeper) && !before.keeper.trim()) {
         after.keeper = row.Keeper!.slice(0, 160);
-        lines.push({ field: "Keeper", was: "", now: after.keeper });
+        lines.push({ field: "Keeper", was: "", now: after.keeper, players: true });
       } else if (!blank(row.Keeper) && fold(row.Keeper!) !== fold(before.keeper)) skipped.push({ sheet: "Shops", name: before.name, reason: `Keeper kept as ${before.keeper}.` });
       for (const value of [!blank(row.Type) && !/^(black market|open|closed)$/i.test(row.Type!) ? `Type: ${row.Type}` : "", row.Notes ?? ""]) {
         if (blank(value) || holds(after.notes, value)) continue;
@@ -244,7 +238,7 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
           skipped.push({ sheet: "Shops", name: before.name, reason: "Notes don't fit (4,000 characters)." });
           continue;
         }
-        lines.push({ field: "Notes", was: after.notes, now: next });
+        lines.push({ field: "Notes", was: after.notes, now: next, players: true });
         after.notes = next;
       }
       if (lines.length) changes.push({ kind: "shop", id: before.id, name: before.name, lines, before, after });
@@ -271,7 +265,7 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
         const now = (draft[field] ?? "").trim();
         if (!now) {
           (draft as Record<string, unknown>)[field] = value!.slice(0, max);
-          lines.push({ field: label, was: "", now: value!.slice(0, max) });
+          lines.push({ field: label, was: "", now: value!.slice(0, max), players: true });
         } else if (!holds(now, value!)) skipped.push({ sheet: "Quests", name: q.title, reason: `${label} kept as written in the campaign.` });
       };
       text("summary", "What players read", row["What players read"], 2000);
@@ -296,7 +290,7 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
         const room = MAX_QUEST_LOCATIONS - draft.locationIds.length;
         if (ids.length && room > 0) {
           draft.locationIds = [...draft.locationIds, ...ids.slice(0, room)];
-          lines.push({ field: "Where (places)", was: "", now: ids.slice(0, room).map((id) => c.market.locations.find((l) => l.id === id)!.name).join(", ") });
+          lines.push({ field: "Where (places)", was: "", now: ids.slice(0, room).map((id) => c.market.locations.find((l) => l.id === id)!.name).join(", "), players: true });
         }
       }
       for (const [label, value] of [

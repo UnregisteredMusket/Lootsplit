@@ -69,7 +69,12 @@ export function IndexWorkbookUpdate() {
         setBusy(`Adding ${done + 1} of ${chosen.length}: ${c.name}`);
         if (c.kind === "place") await commandOutcome({ kind: "market-location", locationId: c.id, before: c.before, after: c.after });
         else if (c.kind === "npc") await commandOutcome({ kind: "npc-save", before: c.before, npc: c.after } as never);
-        else if (c.kind === "shop") await updateShop(c.after);
+        else if (c.kind === "shop") {
+          // The shop save reports a refusal with a message rather than throwing: check it landed.
+          await updateShop(c.after);
+          const saved = (await economySnapshot()).shops.find((s) => s.id === c.id);
+          if (saved?.keeper !== c.after.keeper || saved?.notes !== c.after.notes) throw Error(`${c.name} was not saved`);
+        }
         else await commandOutcome({ id: crypto.randomUUID(), kind: "quest-save", questId: c.id, revision: c.revision, quest: c.draft } as never);
         done++;
       }
@@ -89,7 +94,7 @@ export function IndexWorkbookUpdate() {
       <h2>Update from an index workbook</h2>
       <p className="text-sm text-muted">
         Bring back a filled-in campaign index (sheets Places, NPCs, Shops and Quests). Only what is missing is added: empty descriptions, keepers and quest text are
-        filled, and new notes, sources and quest details go into DM notes. Nothing you wrote is replaced. Place descriptions, shop keepers and quest text are what players read once they can see that place, shop or quest; DM notes stay with you. Review every change before it is saved.
+        filled, and new notes, sources and quest details go into DM notes. Nothing you wrote is replaced. Lines marked "players read this" (place descriptions, shop keepers and notes, quest text and a quest's places) are seen by players once they can see that place, shop or quest; NPC and quest DM notes stay with you. Review every change before it is saved.
       </p>
       <label className="block text-sm">
         Index workbook (.xlsx)
@@ -157,7 +162,8 @@ export function IndexWorkbookUpdate() {
                         <strong>{c.name}</strong>
                         {c.lines.map((l, i) => (
                           <small key={i} className="break-words">
-                            {l.field}: {clip(l.field.startsWith("DM notes") && l.now.length > 160 && l.was ? l.now.slice(l.was.length).trim() : l.now)}
+                            {l.field}
+                            {l.players ? " (players read this)" : ""}: {clip(l.field.startsWith("DM notes") && l.now.length > 160 && l.was ? l.now.slice(l.was.length).trim() : l.now)}
                           </small>
                         ))}
                       </span>

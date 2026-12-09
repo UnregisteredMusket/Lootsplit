@@ -63,9 +63,11 @@ test("an index workbook adds only what the campaign is missing", () => {
   const docks = by("place", "docks") as { after: { kind: string; parentId: string } };
   assert.deepEqual([docks.after.kind, docks.after.parentId], ["area", "salt"]);
   const attic = by("place", "attic") as { after: { kind: string; parentId: string | null; description: string } };
-  assert.deepEqual([attic.after.kind, attic.after.parentId], ["region", null]);
-  assert.match(attic.after.description, /^Inside: The Gull Inn\.\n\nDusty\.$/);
-  assert.ok(plan.skipped.some((s) => s.name === "Gull Inn Attic" && /region/.test(s.reason)));
+  assert.deepEqual([attic.after.kind, attic.after.parentId, attic.after.description], ["region", null, "Dusty."]);
+  assert.ok(plan.skipped.some((s) => s.name === "Gull Inn Attic" && /region/.test(s.reason) && /inside The Gull Inn/.test(s.reason)));
+  // What players will read is marked.
+  assert.ok((by("shop", "nets") as { lines: { players?: true }[] }).lines.every((l) => l.players));
+  assert.ok(!(by("npc", "ida") as { lines: { players?: true }[] }).lines.some((l) => l.players));
   assert.ok(plan.skipped.some((s) => s.name === "Nowhere"));
   // NPC: new DM notes added; sources already in the description are not repeated.
   const ida = by("npc", "ida") as { after: { dmNotes: string; description: string } };
