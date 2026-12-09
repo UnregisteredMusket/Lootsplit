@@ -2,7 +2,7 @@ import { AppLink } from "@/components/app-link";
 import { ResourcePacks } from "@/components/resource-packs";
 import { IndexWorkbookUpdate } from "@/components/index-workbook-update";
 import { useWorldTable } from "@/lib/quire/use-world-table";
-import { libraryRecords, libraryRecordHref } from "@/lib/quire/library-records";
+import { libraryRecords } from "@/lib/quire/library-records";
 import { LibraryRecordsSection } from "@/components/library-records-section";
 import { readMarketLocations } from "@/lib/quire/shop-locations";
 import { FantasyIcon } from "@/components/fantasy-icon";
@@ -12,7 +12,6 @@ import { useEffect, useMemo, useState } from "react";
 import { Shell } from "@/components/shell";
 import { useSeat } from "@/lib/quire/seat";
 import { loadHandouts, type Handout } from "@/lib/quire/handouts";
-import { LedgerArt } from "@/components/ledger-art";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { useReferenceAccess } from "@/lib/quire/use-reference-access";
 import { ReferenceControls } from "@/components/reference-controls";
@@ -23,11 +22,35 @@ export const Route = createFileRoute("/library")({
   }),
   component: LibraryHub,
 });
+const TOOLS_KEY = "quire.library.tools.v1";
+const TOOL_ANCHORS = ["#library-tools", "#reference-access", "#index-workbook", "#resource-packs"];
 function LibraryHub() {
   const seat = useSeat(),
     dm = seat.role === "dm",
     [query, setQuery] = useState(""),
-    [handouts, setHandouts] = useState<Handout[]>([]);
+    [handouts, setHandouts] = useState<Handout[]>([]),
+    [toolsOpen, setToolsOpen] = useState(false);
+  // A link to one of the tools (#resource-packs, #reference-access…) opens the fold first.
+  useEffect(() => {
+    // The fold remembers being open on this device.
+    try {
+      if (localStorage.getItem(TOOLS_KEY) === "open") setToolsOpen(true);
+    } catch {
+      /* storage unavailable */
+    }
+    const openFor = () => {
+      if (TOOL_ANCHORS.includes(window.location.hash)) {
+        setToolsOpen(true);
+        const id = window.location.hash.slice(1);
+        requestAnimationFrame(() =>
+          document.getElementById(id)?.scrollIntoView({ block: "start" }),
+        );
+      }
+    };
+    openFor();
+    window.addEventListener("hashchange", openFor);
+    return () => window.removeEventListener("hashchange", openFor);
+  }, []);
   const { catalog, lexicon, ready } = useEconomy();
   const lookup = useReferenceAccess();
   const table = useWorldTable(),
@@ -85,12 +108,6 @@ function LibraryHub() {
             url: "/books",
             note: "Private PDF library",
           },
-          {
-            name: "Resource packs",
-            icon: "Books",
-            url: "/library#resource-packs",
-            note: "Reviewed JSON imports",
-          },
         ]
       : []),
     {
@@ -119,43 +136,41 @@ function LibraryHub() {
           </p>
         </div>
       </div>
-      <label className="hub-search">
-        <Search size={20} />
-        <input
-          aria-label="Search library destinations and catalog"
-          placeholder={
-            dm
-              ? "Search locations, NPCs, monsters, items…"
-              : "Search shared locations, people and references…"
-          }
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-          }}
-        />
-      </label>
       <div className="library-tiles">
-        {tiles
-          .filter((x) => (x.name + " " + x.note).toLowerCase().includes(query.toLowerCase()))
-          .map((x) =>
-            !dm &&
-            !["Handouts"].includes(x.name) &&
-            !lookup.access("section" in x ? x.section : undefined).allowed ? (
-              <div aria-disabled="true" className="library-tile-disabled" key={x.name}>
-                <FantasyIcon ui={x.icon} size={36} />
-                <strong>{x.name}</strong>
-                <small>{lookup.access("section" in x ? x.section : undefined).reason}</small>
-              </div>
-            ) : (
-              <AppLink href={x.url} key={x.name}>
-                <FantasyIcon ui={x.icon} size={36} />
-                <strong>{x.name}</strong>
-                <small>{x.note}</small>
-              </AppLink>
-            ),
-          )}
+        {tiles.map((x) =>
+          !dm &&
+          !["Handouts"].includes(x.name) &&
+          !lookup.access("section" in x ? x.section : undefined).allowed ? (
+            <div aria-disabled="true" className="library-tile-disabled" key={x.name}>
+              <FantasyIcon ui={x.icon} size={36} />
+              <strong>{x.name}</strong>
+              <small>{lookup.access("section" in x ? x.section : undefined).reason}</small>
+            </div>
+          ) : (
+            <AppLink href={x.url} key={x.name}>
+              <FantasyIcon ui={x.icon} size={36} />
+              <strong>{x.name}</strong>
+              <small>{x.note}</small>
+            </AppLink>
+          ),
+        )}
       </div>
       <LibraryRecordsSection
+        searchBox={
+          <label className="hub-search library-records-search">
+            <Search size={20} />
+            <input
+              aria-label="Search library destinations and catalog"
+              placeholder={
+                dm
+                  ? "Search locations, NPCs, monsters, items…"
+                  : "Search shared locations, people and references…"
+              }
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+        }
         records={records}
         record={record}
         recordKey={recordKey}
@@ -164,35 +179,6 @@ function LibraryHub() {
         dm={dm}
         market={readMarketLocations(journal?.market)}
       />
-      {dm && (
-        <>
-          <div className="panel-heading mt-6">
-            <h2>Catalog references</h2>
-            <AppLink href="/catalog">View all →</AppLink>
-          </div>
-          <div className="reference-list">
-            {catalog
-              .filter((x) => x.name.toLowerCase().includes(query.toLowerCase()))
-              .slice(0, 6)
-              .map((x) => (
-                <AppLink href={libraryRecordHref("catalog", x.id)} key={x.id}>
-                  <LedgerArt kind="item" entry={x} />
-                  <span>
-                    <strong>{x.name}</strong>
-                    <small>
-                      {x.category} · {x.rarity}
-                    </small>
-                  </span>
-                  <span>›</span>
-                </AppLink>
-              ))}
-          </div>
-          <AppLink href="/books" className="gold-link mt-4">
-            Open books & import PDF
-          </AppLink>
-          <p className="text-sm text-muted mt-2">Private PDFs stay on this device.</p>
-        </>
-      )}
       <section className="mt-6" id="handouts">
         <h2>Shared handouts</h2>
         {handouts
@@ -212,12 +198,37 @@ function LibraryHub() {
         )}
       </section>
       {dm && (
-        <section className="world-card mt-6" id="reference-access">
-          <ReferenceControls />
-        </section>
+        // DM setup tools fold away so the page reads as a library (UI audit L4, 2026-12-09).
+        <details
+          id="library-tools"
+          className="library-tools mt-6"
+          open={toolsOpen}
+          onToggle={(e) => {
+            const open = e.currentTarget.open;
+            setToolsOpen(open);
+            try {
+              localStorage.setItem(TOOLS_KEY, open ? "open" : "closed");
+            } catch {
+              /* storage unavailable */
+            }
+          }}
+        >
+          <summary>
+            <h2>Library tools</h2>
+            <small>
+              Player reference lookup, update from an index workbook, resource packs and campaign
+              export
+            </small>
+          </summary>
+          <section className="world-card mt-4" id="reference-access">
+            <ReferenceControls />
+          </section>
+          <div id="index-workbook">
+            <IndexWorkbookUpdate />
+          </div>
+          <ResourcePacks />
+        </details>
       )}
-      {dm && <IndexWorkbookUpdate />}
-      {dm && <ResourcePacks />}
       <Link to="/resources" className="settings-link mt-5">
         Sources & licenses →
       </Link>

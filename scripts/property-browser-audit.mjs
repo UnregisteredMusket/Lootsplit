@@ -306,7 +306,8 @@ try {
       await typePicker.click();
       const menu = dm.locator(".record-select-menu:visible"),
         list = menu.getByRole("listbox");
-      await expect(menu.getByRole("combobox")).toBeFocused();
+      // Touch screens focus the list, not the search box, so no keyboard opens (UI audit S1).
+      await expect(list).toBeFocused();
       // Let modal positioning finish before choosing gesture coordinates; no fixed sleeps.
       await dm
         .locator(".modal-pop")
@@ -338,7 +339,7 @@ try {
         before,
         "Touch scroll stays inside the menu",
       );
-      await menu.getByRole("combobox").press("Escape");
+      await dm.keyboard.press("Escape");
       await expect(typePicker).toBeFocused();
       // A shorter phone viewport models the space left by browser chrome/keyboard.
       await dm.setViewportSize({ width: 390, height: 430 });
@@ -352,9 +353,12 @@ try {
           }),
         )
         .toBe(true);
-      await menu.getByRole("combobox").fill("private shipyard");
-      await expect(menu.getByRole("option")).toHaveCount(1);
-      await menu.getByRole("combobox").press("Escape");
+      // Lists of 12 or fewer have no search box (UI audit S1).
+      if (await menu.getByRole("combobox").count()) {
+        await menu.getByRole("combobox").fill("private shipyard");
+        await expect(menu.getByRole("option")).toHaveCount(1);
+      } else await expect(menu.getByRole("option", { name: /private shipyard/i })).toHaveCount(1);
+      await dm.keyboard.press("Escape");
       await expect(templatePicker).toBeFocused();
       await dm.setViewportSize({ width, height: 950 });
       await session.detach();

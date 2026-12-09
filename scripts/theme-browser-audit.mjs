@@ -86,7 +86,7 @@ try {
         await clickSection(name);
         await checkScene(scene, mode, width, name);
       }
-      await page.getByRole("link", { name: "View all →", exact: true }).click();
+      await page.locator(".library-tiles a").filter({ hasText: "Catalog" }).first().click();
       await checkScene("blacksmith", mode, width, "Catalog");
       await clickSection("Desk");
       await page.locator('.dm-tool-links a[href^="/features/journal"]').click();
