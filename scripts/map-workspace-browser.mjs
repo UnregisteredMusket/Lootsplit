@@ -22,6 +22,9 @@ export async function mapBack(page) {
 /** The DM's Map setup toolbar. On phones it opens from the Map setup tools button (UI audit M1). */
 export async function openSetupToolbar(page) {
   const toggle = page.getByRole("button", { name: "Map setup tools", exact: true });
+  // After a resize the phone layout (and its button) can take a frame or two to appear.
+  if (page.viewportSize().width <= 650)
+    await toggle.waitFor({ state: "visible", timeout: 5000 }).catch(() => {});
   if ((await toggle.isVisible()) && (await toggle.getAttribute("aria-expanded")) !== "true")
     await toggle.click();
   return page.getByRole("toolbar", { name: "Map setup", exact: true });
