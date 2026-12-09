@@ -15,6 +15,8 @@ import { mutationNotice } from "@/lib/quire/mutation-outcome";
 import type { ItemCategory, ItemRarity } from "@/lib/quire/types";
 import { readMarketLocations } from "@/lib/quire/shop-locations";
 import { previewMarketNames } from "@/lib/quire/market-name-import";
+import { CampaignExport } from "./campaign-export";
+import { readPackFile } from "@/lib/quire/campaign-pack-export";
 import {
   missingCreatureFields,
   previewResourcePack,
@@ -84,7 +86,8 @@ export function ResourcePacks() {
     rows: ReturnType<typeof resourceNameRows>;
     scope: ExpectedMutationScope;
   } | null>(null);
-  useDraftGuard(!!draft || busy || !!names, "resource pack import");
+  const [bundle, setBundle] = useState<ResourcePack[] | null>(null);
+  useDraftGuard(!!draft || busy || !!names || !!bundle, "resource pack import");
   const packs = journal.resourceLibrary?.packs ?? [];
   const active = packs.find((p) => packKey(p) === selected) ?? packs[0];
   const entries =
@@ -114,6 +117,34 @@ export function ResourcePacks() {
       setPage(0);
     } catch (error) {
       setError(failureText(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  /** A bundle (a campaign export in parts): each pack imported in turn; already-imported ones reused. */
+  async function applyBundle() {
+    if (!bundle || busy) return;
+    setBusy(true);
+    setError("");
+    let library = journal.resourceLibrary;
+    let added = 0;
+    try {
+      const scope = captureMutationScope();
+      for (const [i, pack] of bundle.entries()) {
+        setNotice(`Importing pack ${i + 1} of ${bundle.length}…`);
+        const plan = previewResourcePack(library, pack);
+        if (plan.status === "Import") {
+          await commandOutcome({ kind: "resource-pack-import", before: plan.before, pack: plan.pack }, scope);
+          added++;
+        }
+        library = { packs: [...(library?.packs ?? []).filter((p) => packKey(p) !== packKey(pack)), pack] };
+      }
+      setNotice(`${added} of ${bundle.length} packs imported${added < bundle.length ? "; the others were already here" : ""}. Their references are ready to use.`);
+      setSelected(packKey(bundle[0]!));
+      setBundle(null);
+      setPage(0);
+    } catch (error) {
+      setError(`${failureText(error)}\nPacks imported before this stay imported; import the file again to continue.`);
     } finally {
       setBusy(false);
     }
@@ -182,6 +213,7 @@ export function ResourcePacks() {
         stay private to the DM and are included in campaign saves and complete exports. Importing
         adds no money, stock, inventory or NPC accounts.
       </p>
+      <CampaignExport />
       <label className="block text-sm">
         Resource pack JSON
         <input
@@ -199,12 +231,20 @@ export function ResourcePacks() {
             setNotice("");
             setPreview(null);
             setNames(null);
+            setBundle(null);
             const scope = captureMutationScope();
             try {
-              if (!file.name.toLowerCase().endsWith(".json") || file.size > 1_500_000)
-                throw Error("Choose a JSON resource pack up to 1.5 MB.");
-              const pack = readResourcePack(await file.text());
+              // A campaign export in parts is one file of several packs, each up to 1.5 MB.
+              if (!file.name.toLowerCase().endsWith(".json") || file.size > 60_000_000)
+                throw Error("Choose a JSON resource pack (up to 1.5 MB) or a campaign export.");
+              const text = await file.text();
+              const packs = file.size > 1_500_000 || text.includes('"lootsplit.resource-pack-bundle"') ? readPackFile(text) : [readResourcePack(text)];
               assertMutationScope(scope);
+              if (packs.length > 1) {
+                setBundle(packs);
+                return;
+              }
+              const pack = packs[0]!;
               setDraft(pack);
               setQuery("");
               setPage(0);
@@ -222,6 +262,27 @@ export function ResourcePacks() {
         </p>
       )}
       {notice && <p role="status">{notice}</p>}
+      {bundle && (
+        <div className="space-y-3 border border-border rounded-sm p-3" aria-label="Resource pack bundle review">
+          <h3>{bundle.length} resource packs in this file</h3>
+          <ul className="text-sm">
+            {bundle.map((p) => (
+              <li key={packKey(p)}>
+                {p.title} · {p.entries.length} references
+              </li>
+            ))}
+          </ul>
+          <p className="text-sm text-muted">Each pack is imported in turn as DM-only references; packs already in this campaign are reused, not duplicated.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} onClick={() => void applyBundle()}>
+              Import all {bundle.length} packs
+            </Button>
+            <Button variant="ghost" disabled={busy} onClick={() => setBundle(null)}>
+              Cancel import
+            </Button>
+          </div>
+        </div>
+      )}
       {draft && (
         <div
           className="space-y-3 border border-border rounded-sm p-3"

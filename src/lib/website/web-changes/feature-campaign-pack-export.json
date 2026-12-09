@@ -1,0 +1,10 @@
+{
+  "title": "Export a whole campaign as a resource pack",
+  "summary": "DMs can download everything in a campaign as a resource pack and import it into this or another campaign's Library.",
+  "items": [
+    "Library → DM resource packs → Export this campaign writes places, shops and stock, NPCs, characters and funds, catalog goods, name lists, quests, journal entries, sessions, all activity, maps, encounters and every other record as resource-pack entries.",
+    "Places keep their region, town and area tree, and shops and NPCs stay in their places, so Review campaign locations and shops can rebuild them in another campaign.",
+    "A large campaign downloads as one file of several packs, and Resource pack JSON imports them all together."
+  ],
+  "audience": "dm"
+}
