@@ -62,9 +62,10 @@ test("an index workbook adds only what the campaign is missing", () => {
   // A move the rules allow happens (an area into a town); one they don't stays, noted in its text.
   const docks = by("place", "docks") as { after: { kind: string; parentId: string } };
   assert.deepEqual([docks.after.kind, docks.after.parentId], ["area", "salt"]);
+  // An area inside a region isn't allowed: it becomes a room inside that place (protocol 39).
   const attic = by("place", "attic") as { after: { kind: string; parentId: string | null; description: string } };
-  assert.deepEqual([attic.after.kind, attic.after.parentId, attic.after.description], ["region", null, "Dusty."]);
-  assert.ok(plan.skipped.some((s) => s.name === "Gull Inn Attic" && /region/.test(s.reason) && /inside The Gull Inn/.test(s.reason)));
+  assert.deepEqual([attic.after.kind, attic.after.parentId, attic.after.description], ["room", "inn", "Dusty."]);
+  assert.ok(!plan.skipped.some((s) => s.name === "Gull Inn Attic"));
   // What players will read is marked.
   assert.ok((by("shop", "nets") as { lines: { players?: true }[] }).lines.every((l) => l.players));
   assert.ok(!(by("npc", "ida") as { lines: { players?: true }[] }).lines.some((l) => l.players));

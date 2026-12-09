@@ -7,8 +7,9 @@
  * It only adds what is missing: an empty description, keeper or quest text is filled; notes,
  * sources and quest details the campaign doesn't already hold are added to the DM notes; nothing
  * the DM wrote is replaced, and a cell that differs from text already there is listed as kept.
- * A place moves under another only where Lootsplitter's region › city/town › area rules allow it;
- * otherwise it stays where it is and the review says where the workbook put it. Lines players will
+ * A place moves under another as the workbook says where Lootsplitter's region › city/town › area
+ * rules allow it, and otherwise as a room inside that place (protocol 39); only a move into a place
+ * the campaign doesn't have, or into itself, stays undone, and the review says why. Lines players will
  * read (descriptions, keepers, shop notes, quest text, a quest's places) are marked as such. Changes are
  * sent through the usual DM saves (`market-location`, `npc-save`, the shop save, `quest-save`), so
  * the server checks each one, and planning again afterwards finds nothing left to add.
@@ -144,7 +145,7 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
       const kind = (row.Type ?? "").trim().toLowerCase() as MarketLocation["kind"];
       const inside = row.Inside ?? "";
       const nowInside = pathOf(c.market, before.parentId);
-      const kindChange = ["region", "city", "town", "area"].includes(kind) && kind !== before.kind;
+      const kindChange = ["region", "city", "town", "area", "room"].includes(kind) && kind !== before.kind;
       const insideChange = !blank(inside) && fold(inside) !== fold(nowInside);
       let move: { kind: MarketLocation["kind"]; parentId: string | null; inside: string } | undefined;
       if (kindChange || insideChange) {
@@ -160,10 +161,17 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
       progress = false;
       for (const [id, p] of pending) {
         const at = market.locations.findIndex((l) => l.id === id);
-        const trial = { ...market, locations: market.locations.map((l, i) => (i === at ? { ...l, kind: p.move!.kind, parentId: p.move!.parentId } : l)) };
+        const tryAs = (kind: MarketLocation["kind"]) => ({ ...market, locations: market.locations.map((l, i) => (i === at ? { ...l, kind, parentId: p.move!.parentId } : l)) });
+        let trial = tryAs(p.move!.kind);
+        // Where the region › city/town › area rules don't allow it, a place inside another is a
+        // room (protocol 39): a tavern's rooms, a cave's halls, a wreck on a reef.
+        if (!valid(trial) && p.move!.parentId) {
+          trial = tryAs("room");
+          if (valid(trial)) p.move!.kind = "room";
+        }
         if (!valid(trial)) continue;
         market.locations = trial.locations;
-        if (p.after.kind !== p.move!.kind) p.lines.push({ field: "Type", was: p.before.kind, now: p.move!.kind });
+        if (p.after.kind !== p.move!.kind) p.lines.push({ field: "Type", was: p.before.kind, now: p.move!.kind === "room" ? "room (inside any place)" : p.move!.kind });
         if (p.after.parentId !== p.move!.parentId) p.lines.push({ field: "Inside", was: pathOf(c.market, p.before.parentId), now: p.move!.inside });
         p.after.kind = p.move!.kind;
         p.after.parentId = p.move!.parentId;

@@ -5,7 +5,12 @@ import type { Shop } from "./types.ts";
 const id = z.string().min(1).max(150);
 export const marketLocationSchema = z.object({
   id,
-  kind: z.enum(["region", "city", "town", "area"]),
+  /**
+   * `room` (owner, 2026-12-09: "support rooms"): a room, chamber or site inside any place, including
+   * another room (a tavern's attic, a cave's hall, a wreck on a reef). Tabletop protocol 39; older
+   * apps read rooms as areas or towns (tabletop-protocol.ts `roomFreeMarket`).
+   */
+  kind: z.enum(["region", "city", "town", "area", "room"]),
   parentId: id.nullable(),
   name: z.string().trim().min(1).max(160),
   description: z.string().max(4000),
@@ -31,19 +36,34 @@ export const marketLocationsSchema = z
       const valid =
         location.kind === "region"
           ? location.parentId === null
-          : location.kind === "area"
-            ? parent?.kind === "city" || parent?.kind === "town"
-            : parent?.kind === "region";
+          : location.kind === "room"
+            ? !!parent && roomReachesPlace(locations, location)
+            : location.kind === "area"
+              ? parent?.kind === "city" || parent?.kind === "town"
+              : parent?.kind === "region";
       if (!valid)
         ctx.addIssue({
           code: "custom",
-          message: "Choose a region for a city or town, and a city or town for an area.",
+          message:
+            location.kind === "room"
+              ? "Put a room inside a place (or another room), never inside itself."
+              : "Choose a region for a city or town, and a city or town for an area.",
         });
     }
     if (market.currentLocationId && !locations.has(market.currentLocationId))
       ctx.addIssue({ code: "custom", message: "The party location no longer exists." });
   });
 export type MarketLocations = z.infer<typeof marketLocationsSchema>;
+/** Whether a room's chain of parents reaches a region, city, town or area (no room loops). */
+function roomReachesPlace(locations: ReadonlyMap<string, { id: string; kind: string; parentId: string | null }>, room: { id: string; parentId: string | null }) {
+  const seen = new Set([room.id]);
+  for (let at = room.parentId ? locations.get(room.parentId) : undefined; at; at = at.parentId ? locations.get(at.parentId) : undefined) {
+    if (seen.has(at.id)) return false;
+    if (at.kind !== "room") return true;
+    seen.add(at.id);
+  }
+  return false;
+}
 export function readMarketLocations(value?: unknown): MarketLocations {
   return value === undefined
     ? { locations: [], currentLocationId: null }

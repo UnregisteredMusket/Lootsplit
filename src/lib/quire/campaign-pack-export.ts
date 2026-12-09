@@ -205,13 +205,15 @@ export function campaignResourcePacks(input: CampaignExportInput): ResourcePackB
     push(
       {
         id: `place-${l.id}`,
-        kind: "location",
+        // A room (protocol 39) has no resource-pack location kind: it is a place reference linked
+        // to the place it is inside.
+        ...(l.kind === "room"
+          ? { kind: "reference" as const, related: l.parentId ? [l.parentId] : [] }
+          : { kind: "location" as const, locationKind: l.kind, parentId: l.parentId }),
         name: clip(l.name, 120),
         placed: true,
-        locationKind: l.kind,
-        parentId: l.parentId,
         tags: ["place", l.kind, ...(market?.currentLocationId === l.id ? ["party is here"] : [])],
-        text: [l.description, say({ ...l, name: undefined, kind: undefined, parentId: undefined, description: undefined }), settlements[l.id] ? `Settlement:\n${say(settlements[l.id])}` : ""].filter(Boolean).join("\n\n"),
+        text: [l.kind === "room" && l.parentId ? `Inside: ${names.get(l.parentId) ?? ""}` : "", l.description, say({ ...l, name: undefined, kind: undefined, parentId: undefined, description: undefined }), settlements[l.id] ? `Settlement:\n${say(settlements[l.id])}` : ""].filter(Boolean).join("\n\n"),
       },
       l.id,
     );
