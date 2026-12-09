@@ -453,7 +453,7 @@ export function visibilityCenter(
           action: policy.enabled ? "Turn off player lookup" : "Allow player lookup",
           command: referencePolicyCommand(journal, { enabled: !policy.enabled }),
           href: "/library",
-          where: "Library › Player reference lookup",
+          where: "Library › Library tools › Player reference lookup",
         },
         {
           id: "reference-encounters",
@@ -467,7 +467,7 @@ export function visibilityCenter(
             allowDuringEncounters: !policy.allowDuringEncounters,
           }),
           href: "/library",
-          where: "Library › Player reference lookup",
+          where: "Library › Library tools › Player reference lookup",
         },
       ],
       counts: [],
@@ -475,7 +475,7 @@ export function visibilityCenter(
         {
           label: `Sections players may search: ${policy.sections.length ? policy.sections.join(", ") : "none"}.`,
           href: "/library",
-          where: "Library › Player reference lookup",
+          where: "Library › Library tools › Player reference lookup",
         },
       ],
     },

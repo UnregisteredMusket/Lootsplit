@@ -28,6 +28,8 @@ export async function chooseOption(picker, choice) {
     .not.toBeNull();
   await picker.click();
   const menu = picker.page().locator(".record-select-menu:visible");
-  await menu.getByRole("combobox").fill(option.label);
+  // Lists of 12 or fewer have no search box (UI audit S1): pick the row directly.
+  const search = menu.getByRole("combobox");
+  if (await search.count()) await search.fill(option.label);
   await menu.locator(`[role="option"][data-value=${JSON.stringify(option.value)}]`).click();
 }

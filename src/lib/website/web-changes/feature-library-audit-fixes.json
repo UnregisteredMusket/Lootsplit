@@ -1,0 +1,10 @@
+{
+  "title": "A calmer Library and quicker dropdowns",
+  "summary": "Library has one search box above its records, the DM's setup tools fold away, and short dropdowns open straight to their choices.",
+  "items": [
+    "Library's search now sits directly above Campaign records, the list it filters; the catalog list is no longer repeated below it.",
+    "The DM's Player reference lookup, index workbook update and resource packs (with campaign export) are grouped in a Library tools fold at the foot of the page.",
+    "Dropdowns with 12 or fewer choices open without a search box, and on phones and tablets a longer list no longer pops up the keyboard until you tap its search box."
+  ],
+  "audience": "everyone"
+}

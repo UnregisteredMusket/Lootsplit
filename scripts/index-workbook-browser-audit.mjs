@@ -153,7 +153,8 @@ try {
       },
       { LONG, PNG },
     );
-    await reloadApplication(page, origin + "/library");
+    // The workbook update sits in the Library tools fold; its link opens it (UI audit L4).
+    await openApplication(page, origin + "/library#index-workbook");
     const panel = page.getByRole("region", { name: "Update from an index workbook" });
     await panel.getByLabel("Index workbook").setInputFiles({ name: "Saltmere index - filled.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(workbook) });
     const review = panel.getByLabel("Index workbook review");

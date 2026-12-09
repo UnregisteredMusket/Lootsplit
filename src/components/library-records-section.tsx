@@ -6,7 +6,7 @@
  * Connections view draws the same links as a map. Every record comes from `libraryRecords` for this
  * seat, so a player sees only entries (and links between entries) they may read.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AppLink } from "@/components/app-link";
@@ -42,7 +42,10 @@ export function LibraryRecordsSection({
   query,
   dm,
   market,
+  searchBox,
 }: {
+  /** The page's one Library search (UI audit L1), shown above the records it filters. */
+  searchBox?: ReactNode;
   records: LibraryRecord[];
   record?: LibraryRecord;
   recordKey?: string;
@@ -87,6 +90,7 @@ export function LibraryRecordsSection({
     <section id="records" className="mt-6" aria-label="Campaign library records">
       <h2>{dm ? "Campaign records & imported data" : "Shared campaign records"}</h2>
       <p className="text-sm text-muted">Search your saved entries, open one for its full description, or see how they connect.</p>
+      {searchBox}
       {recordKey && !ready ? (
         <p role="status">Loading entry…</p>
       ) : recordKey && !record ? (
