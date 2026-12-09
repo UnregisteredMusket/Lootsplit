@@ -1,0 +1,10 @@
+{
+  "title": "Update a campaign from a filled-in index workbook",
+  "summary": "DMs can bring back a campaign index spreadsheet they filled in, review what it adds, and apply it to the campaign.",
+  "items": [
+    "Library → Update from an index workbook reads the Places, NPCs, Shops and Quests sheets and fills only what is missing: place descriptions, shop keepers, quest text and rewards, plus notes, sources and quest details in DM notes.",
+    "Nothing already written is replaced; differing text is listed as kept, and place moves follow the region, city or town and area rules.",
+    "Every change can be reviewed and unticked before it is saved, and choosing the workbook again shows only what is still missing."
+  ],
+  "audience": "dm"
+}
