@@ -1076,6 +1076,22 @@ input,select,textarea { max-width: 100%; }
   background: transparent;
   outline: none;
 }
+/* Library tools fold (UI audit L4, 2026-12-09): DM setup below the records, closed by default. */
+.library-tools > summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  cursor: pointer;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--edge);
+  list-style: none;
+}
+.library-tools > summary::-webkit-details-marker { display: none; }
+.library-tools > summary h2 { display: flex; align-items: center; gap: 0.5rem; margin: 0; }
+.library-tools > summary h2::after { content: "▸"; font-size: 0.8em; color: var(--color-muted); transition: transform 0.15s; }
+.library-tools[open] > summary h2::after { transform: rotate(90deg); }
+.library-tools > summary small { color: var(--color-muted); }
+.library-records-search { margin: 0.75rem 0 0.25rem; }
 .library-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

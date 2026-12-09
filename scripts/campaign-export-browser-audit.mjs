@@ -76,7 +76,9 @@ try {
       },
       { LONG, PNG },
     );
-    await reloadApplication(page, origin + "/library#resource-packs");
+    // Resource packs sit in the Library tools fold; their link opens it (UI audit L4).
+    await page.goto(origin + "/library#resource-packs");
+    await reloadApplication(page);
     const packs = page.getByRole("region", { name: "Resource packs" });
     const exporter = packs.getByLabel("Export this campaign");
     await exporter.waitFor();
