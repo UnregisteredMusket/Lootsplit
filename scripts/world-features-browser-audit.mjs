@@ -737,7 +737,14 @@ try {
     await fits(page);
     await page.screenshot({ path: `${output}/npc-collapsed-${width}.png`, fullPage: true });
     await navigateApplication(page, origin + "/maps");
+    // NPCs shown at their place's anchor appear from 200% zoom; the zoom pill's count button
+    // zooms there (UI audit N3, owner's option c).
+    const revealPins = page.getByRole("button", { name: /^Zoom in to show \d+ people/ });
+    await page.getByRole("button", { name: "Fit map", exact: true }).click();
     const npcIcon = page.getByRole("button", { name: "NPC: 2 records", exact: true });
+    await expect(npcIcon).toHaveCount(0);
+    await revealPins.click();
+    await expect(revealPins).toHaveCount(0);
     await expect(npcIcon).toBeVisible();
     await expect(npcIcon.locator(".map-count")).toHaveText("2");
     const iconBefore = await npcIcon.boundingBox();
@@ -748,16 +755,18 @@ try {
       iconAfter.width,
       "record icons remain screen-sized while zooming",
     );
-    await page.getByRole("button", { name: "Fit map", exact: true }).click();
-    await npcIcon.click();
+    // Back to the revealed view. Zoomed in, a pin can sit outside a phone's viewport, so the
+    // record buttons are used from the keyboard.
+    await page.getByRole("button", { name: "Zoom out", exact: true }).click();
+    await npcIcon.press("Enter");
     await expect(npcIcon).toHaveAttribute("aria-pressed", "true");
     await expect(page.locator('.map-record-icon[aria-pressed="true"]')).toHaveCount(1);
     const partyIcon = page.getByRole("button", { name: "Party: 1 record", exact: true });
-    await partyIcon.click();
+    await partyIcon.press("Enter");
     await expect(partyIcon).toHaveAttribute("aria-pressed", "true");
     await expect(npcIcon).toHaveAttribute("aria-pressed", "false");
     await expect(page.locator('.map-record-icon[aria-pressed="true"]')).toHaveCount(1);
-    await npcIcon.click();
+    await npcIcon.press("Enter");
     await expect(partyIcon).toHaveAttribute("aria-pressed", "false");
     await expect(page.getByRole("region", { name: "Map record details" })).toContainText("Mara");
     await expect(page.getByRole("region", { name: "Map record details" })).toContainText("Sera");

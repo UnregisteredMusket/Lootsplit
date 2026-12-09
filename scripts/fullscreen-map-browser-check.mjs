@@ -68,6 +68,8 @@ export async function checkMobileMapControls(page) {
       settings: box(".map-top-actions"),
       tools: box(".map-hotbar-anchor:not(.map-setup-anchor)"),
       setup: box(".map-setup-anchor"),
+      // Phones: the DM's setup strip opens from this button in row 2 (UI audit M1).
+      setupToggle: box(".map-setup-toggle"),
       camera: box(".map-navigation"),
     };
   });
@@ -75,7 +77,7 @@ export async function checkMobileMapControls(page) {
     assert.ok(boxes.settings.left >= boxes.title.right + 6, "Title leaves room for Settings and X");
     assert.ok(boxes.settings.height <= 50, "Settings and X Close map form one short row");
     // Row 2 is the search field (players) or the DM's setup bar (search is then a row-1 icon).
-    const row2 = boxes.search ?? boxes.setup;
+    const row2 = boxes.search ?? boxes.setup ?? boxes.setupToggle;
     assert.ok(row2 && row2.top >= boxes.title.bottom + 6, "Row 2 (search or setup bar) is clear");
     assert.ok(boxes.camera.height <= 52, "Phone camera controls form one short row");
     assert.ok(boxes.tools.top >= boxes.camera.bottom + 6, "Camera and tool docks do not overlap");

@@ -2310,9 +2310,18 @@ function MapViewport({
   const zoomedIn = view.scale >= APPROXIMATE_PIN_ZOOM;
   const shownRecord = (r: MapRecord) =>
     zoomedIn || !r.approximate || details.some((d) => d.id === r.id && d.kind === r.kind);
-  const waitingForZoom = records.filter(
-    (r) => r.point && !shownRecord(r) && visible.includes(r.kind),
-  ).length;
+  const waiting = records.filter((r) => r.point && !shownRecord(r) && visible.includes(r.kind));
+  const waitingForZoom = waiting.length;
+  /** Zooms to where the waiting pins are: their middle, at the zoom that shows them. */
+  const revealWaiting = () => {
+    const cx = waiting.reduce((sum, r) => sum + r.point!.x, 0) / (waiting.length || 1),
+      cy = waiting.reduce((sum, r) => sum + r.point!.y, 0) / (waiting.length || 1);
+    setView({
+      scale: APPROXIMATE_PIN_ZOOM,
+      x: size.w / 2 - cx * w * APPROXIMATE_PIN_ZOOM,
+      y: size.h / 2 - cy * h * APPROXIMATE_PIN_ZOOM,
+    });
+  };
   const groups = groupMapRecords(
     records.filter(
       (r) => shownRecord(r) && !(r.kind === "Combatant" && discTokens.some((t) => t.id === r.id)),
@@ -4749,9 +4758,7 @@ function MapViewport({
             {waitingForZoom > 0 && (
               <button
                 className="map-icon-button map-zoom-reveal"
-                onClick={() =>
-                  zoom(APPROXIMATE_PIN_ZOOM / viewRef.current.scale, size.w / 2, size.h / 2)
-                }
+                onClick={revealWaiting}
                 aria-label={`Zoom in to show ${waitingForZoom} people, shops and properties at their places`}
                 title="Zoom in to show people, shops and properties at their places"
               >
