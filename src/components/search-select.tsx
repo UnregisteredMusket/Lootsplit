@@ -59,6 +59,10 @@ function readOptions(children: ReactNode, group = "", inheritedDisabled = false)
 }
 const normalize = (s: string) => s.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase();
 
+/** Lists longer than this get a search box (UI audit S1). */
+const SEARCH_FROM = 12;
+const coarsePointer = () =>
+  typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 /** A record picker with search, touch targets and keyboard selection. Native option values remain unchanged. */
 export function SearchSelect({
   value,
@@ -78,6 +82,7 @@ export function SearchSelect({
   tone?: "dark" | "paper";
 }) {
   const options = useMemo(() => readOptions(children), [children]);
+  const searchable = options.length > SEARCH_FROM;
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
     [limit, setLimit] = useState(60),
@@ -201,60 +206,69 @@ export function SearchSelect({
           collisionPadding={12}
           onOpenAutoFocus={(e) => {
             e.preventDefault();
-            input.current?.focus({ preventScroll: true });
+            // Short lists need no search box; touch screens don't raise the keyboard on open
+            // (UI audit S1, 2026-12-09). The list itself takes focus and keys.
+            if (searchable && !coarsePointer()) input.current?.focus({ preventScroll: true });
+            else list.current?.focus({ preventScroll: true });
+          }}
+          onKeyDown={(e) => {
+            // Keys from the search box or the list (short lists have no search box).
+            if (e.target !== input.current && e.target !== list.current) return;
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              const direction = e.key === "ArrowDown" ? 1 : -1;
+              let next = active;
+              for (let i = 0; i < shown.length; i++) {
+                next = (next + direction + shown.length) % shown.length;
+                if (!shown[next].disabled) break;
+              }
+              setActive(next);
+              const option = document.getElementById(`${listId}-${next}`);
+              if (option && list.current) {
+                const row = option.getBoundingClientRect(),
+                  bounds = list.current.getBoundingClientRect();
+                if (row.top < bounds.top) list.current.scrollTop += row.top - bounds.top;
+                else if (row.bottom > bounds.bottom)
+                  list.current.scrollTop += row.bottom - bounds.bottom;
+              }
+            }
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (shown[active]) choose(shown[active]);
+            }
           }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             button.current?.focus({ preventScroll: true });
           }}
         >
-          <div className="record-select-search">
-            <Search size={18} aria-hidden="true" />
-            <input
-              ref={input}
-              role="combobox"
-              aria-label={label ? `Search ${label}` : "Search options"}
-              aria-autocomplete="list"
-              aria-controls={listId}
-              aria-expanded="true"
-              aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined}
-              placeholder="Type to search…"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setActive(0);
-                setLimit(60);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  const direction = e.key === "ArrowDown" ? 1 : -1;
-                  let next = active;
-                  for (let i = 0; i < shown.length; i++) {
-                    next = (next + direction + shown.length) % shown.length;
-                    if (!shown[next].disabled) break;
-                  }
-                  setActive(next);
-                  const option = document.getElementById(`${listId}-${next}`);
-                  if (option && list.current) {
-                    const row = option.getBoundingClientRect(),
-                      bounds = list.current.getBoundingClientRect();
-                    if (row.top < bounds.top) list.current.scrollTop += row.top - bounds.top;
-                    else if (row.bottom > bounds.bottom)
-                      list.current.scrollTop += row.bottom - bounds.bottom;
-                  }
-                }
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  if (shown[active]) choose(shown[active]);
-                }
-              }}
-            />
-          </div>
+          {searchable && (
+            <div className="record-select-search">
+              <Search size={18} aria-hidden="true" />
+              <input
+                ref={input}
+                role="combobox"
+                aria-label={label ? `Search ${label}` : "Search options"}
+                aria-autocomplete="list"
+                aria-controls={listId}
+                aria-expanded="true"
+                aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined}
+                placeholder="Type to search…"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActive(0);
+                  setLimit(60);
+                }}
+              />
+            </div>
+          )}
           <div
             ref={list}
             id={listId}
             role="listbox"
+            tabIndex={-1}
+            aria-activedescendant={shown[active] ? `${listId}-${active}` : undefined}
             aria-label={label ?? "Records"}
             className="record-select-options"
           >

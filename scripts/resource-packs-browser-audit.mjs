@@ -77,7 +77,8 @@ try {
       errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     await prepareDmFixture(page, origin);
-    await openApplication(page, origin + "/library");
+    // Resource packs sit in the Library tools fold; their link opens it (UI audit L4).
+    await openApplication(page, origin + "/library#resource-packs");
     const section = page.getByRole("region", { name: "Resource packs", exact: true });
     await expect(section.getByLabel("Resource pack JSON", { exact: true })).toBeEnabled();
     const before = await records(page);
@@ -202,9 +203,12 @@ try {
     ).toBeDisabled();
     await creatures.getByLabel("Find an imported monster", { exact: true }).click();
     const monsterMenu = page.locator(".record-select-menu:visible");
-    await monsterMenu.getByRole("combobox").fill("Reed Guardian");
-    await expect(monsterMenu.getByRole("option")).toHaveCount(1);
-    await page.keyboard.press("Enter");
+    // Lists of 12 or fewer have no search box (UI audit S1): keys move along the list.
+    if (await monsterMenu.getByRole("combobox").count()) {
+      await monsterMenu.getByRole("combobox").fill("Reed Guardian");
+      await expect(monsterMenu.getByRole("option")).toHaveCount(1);
+      await page.keyboard.press("Enter");
+    } else await monsterMenu.getByRole("option", { name: /Reed Guardian/ }).click();
     await expect(
       creatures.getByRole("button", { name: "Add imported Incomplete Guardian", exact: true }),
     ).toHaveCount(0);
@@ -316,6 +320,8 @@ try {
       .locator('nav[aria-label="Sections"]:visible')
       .getByRole("link", { name: "Library", exact: true })
       .click();
+    // The Library tools fold remembers being opened on this device (UI audit L4).
+    await expect(section.getByLabel("Resource pack JSON", { exact: true })).toBeVisible();
     const bulk = {
       ...pack,
       id: "bulk-locations",
