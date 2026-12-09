@@ -50,8 +50,6 @@ function MarketPage() {
   const { ready, shops, stock, realm, journal, createShop, updateShop, commandOutcome } =
     useEconomy();
   const market = readMarketLocations(journal.market);
-  const [assignedLocation, setAssignedLocation] = useState("");
-  const [availableOnly, setAvailableOnly] = useState(false);
   const { prefs } = usePrefs();
   const seat = useSeat();
   const groups = useSeatGroups();
@@ -72,21 +70,18 @@ function MarketPage() {
       ? shops.filter((shop) => seat.shopIds.includes(shop.id) && shopVisible(shop, { journal }, groups))
       : shops;
   const needle = query.trim().toLowerCase();
+  // One Location filter (UI audit K1, 2026-12-09): the party's location, campaignwide shops, an
+  // assigned campaign location, or a shop's own place text.
   const filtered = shown.filter((shop) => {
-    if (
-      assignedLocation &&
-      (assignedLocation === "campaignwide"
-        ? !!shop.locationId
-        : shop.locationId !== assignedLocation)
-    )
-      return false;
+    if (location === "campaignwide" && shop.locationId) return false;
+    if (location.startsWith("location:") && shop.locationId !== location.slice(9)) return false;
+    if (location.startsWith("place:") && shop.place !== location.slice(6)) return false;
     // Split the party: "available here" is any of this seat's groups' places.
     if (
-      availableOnly &&
+      location === "party" &&
       !groups.some((g) => shopAvailableHere(shop, groupMarket({ journal }, g), groupTravelling({ journal }, g)))
     )
       return false;
-    if (location && shop.place !== location) return false;
     if (category && shop.category !== category) return false;
     if (stocked === "open" && shop.closed) return false;
     if (stocked === "empty" && !shop.closed) return false;
@@ -202,8 +197,18 @@ function MarketPage() {
           onValueChange={(selectedValue) => setLocation(selectedValue)}
         >
           <option value="">All locations</option>
+          <option value="party">At the party's location</option>
+          {seat.role === "dm" && <option value="campaignwide">Campaignwide shops</option>}
+          {seat.role === "dm" &&
+            LocationOptions({ market }).map((option) => (
+              <option key={option.key} value={`location:${option.props.value}`}>
+                {option.props.children}
+              </option>
+            ))}
           {[...new Set(shown.map((x) => x.place).filter(Boolean))].map((x) => (
-            <option key={x}>{x}</option>
+            <option key={`place:${x}`} value={`place:${x}`}>
+              {x} (shop's place)
+            </option>
           ))}
         </SearchSelect>
         <SearchSelect
@@ -220,28 +225,6 @@ function MarketPage() {
           ))}
         </SearchSelect>
       </div>
-      {seat.role === "dm" && market.locations.length ? (
-        <div className="mt-3 space-y-2">
-          <SearchSelect
-            aria-label="Shop assigned location"
-            className="ledger-search w-full"
-            value={assignedLocation}
-            onValueChange={(selectedValue) => setAssignedLocation(selectedValue)}
-          >
-            <option value="">All assigned locations</option>
-            <option value="campaignwide">Campaignwide shops</option>
-            {LocationOptions({ market: market })}
-          </SearchSelect>
-          <label className="flex min-h-11 items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={availableOnly}
-              onChange={(event) => setAvailableOnly(event.target.checked)}
-            />
-            Available at the party's location
-          </label>
-        </div>
-      ) : null}
       {!ready ? <p className="mt-6 text-muted">Opening the market…</p> : null}
       {ready && filtered.length === 0 ? (
         <div className="mt-4">

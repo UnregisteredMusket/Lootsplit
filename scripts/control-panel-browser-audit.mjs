@@ -195,7 +195,7 @@ try {
     await page.getByRole("tabpanel", { name: "Room", exact: true }).getAttribute("id"),
   );
   await nav.getByRole("link", { name: "Desk", exact: true }).click();
-  await page.getByRole("button", { name: /^Campaign tools/ }).click();
+  await page.getByRole("button", { name: /^Display, backups & this campaign/ }).click();
   await expect(page.getByRole("link", { name: "Multiplayer", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Multiplayer settings", exact: true })).toHaveCount(
     1,
@@ -243,7 +243,7 @@ try {
   await page.getByRole("link", { name: "Return to Desk", exact: true }).click();
   await page.getByRole("button", { name: /^Activity & balances/ }).click();
   await expect(page.getByRole("heading", { name: "Recent activity", exact: true })).toHaveCount(1);
-  await page.getByRole("button", { name: /^Campaign tools/ }).click();
+  await page.getByRole("button", { name: /^Display, backups & this campaign/ }).click();
   await expect(page.getByRole("button", { name: "Download copy", exact: true })).toBeVisible();
   await expect(page.getByText("Restore a copy", { exact: true })).toBeVisible();
   assert.equal(await page.evaluate(() => window.unifiedHomeMarker), "same-document");

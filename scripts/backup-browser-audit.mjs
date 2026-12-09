@@ -51,7 +51,7 @@ try {
     });
   });
   await page.getByRole("button", { name: /^Activity & balances/ }).click();
-  await page.getByRole("button", { name: /^Campaign tools/ }).click();
+  await page.getByRole("button", { name: /^Display, backups & this campaign/ }).click();
   const exported = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download copy", exact: true }).click();
   const completeCopy = JSON.parse(await readFile(await (await exported).path(), "utf8"));
