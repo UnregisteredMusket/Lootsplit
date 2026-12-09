@@ -1,0 +1,10 @@
+{
+  "title": "Pin many places on a map from a file",
+  "summary": "DMs can pin a whole list of places on a map at once from a JSON or CSV pins file.",
+  "items": [
+    "Maps → Edit map & anchors → Import pins file reads place names with x and y positions and pins every place it finds in the campaign.",
+    "A pin can name the place it is inside, so places that share a name land on the right one. Names it can't match are listed, and nothing is pinned for them.",
+    "Check the pins before saving: positions are fractions of the image they were measured on."
+  ],
+  "audience": "dm"
+}

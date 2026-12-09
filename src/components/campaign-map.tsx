@@ -68,6 +68,12 @@ import { readWorld, mapTypes, type CampaignMap, type MapToken } from "@/lib/quir
 import { anchorFor, recognizedAnchors, npcAvailableHere, shopVisible } from "@/lib/quire/world";
 import { readMarketLocations, locationLabel, locationPath } from "@/lib/quire/shop-locations";
 import { recognizeMap } from "@/lib/quire/map-image";
+import {
+  MAP_PINS_FILE_LIMIT,
+  matchMapPins,
+  mergeMapPins,
+  parseMapPins,
+} from "@/lib/quire/map-pin-import";
 import { prepareMapMedia } from "@/lib/quire/map-media";
 import { readMapInterchange, MAP_INTERCHANGE_LIMIT } from "@/lib/quire/map-import";
 import { cacheMapAsset, publishMapAsset, loadMapAsset, mapAssetBlob } from "@/lib/quire/map-assets";
@@ -1849,6 +1855,49 @@ function MapEditor({
               >
                 Read location labels
               </Button>
+              <label>
+                Import pins file (JSON or CSV)
+                <input
+                  type="file"
+                  accept=".json,.csv,application/json,text/csv"
+                  disabled={busy}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    setError("");
+                    setProgress("");
+                    try {
+                      if (file.size > MAP_PINS_FILE_LIMIT)
+                        throw Error("Choose a pins file up to 512 KB.");
+                      const found = matchMapPins(
+                        parseMapPins(await file.text()),
+                        market.locations,
+                      );
+                      const merged = mergeMapPins(draft.anchors, found.anchors);
+                      setDraft((current) => ({
+                        ...current,
+                        anchors: mergeMapPins(current.anchors, found.anchors).anchors,
+                      }));
+                      setProgress(
+                        [
+                          `${merged.added} places pinned, ${merged.moved} moved. Check the pins sit on this image before saving.`,
+                          found.unmatched.length
+                            ? `Not in this campaign: ${found.unmatched.join(", ")}.`
+                            : "",
+                          found.ambiguous.length
+                            ? `Several places share these names, so add an inside column to pin them: ${found.ambiguous.join(", ")}.`
+                            : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" "),
+                      );
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : "This pins file could not be read.");
+                    }
+                  }}
+                />
+              </label>
             </>
           )}
           {draft.anchors.map((a) => (
