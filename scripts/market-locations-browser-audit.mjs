@@ -414,7 +414,8 @@ try {
     await saveShopEdits(dm).click();
     await expect(saveShopEdits(dm)).toBeDisabled();
     await dm.getByRole("link", { name: "Market", exact: true }).first().click();
-    await dm.getByLabel("Available at the party's location", { exact: true }).check();
+    // One Location filter replaces the party checkbox and assigned-location picker (UI audit K1).
+    await chooseOption(dm.getByLabel("Market location", { exact: true }), "party");
     await expect(
       dm
         .locator(".market-grid")

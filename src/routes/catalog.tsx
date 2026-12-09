@@ -214,11 +214,14 @@ function GoodsPane() {
           Add to the catalog
         </Button>
       </form>
-      <div className="mt-8 rounded-lg border border-border p-4">
-        <h2 className="font-display text-2xl tracking-tight">Generate items</h2>
-        <p className="mt-2 text-sm text-muted">
-          Generated items with list prices. No PDF required.
-        </p>
+      {/* Folded so the item list starts near the top on phones (UI audit C1, 2026-12-09). */}
+      <details className="catalog-generate mt-6 rounded-lg border border-border p-4">
+        <summary>
+          <h2 className="font-display text-2xl tracking-tight">Generate items</h2>
+          <p className="mt-1 text-sm text-muted">
+            Generated items with list prices. No PDF required.
+          </p>
+        </summary>
         <div className="mt-3 flex flex-col gap-3">
           <SearchSelect
             aria-label="Generated category"
@@ -262,8 +265,8 @@ function GoodsPane() {
           </label>
           <Button onClick={() => void invent(inventCategory, flags, count)}>Generate</Button>
         </div>
-      </div>
-      <div className="mt-8 grid gap-2 lg:grid-cols-[minmax(0,1fr)_16rem]">
+      </details>
+      <div className="mt-6 grid gap-2 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <TextInput
           value={query}
           onChange={(event) => setQuery(event.target.value)}

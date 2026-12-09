@@ -1037,6 +1037,11 @@ input,select,textarea { max-width: 100%; }
 .modal-pop[data-themed-dialog][data-tone="danger"] {
   border-color: var(--color-danger);
 }
+/* Catalog's Generate items fold (UI audit C1, 2026-12-09). */
+.catalog-generate > summary { cursor: pointer; list-style: none; }
+.catalog-generate > summary::-webkit-details-marker { display: none; }
+.catalog-generate > summary h2::after { content: " ▸"; font-size: 0.7em; color: var(--color-muted); }
+.catalog-generate[open] > summary h2::after { content: " ▾"; }
 .library-banner {
   background:
     linear-gradient(90deg, var(--color-bg), transparent),

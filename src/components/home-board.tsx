@@ -398,8 +398,9 @@ export function HomeBoard({ embedded = false }: { embedded?: boolean }) {
       <div id="journal">
         <CampaignJournal section={embedded ? "sessions" : "overview"} />
       </div>
+      {/* Not "Campaign tools": the heading above already says that (UI audit D1). */}
       <Fold
-        title="Campaign tools"
+        title={seat.role === "dm" ? "Display, backups & this campaign" : "Multiplayer, display & this campaign"}
         hint={
           seat.role === "dm"
             ? "Display options, backups, and this campaign."

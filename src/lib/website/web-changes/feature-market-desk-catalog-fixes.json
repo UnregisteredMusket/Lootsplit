@@ -1,0 +1,10 @@
+{
+  "title": "Simpler Market filters and a shorter Catalog",
+  "summary": "Market has one Location filter, the Desk's second Campaign tools is renamed, and Catalog's item generator folds away.",
+  "items": [
+    "Market's location filters are one Location picker: all locations, the party's location, campaignwide shops, any campaign place or a shop's own place.",
+    "On the Desk, the fold under Campaign tools is now called Display, backups & this campaign (players: Multiplayer, display & this campaign).",
+    "Catalog's Generate items is a fold, so the item list starts near the top of the page."
+  ],
+  "audience": "everyone"
+}
