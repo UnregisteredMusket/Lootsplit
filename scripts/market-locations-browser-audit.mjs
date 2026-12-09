@@ -337,6 +337,16 @@ try {
     const region = await createLocation(dm, "region", `Coast ${width}`);
     const city = await createLocation(dm, "city", `Port ${width}`, region);
     const area = await createLocation(dm, "area", `Docks ${width}`, city);
+    // Rooms (protocol 39): inside an area, and inside another room.
+    const room = await createLocation(dm, "room", `Harbourmaster's Office ${width}`, area);
+    const inner = await createLocation(dm, "room", `Strongroom ${width}`, room);
+    {
+      const saved = (await market(dm)).locations;
+      assert.deepEqual(
+        [saved.find((l) => l.id === room).kind, saved.find((l) => l.id === room).parentId, saved.find((l) => l.id === inner).parentId],
+        ["room", area, room],
+      );
+    }
     await assertCityDefaults(dm);
     const other = await createLocation(dm, "region", `Desert ${width}`);
     await chooseOption(dm.getByLabel("Party location", { exact: true }), area);

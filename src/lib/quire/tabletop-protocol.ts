@@ -295,8 +295,17 @@ export const NPC_NOTES_PROTOCOL = 37;
  * givers out, which keeps the stored list.
  */
 export const QUEST_TEXT_PROTOCOL = 38;
+/**
+ * Protocol 39 (2026-12-09, rooms; owner: "support rooms"): a place may be a `room`, inside any
+ * place or another room. Older clients parse places with a strict region/city/town/area list, so
+ * protocols 0-38 receive each room as the nearest place they can show (`roomFreeMarket`): an area of
+ * the city or town it is in, or a town of its region. A room's place save from an older app no
+ * longer matches what is stored and is refused as changed elsewhere, so rooms are edited on the
+ * updated website.
+ */
+export const ROOMS_PROTOCOL = 39;
 /** The protocol current clients declare. */
-export const CURRENT_TABLETOP_PROTOCOL = QUEST_TEXT_PROTOCOL;
+export const CURRENT_TABLETOP_PROTOCOL = ROOMS_PROTOCOL;
 const LIFECYCLE_FIELDS = ["tags", "deceased", "heirPurseId"] as const;
 const NOTES_FIELDS = ["dmNotes"] as const;
 const fieldsText = (fields: readonly string[]) => {
@@ -365,6 +374,73 @@ export function hasNpcNotes(table: CloudTable): boolean {
 /** The table as protocols 0-36 read it: NPCs without DM notes. */
 export function notesFreeTable(table: CloudTable): CloudTable {
   return npcFieldsFree(table, NOTES_FIELDS);
+}
+type RawPlace = { id: string; kind: string; parentId: string | null } & Record<string, unknown>;
+const rawPlaces = (table: CloudTable) =>
+  (table.journal as { market?: { locations?: RawPlace[] } } | undefined)?.market?.locations;
+/**
+ * Places as protocols 0-38 read them: each room becomes an area of the city or town it is in (an
+ * area's room joins that area's city or town), or a town of the region it is in.
+ */
+export function roomFreeMarket<T extends { locations: RawPlace[] }>(market: T): T {
+  if (!market.locations.some((l) => l.kind === "room")) return market;
+  const byId = new Map(market.locations.map((l) => [l.id, l]));
+  const host = (l: RawPlace) => {
+    const seen = new Set<string>();
+    let at: RawPlace | undefined = l;
+    while (at && at.kind === "room" && !seen.has(at.id)) {
+      seen.add(at.id);
+      at = at.parentId ? byId.get(at.parentId) : undefined;
+    }
+    return at && at.kind !== "room" ? at : undefined;
+  };
+  return {
+    ...market,
+    locations: market.locations.map((l) => {
+      if (l.kind !== "room") return l;
+      const h = host(l);
+      if (!h) return { ...l, kind: "region", parentId: null };
+      if (h.kind === "city" || h.kind === "town") return { ...l, kind: "area", parentId: h.id };
+      if (h.kind === "area") return { ...l, kind: "area", parentId: h.parentId };
+      return { ...l, kind: "town", parentId: h.id };
+    }),
+  };
+}
+const roomText = (text: string) => text.includes('"kind":"room"');
+/** Whether a table (or a stored backup body) has rooms protocols 0-38 can't read. */
+export function hasRooms(table: CloudTable): boolean {
+  if (rawPlaces(table)?.some((l) => l.kind === "room")) return true;
+  return !!table.journal?.reports?.some((r) => {
+    if (!roomText(r.snapshot ?? "")) return false;
+    try {
+      return hasRooms(JSON.parse(r.snapshot));
+    } catch {
+      return false;
+    }
+  });
+}
+/** The table as protocols 0-38 read it: rooms shown as areas or towns. */
+export function roomFreeTable(table: CloudTable): CloudTable {
+  if (!hasRooms(table)) return table;
+  const market = (table.journal as { market?: { locations: RawPlace[] } } | undefined)?.market;
+  const reports = table.journal?.reports?.map((report) => {
+    if (!roomText(report.snapshot ?? "")) return report;
+    try {
+      const parsed = JSON.parse(report.snapshot);
+      if (!hasRooms(parsed)) return report;
+      return { ...report, snapshot: JSON.stringify(roomFreeTable(parsed)) };
+    } catch {
+      return report; // Preserve existing unreadable-archive evidence for the recovery reader.
+    }
+  });
+  return {
+    ...table,
+    journal: {
+      ...table.journal!,
+      ...(market?.locations?.some((l) => l.kind === "room") ? { market: roomFreeMarket(market) } : {}),
+      ...(reports ? { reports } : {}),
+    },
+  } as CloudTable;
 }
 type RawQuest = Record<string, unknown> & { objectives?: Array<Record<string, unknown>> };
 const OLD_TEXT = QUEST_TEXT_BEFORE_38;
@@ -1511,6 +1587,8 @@ export function upgradeOldClientCommands<C extends { kind: string }>(
   return result;
 }
 export function tableForProtocol(table: CloudTable, protocol = 0): CloudTable {
+  if (protocol >= ROOMS_PROTOCOL) return table;
+  table = roomFreeTable(table);
   if (protocol >= QUEST_TEXT_PROTOCOL) return table;
   table = questTextFreeTable(table);
   if (protocol >= NPC_NOTES_PROTOCOL) return table;
@@ -1614,11 +1692,12 @@ export function tabletopResponse<T extends { table: CloudTable; draft: string }>
   value: T,
   protocol?: number,
 ): T {
-  if (protocol && protocol >= QUEST_TEXT_PROTOCOL) return withImageReferences(value);
-  // Protocols 0-37 read quests with the old text limits and no other givers; 0-36 NPCs without DM notes; 0-35 also without tags, Deceased or heir; 0-34
+  if (protocol && protocol >= ROOMS_PROTOCOL) return withImageReferences(value);
+  // Protocols 0-38 read rooms as areas or towns; 0-37 read quests with the old text limits and no other givers; 0-36 NPCs without DM notes; 0-35 also without tags, Deceased or heir; 0-34
   // also without "Track downtime hours". Copy every property descriptor: the response carries a
   // non-enumerable image map (cloud.server.ts) that a spread would drop.
-  const quests = questTextFreeTable(value.table);
+  const rooms = roomFreeTable(value.table);
+  const quests = protocol && protocol >= QUEST_TEXT_PROTOCOL ? rooms : questTextFreeTable(rooms);
   const notes = protocol && protocol >= NPC_NOTES_PROTOCOL ? quests : notesFreeTable(quests);
   const lifecycle = protocol && protocol >= NPC_LIFECYCLE_PROTOCOL ? notes : lifecycleFreeTable(notes);
   const tracked = protocol && protocol >= DOWNTIME_TRACKING_PROTOCOL ? lifecycle : trackingFreeTable(lifecycle);

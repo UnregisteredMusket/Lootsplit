@@ -220,11 +220,22 @@ function LocationEditor({
           )),
     "location configuration",
   );
+  // A room goes inside any place or room except itself and the rooms inside it.
+  const inside = (candidate: MarketLocation) => {
+    for (let at: MarketLocation | undefined = candidate, n = 0; at && n < 64; n++) {
+      if (location && at.id === location.id) return true;
+      at = at.parentId ? market.locations.find((l) => l.id === at!.parentId) : undefined;
+    }
+    return false;
+  };
   const parents = market.locations.filter((candidate) =>
-    kind === "area"
-      ? candidate.kind === "city" || candidate.kind === "town"
-      : candidate.kind === "region",
+    kind === "room"
+      ? !inside(candidate)
+      : kind === "area"
+        ? candidate.kind === "city" || candidate.kind === "town"
+        : candidate.kind === "region",
   );
+  const parentLabel = kind === "room" ? "Inside" : kind === "area" ? "City or town" : "Region";
   const used =
     !!location &&
     (market.currentLocationId === location.id ||
@@ -273,18 +284,19 @@ function LocationEditor({
           <option value="city">City</option>
           <option value="town">Town</option>
           <option value="area">Area</option>
+          <option value="room">Room (inside any place or room)</option>
         </Select>
       </label>
       {kind !== "region" ? (
         <label className="block text-sm">
-          {kind === "area" ? "City or town" : "Region"}
+          {parentLabel}
           <SearchSelect
             aria-label="Parent location"
             value={parentId}
             disabled={busy}
             onValueChange={(selectedValue) => setParentId(selectedValue)}
           >
-            <option value="">Choose a {kind === "area" ? "city or town" : "region"}</option>
+            <option value="">{kind === "room" ? "Choose the place it is inside" : `Choose a ${kind === "area" ? "city or town" : "region"}`}</option>
             {parents.map((parent) => (
               <option key={parent.id} value={parent.id}>
                 {locationLabel(market, parent.id)}

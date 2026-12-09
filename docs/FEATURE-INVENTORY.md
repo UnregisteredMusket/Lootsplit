@@ -1,3 +1,10 @@
+# Rooms — December 9, 2026 (owner: "update Lootsplitter to support rooms to ensure the index will be imported in its entirety")
+
+- Place kind `room` (`shop-locations.ts`): inside any place or another room; the chain must reach a region, city, town or area (no loops, never parentless). Places editor: Location type Room with an Inside picker (any place except itself and its rooms).
+- Tabletop protocol 39: protocols 0-38 read rooms as an area of their city or town (a room under an area joins that area's city or town) or a town of their region (`roomFreeMarket`/`roomFreeTable`, room reads, responses incl. archives, backups); their saves of a room no longer match and are refused.
+- Update from an index workbook: a move the region › city/town › area rules refuse becomes a room inside that place (the owner's 50 Jungle Saga moves now apply). Campaign export writes rooms as place references linked to their parent.
+- Tests `place-rooms.test.ts`, `index-workbook-update.test.ts`; `market-locations` audit creates a room in an area and a room in a room.
+
 # Update from an index workbook — December 9, 2026 (owner: "Review this document and add any missing information in the current jungle saga campaign on Lootsplitter")
 
 - `index-workbook-update.ts` plans additions from a filled campaign index (.xlsx sheets Places, NPCs, Shops, Quests, Index): empty place descriptions, shop keepers, quest summaries and rewards are filled; NPC DM notes/sources, shop type/notes and quest details (Where, objective, prerequisite, outcome, downtime, book page) are appended unless already present; quest giver, Comes after and Where places linked; place type/parent moves only where the region › city/town › area rules hold after each step (otherwise "Inside: …" leads the description). Never replaces written text; "None" cells ignored; planning again after applying finds nothing.

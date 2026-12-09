@@ -1,0 +1,11 @@
+{
+  "title": "Rooms: places inside any place",
+  "summary": "Besides regions, cities, towns and areas, a place can now be a room inside any place or another room, such as a tavern's attic, a cave's halls or a wreck on a reef.",
+  "items": [
+    "Choose Location type Room in Market → Manage regions, cities, towns and areas, then the place it is inside.",
+    "Rooms work like other places for maps, NPCs, shops, quests and the party's location.",
+    "Update from an index workbook now puts a place inside another as a room where the region, town and area rules would not allow it, so a filled-in index imports in full.",
+    "The Android app (1.20.0 and older) shows rooms as areas or towns and can't edit them; edit rooms on the website."
+  ],
+  "audience": "dm"
+}
