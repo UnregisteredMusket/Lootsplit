@@ -1,5 +1,6 @@
 import { AppLink } from "@/components/app-link";
 import { ResourcePacks } from "@/components/resource-packs";
+import { IndexWorkbookUpdate } from "@/components/index-workbook-update";
 import { useWorldTable } from "@/lib/quire/use-world-table";
 import { libraryRecords, libraryRecordHref } from "@/lib/quire/library-records";
 import { LibraryRecordsSection } from "@/components/library-records-section";
@@ -215,6 +216,7 @@ function LibraryHub() {
           <ReferenceControls />
         </section>
       )}
+      {dm && <IndexWorkbookUpdate />}
       {dm && <ResourcePacks />}
       <Link to="/resources" className="settings-link mt-5">
         Sources & licenses →

@@ -479,6 +479,9 @@ jobs:
       - name: dev-campaign-export
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-campaign-export 240 node scripts/campaign-export-browser-audit.mjs
+      - name: dev-index-workbook
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-index-workbook 240 node scripts/index-workbook-browser-audit.mjs
       - name: dev-encounter-delete
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-encounter-delete 180 node scripts/encounter-delete-browser-audit.mjs
