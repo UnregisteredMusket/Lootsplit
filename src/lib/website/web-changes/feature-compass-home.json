@@ -1,0 +1,15 @@
+{
+  "title": "A compass for getting round the app (optional for now)",
+  "summary": "Home and the Desk can show a compass of every screen, with a die button on other pages. It is off until you untick Classic UI mode in Settings & Management.",
+  "items": [
+    "Untick Classic UI mode at the top of Settings & Management to try it. Tick it again for the layout you know.",
+    "Tap an area on the compass to fan out its screens, or drag the die to an area and outward to a screen.",
+    "The outer ring is a dial of six shortcuts you can change, pin to, or hide. Signed in, it follows your account.",
+    "DMs get a preview card for the chosen screen under the compass. Swipe it down to leave only the compass.",
+    "Players: Actions, Skills, Spells and Features open in place on Home, which now carries the whole character sheet.",
+    "On other pages, tap the die button to go Home. Press and hold it to pick the die up and open the compass anywhere.",
+    "Quick settings at the top of Settings & Management: theme, Classic UI mode, die button side and the dial.",
+    "Everything the Desk and Home had before is still there, below the compass."
+  ],
+  "audience": "everyone"
+}

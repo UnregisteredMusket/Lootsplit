@@ -185,6 +185,29 @@ export function defaultDial(dm: boolean): string[] {
     ? ["encounters", "party", "market", "quests", "library", "maps"]
     : ["inventory", "chat", "market", "quests", "library", "maps"];
 }
+/**
+ * The compass screen a page is, for "Pin this screen to the dial". The most specific match wins
+ * (`/party?section=funds` before `/party`); sheet sections are Home itself and never match.
+ */
+export function screenAt(href: string, dm: boolean): CompassScreen | undefined {
+  const here = new URL(href, "https://lootsplit.invalid");
+  let best: CompassScreen | undefined,
+    bestScore = -1;
+  for (const screen of compassScreens(dm)) {
+    if (screen.sheet) continue;
+    const there = new URL(screen.href, "https://lootsplit.invalid");
+    if (there.pathname !== here.pathname) continue;
+    if (there.hash && there.hash !== here.hash) continue;
+    const wanted = [...there.searchParams];
+    if (!wanted.every(([k, v]) => here.searchParams.get(k) === v)) continue;
+    const score = wanted.length + (there.hash ? 1 : 0);
+    if (score > bestScore) {
+      best = screen;
+      bestScore = score;
+    }
+  }
+  return best;
+}
 /** Keep six known, distinct screens; unknown or repeated IDs fall back to the default for that slot. */
 export function normalizeDial(raw: unknown, dm: boolean): string[] {
   const known = new Set(compassScreens(dm).map((s) => s.id));

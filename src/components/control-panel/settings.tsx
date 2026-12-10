@@ -1,3 +1,4 @@
+import { CompassSettings } from "@/components/compass/settings";
 import { SoundSettings } from "@/components/sound-settings";
 import { PlayerPermissions } from "@/components/character-permissions";
 import { ReferenceControls } from "@/components/reference-controls";
@@ -295,6 +296,7 @@ export function ManagementPanel({
             ? "Campaign controls & personal preferences"
             : "Your character & personal preferences"}
         </p>
+        <CompassSettings dm={dm} onNavigate={() => onOpenChange(false)} />
         {groups.map((g) => {
           return (
             <section className="management-group" key={g.name}>

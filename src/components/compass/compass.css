@@ -1,0 +1,104 @@
+/* The compass Home, die button and overlay (design: claude/compass-home-design.md). Colours are
+   the app's theme tokens, so both built-in themes and custom colours carry through. */
+.compass-section { margin: 0.25rem 0 1rem; }
+.compass-wrap { position: relative; }
+.compass {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  overflow: visible;
+  color: var(--color-fg);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+@media (max-width: 650px) {
+  /* On a phone the compass runs slightly past the page padding so labels clear a thumb. */
+  .compass { max-width: none; width: calc(100% + 20px); margin-left: -10px; }
+}
+.compass-ink { stroke: var(--color-fg); fill: none; }
+.compass-ring { fill: var(--color-bg); }
+.compass-well { fill: color-mix(in srgb, var(--color-subtle) 60%, var(--color-bg)); }
+.compass-wedge { fill: var(--color-elevated); stroke: var(--color-fg); stroke-width: 1.3; cursor: pointer; transition: fill 0.12s; }
+.compass-area.is-alt .compass-wedge { fill: color-mix(in srgb, var(--color-elevated) 72%, var(--color-subtle)); }
+.compass-area text, .compass-screen text { fill: var(--color-fg); }
+.compass-glyph { fill: none; stroke: var(--color-fg); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.compass-area.is-active .compass-wedge, .compass-screen.is-active .compass-wedge { fill: var(--color-accent); stroke-width: 2.4; }
+.compass-area.is-active text, .compass-screen.is-active text { fill: var(--color-bg); }
+.compass-area.is-active .compass-glyph { stroke: var(--color-bg); }
+/* The thing under a dragged die is red (owner, 2026-12-09). */
+.compass-area.is-hover .compass-wedge, .compass-screen.is-hover .compass-wedge { fill: var(--color-danger); stroke-width: 2.6; }
+.compass-area.is-hover text, .compass-screen.is-hover text { fill: white; }
+.compass-area.is-hover .compass-glyph { stroke: white; }
+@media (hover: hover) {
+  .compass-area:hover .compass-wedge, .compass-screen:hover .compass-wedge { stroke: var(--color-danger); stroke-width: 2.6; }
+}
+.compass-area:focus, .compass-screen:focus, .compass-die:focus, .compass-dialhit:focus { outline: none; }
+.compass-area:focus-visible .compass-wedge, .compass-screen:focus-visible .compass-wedge { stroke: var(--color-lead); stroke-width: 3.4; }
+.compass-die:focus-visible circle { stroke: var(--color-lead); stroke-width: 3; }
+.compass-dialhit:focus-visible { stroke: color-mix(in srgb, var(--color-lead) 35%, transparent); }
+.compass-screen .compass-wedge { stroke-width: 1.1; }
+.compass-die { touch-action: none; cursor: grab; }
+.compass-dial { transform-box: view-box; transform-origin: 200px 200px; transition: transform 0.28s ease-out, opacity 0.15s; pointer-events: none; }
+.compass-dial text { fill: var(--color-muted); }
+.compass-tick { stroke: color-mix(in srgb, var(--color-fg) 30%, transparent); stroke-width: 1; }
+.compass-dialhit { touch-action: none; cursor: grab; }
+.compass-pointer { fill: var(--color-danger); stroke: var(--color-elevated); stroke-width: 1.5; }
+.compass-trail { stroke: color-mix(in srgb, var(--color-fg) 35%, transparent); stroke-width: 2; stroke-dasharray: 4 5; }
+.compass-callout rect { fill: var(--color-fg); }
+.compass-callout text { fill: var(--color-bg); }
+.compass-dietype { fill: var(--color-muted); }
+.compass-hint { margin-top: 0.35rem; text-align: center; font-size: 0.78rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-muted); }
+@media (prefers-reduced-motion: reduce) {
+  .compass-dial, .compass-wedge { transition: none; }
+}
+
+.compass-dice { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; margin-top: 0.6rem; }
+.compass-dice button { min-width: 44px; min-height: 36px; padding: 0 0.5rem; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-elevated); font-size: 0.85rem; font-weight: 600; }
+.compass-dice button[aria-pressed="true"] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-bg); }
+
+.compass-sheet { margin-top: 1.5rem; }
+
+/* The DM's preview tab. */
+.compass-preview { margin: 0.9rem auto 0; max-width: 520px; border: 1px solid var(--color-border); border-radius: 0.9rem; background: var(--color-elevated); overflow: hidden; }
+.compass-preview-handle { position: relative; display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 52px; padding: 0.7rem 0.9rem 0.45rem; text-align: left; touch-action: none; }
+.compass-preview-grip { position: absolute; top: 6px; left: 50%; width: 42px; height: 4px; margin-left: -21px; border-radius: 2px; background: color-mix(in srgb, var(--color-fg) 30%, transparent); }
+.compass-preview-name { display: grid; flex: 1; min-width: 0; }
+.compass-preview-name strong { font-family: var(--font-display); font-variant: small-caps; font-size: 1.35rem; line-height: 1.15; }
+.compass-preview-body { padding: 0 0.9rem 0.9rem; }
+.compass-preview-body p { margin-bottom: 0.6rem; font-size: 0.95rem; }
+.compass-preview-actions { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.compass-preview-actions .settings-link { width: auto; }
+.compass-preview-open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border-radius: 0.6rem; background: var(--color-accent); color: var(--color-bg); font-weight: 600; }
+
+/* The die button on every page but Home. */
+.die-button-wrap { position: fixed; z-index: 20; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; }
+.die-button-wrap[data-side="left"] { left: calc(16px + env(safe-area-inset-left)); transform: none; }
+.die-button-wrap[data-side="right"] { left: auto; right: calc(16px + env(safe-area-inset-right)); transform: none; flex-direction: row-reverse; }
+.die-button-wrap[data-open] { visibility: hidden; }
+.die-button { display: grid; place-items: center; width: 66px; height: 66px; padding: 0; border-radius: 50%; border: 2px solid var(--color-fg); background: var(--color-elevated); box-shadow: 0 6px 18px rgb(0 0 0 / 0.45); touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.die-button-compass { display: inline-flex; align-items: center; gap: 0.35rem; min-height: 40px; padding: 0 0.8rem; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-elevated); font-size: 0.85rem; box-shadow: 0 4px 12px rgb(0 0 0 / 0.33); }
+.die-button:focus-visible, .die-button-compass:focus-visible { outline: 3px solid var(--color-lead); outline-offset: 2px; }
+.die-fly { position: fixed; z-index: 70; transform: translate(-50%, -50%); pointer-events: none; filter: drop-shadow(0 12px 10px rgb(0 0 0 / 0.6)); }
+.compass-overlay { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgb(26 18 10 / 0.85); }
+.compass-overlay-slot { width: min(98vw, 460px, 82dvh); text-align: center; }
+.compass-overlay .compass { width: 100%; max-width: none; margin: 0; }
+.compass-overlay .compass-hint { color: rgb(243 230 200); }
+.compass-overlay-close { margin-top: 0.6rem; min-height: 44px; padding: 0 1.2rem; border-radius: 999px; border: 1px solid rgb(243 230 200); color: rgb(243 230 200); }
+/* Screens with their own bottom bar keep it clear of the die button. */
+.loot-shell:has(.die-button-wrap) main { padding-bottom: 6.5rem; }
+
+.compass-settings { display: grid; gap: 0.6rem; margin-bottom: 1rem; padding: 0.8rem; border: 1px solid var(--color-border); border-radius: 0.8rem; }
+.compass-settings > label:not(.flex) { display: grid; gap: 0.3rem; font-size: 0.9rem; }
+.compass-settings select { width: 100%; min-width: 0; min-height: 44px; background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 6px; padding: 0.4rem; }
+.compass-dial-edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
+.compass-dial-edit legend { margin-bottom: 0.3rem; font-size: 0.9rem; }
+/* Phone landscape: without the tab rail the page takes the full width again. */
+@media (orientation: landscape) and (max-height: 500px) and (max-width: 1023.98px) {
+  .loot-shell:not(.maps-shell):not(:has(nav.loot-tabbar)) .app-column { padding-left: env(safe-area-inset-left); }
+  .die-button { width: 54px; height: 54px; }
+}
+html.compass-open { overflow: hidden; }
+.compass-overlay-pin { display: block; margin: 0.5rem auto 0; min-height: 40px; padding: 0 1rem; color: rgb(243 230 200); text-decoration: underline; }
+.compass-overlay-pin:disabled { text-decoration: none; opacity: 0.8; }
