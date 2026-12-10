@@ -1,10 +1,10 @@
 [
   {
-    "version": "1.21.0",
+    "version": "1.21.1",
     "date": "2026-12-10",
     "summary": "The compass arrives: Home and the Desk open on a compass of every screen, with a die button on other pages. The app also catches up with a week of website work: quests, rooms, generators, Library connections and campaign export.",
     "features": [
-      "Compass: tap an area to fan out its screens, or drag the die to an area and outward to a screen. A dial of six shortcuts follows your account.",
+      "Compass: tap an area to fan out its screens and tap one to open it, or drag the die to an area and outward to a screen. A dial of six shortcuts follows your account.",
       "Die button on every other page: tap for Home, or press and hold to pick the die up and open the compass where you let go. Android Back closes it.",
       "Classic UI mode, at the top of Settings & Management, brings the bottom tab bar back.",
       "Quests tab, with import from a spreadsheet, quest types, arcs and a connections map.",
