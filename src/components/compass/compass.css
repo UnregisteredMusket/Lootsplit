@@ -102,3 +102,5 @@
 html.compass-open { overflow: hidden; }
 .compass-overlay-pin { display: block; margin: 0.5rem auto 0; min-height: 40px; padding: 0 1rem; color: rgb(243 230 200); text-decoration: underline; }
 .compass-overlay-pin:disabled { text-decoration: none; opacity: 0.8; }
+/* The encounter turn bar sits above the die button rather than under it. */
+.loot-shell:has(.die-button-wrap) .encounter-turn-bar { bottom: calc(88px + env(safe-area-inset-bottom)); }

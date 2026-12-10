@@ -1,0 +1,12 @@
+{
+  "title": "The compass is now how Home and the Desk open",
+  "summary": "Home and the Desk open on a compass of every screen, and a die button replaces the bottom tab bar on phones. Classic UI mode in Settings & Management brings the earlier layout back.",
+  "items": [
+    "Tap an area to fan out its screens, or drag the die to an area and outward to a screen.",
+    "On other pages, tap the die button for Home, or press and hold it to open the compass where you let go.",
+    "Prefer the tab bar? Tick Classic UI mode at the top of Settings & Management. It is remembered on that device.",
+    "Everything Home and the Desk had before is still there, below the compass.",
+    "During an encounter the turn bar sits above the die button."
+  ],
+  "audience": "everyone"
+}

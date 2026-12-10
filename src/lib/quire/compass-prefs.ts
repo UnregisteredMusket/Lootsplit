@@ -3,8 +3,9 @@ import { isCompassDie, type CompassDie } from "./die-mesh.ts";
 /** The compass's device settings (kept inside the app's prefs; see prefs.tsx). */
 export type CompassPrefs = {
   /**
-   * The compass Home and die button (design: claude/compass-home-design.md). Per person, on this
-   * device. Off is "Classic UI mode": the Desk or Home as before, with the bottom tab bar.
+   * The compass Home and die button (design: claude/compass-home-design.md). The default for
+   * everyone (owner, 2026-12-09). Per person, on this device. Off is "Classic UI mode": the Desk
+   * or Home as before, with the bottom tab bar.
    */
   compassHome: boolean;
   /** The six-shortcut dial round the compass. */
@@ -15,7 +16,7 @@ export type CompassPrefs = {
   compassDie: CompassDie;
 };
 export const DEFAULT_COMPASS_PREFS: CompassPrefs = {
-  compassHome: false,
+  compassHome: true,
   compassDial: true,
   compassSide: "center",
   compassDie: 20,

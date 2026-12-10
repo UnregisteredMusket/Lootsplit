@@ -58,12 +58,13 @@ test("the dice list", () => {
   assert.ok(isCompassDie(12) && !isCompassDie(7) && !isCompassDie("20"));
 });
 
-test("compass settings: off until chosen, and bad saved values fall back", async () => {
+test("compass settings: on unless Classic UI mode was chosen, and bad saved values fall back", async () => {
   const { compassPrefsFrom: normalizePrefs, DEFAULT_COMPASS_PREFS } = await import("./compass-prefs.ts");
-  assert.equal(DEFAULT_COMPASS_PREFS.compassHome, false);
+  assert.equal(DEFAULT_COMPASS_PREFS.compassHome, true);
+  assert.equal(normalizePrefs({ compassHome: false }).compassHome, false, "Classic UI mode is kept");
   assert.deepEqual(normalizePrefs(null), DEFAULT_COMPASS_PREFS);
   const kept = normalizePrefs({ compassHome: true, compassDial: false, compassSide: "left", compassDie: 12 });
   assert.deepEqual([kept.compassHome, kept.compassDial, kept.compassSide, kept.compassDie], [true, false, "left", 12]);
   const bad = normalizePrefs({ compassHome: "yes", compassSide: "top", compassDie: 7 });
-  assert.deepEqual([bad.compassHome, bad.compassDial, bad.compassSide, bad.compassDie], [false, true, "center", 20]);
+  assert.deepEqual([bad.compassHome, bad.compassDial, bad.compassSide, bad.compassDie], [true, true, "center", 20]);
 });

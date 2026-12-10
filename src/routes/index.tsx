@@ -30,7 +30,10 @@ function Home() {
   useEffect(()=>{const feature=({journal:"journal",review:seat.role === "dm" ? "review" : "bank","review-inbox":seat.role === "dm" ? "review" : "bank","campaign-finance":"downtime","campaign-operations":"properties"} as Record<string,string>)[hash];if(feature)void navigate({to:"/features/$feature",params:{feature},search:{from:"/?view=overview",code:undefined},replace:true});},[hash,navigate,seat.role]);
   // The compass Home (claude/compass-home-design.md); off is Classic UI mode, a device setting.
   const { prefs, ready } = usePrefs();
-  const compass = ready && prefs.compassHome;
+  const compass = prefs.compassHome;
+  // This device's choice between the compass and Classic UI mode is read first, so the other
+  // layout never flashes.
+  if (!ready) return <Shell><p className="mt-6 text-muted" role="status">Loading…</p></Shell>;
   if (seat.role === "player" && view !== "overview") {
     return (
       <Shell>
