@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.21.0",
+    "date": "2026-12-10",
+    "summary": "The compass arrives: Home and the Desk open on a compass of every screen, with a die button on other pages. The app also catches up with a week of website work: quests, rooms, generators, Library connections and campaign export.",
+    "features": [
+      "Compass: tap an area to fan out its screens, or drag the die to an area and outward to a screen. A dial of six shortcuts follows your account.",
+      "Die button on every other page: tap for Home, or press and hold to pick the die up and open the compass where you let go. Android Back closes it.",
+      "Classic UI mode, at the top of Settings & Management, brings the bottom tab bar back.",
+      "Quests tab, with import from a spreadsheet, quest types, arcs and a connections map.",
+      "Rooms inside places, pins files for maps, and Update from an index workbook.",
+      "Generators without AI for NPCs, quests, shops, dungeons and caves, plus Prepare a session in the Journal.",
+      "Library connections view, map place summaries, and Export this campaign as resource packs."
+    ],
+    "improvements": [
+      "Map zoom and pan stay smooth after the first gesture, and crowded places show their people and shops from 200% zoom.",
+      "A redesigned map menu, one Library search, and one Location filter in the Market.",
+      "NPCs can be marked deceased, given heirs and tags, and deleted with a warning; encounters can go back to draft.",
+      "Downtime hours are tracked only for the party and the NPCs the DM ticks."
+    ],
+    "fixes": [
+      "Update from an index workbook no longer stops after 29 place descriptions.",
+      "Journal entries can be deleted by the DM or their author.",
+      "The app no longer asks to update for rooms, quest text, NPC notes or downtime tracking."
+    ]
+  },
+  {
     "version": "1.20.0",
     "date": "2026-12-04",
     "summary": "Brings the app up to date with the website: settlement sizes and sale limits, shop lists, price checks on every trade, and the November privacy and safety fixes.",
