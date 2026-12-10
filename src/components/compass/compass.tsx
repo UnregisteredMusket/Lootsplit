@@ -55,15 +55,8 @@ export type CompassProps = {
   /** The dial slot at the pointer. */
   slot?: number;
   onSlot?: (slot: number) => void;
-  /** A screen was chosen for good: dragged to, or tapped (unless `onPreview` takes taps). */
+  /** A screen was chosen: tapped, or the die was dragged to it. */
   onOpen: (screen: CompassScreen) => void;
-  /** Given, a tap on an outer-ring screen or a dial name previews it instead of opening it. */
-  onPreview?: (screen: CompassScreen) => void;
-  /** The area whose screens are fanned out, when the owner of this compass keeps track of it. */
-  pointed?: number;
-  onPointed?: (area: number) => void;
-  /** The screen marked as chosen on the outer ring. */
-  chosen?: string;
   onDieTap: () => void;
   dieLabel: string;
   hint?: string;
@@ -75,15 +68,10 @@ export type CompassProps = {
  * and then outward to one of its screens.
  */
 export function Compass(props: CompassProps) {
-  const { areas, dial, die, onOpen, onPreview } = props;
+  const { areas, dial, die, onOpen } = props;
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const svg = useRef<SVGSVGElement>(null);
-  const [own, setOwn] = useState(-1);
-  const pointed = props.pointed ?? own;
-  const setPointed = (i: number) => {
-    setOwn(i);
-    props.onPointed?.(i);
-  };
+  const [pointed, setPointed] = useState(-1);
   const [drag, setDrag] = useState<{ x: number; y: number; target: DragTarget } | null>(null);
   const dragState = useRef<{ id: number; sx: number; sy: number; moved: boolean; held: number | undefined } | null>(null);
   const [turning, setTurning] = useState<number | null>(null);
@@ -91,10 +79,21 @@ export function Compass(props: CompassProps) {
   const slot = props.slot ?? 0;
   const count = areas.length;
   const step = 360 / count;
+  // Touch: the die and the dial are dragged, so a finger that starts on them must not scroll the
+  // page (the browser would take the gesture and cancel the drag). React's touch listeners are
+  // passive, and touch-action is not honoured on every SVG element, so this is a native listener.
+  const dieRef = useRef<SVGGElement>(null);
+  const dialRef = useRef<SVGCircleElement>(null);
+  useEffect(() => {
+    const still = (e: TouchEvent) => e.preventDefault();
+    const nodes = [dieRef.current, dialRef.current].filter((n): n is SVGGElement | SVGCircleElement => !!n);
+    nodes.forEach((n) => n.addEventListener("touchstart", still as EventListener, { passive: false }));
+    return () => nodes.forEach((n) => n.removeEventListener("touchstart", still as EventListener));
+  });
   // A pointed-at area that no longer exists (the seat changed) is forgotten.
   useEffect(() => {
-    if (own >= count) setOwn(-1);
-  }, [own, count]);
+    if (pointed >= count) setPointed(-1);
+  }, [pointed, count]);
 
   const local = (e: { clientX: number; clientY: number }) => {
     const el = svg.current;
@@ -113,11 +112,7 @@ export function Compass(props: CompassProps) {
 
   function tapArea(i: number) {
     const area = areas[i];
-    if (area.screens.length === 1) {
-      (onPreview ?? onOpen)(area.screens[0]);
-      if (onPreview) setPointed(pointed === i ? -1 : i);
-      return;
-    }
+    if (area.screens.length === 1) return onOpen(area.screens[0]);
     setPointed(pointed === i ? -1 : i);
   }
   function areaKey(e: KeyboardEvent<SVGGElement>, i: number) {
@@ -178,8 +173,7 @@ export function Compass(props: CompassProps) {
   const rotation = turning ?? dialRotation(slot);
   const pickSlot = (k: number) => {
     props.onSlot?.(k);
-    if (dial && !onPreview) onOpen(dial[k]);
-    else if (dial) onPreview?.(dial[k]);
+    if (dial) onOpen(dial[k]);
   };
   function dialDown(e: ReactPointerEvent<SVGCircleElement>) {
     if (turnState.current) return;
@@ -208,9 +202,7 @@ export function Compass(props: CompassProps) {
     if (cancelled || !dial) return;
     if (t.moved && end !== null) {
       // Turning only changes which shortcut is at the pointer; a tap is what opens one.
-      const k = dialSlot(end);
-      props.onSlot?.(k);
-      onPreview?.(dial[k]);
+      props.onSlot?.(dialSlot(end));
       return;
     }
     const at = local(e);
@@ -221,9 +213,7 @@ export function Compass(props: CompassProps) {
     const move = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
     if (move) {
       e.preventDefault();
-      const k = (slot + move + DIAL_SLOTS) % DIAL_SLOTS;
-      props.onSlot?.(k);
-      onPreview?.(dial[k]);
+      props.onSlot?.((slot + move + DIAL_SLOTS) % DIAL_SLOTS);
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       onOpen(dial[slot]);
@@ -268,6 +258,7 @@ export function Compass(props: CompassProps) {
               <>
                 <circle
                   className="compass-dialhit"
+                  ref={dialRef}
                   cx={C}
                   cy={C}
                   r={163}
@@ -331,22 +322,20 @@ export function Compass(props: CompassProps) {
             const from = centre - FAN_STEP / 2,
               to = centre + FAN_STEP / 2;
             const hover = drag?.target?.area === fanArea && drag.target.screen === k;
-            const active = !drag && props.chosen === screen.id;
             const r = (COMPASS.outerFrom + COMPASS.outerTo) / 2;
             return (
               <g
                 key={screen.id}
-                className={`compass-screen${hover ? " is-hover" : ""}${active ? " is-active" : ""}`}
+                className={`compass-screen${hover ? " is-hover" : ""}`}
                 data-screen={screen.id}
                 role="button"
                 tabIndex={0}
-                aria-label={onPreview ? `Preview ${screen.title}` : `Open ${screen.title}`}
-                aria-pressed={onPreview ? active : undefined}
-                onClick={() => (onPreview ?? onOpen)(screen)}
+                aria-label={`Open ${screen.title}`}
+                onClick={() => onOpen(screen)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    (onPreview ?? onOpen)(screen);
+                    onOpen(screen);
                   } else if (e.key === "Escape") {
                     setPointed(-1);
                     svg.current?.querySelector<SVGGElement>(`[data-area="${fanArea}"]`)?.focus();
@@ -369,6 +358,7 @@ export function Compass(props: CompassProps) {
         {drag && (drag.x || drag.y) ? <line className="compass-trail" x1={C} y1={C} x2={C + drag.x} y2={C + drag.y} pointerEvents="none" /> : null}
         <g
           className="compass-die"
+          ref={dieRef}
           transform={`translate(${C + dieAt.x} ${C + dieAt.y})`}
           tabIndex={0}
           role="button"

@@ -95,34 +95,52 @@ export function DieButton() {
     };
     frame.current = requestAnimationFrame(step);
   }
+  // The press is followed on the window, not through pointer capture on the button: the button
+  // is hidden while the die is carried, and a browser may drop capture from a hidden element.
+  // A press the browser cancels after the die was picked up still lands the die.
   function down(e: ReactPointerEvent<HTMLButtonElement>) {
     if (hold.current || (e.pointerType === "mouse" && e.button !== 0)) return;
     const button = e.currentTarget;
     const state = { id: e.pointerId, timer: undefined as ReturnType<typeof setTimeout> | undefined, carried: false, x: e.clientX, y: e.clientY };
     hold.current = state;
-    button.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== state.id) return;
+      state.x = ev.clientX;
+      state.y = ev.clientY;
+      if (state.carried) setFly({ x: ev.clientX, y: ev.clientY, q: quatMul(quatAxis([0.5, 0.8, 0.3], (ev.clientX + ev.clientY) / 60), rest) });
+    };
+    const end = (ev: PointerEvent) => {
+      if (ev.pointerId !== state.id) return;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", end);
+      window.removeEventListener("pointercancel", end);
+      hold.current = null;
+      clearTimeout(state.timer);
+      if (state.carried) return land(state.x, state.y, button);
+      if (ev.type === "pointercancel") return;
+      // A plain tap: only when the finger is still on the button.
+      const box = button.getBoundingClientRect();
+      if (ev.clientX >= box.left - 8 && ev.clientX <= box.right + 8 && ev.clientY >= box.top - 8 && ev.clientY <= box.bottom + 8) go("/?view=home");
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end);
+    window.addEventListener("pointercancel", end);
     state.timer = setTimeout(() => {
       state.carried = true;
       hapticTick();
       setFly({ x: state.x, y: state.y, q: rest });
     }, HOLD_MS);
   }
-  function move(e: ReactPointerEvent<HTMLButtonElement>) {
-    const state = hold.current;
-    if (!state || state.id !== e.pointerId) return;
-    state.x = e.clientX;
-    state.y = e.clientY;
-    if (state.carried) setFly({ x: e.clientX, y: e.clientY, q: quatMul(quatAxis([0.5, 0.8, 0.3], (e.clientX + e.clientY) / 60), rest) });
-  }
-  function up(e: ReactPointerEvent<HTMLButtonElement>, cancelled = false) {
-    const state = hold.current;
-    if (!state || state.id !== e.pointerId) return;
-    hold.current = null;
-    clearTimeout(state.timer);
-    if (cancelled) return setFly(null);
-    if (state.carried) land(state.x, state.y, e.currentTarget);
-    else go("/?view=home");
-  }
+  // Touch: a finger held on the button must not scroll the page, select text or open the
+  // browser's long-press menu, any of which would take the press away.
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const node = buttonRef.current;
+    if (!node) return;
+    const still = (ev: TouchEvent) => ev.preventDefault();
+    node.addEventListener("touchstart", still, { passive: false });
+    return () => node.removeEventListener("touchstart", still);
+  }, []);
 
   return (
     <>
@@ -131,10 +149,8 @@ export function DieButton() {
           type="button"
           className="die-button"
           aria-label={`Home (d${die}). Press and hold to pick up the die and open the compass`}
+          ref={buttonRef}
           onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={(e) => up(e)}
-          onPointerCancel={(e) => up(e, true)}
           onContextMenu={(e) => e.preventDefault()}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {

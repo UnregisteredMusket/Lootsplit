@@ -1,7 +1,7 @@
 // The compass Home, die button and overlay (claude/compass-home-design.md) in a disposable device
 // campaign seeded with the synthetic "Wayfarers" fixture, as the DM and as a player, at 1280 and
-// 390 px. Covers: areas fan out their screens; the DM's preview tab and Pin to dial; dragging the
-// die to a screen; the die button (tap = Home, hold = pick up, Compass = overlay); the dial;
+// 390 px. Covers: areas fan out their screens and a tap opens one; dragging the die to a screen
+// with a mouse and with touch events; the die button (tap = Home, hold = pick up, Compass = overlay); the dial;
 // sheet sections opening in place for a player; players are offered no DM-only screen; and
 // Classic UI mode bringing the tab bar back. Never targets a real campaign.
 import { chromium } from "playwright";
@@ -54,6 +54,12 @@ async function dragDie(page, compass, areaAngle, screenAngle) {
     await page.mouse.move(end.x, end.y, { steps: 6 });
     await page.waitForTimeout(60);
   }
+}
+/** Back on Home: the compass is there and the Desk has finished loading under it. */
+async function home(page, compass) {
+  await expect(compass).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(300);
 }
 async function open(context, role) {
   const page = await context.newPage();
@@ -135,38 +141,25 @@ try {
       await expect(compass.locator(".compass-area")).toHaveCount(9);
       // Everything the Desk had is still below the compass.
       await expect(page.getByRole("heading", { name: "Desk", level: 1 })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Campaign tools" })).toHaveCount(1);
+      // The Desk's own menus are left out: the compass reaches every screen. Its information stays.
+      await expect(page.getByRole("heading", { name: "Campaign tools" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Multiplayer settings", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("heading", { name: "Information" })).toHaveCount(1);
+      await expect(page.locator(".compass-preview")).toHaveCount(0);
       await noOverflow(page, `${label} DM desk`);
 
-      // The preview tab starts on the dial's first shortcut.
-      const preview = page.locator(".compass-preview");
-      await expect(preview.locator("strong")).toHaveText("Encounters");
-      // Tapping an area fans out its screens and previews the first.
+      // Tapping an area fans out its screens; tapping a screen opens it.
       await compass.locator('[data-area-id="treasury"]').click();
       await expect(compass.locator(".compass-screen")).toHaveCount(5);
-      await expect(preview.locator("strong")).toHaveText("Funds & awards");
-      await compass.locator('[data-screen="bank"]').click();
-      await expect(preview.locator("strong")).toHaveText("Bank");
-      await expect(preview.getByRole("link", { name: /^Open Bank/ })).toHaveAttribute("href", /\/features\/bank/);
-      await expect(page).toHaveURL(/\/(\?view=home)?$/); // a tap previews; it does not navigate
-      // Minimise and restore the preview.
-      await preview.locator(".compass-preview-handle").click();
-      await expect(preview.locator(".compass-preview-body")).toHaveCount(0);
-      await preview.locator(".compass-preview-handle").click();
-      await expect(preview.locator(".compass-preview-body")).toBeVisible();
-      // Pin to dial: Bank takes the first slot, and the choice is kept.
-      await preview.getByRole("button", { name: /Pin to dial/ }).click();
-      await expect(preview.getByRole("button", { name: /On your dial/ })).toBeDisabled();
-      assert.equal(
-        await page.evaluate(() => JSON.parse(localStorage.getItem("lootsplit.compass-dial.v1.dm"))[0]),
-        "bank",
-        `${label}: the pinned screen leads the dial`,
-      );
-      // Tapping the area again closes the fan and the preview returns to the dial.
+      await page.screenshot({ path: `${out}/dm-desk-${view.width}.png` });
+      // Tapping the open area again closes its fan.
       await compass.locator('[data-area-id="treasury"]').click();
       await expect(compass.locator(".compass-screen")).toHaveCount(0);
-      await expect(preview.locator("strong")).toHaveText("Bank");
-      await page.screenshot({ path: `${out}/dm-desk-${view.width}.png` });
+      await compass.locator('[data-area-id="treasury"]').click();
+      await compass.locator('[data-screen="bank"]').click();
+      await expect(page).toHaveURL(/\/features\/bank/);
+      await page.locator(".die-button").click();
+      await home(page, compass);
 
       // Keyboard: an area opens with Enter, its screens are reachable, Escape closes the fan.
       await compass.locator('[data-area-id="story"]').focus();
@@ -183,6 +176,52 @@ try {
       await expect(compass.locator('[data-screen="quests"]')).toHaveClass(/is-hover/);
       await page.mouse.up();
       await expect(page).toHaveURL(/\/features\/quests/);
+      // The same drag with a finger (touch events, as on a phone): the page must not take the
+      // gesture as a scroll, and letting go on the screen opens it.
+      if (phone) {
+        await page.locator(".die-button").click();
+        await home(page, compass);
+        await compass.scrollIntoViewIfNeeded();
+        const cdp = await context.newCDPSession(page);
+        const touch = (type, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: at.x, y: at.y, id: 1 }] : [] });
+        const angle = -90 + 6 * 40;
+        const scrolled = await page.evaluate(() => scrollY);
+        await touch("touchStart", await at(compass, 200, 200));
+        for (let r = 10; r <= 160; r += 10) {
+          await touch("touchMove", await at(compass, ...polar(r, angle)));
+          await page.waitForTimeout(20);
+        }
+        await touch("touchMove", await at(compass, ...polar(160, angle + 15)));
+        await page.waitForTimeout(60);
+        await expect(compass.locator(".compass-callout text")).toHaveText("Journal");
+        assert.equal(await page.evaluate(() => scrollY), scrolled, `${label}: dragging the die does not scroll the page`);
+        await touch("touchEnd");
+        await expect(page).toHaveURL(/\/features\/journal/);
+        // Press and hold the die button with a finger, carry it, let go: the compass opens.
+        const button = await page.locator(".die-button").boundingBox();
+        const centre = { x: button.x + button.width / 2, y: button.y + button.height / 2 };
+        await touch("touchStart", centre);
+        await page.waitForTimeout(450);
+        await expect(page.locator(".die-fly")).toHaveCount(1);
+        for (let k = 1; k <= 6; k++) {
+          await touch("touchMove", { x: centre.x, y: centre.y - k * 50 });
+          await page.waitForTimeout(20);
+        }
+        await touch("touchEnd");
+        const touched = page.getByRole("dialog", { name: "Compass" });
+        await expect(touched).toBeVisible();
+        await expect(page).toHaveURL(/\/features\/journal/);
+        // A finger tap on a screen in the overlay opens it.
+        await touched.locator('[data-area-id="story"]').tap();
+        await touched.locator('[data-screen="quests"]').tap();
+        await expect(page).toHaveURL(/\/features\/quests/);
+        // And a finger tap on the die button goes Home.
+        await page.locator(".die-button").tap();
+        await home(page, compass);
+        await compass.locator('[data-area-id="story"]').tap();
+        await compass.locator('[data-screen="quests"]').tap();
+        await expect(page).toHaveURL(/\/features\/quests/);
+      }
 
       // On a page: the die button instead of the tab bar.
       const die = page.locator(".die-button");
@@ -284,7 +323,8 @@ try {
       await expect(page.locator(".compass-preview")).toHaveCount(0); // previews are the DM's
       await expect(page.locator("nav.loot-tabbar")).toHaveCount(0);
       await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-      await expect(page.getByRole("heading", { name: "Your services" })).toHaveCount(1);
+      await expect(page.getByRole("heading", { name: "Your services" })).toHaveCount(0); // the compass has them
+      await expect(page.getByRole("heading", { name: "Your character" }).or(page.getByText("Your character", { exact: true })).first()).toBeVisible();
       await noOverflow(page, `${label} player home`);
       // No area offers a DM-only screen.
       const offered = [];

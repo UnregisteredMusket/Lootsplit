@@ -41,13 +41,18 @@ import { DeskPinned } from "./pins";
 import { QuickHp } from "./quick-hp";
 type Roll = NonNullable<Purse["rolls"]>[number];
 
-export function DmDesk({ top }: { top?: ReactNode } = {}) {
+/**
+ * `compass`: the compass above already reaches every screen, so the Desk's own menus (Multiplayer
+ * settings, the Pinned row, Campaign tools) are left out (owner, 2026-12-10); its information
+ * stays. Classic UI mode keeps them.
+ */
+export function DmDesk({ top, compass = false }: { top?: ReactNode; compass?: boolean } = {}) {
   const campaigns = useSyncExternalStore(subscribeCampaigns, getCampaigns, serverCampaigns);
   const room = useSyncExternalStore(subscribeCloudTable, getCloudTable, getServerCloudTable);
-  return <DmDeskContents key={`${campaigns.activeId}:${room.joined ? room.code : "device"}`} top={top} />;
+  return <DmDeskContents key={`${campaigns.activeId}:${room.joined ? room.code : "device"}`} top={top} compass={compass} />;
 }
 
-function DmDeskContents({ top }: { top?: ReactNode }) {
+function DmDeskContents({ top, compass }: { top?: ReactNode; compass: boolean }) {
   const { ready, purses, sheets, journal, loans, ledger, holdings } = useEconomy(),
     profiles = useSheetReadouts();
   const campaigns = useSyncExternalStore(subscribeCampaigns, getCampaigns, serverCampaigns),
@@ -197,14 +202,16 @@ function DmDeskContents({ top }: { top?: ReactNode }) {
               {ready ? "DM device campaign · Saved on device" : "Opening campaign…"}
             </p>
           )}
-          <AppLink href="/share?tab=room" className="multiplayer-settings">
-            <Users size={18} />
-            Multiplayer settings
-          </AppLink>
+          {!compass && (
+            <AppLink href="/share?tab=room" className="multiplayer-settings">
+              <Users size={18} />
+              Multiplayer settings
+            </AppLink>
+          )}
         </div>
         <StorageWarningNotice />
         <DeskSetupChecklist campaign={contextKey} online={room.joined} />
-        <DeskPinned />
+        {!compass && <DeskPinned />}
         <div className="readout-grid desk-pinned-readouts">
           <AppLink
             href={
@@ -493,7 +500,7 @@ function DmDeskContents({ top }: { top?: ReactNode }) {
           },
         ]}
       />
-      <FeatureCards grouped />
+      {!compass && <FeatureCards grouped />}
       <section className="dm-campaign-details" aria-label="Detailed campaign controls">
         <HomeBoard embedded />
       </section>
