@@ -22,7 +22,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / accounts / Run npx playwright install --with-deps chromium | open | 5 | 21s → 566s | +545s | +2595.24% |
 | Development / gameplay / Start disposable development server | open | 4 | 4s → 12s | +8s | +200% |
 | Code checks and immutable builds / web-build | open | 4 | 4s → 13s | +9s | +225% |
-| Development / desktop / Start disposable development server | open | 3 | 6s → 11s | +5s | +83.33% |
+| Development / desktop / Start disposable development server | open | 4 | 6s → 14s | +8s | +133.33% |
 | Code checks and immutable builds / Run node scripts/release-artifact.mjs prepare | open | 6 | 2s → 92s | +90s | +4500% |
 | Code checks and immutable builds / mobile-build | open | 4 | 3s → 9s | +6s | +200% |
 | Development / gameplay / dev-bug-data-integrity | open | 4 | 4s → 21s | +17s | +425% |
@@ -549,7 +549,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | native / native-widget (35) / Install browser for native account controls | open | 2 | 18s → 28s | +10s | +55.56% |
 | verify / Code checks and immutable builds / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 2 | 3s → 5s | +2s | +66.67% |
 | verify / Code checks and immutable builds / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 2 | 3s → 5s | +2s | +66.67% |
-| Packaged Worker / features / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 4 | 4s → 12s | +8s | +200% |
+| Packaged Worker / features / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 5 | 4s → 16s | +12s | +300% |
 | Packaged standby / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 3 | 2s → 7s | +5s | +250% |
 | Packaged Worker / features / Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 | open | 4 | 2s → 8s | +6s | +300% |
 | verify / Packaged Worker / accounts / worker-monitor | open | 2 | 7s → 16s | +9s | +128.57% |
@@ -638,7 +638,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / economy / dev-game-analytics | open | 4 | 5s → 15s | +10s | +200% |
 | Packaged Worker / library | open | 2 | 234s → 921s | +687s | +293.59% |
 | deploy / Apply pending additive D1 migrations and read back the ledger | open | 3 | 2s → 7s | +5s | +250% |
-| Development / world / Set up job | open | 2 | 1s → 3s | +2s | +200% |
+| Development / world / Set up job | open | 3 | 1s → 4s | +3s | +300% |
 | Development / world / Run npm ci | open | 3 | 17s → 424s | +407s | +2394.12% |
 | Development / accounts / dev-library-navigation | open | 3 | 56s → 91s | +35s | +62.5% |
 | Development / accounts / dev-loot | open | 3 | 8s → 14s | +6s | +75% |
@@ -1027,6 +1027,9 @@ Open trends require investigation. Resolved trends retain their history; each ve
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-10T03:01:44Z | step: Packaged Worker / features / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | 12s → 16s | +4s | +33.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39755862051/job/119748516025) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48460235356/job/148861412993) |
+| 2026-12-10T02:29:03Z | step: Development / world / Set up job | 3s → 4s | +1s | +33.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40868941991/job/123430813982) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48456785583/job/148846856572) |
+| 2026-12-10T02:19:43Z | step: Development / desktop / Start disposable development server | 11s → 14s | +3s | +27.27% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40293651321/job/121475001669) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48455439420/job/148842249402) |
 | 2026-12-09T12:28:17Z | step: Development / world / dev-map-controls | 48s → 104s | +56s | +116.67% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40288516606/job/121457875447) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48300170623/job/148290134307) |
 | 2026-12-09T12:12:48Z | step: Development / world / dev-quest-import | 31s → 36s | +5s | +16.13% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48126376946/job/147690481921) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48295610295/job/148275684567) |
 | 2026-12-09T11:58:04Z | step: Development / world / dev-map-controls | 53s → 98s | +45s | +84.91% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40284737138/job/121445758016) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48295093124/job/148272600363) |
