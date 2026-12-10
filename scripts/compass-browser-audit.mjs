@@ -8,7 +8,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { expect } from "playwright/test";
-import { continueIntoApp, markAppVisitor, openApplication, prepareDmFixture } from "./title-screen-navigation.mjs";
+import { continueIntoApp, openApplication } from "./title-screen-navigation.mjs";
 import { buildWayfarers } from "./product-screenshot-fixture.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
@@ -108,20 +108,19 @@ try {
       assert.deepEqual(errors, [], `${label} classic: no page errors`);
       await context.close();
     }
-    // ---- A device that has never chosen gets the compass. (This context sets no preference
-    // before the shared helper would choose Classic for it, so it opens the app directly.)
+    // ---- A device that has never chosen gets the compass. The shared helpers choose Classic
+    // for audits unless this marker says to leave the layout untouched.
     {
       const context = await browser.newContext({ viewport: view, reducedMotion: "reduce", serviceWorkers: "block" });
-      await context.addInitScript(() => localStorage.setItem("quire.guide.offer.v3", "seen"));
-      const page = await context.newPage();
-      page.setDefaultTimeout(45000);
-      await markAppVisitor(context, origin);
-      await prepareDmFixture(page, origin);
-      await page.goto(origin + "/");
-      await continueIntoApp(page);
+      await context.addInitScript(() => {
+        localStorage.setItem("quire.guide.offer.v3", "seen");
+        localStorage.setItem("lootsplit.audit.untouched-layout", "1");
+      });
+      const { page, errors } = await open(context, "dm");
       await expect(page.locator(".compass-section svg.compass")).toBeVisible();
       await expect(page.locator("nav.loot-tabbar")).toHaveCount(0);
       assert.equal(await page.evaluate(() => localStorage.getItem("quire.prefs.v1")), null, `${label}: nothing chose a layout`);
+      assert.deepEqual(errors, [], `${label} default: no page errors`);
       await context.close();
     }
 

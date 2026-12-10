@@ -36,7 +36,46 @@ export async function waitForHydration(page) {
     return !!heading && Object.keys(heading).some((key) => key.startsWith("__reactFiber"));
   });
 }
+/**
+ * The workflow audits were written for the layout with the bottom tab bar, which stays supported
+ * as Classic UI mode. A browser that has not chosen gets that mode here, so those audits keep
+ * checking it; the compass layout (the default for people) has its own audit, which chooses it
+ * before opening the app (scripts/compass-browser-audit.mjs).
+ */
+const classicContexts = new WeakSet();
+export async function classicUiUnlessChosen(context) {
+  if (classicContexts.has(context)) return;
+  classicContexts.add(context);
+  await context.addInitScript(() => {
+    try {
+      // An audit of the untouched default sets this marker itself, before opening the app.
+      if (localStorage.getItem("lootsplit.audit.untouched-layout")) return;
+      const prefs = JSON.parse(localStorage.getItem("quire.prefs.v1") || "{}");
+      if (typeof prefs.compassHome === "boolean") return;
+      localStorage.setItem("quire.prefs.v1", JSON.stringify({ ...prefs, compassHome: false }));
+    } catch {
+      /* Storage is blocked on this page; nothing to choose. */
+    }
+  });
+}
 export async function continueIntoApp(page) {
+  // A context that reached the app without openApplication (a joining player's page.goto) has
+  // already loaded with no layout chosen: choose Classic for it and load once more, before the
+  // audit has done anything on the page.
+  if (!classicContexts.has(page.context())) {
+    await classicUiUnlessChosen(page.context());
+    const chosen = await page
+      .evaluate(() => {
+        try {
+          if (localStorage.getItem("lootsplit.audit.untouched-layout")) return true;
+          return typeof JSON.parse(localStorage.getItem("quire.prefs.v1") || "{}").compassHome === "boolean";
+        } catch {
+          return true;
+        }
+      })
+      .catch(() => true);
+    if (!chosen) await page.reload();
+  }
   const path = new URL(page.url()).pathname.replace(/\/$/, "") || "/";
   if (isPublicPath(path)) return waitForHydration(page);
   const title = page.getByRole("button", { name: TITLE_SCREEN });
@@ -47,28 +86,8 @@ export async function continueIntoApp(page) {
   if (await title.isVisible()) await title.click();
   await title.waitFor({ state: "detached" });
 }
-/**
- * The workflow audits were written for the layout with the bottom tab bar, which stays supported
- * as Classic UI mode. A browser that has not chosen gets that mode here, so those audits keep
- * checking it; the compass layout (the default for people) has its own audit, which chooses it
- * before opening the app (scripts/compass-browser-audit.mjs).
- */
-const classicContexts = new WeakSet();
-export async function useClassicUiUnlessChosen(context) {
-  if (classicContexts.has(context)) return;
-  classicContexts.add(context);
-  await context.addInitScript(() => {
-    try {
-      const prefs = JSON.parse(localStorage.getItem("quire.prefs.v1") || "{}");
-      if (typeof prefs.compassHome === "boolean") return;
-      localStorage.setItem("quire.prefs.v1", JSON.stringify({ ...prefs, compassHome: false }));
-    } catch {
-      /* Storage is blocked on this page; nothing to choose. */
-    }
-  });
-}
 export async function openApplication(page, ...args) {
-  await useClassicUiUnlessChosen(page.context());
+  await classicUiUnlessChosen(page.context());
   const destination = new URL(args[0]);
   if (destination.pathname === "/") await markAppVisitor(page.context(), destination.origin);
   if (!page.guestAccessAudit && ["localhost", "127.0.0.1"].includes(destination.hostname) && !isPublicPath(destination.pathname) && destination.pathname !== "/account" && !destination.searchParams.has("join") && destination.searchParams.get("as") !== "player") {
