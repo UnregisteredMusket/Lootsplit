@@ -1,0 +1,10 @@
+{
+  "title": "Smoother map panning and pinch-zoom",
+  "summary": "Maps with many pins pan and pinch-zoom smoothly again.",
+  "items": [
+    "Pins now move with the map in one step instead of being redrawn on every finger movement, so large world maps stay smooth.",
+    "People, shops and properties at their places appear just after you stop zooming, rather than popping in and out during a pinch.",
+    "A new touch always starts a fresh gesture, so a pan after a pinch no longer behaves like a zoom."
+  ],
+  "audience": "everyone"
+}

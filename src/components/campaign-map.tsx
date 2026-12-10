@@ -51,6 +51,7 @@ import { SearchSelect } from "@/components/search-select";
 import {
   Fragment,
   lazy,
+  memo,
   Suspense,
   useEffect,
   useCallback,
@@ -59,7 +60,9 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
@@ -2307,7 +2310,13 @@ function MapViewport({
   // People, shops and property drawn at their place's anchor appear once the map is zoomed in
   // (owner, 2026-12-09), so a world map with many anchored places stays readable. An open card
   // keeps its pin.
-  const zoomedIn = view.scale >= APPROXIMATE_PIN_ZOOM;
+  // The gate follows the zoom once it settles, so pins don't mount and unmount mid-pinch.
+  const [gateScale, setGateScale] = useState(view.scale);
+  useEffect(() => {
+    const settle = setTimeout(() => setGateScale(view.scale), 160);
+    return () => clearTimeout(settle);
+  }, [view.scale]);
+  const zoomedIn = gateScale >= APPROXIMATE_PIN_ZOOM;
   const shownRecord = (r: MapRecord) =>
     zoomedIn || !r.approximate || details.some((d) => d.id === r.id && d.kind === r.kind);
   const waiting = records.filter((r) => r.point && !shownRecord(r) && visible.includes(r.kind));
@@ -2327,6 +2336,60 @@ function MapViewport({
       (r) => shownRecord(r) && !(r.kind === "Combatant" && discTokens.some((t) => t.id === r.id)),
     ),
     visible,
+  );
+  // Pin taps read the latest state through a ref; the memoised pin layer keeps one stable callback.
+  const pinClick = useRef<(group: PinGroup, type: PinType, event: ReactMouseEvent) => void>(
+    () => undefined,
+  );
+  pinClick.current = (group, type, event) => {
+    // While planning a route, a pin adds a waypoint at its place.
+    if (planner.active && !moved.current && !placing && !pinging) {
+      if (!planner.calibrating) planner.addAt(group.point);
+      return;
+    }
+    if (
+      !moved.current &&
+      !pinging &&
+      !sketches.active &&
+      ["pan", "select"].includes(tools.tool)
+    ) {
+      const openPin = () => {
+        setService(undefined);
+        setCombatOpen(false);
+        setHereOpen(false);
+        const token = type.records.find(
+          (r) =>
+            r.kind === "Combatant" ||
+            (r.kind === "Ship" && map.tokens?.some((t) => t.id === r.id)),
+        );
+        if (token && onTokenSelect) {
+          setDetails([]);
+          if (event.detail === 0) tools.choose(token.id, event.shiftKey);
+        } else if (!placing) {
+          if (type.records.length === 1 && type.records[0].targetMapId)
+            selectMap(type.records[0].targetMapId, type.records[0].entry);
+          else if (
+            type.records.length === 1 &&
+            type.records[0].reference?.kind === "location" &&
+            openLocation(type.records[0].reference.id)
+          )
+            setDetails([]);
+          else if (type.records.length === 1 && type.records[0].reference) {
+            // One record with a service opens straight into its place card.
+            setDetails(type.records);
+            setService(type.records[0].reference);
+            setServiceExpanded(false);
+            setDrawerOpen(false);
+            tools.hideInspector();
+          } else setDetails(type.records);
+        }
+      };
+      if (!(service || combatOpen) || allowContextChange(openPin)) openPin();
+    }
+  };
+  const onPin = useCallback(
+    (group: PinGroup, type: PinType, event: ReactMouseEvent) => pinClick.current(group, type, event),
+    [],
   );
   const ratio = map.tabletop?.media
     ? map.tabletop.media.width / map.tabletop.media.height
@@ -3827,6 +3890,42 @@ function MapViewport({
     ) : holding ? (
       <RadialProgress x={holding.x} y={holding.y} />
     ) : null;
+  // What the pin layer draws, as plain keys: it re-renders only when one of these changes.
+  const pinKey = (group: PinGroup, type: PinType) => `${group.id}|${type.kind}`;
+  const pressedPins = new Set<string>(),
+    highlightedPins = new Set<string>(),
+    selectedPins = new Set<string>();
+  for (const group of groups)
+    for (const type of group.kinds) {
+      const key = pinKey(group, type);
+      if (
+        currentDetails.length > 0
+          ? currentDetails.length === type.records.length &&
+            type.records.every((r) => currentDetails.some((d) => d.id === r.id && d.kind === r.kind))
+          : type.records.some(
+              (r) =>
+                r.id === selectedToken &&
+                (r.kind === "Combatant" || r.kind === "Ship") &&
+                map.tokens?.some((t) => t.id === r.id),
+            )
+      )
+        pressedPins.add(key);
+      if (highlighted && type.records.some((r) => sameRecord(r.reference, highlighted)))
+        highlightedPins.add(key);
+      if (type.records.some((record) => tools.selected.includes(record.id))) selectedPins.add(key);
+    }
+  const pinSignature = [
+    w,
+    h,
+    map.id,
+    [...pressedPins].join(","),
+    [...highlightedPins].join(","),
+    [...selectedPins].join(","),
+    ...groups.map(
+      (g) =>
+        `${g.id}=${g.kinds.map((k) => `${k.kind}:${k.records.map((r) => `${r.id}/${r.label}/${r.style ?? ""}`).join(",")}`).join(";")}`,
+    ),
+  ].join("\n");
   return (
     <MapFrame title={map.name} interfaceHidden={interfaceHidden}>
       <MapWorkspaceChrome
@@ -4990,6 +5089,9 @@ function MapViewport({
               }
               const target = (e.target as HTMLElement).closest("button") ?? e.currentTarget;
               target.setPointerCapture(e.pointerId);
+              // A new touch starts a new gesture: drop fingers whose lift never reached the map
+              // (a pin that unmounted under them), or the next pan is read as a pinch.
+              if (e.isPrimary) pointers.current.clear();
               pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
               if (pointers.current.size === 1) {
                 start.current = { x: e.clientX, y: e.clientY };
@@ -5221,100 +5323,29 @@ function MapViewport({
                 if (!(service || combatOpen) || allowContextChange(openToken)) openToken();
               }}
             />
-            {groups.map((group) => (
-              <div
-                key={group.id}
-                className="map-icon-group"
-                style={{
-                  left: view.x + group.point.x * w * view.scale,
-                  top: view.y + group.point.y * h * view.scale,
-                }}
-              >
-                {group.kinds.map((type) => (
-                  <button
-                    type="button"
-                    key={type.kind}
-                    data-map-token={
-                      type.records.find((record) =>
-                        map.tokens?.some((token) => token.id === record.id),
-                      )?.id
-                    }
-                    className={`map-record-icon map-kind-${type.kind.toLowerCase().replaceAll(" ", "-")}${highlighted && type.records.some((r) => sameRecord(r.reference, highlighted)) ? " map-record-highlight" : ""}`}
-                    title={`${type.kind}: ${type.records.map((r) => r.label).join(", ")}`}
-                    aria-label={`${type.kind}: ${type.records.length} ${type.records.length === 1 ? "record" : "records"}`}
-                    aria-pressed={
-                      currentDetails.length > 0
-                        ? currentDetails.length === type.records.length &&
-                          type.records.every((r) =>
-                            currentDetails.some((d) => d.id === r.id && d.kind === r.kind),
-                          )
-                        : type.records.some(
-                            (r) =>
-                              r.id === selectedToken &&
-                              (r.kind === "Combatant" || r.kind === "Ship") &&
-                              map.tokens?.some((t) => t.id === r.id),
-                          )
-                    }
-                    onClick={(event) => {
-                      // While planning a route, a pin adds a waypoint at its place.
-                      if (planner.active && !moved.current && !placing && !pinging) {
-                        if (!planner.calibrating) planner.addAt(group.point);
-                        return;
-                      }
-                      if (
-                        !moved.current &&
-                        !pinging &&
-                        !sketches.active &&
-                        ["pan", "select"].includes(tools.tool)
-                      ) {
-                        const openPin = () => {
-                          setService(undefined);
-                          setCombatOpen(false);
-                          setHereOpen(false);
-                          const token = type.records.find(
-                            (r) =>
-                              r.kind === "Combatant" ||
-                              (r.kind === "Ship" && map.tokens?.some((t) => t.id === r.id)),
-                          );
-                          if (token && onTokenSelect) {
-                            setDetails([]);
-                            if (event.detail === 0) tools.choose(token.id, event.shiftKey);
-                          } else if (!placing) {
-                            if (type.records.length === 1 && type.records[0].targetMapId)
-                              selectMap(type.records[0].targetMapId, type.records[0].entry);
-                            else if (
-                              type.records.length === 1 &&
-                              type.records[0].reference?.kind === "location" &&
-                              openLocation(type.records[0].reference.id)
-                            )
-                              setDetails([]);
-                            else if (type.records.length === 1 && type.records[0].reference) {
-                              // One record with a service opens straight into its place card.
-                              setDetails(type.records);
-                              setService(type.records[0].reference);
-                              setServiceExpanded(false);
-                              setDrawerOpen(false);
-                              tools.hideInspector();
-                            } else setDetails(type.records);
-                          }
-                        };
-                        if (!(service || combatOpen) || allowContextChange(openPin)) openPin();
-                      }
-                    }}
-                  >
-                    <MapRecordGlyph
-                      kind={type.kind}
-                      records={type.records}
-                      map={map}
-                      selected={type.records.some((record) => tools.selected.includes(record.id))}
-                    />
-                    {type.records.length > 1 && (
-                      <span className="map-count">{type.records.length}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-            ))}
+            {/* Pins pan with one transform and only re-render when their content changes, so a
+                map with hundreds of pins stays smooth under the fingers (2026-12-09). */}
+            <div
+              className="map-pin-layer"
+              style={
+                {
+                  transform: `translate(${view.x}px, ${view.y}px)`,
+                  "--map-scale": view.scale,
+                } as CSSProperties
+              }
+            >
+              <MapPinGroups
+                groups={groups}
+                signature={pinSignature}
+                w={w}
+                h={h}
+                map={map}
+                pressed={pressedPins}
+                highlighted={highlightedPins}
+                selected={selectedPins}
+                onPin={onPin}
+              />
+            </div>
             {quests?.pins &&
               (quests.layers?.markers ?? true) &&
               quests.pins.map((p) => (
@@ -5621,6 +5652,73 @@ function MapViewport({
     </MapFrame>
   );
 }
+type PinGroup = ReturnType<typeof groupMapRecords>[number];
+type PinType = PinGroup["kinds"][number];
+/**
+ * The map's record pins. Positions come from `--map-scale` on the layer (and its translate), so
+ * panning and zooming restyle one element instead of re-rendering every pin (2026-12-09).
+ */
+const MapPinGroups = memo(
+  function MapPinGroups({
+    groups,
+    w,
+    h,
+    map,
+    pressed,
+    highlighted,
+    selected,
+    onPin,
+  }: {
+    groups: PinGroup[];
+    signature: string;
+    w: number;
+    h: number;
+    map: CampaignMap;
+    pressed: Set<string>;
+    highlighted: Set<string>;
+    selected: Set<string>;
+    onPin: (group: PinGroup, type: PinType, event: ReactMouseEvent) => void;
+  }) {
+    return groups.map((group) => (
+      <div
+        key={group.id}
+        className="map-icon-group"
+        style={{
+          left: `calc(${group.point.x * w}px * var(--map-scale))`,
+          top: `calc(${group.point.y * h}px * var(--map-scale))`,
+        }}
+      >
+        {group.kinds.map((type) => {
+          const key = `${group.id}|${type.kind}`;
+          return (
+            <button
+              type="button"
+              key={type.kind}
+              data-map-token={
+                type.records.find((record) => map.tokens?.some((token) => token.id === record.id))
+                  ?.id
+              }
+              className={`map-record-icon map-kind-${type.kind.toLowerCase().replaceAll(" ", "-")}${highlighted.has(key) ? " map-record-highlight" : ""}`}
+              title={`${type.kind}: ${type.records.map((r) => r.label).join(", ")}`}
+              aria-label={`${type.kind}: ${type.records.length} ${type.records.length === 1 ? "record" : "records"}`}
+              aria-pressed={pressed.has(key)}
+              onClick={(event) => onPin(group, type, event)}
+            >
+              <MapRecordGlyph
+                kind={type.kind}
+                records={type.records}
+                map={map}
+                selected={selected.has(key)}
+              />
+              {type.records.length > 1 && <span className="map-count">{type.records.length}</span>}
+            </button>
+          );
+        })}
+      </div>
+    ));
+  },
+  (a, b) => a.signature === b.signature && a.map === b.map && a.onPin === b.onPin,
+);
 function MapRecordGlyph({
   kind,
   records,
