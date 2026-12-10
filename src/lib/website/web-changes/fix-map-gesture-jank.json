@@ -1,5 +1,5 @@
 {
-  "title": "Smoother map panning and pinch-zoom",
+  "title": "Map pins move with the map in one layer",
   "summary": "Maps with many pins pan and pinch-zoom smoothly again.",
   "items": [
     "Pins now move with the map in one step instead of being redrawn on every finger movement, so large world maps stay smooth.",
