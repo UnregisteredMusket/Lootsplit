@@ -1,3 +1,33 @@
+# Lootsplitter 1.21.0
+
+Android version code **29**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.20.0 build (#508, `953cdc3`): tabletop protocol **34 → 39**, so the app no longer asks to update for downtime tracking, the NPC lifecycle, NPC DM notes, longer quest text or rooms.
+
+## Added
+
+- **Compass Home and Desk** (#532, #535, #536): Home (players) and the Desk (DM) open on a compass of every screen. Tap an area to fan out its screens, or drag the die to an area and outward to a screen. The outer ring is a dial of six shortcuts saved to the account. The DM gets a preview card for the chosen screen; a player's Actions, Skills, Spells and Features open in place on Home, which carries the whole sheet. On other pages a die button replaces the bottom tab bar: tap for Home, press and hold to pick the die up and open the compass where it lands. Android Back closes the compass. **Classic UI mode** (Settings & Management, at the top) brings the earlier layout back, per device.
+- **Quests** (#511–#514, #521): a Quests tab, import from a spreadsheet with objectives, rewards, places and several givers, types, arcs and a connections map; session journal import.
+- **Places and maps** (#524–#527, #530): rooms inside places, pins file import, Update from an index workbook, a redesigned map menu, people and shops at a place from 200% zoom, smoother gestures.
+- **Generators, no AI** (#518–#520): NPCs, quests, shops with campaign name lists and shop types, dungeon and cave maps, and Journal → Prepare a session.
+- **Library** (#522, #523, #528): relations between records, a Connections view, place summaries on the map, one search, and Export this campaign as resource packs.
+
+## Improved
+
+- NPC lifecycle (#517): deceased NPCs and graveyards, heirs, tags, delete with a warning. Encounters go back to draft or are deleted (#516); journal entries can be deleted by the DM or their author (#515).
+- Downtime hours only for the party and ticked NPCs (#510).
+- Market has one Location filter; the Desk and Catalog folds are tidier (#529).
+- Update from an index workbook fills NPC barter stance and lines (#533).
+
+## Fixed
+
+- Update from an index workbook no longer stops after 29 place descriptions (#531).
+- The encounter turn bar sits above the die button (#536).
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. The app opens on the compass; tick Classic UI mode in Settings & Management for the tab bar. 1.20.0 installs keep working with the website.
+
+---
+
 # Lootsplitter 1.20.0
 
 Android version code **28**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.19.0 build (#467, `a192290`): tabletop protocol **31 → 34**, so the app no longer asks to update for settlement, shop-list or expected-price drafts. No native changes; package install scripts no longer run in the signing job (#503).

@@ -1,5 +1,30 @@
 [
   {
+    "version": "1.21.0",
+    "date": "2026-12-10",
+    "summary": "The compass arrives: Home and the Desk open on a compass of every screen, with a die button on other pages. The app also catches up with a week of website work: quests, rooms, generators, Library connections and campaign export.",
+    "features": [
+      "Compass: tap an area to fan out its screens, or drag the die to an area and outward to a screen. A dial of six shortcuts follows your account.",
+      "Die button on every other page: tap for Home, or press and hold to pick the die up and open the compass where you let go. Android Back closes it.",
+      "Classic UI mode, at the top of Settings & Management, brings the bottom tab bar back.",
+      "Quests tab, with import from a spreadsheet, quest types, arcs and a connections map.",
+      "Rooms inside places, pins files for maps, and Update from an index workbook.",
+      "Generators without AI for NPCs, quests, shops, dungeons and caves, plus Prepare a session in the Journal.",
+      "Library connections view, map place summaries, and Export this campaign as resource packs."
+    ],
+    "improvements": [
+      "Map zoom and pan stay smooth after the first gesture, and crowded places show their people and shops from 200% zoom.",
+      "A redesigned map menu, one Library search, and one Location filter in the Market.",
+      "NPCs can be marked deceased, given heirs and tags, and deleted with a warning; encounters can go back to draft.",
+      "Downtime hours are tracked only for the party and the NPCs the DM ticks."
+    ],
+    "fixes": [
+      "Update from an index workbook no longer stops after 29 place descriptions.",
+      "Journal entries can be deleted by the DM or their author.",
+      "The app no longer asks to update for rooms, quest text, NPC notes or downtime tracking."
+    ]
+  },
+  {
     "version": "1.20.0",
     "date": "2026-12-04",
     "summary": "Brings the app up to date with the website: settlement sizes and sale limits, shop lists, price checks on every trade, and the November privacy and safety fixes.",
@@ -126,7 +151,9 @@
     "version": "1.14.1",
     "date": "2026-10-29",
     "summary": "The owner's home-screen Field monitor stays connected when widgets are removed and added again, and its Sign in opens the widget's Connect screen.",
-    "features": ["None in this release."],
+    "features": [
+      "None in this release."
+    ],
     "improvements": [
       "Site owners: tapping SIGN IN, the footer or the \"Not connected\" row on the home-screen Field monitor opens My account → Home-screen Field monitor, where Connect widget connects it in one tap (sign in first if the app is signed out).",
       "Site owners: a disconnected widget says \"Not connected — tap Sign in\" with the reason and time (for example \"Owner access rejected\" or \"Disconnected in app\"), and My account shows the same as \"Last disconnected\". Tapping Refresh while disconnected says so instead of waiting for a reading."
@@ -249,7 +276,9 @@
       "Players see a message while the DM's device is still updating the map, and screen readers announce token moves, pings and scene changes.",
       "Website links in the app point to the new address, lootsplitter.com."
     ],
-    "fixes": ["None in this release."]
+    "fixes": [
+      "None in this release."
+    ]
   },
   {
     "version": "1.10.0",
@@ -299,19 +328,19 @@
   {
     "version": "1.9.2",
     "date": "2026-10-21",
-    "summary": "Redesigned Android widgets, Agent activity on the 4\u00d71 companion and a new app icon.",
+    "summary": "Redesigned Android widgets, Agent activity on the 4×1 companion and a new app icon.",
     "features": [
-      "Agent activity preset for the 4\u00d71 companion: the latest GitHub development activity (runs, pull requests, merges and deploys) with a status symbol and age, refreshed about every minute while a workflow runs and the screen is on.",
+      "Agent activity preset for the 4×1 companion: the latest GitHub development activity (runs, pull requests, merges and deploys) with a status symbol and age, refreshed about every minute while a workflow runs and the screen is on.",
       "New Lootsplit coin-and-quill app icon and splash screen, with a monochrome layer for themed icons."
     ],
     "improvements": [
       "Redesigned Field monitor widget: one status symbol and reason, four stat tiles, a task card with its timer, and a log that lists items needing attention first.",
-      "Redesigned 4\u00d71 companion with the same status symbols, icon actions and larger touch targets.",
+      "Redesigned 4×1 companion with the same status symbols, icon actions and larger touch targets.",
       "Agent activity is the default for newly placed companions; existing companions keep their saved preset and every earlier preset remains available.",
       "Your email is no longer shown on the home-screen widget; it stays in My account."
     ],
     "fixes": [
-      "The companion no longer shows a stray \u201c?\u201d status.",
+      "The companion no longer shows a stray “?” status.",
       "Unavailable GitHub activity is labeled with its reason instead of appearing empty."
     ]
   },
@@ -319,7 +348,9 @@
     "version": "1.9.1",
     "date": "2026-10-21",
     "summary": "Android companion widget discovery and installation recovery.",
-    "features": ["None in this release."],
+    "features": [
+      "None in this release."
+    ],
     "improvements": [
       "Add the 4×1 companion with its default Development preset and customize it from Settings after placement.",
       "Add either widget before connecting owner access; private readings still require authorization.",
@@ -338,7 +369,7 @@
     "features": [
       "Persistent backend monitoring every 30 minutes, daily calendar reports and a central registry that includes future logs.",
       "Shared development tasks, persistent timing, component diagnostics and explicit coverage/stall warnings.",
-      "Independent 4\u00d71 companion widgets with per-instance presets, summaries, toolbar actions and themes."
+      "Independent 4×1 companion widgets with per-instance presets, summaries, toolbar actions and themes."
     ],
     "improvements": [
       "Shared website and Android account monitoring, bounded web scrolling and native main-widget collections.",
@@ -354,7 +385,9 @@
     "version": "1.8.1",
     "date": "2026-10-20",
     "summary": "Home-screen Field monitor refresh reliability.",
-    "features": ["None in this release."],
+    "features": [
+      "None in this release."
+    ],
     "improvements": [
       "Last dated widget readings remain visible during refresh and temporary connection failures.",
       "Repeated refresh taps share one bounded check, with clear retry feedback."
@@ -373,7 +406,7 @@
       "Includes the current Maps workspace, connected scenes, encounter handoff, protected map media, fog and drawing tools."
     ],
     "improvements": [
-      "Connect, add, refresh and disconnect the home-screen widget from My account; the in-app and website interfaces retain Lootsplit\u2019s theme.",
+      "Connect, add, refresh and disconnect the home-screen widget from My account; the in-app and website interfaces retain Lootsplit’s theme.",
       "Dated readings, explicit unavailable sources and battery-aware background checks make monitoring status clear.",
       "Packages the current campaign controls, role-specific Help and preserved account recovery flows."
     ],
@@ -413,7 +446,9 @@
       "Player gameplay, chat, campaign-sheet changes, imports and rolls pause until the DM resumes play.",
       "The existing End session option still closes the room and revokes player access; guest storage, privacy and current account-resume recovery are preserved."
     ],
-    "fixes": ["None in this release."]
+    "fixes": [
+      "None in this release."
+    ]
   },
   {
     "version": "1.5.1",
@@ -429,7 +464,7 @@
     "fixes": [
       "Account campaign resume reconciles server acknowledgements before treating cached actions as unsynced, removing the false unfinished-turn blocker.",
       "Genuine unsynced actions and server turn drafts remain reachable through Multiplayer recovery while preserving command and retry identifiers.",
-      "Older-seat device actions are preserved separately and are not replayed with another seat\u2019s permissions."
+      "Older-seat device actions are preserved separately and are not replayed with another seat’s permissions."
     ]
   },
   {
@@ -460,7 +495,7 @@
     "summary": "Account-owned campaigns, safer shared sessions, refreshed themes and optional fantasy sounds.",
     "features": [
       "Animated opening scene with a loot-hauling adventurer, coin-collecting rogue, and reduced-motion support.",
-      "Adventurer\u2019s Ledger light theme and Ironbound Dragon dark theme, plus Pen & Paper and Virtual roll modes.",
+      "Adventurer’s Ledger light theme and Ironbound Dragon dark theme, plus Pen & Paper and Virtual roll modes.",
       "Optional CC0 coin, loot and page-turn sound effects, with device volume and preview controls; automatic sounds default off.",
       "Account-owned DM campaigns with explicit End session, expiring invitations and guest play without persistent campaign storage.",
       "Party Add loot supports Open5e search and custom items; scanned character/statblock imports offer local OCR and review."
