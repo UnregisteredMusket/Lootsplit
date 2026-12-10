@@ -9,7 +9,8 @@
  * the DM wrote is replaced, and a cell that differs from text already there is listed as kept.
  * A place moves under another as the workbook says where Lootsplitter's region › city/town › area
  * rules allow it, and otherwise as a room inside that place (protocol 39); only a move into a place
- * the campaign doesn't have, or into itself, stays undone, and the review says why. Lines players will
+ * the campaign doesn't have, or into itself, stays undone, and the review says why. An NPC's barter
+ * stance and lines (greeting, counter-offer, farewell…) fill only what the NPC doesn't set itself. Lines players will
  * read (descriptions, keepers, shop notes, quest text, a quest's places) are marked as such. Changes are
  * sent through the usual DM saves (`market-location`, `npc-save`, the shop save, `quest-save`), so
  * the server checks each one, and planning again afterwards finds nothing left to add.
@@ -17,6 +18,7 @@
 import { marketLocationsSchema, type MarketLocation, type MarketLocations } from "./shop-locations.ts";
 import { MAX_QUEST_AFTER, MAX_QUEST_LOCATIONS, QUEST_TEXT, type Quest, type QuestDraft } from "./quests-schema.ts";
 import type { Npc } from "./world-schema.ts";
+import { barterStances, type BarterLineKey, type BarterStance } from "./npc-barter-schema.ts";
 import type { Shop } from "./types.ts";
 import type { SheetTable } from "./quest-import.ts";
 
@@ -39,6 +41,20 @@ export type IndexCampaign = {
 };
 
 const NPC_NOTES = 2000;
+/** NPCs sheet columns for the barter and conversation lines (`Npc.barter.lines`), in the editor's order. */
+export const NPC_LINE_COLUMNS: readonly (readonly [string, BarterLineKey])[] = [
+  ["Line: greeting", "greet"],
+  ["Line: opens a trade", "barter"],
+  ["Line: accepts", "accept"],
+  ["Line: counter-offer", "counter"],
+  ["Line: refuses", "refuse"],
+  ["Line: offer too low", "tooLow"],
+  ["Line: no interest", "noInterest"],
+  ["Line: come back later", "cooldown"],
+  ["Line: asks the DM", "dm"],
+  ["Line: farewell", "bye"],
+];
+const BARTER_LINE = 500;
 const PLACE_TEXT = 4000;
 const SHOP_NOTES = 4000;
 /** "None", a dash or nothing: an empty cell. */
@@ -217,6 +233,29 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
         }
         lines.push({ field: label === "Sources" ? "DM notes: sources" : "DM notes", was: after.dmNotes ?? "", now: next });
         after.dmNotes = next;
+      }
+      // Barter stance and lines: only what the NPC doesn't set itself (its own lines are kept).
+      const stance = row["Barter stance"]?.trim().toLowerCase();
+      if (!blank(stance) && !before.barter?.stance) {
+        if ((barterStances as readonly string[]).includes(stance!)) {
+          after.barter = { ...after.barter, stance: stance as BarterStance };
+          lines.push({ field: "Barter stance", was: "", now: stance! });
+        } else skipped.push({ sheet: "NPCs", name: before.name, reason: `Barter stance "${row["Barter stance"]}" isn't generous, fair or shrewd.` });
+      }
+      for (const [column, key] of NPC_LINE_COLUMNS) {
+        const value = row[column];
+        if (blank(value)) continue;
+        const own = before.barter?.lines?.[key];
+        if (own) {
+          if (squash(own) !== squash(value!)) skipped.push({ sheet: "NPCs", name: before.name, reason: `${column} kept as it is.` });
+          continue;
+        }
+        if (value!.length > BARTER_LINE) {
+          skipped.push({ sheet: "NPCs", name: before.name, reason: `${column} is longer than 500 characters.` });
+          continue;
+        }
+        after.barter = { ...after.barter, lines: { ...after.barter?.lines, [key]: value } };
+        lines.push({ field: column, was: "", now: value!, players: true });
       }
       if (lines.length) changes.push({ kind: "npc", id: before.id, name: before.name, lines, before, after });
     }
