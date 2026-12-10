@@ -46,6 +46,7 @@ export function DieButton() {
   const [fly, setFly] = useState<{ x: number; y: number; q: Quat } | null>(null);
   const hold = useRef<{ id: number; timer: ReturnType<typeof setTimeout> | undefined; carried: boolean; x: number; y: number } | null>(null);
   const frame = useRef(0);
+  const carried = useRef<Quat | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const die = prefs.compassDie;
   const href = useRouterState({ select: (state) => state.location.href });
@@ -82,11 +83,13 @@ export function DieButton() {
     const start = performance.now(),
       duration = reducedMotion() ? 1 : 680;
     const axis: [number, number, number] = [0.6, 0.9, 0.2];
-    const q0 = quatMul(quatAxis(axis, 2.2), rest);
+    const q0 = carried.current ?? rest;
     const step = (now: number) => {
       const t = Math.min(1, (now - start) / duration),
-        e = 1 - Math.pow(1 - t, 2.8);
-      setFly({ x: x + (tx - x) * e, y: y + (ty - y) * e, q: quatMul(quatAxis(axis, (1 - e) * Math.PI * 4), slerp(q0, rest, e)) });
+        e = 1 - Math.pow(1 - t, 2.6),
+        // It bounces a few times on the way, lower each time.
+        hop = Math.abs(Math.sin(t * Math.PI * 2.5)) * (1 - t) * 30;
+      setFly({ x: x + (tx - x) * e, y: y + (ty - y) * e - hop, q: quatMul(quatAxis(axis, e * Math.PI * 6), slerp(q0, rest, e)) });
       if (t < 1) frame.current = requestAnimationFrame(step);
       else {
         setFly(null);
@@ -105,9 +108,15 @@ export function DieButton() {
     hold.current = state;
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== state.id) return;
+      if (state.carried) {
+        // The die turns the way it is carried, as if rolled under the finger.
+        const dx = ev.clientX - state.x,
+          dy = ev.clientY - state.y;
+        carried.current = quatMul(quatMul(quatAxis([1, 0, 0], dy * 0.02), quatAxis([0, 1, 0], dx * 0.02)), carried.current ?? rest);
+        setFly({ x: ev.clientX, y: ev.clientY, q: carried.current });
+      }
       state.x = ev.clientX;
       state.y = ev.clientY;
-      if (state.carried) setFly({ x: ev.clientX, y: ev.clientY, q: quatMul(quatAxis([0.5, 0.8, 0.3], (ev.clientX + ev.clientY) / 60), rest) });
     };
     const end = (ev: PointerEvent) => {
       if (ev.pointerId !== state.id) return;
@@ -127,6 +136,7 @@ export function DieButton() {
     window.addEventListener("pointercancel", end);
     state.timer = setTimeout(() => {
       state.carried = true;
+      carried.current = rest;
       hapticTick();
       setFly({ x: state.x, y: state.y, q: rest });
     }, HOLD_MS);

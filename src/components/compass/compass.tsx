@@ -16,7 +16,7 @@ import {
   type CompassScreen,
   type DragTarget,
 } from "@/lib/quire/compass";
-import type { CompassDie } from "@/lib/quire/die-mesh";
+import { dieMesh, faceUp, quatAxis, quatMul, slerp, type CompassDie, type Quat } from "@/lib/quire/die-mesh";
 import { hapticTick } from "@/lib/mobile/haptics";
 import { DieFaces } from "./die-face";
 
@@ -73,6 +73,30 @@ export function Compass(props: CompassProps) {
   const svg = useRef<SVGSVGElement>(null);
   const [pointed, setPointed] = useState(-1);
   const [drag, setDrag] = useState<{ x: number; y: number; target: DragTarget } | null>(null);
+  // The die turns as it is dragged and tumbles back to the middle when let go, like a real die
+  // pushed across a table. `roll` is where it is and how it is turned while that plays.
+  const [turn, setTurn] = useState<Quat | null>(null);
+  const [roll, setRoll] = useState<{ x: number; y: number; q: Quat } | null>(null);
+  const rollFrame = useRef(0);
+  const rest = faceUp(dieMesh(die), die === 100 ? 10 : die);
+  useEffect(() => () => cancelAnimationFrame(rollFrame.current), []);
+  function tumbleHome(from: { x: number; y: number }, q0: Quat) {
+    cancelAnimationFrame(rollFrame.current);
+    const still = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const start = performance.now(),
+      duration = still ? 60 : 800;
+    const axis: [number, number, number] = [0.62 + Math.random() * 0.5, 0.5 + Math.random() * 0.5, Math.random() - 0.5];
+    const frame = (now: number) => {
+      const t = Math.min(1, (now - start) / duration),
+        e = 1 - Math.pow(1 - t, 2.8),
+        spring = t === 1 ? 0 : Math.exp(-6 * t) * Math.cos(t * 7.1);
+      if (t < 1) {
+        setRoll({ x: from.x * spring, y: from.y * spring, q: quatMul(quatAxis(axis, e * Math.PI * 6), slerp(q0, rest, e)) });
+        rollFrame.current = requestAnimationFrame(frame);
+      } else setRoll(null);
+    };
+    rollFrame.current = requestAnimationFrame(frame);
+  }
   const dragState = useRef<{ id: number; sx: number; sy: number; moved: boolean; held: number | undefined } | null>(null);
   const [turning, setTurning] = useState<number | null>(null);
   const turnState = useRef<{ id: number; from: number; base: number; moved: boolean } | null>(null);
@@ -130,6 +154,8 @@ export function Compass(props: CompassProps) {
   function dieDown(e: ReactPointerEvent<SVGGElement>) {
     if (dragState.current) return;
     const at = local(e);
+    cancelAnimationFrame(rollFrame.current);
+    setRoll(null);
     dragState.current = { id: e.pointerId, sx: at.x, sy: at.y, moved: false, held: undefined };
     e.currentTarget.setPointerCapture(e.pointerId);
     setDrag({ x: 0, y: 0, target: undefined });
@@ -147,13 +173,19 @@ export function Compass(props: CompassProps) {
     if (target && (target.area !== before?.area || target.screen !== before?.screen)) hapticTick();
     d.held = target?.area;
     setDrag({ ...diePosition(dx, dy), target });
+    setTurn(quatMul(quatMul(quatAxis([1, 0, 0], dy * 0.012), quatAxis([0, 1, 0], dx * 0.012)), rest));
   }
   function dieUp(e: ReactPointerEvent<SVGGElement>, cancelled = false) {
     const d = dragState.current;
     if (!d || d.id !== e.pointerId) return;
     dragState.current = null;
     const target = drag?.target;
+    const left = drag ? { x: drag.x, y: drag.y } : { x: 0, y: 0 };
+    const turned = turn ?? rest;
     setDrag(null);
+    setTurn(null);
+    // Wherever it was let go, the die rolls back to the middle.
+    if (d.moved) tumbleHome(left, turned);
     if (cancelled) return;
     if (!d.moved) return props.onDieTap();
     if (!target) return;
@@ -220,7 +252,7 @@ export function Compass(props: CompassProps) {
     }
   }
 
-  const dieAt = drag ?? { x: 0, y: 0 };
+  const dieAt = drag ?? roll ?? { x: 0, y: 0 };
   const calloutText = drag?.target
     ? drag.target.screen >= 0
       ? areas[drag.target.area].screens[drag.target.screen].title
@@ -370,7 +402,7 @@ export function Compass(props: CompassProps) {
           onKeyDown={dieKey}
         >
           <ellipse cy={36} rx={40} ry={9} fill="black" opacity={0.28} />
-          <DieFaces die={die} />
+          <DieFaces die={die} q={drag ? (turn ?? undefined) : roll?.q} />
           <circle r={61} fill="transparent" />
         </g>
         {calloutText && (

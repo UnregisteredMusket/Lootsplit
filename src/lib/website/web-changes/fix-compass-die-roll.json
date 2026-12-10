@@ -1,0 +1,11 @@
+{
+  "title": "The compass die rolls, and screens open without stopping to load",
+  "summary": "The die now turns as you drag it and tumbles back when you let go. The app also loads every screen in the background as soon as it opens, so moving between screens no longer pauses.",
+  "items": [
+    "Dragging the die turns it under your finger; letting go rolls it back to the middle.",
+    "The die you pick up from the die button turns as you carry it, then bounces and rolls into place.",
+    "Screens are loaded in the background from the title screen on, so opening one no longer shows the loading mark.",
+    "A screen that is already loaded can no longer fail with a brief error after the site is updated while you have it open."
+  ],
+  "audience": "everyone"
+}
