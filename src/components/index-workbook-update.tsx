@@ -15,12 +15,16 @@ import { questDraft } from "@/lib/quire/quest-view";
 import { readXlsx } from "@/lib/quire/quest-import";
 import { planIndexUpdate, type IndexChange, type IndexPlan } from "@/lib/quire/index-workbook-update";
 import { useDraftGuard } from "@/lib/quire/use-draft-guard";
+import type { CommandRequest } from "@/lib/quire/commands";
 
 const labels: Record<IndexChange["kind"], string> = { place: "Places", npc: "NPCs", shop: "Shops", quest: "Quests" };
+/** At most this many saves, or this much JSON, in one shared-room batch (the room takes 100, 2 MB). */
+const BATCH_ACTIONS = 40;
+const BATCH_BYTES = 600_000;
 const clip = (s: string, n = 160) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 export function IndexWorkbookUpdate() {
-  const { commandOutcome, updateShop, ready } = useEconomy();
+  const { commandOutcome, commandBatch, updateShop, ready } = useEconomy();
   const [plan, setPlan] = useState<IndexPlan | null>(null);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState("");
@@ -64,18 +68,48 @@ export function IndexWorkbookUpdate() {
     if (!plan || busy) return;
     let done = 0;
     setError("");
+    // Shared rooms allow 120 quick submits, then 30 a minute: hundreds of saves one at a time
+    // were refused partway (owner, 2026-12-09: only 29 of 456 descriptions landed). Places, NPCs
+    // and quests now go together in batches; each batch is all-or-nothing.
+    const request = (c: Exclude<IndexChange, { kind: "shop" }>): CommandRequest =>
+      (c.kind === "place"
+        ? { id: crypto.randomUUID(), kind: "market-location", locationId: c.id, before: c.before, after: c.after }
+        : c.kind === "npc"
+          ? { id: crypto.randomUUID(), kind: "npc-save", before: c.before, npc: c.after }
+          : { id: crypto.randomUUID(), kind: "quest-save", questId: c.id, revision: c.revision, quest: c.draft }) as never;
     try {
-      for (const c of chosen) {
-        setBusy(`Adding ${done + 1} of ${chosen.length}: ${c.name}`);
-        if (c.kind === "place") await commandOutcome({ kind: "market-location", locationId: c.id, before: c.before, after: c.after });
-        else if (c.kind === "npc") await commandOutcome({ kind: "npc-save", before: c.before, npc: c.after } as never);
-        else if (c.kind === "shop") {
-          // The shop save reports a refusal with a message rather than throwing: check it landed.
-          await updateShop(c.after);
-          const saved = (await economySnapshot()).shops.find((s) => s.id === c.id);
-          if (saved?.keeper !== c.after.keeper || saved?.notes !== c.after.notes) throw Error(`${c.name} was not saved`);
+      const commands = chosen.filter((c): c is Exclude<IndexChange, { kind: "shop" }> => c.kind !== "shop");
+      for (let at = 0; at < commands.length; ) {
+        const batch: typeof commands = [];
+        let bytes = 0;
+        while (at < commands.length && batch.length < BATCH_ACTIONS) {
+          const size = JSON.stringify(request(commands[at])).length;
+          if (batch.length && bytes + size > BATCH_BYTES) break;
+          batch.push(commands[at++]);
+          bytes += size;
         }
-        else await commandOutcome({ id: crypto.randomUUID(), kind: "quest-save", questId: c.id, revision: c.revision, quest: c.draft } as never);
+        setBusy(`Adding ${done + 1}–${done + batch.length} of ${chosen.length}`);
+        const inputs = batch.map(request);
+        try {
+          await commandBatch(crypto.randomUUID(), inputs);
+        } catch (e) {
+          // On this device (no shared room) only finance batches exist; saves here are unlimited.
+          if (!(e instanceof Error && /Not a finance command batch/.test(e.message))) throw e;
+          for (const input of inputs) {
+            await commandOutcome(input);
+            done++;
+          }
+          continue;
+        }
+        done += batch.length;
+      }
+      for (const c of chosen) {
+        if (c.kind !== "shop") continue;
+        setBusy(`Adding ${done + 1} of ${chosen.length}: ${c.name}`);
+        // The shop save reports a refusal with a message rather than throwing: check it landed.
+        await updateShop(c.after);
+        const saved = (await economySnapshot()).shops.find((s) => s.id === c.id);
+        if (saved?.keeper !== c.after.keeper || saved?.notes !== c.after.notes) throw Error(`${c.name} was not saved`);
         done++;
       }
       toast.success(`${done} ${done === 1 ? "entry" : "entries"} updated from the workbook.`);
