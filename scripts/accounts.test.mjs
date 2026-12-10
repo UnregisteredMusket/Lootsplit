@@ -1256,6 +1256,47 @@ test("account shortcuts persist by owner and role and reject stale writes", asyn
   assert.notEqual(restricted.data.items[0].destination, "financial");
 });
 
+test("the compass dial is saved per account and role, never names a screen that role cannot open, and rejects stale writes", async () => {
+  const { call, signup } = setup();
+  const a = await signup("dial-a@example.test"),
+    b = await signup("dial-b@example.test");
+  assert.equal((await call("compass-dial?role=player")).response.status, 401);
+  const initial = await call("compass-dial?role=player", undefined, a.cookie);
+  assert.equal(initial.data.revision, 0);
+  assert.deepEqual(initial.data.dial, ["inventory", "chat", "market", "quests", "library", "maps"]);
+  const dial = ["bank", "chat", "market", "quests", "library", "maps"];
+  const saved = await call("compass-dial", { role: "player", revision: 0, dial }, a.cookie);
+  assert.equal(saved.response.status, 200);
+  assert.equal(saved.data.revision, 1);
+  assert.deepEqual((await call("compass-dial?role=player", undefined, a.cookie)).data.dial, dial);
+  // Another account, and the same account's other role, are untouched.
+  assert.equal((await call("compass-dial?role=player", undefined, b.cookie)).data.revision, 0);
+  assert.equal((await call("compass-dial?role=dm", undefined, a.cookie)).data.revision, 0);
+  // A save from a stale revision is refused.
+  assert.equal((await call("compass-dial", { role: "player", revision: 0, dial }, a.cookie)).response.status, 409);
+  // DM-only or unknown screens never land on a player's dial; repeats are not kept.
+  const odd = await call(
+    "compass-dial",
+    { role: "player", revision: 1, dial: ["review", "financial", "bank", "bank", "nope", "<script>"] },
+    a.cookie,
+  );
+  assert.equal(odd.response.status, 200);
+  assert.equal(odd.data.dial.length, 6);
+  assert.equal(new Set(odd.data.dial).size, 6);
+  for (const id of ["review", "financial", "nope", "<script>"]) assert.ok(!odd.data.dial.includes(id), id);
+  // Malformed requests are refused.
+  for (const bad of [
+    { role: "owner", revision: 0, dial },
+    { role: "player", revision: -1, dial },
+    { role: "player", revision: 2, dial: "bank" },
+    { role: "player", revision: 2, dial: Array(13).fill("bank") },
+  ])
+    assert.equal((await call("compass-dial", bad, a.cookie)).response.status, 400, JSON.stringify(bad));
+  // The DM dial accepts DM screens.
+  const dmDial = await call("compass-dial", { role: "dm", revision: 0, dial: ["review", "time", "market", "quests", "library", "maps"] }, a.cookie);
+  assert.deepEqual(dmDial.data.dial.slice(0, 2), ["review", "time"]);
+});
+
 test("monitoring writes, logs, reports and device records require the current owner session", async () => {
   const { DB, call, signup } = setup();
   try {

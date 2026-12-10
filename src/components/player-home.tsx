@@ -22,13 +22,13 @@ import {
   type AwaySnapshot,
   type AwayTable,
 } from "@/lib/quire/since-away";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 // Fixed player services share the existing destination labels and artwork.
 const playerServices = normalizeShortcuts(null, "player").map((item) =>
   shortcutDestinations.find((target) => target.id === item.destination)!,
 );
-export function PlayerHome() {
+export function PlayerHome({ top }: { top?: ReactNode } = {}) {
   const { purses, ready, holdings, sheets, journal } = useEconomy(),
     seat = useSeat();
   const mine = purses.filter((p) => seat.purseIds.includes(p.id) && p.kind === "character");
@@ -39,6 +39,7 @@ export function PlayerHome() {
           <h1>Home</h1>
           <Guide />
         </div>
+        {top}
         {!ready ? (
           <p>Loading your campaign…</p>
         ) : !mine.length ? (

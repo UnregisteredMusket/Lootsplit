@@ -172,3 +172,17 @@ test("sector paths stay inside the drawing", () => {
   assert.match(d, /^M[\d. -]+ A133 133 0 0 1 [\d. -]+ L[\d. -]+ A80 80 0 0 0 [\d. -]+Z$/);
   for (const n of d.match(/-?\d+(\.\d+)?/g)!.map(Number)) assert.ok(n >= -1 && n <= COMPASS.size, String(n));
 });
+
+test("a page knows which compass screen it is, for pinning", async () => {
+  const { screenAt } = await import("./compass.ts");
+  assert.equal(screenAt("/features/quests?from=%2F", true)?.id, "quests");
+  assert.equal(screenAt("/party?section=funds", true)?.id, "funds");
+  assert.equal(screenAt("/party", true)?.id, "party");
+  assert.equal(screenAt("/share?tab=rolls", false)?.id, "rolls");
+  assert.equal(screenAt("/share", false)?.id, "multiplayer");
+  assert.equal(screenAt("/library#resource-packs", true)?.id, "packs");
+  assert.equal(screenAt("/library", true)?.id, "library");
+  assert.equal(screenAt("/?view=home", false), undefined, "Home's sheet sections are not pages");
+  assert.equal(screenAt("/features/review", false), undefined, "a DM-only page is not a player screen");
+  assert.equal(screenAt("/settings", true), undefined);
+});

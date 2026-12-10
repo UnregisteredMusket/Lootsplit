@@ -2,6 +2,8 @@ import { ShellMapActions } from "./shell-map-actions";
 import { FeatureCards } from "./feature-navigation";
 import { WorkspaceWindows } from "./workspace-windows";
 import { CommandPaletteButton } from "./command-palette";
+import { DieButton } from "./compass/die-button";
+import { usePrefs } from "@/lib/quire/prefs";
 import { SessionChip } from "./session-chip";
 import { SubmenuBackdrop } from "./submenu-backdrop";
 import { AppLink } from "@/components/app-link";
@@ -105,6 +107,10 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
   const search = useRouterState({ select: (state) => state.location.search });
   const href = useRouterState({ select: (state) => state.location.href });
   useEffect(() => rememberScreen(pathname, href), [pathname, href]);
+  const { prefs: compassPrefs, ready: prefsReady } = usePrefs();
+  const compass = prefsReady && compassPrefs.compassHome && seatKnown && !NON_CAMPAIGN_ROUTES.has(pathname);
+  const compassView = (search as { view?: unknown }).view;
+  const compassHomeScreen = pathname === "/" && (!compassView || compassView === "home");
   const split = useSplitView();
   const splitOn = split.open;
   const [railOpen, setRailOpen] = useState(false);
@@ -456,12 +462,18 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
         dm={dm}
         campaign={campaignName}
       />
+      {compass ? (
+        // Compass mode: the die button replaces the tab bar (Classic UI mode brings it back).
+        // Maps fills the page with its own controls and close button, as it does without the tab bar.
+        compassHomeScreen || pathname === "/maps" ? null : <DieButton />
+      ) : (
       <nav
         className="loot-tabbar fixed inset-x-0 bottom-0 z-20 border-t border-lead/40 bg-bg/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm lg:hidden"
         aria-label="Sections"
       >
         <div className="loot-tab-row mx-auto grid max-w-3xl grid-cols-7">{navLinks("tab")}</div>
       </nav>
+      )}
       <BillReceipt />
       <CampaignRecentRecorder name={campaignName} />
       <SeatSwitch open={switching} onOpenChange={setSwitching} seat={seat} />

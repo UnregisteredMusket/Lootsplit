@@ -8,6 +8,8 @@ import { HomeBoard } from "@/components/home-board";
 import { HomeSheet } from "@/components/home-sheet";
 import { Shell } from "@/components/shell";
 import { useSeat } from "@/lib/quire/seat";
+import { usePrefs } from "@/lib/quire/prefs";
+import { DmCompassHome, PlayerCompassHome } from "@/components/compass/home";
 
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -26,12 +28,15 @@ function Home() {
   const { view } = Route.useSearch();
   const navigate=useNavigate(),hash=useRouterState({select:s=>s.location.hash});
   useEffect(()=>{const feature=({journal:"journal",review:seat.role === "dm" ? "review" : "bank","review-inbox":seat.role === "dm" ? "review" : "bank","campaign-finance":"downtime","campaign-operations":"properties"} as Record<string,string>)[hash];if(feature)void navigate({to:"/features/$feature",params:{feature},search:{from:"/?view=overview",code:undefined},replace:true});},[hash,navigate,seat.role]);
+  // The compass Home (claude/compass-home-design.md); off is Classic UI mode, a device setting.
+  const { prefs, ready } = usePrefs();
+  const compass = ready && prefs.compassHome;
   if (seat.role === "player" && view !== "overview") {
     return (
       <Shell>
-        {view === "sheet" ? <HomeSheet /> : <PlayerHome />}
+        {view === "sheet" ? <HomeSheet /> : compass ? <PlayerCompassHome /> : <PlayerHome />}
       </Shell>
     );
   }
-  return <Shell><TestResetButton />{seat.role === "player" ? <HomeBoard /> : <DmDesk />}</Shell>;
+  return <Shell><TestResetButton />{seat.role === "player" ? <HomeBoard /> : compass && view === "home" ? <DmCompassHome /> : <DmDesk />}</Shell>;
 }

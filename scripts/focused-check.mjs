@@ -64,6 +64,7 @@ const featureAudits = {
   "duplicate-filters": "scripts/duplicate-filters-browser-audit.mjs",
   services: "scripts/services-browser-audit.mjs",
   "dm-mobile": "scripts/dm-mobile-browser-audit.mjs",
+  compass: "scripts/compass-browser-audit.mjs",
   "themed-confirm": "scripts/themed-confirm-browser-audit.mjs",
   "market-shops": "scripts/market-shops-browser-audit.mjs",
   a11y: "scripts/a11y-browser-audit.mjs",

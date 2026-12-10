@@ -7,8 +7,9 @@ import { dollarsChoiceFrom, dollarsShown, markDollarsChoice, modernDollarText } 
 import { syncStatusBar } from "../mobile/status-bar.ts";
 import { applyTheme, DEFAULT_ACCENT, DEFAULT_GROUND, type Appearance } from "./theme.ts";
 import type { Wealth } from "./types.ts";
+import { compassPrefsFrom, DEFAULT_COMPASS_PREFS, type CompassPrefs } from "./compass-prefs.ts";
 
-export type AppPrefs = {
+export type AppPrefs = CompassPrefs & {
   fantasyBackgrounds: boolean;
   soundEnabled: boolean;
   soundVolume: number;
@@ -78,6 +79,7 @@ export const DEFAULT_PREFS: AppPrefs = {
   appearance: "dark",
   accent: DEFAULT_ACCENT,
   ground: DEFAULT_GROUND,
+  ...DEFAULT_COMPASS_PREFS,
 };
 
 const KEY = "quire.prefs.v1";
@@ -133,6 +135,7 @@ export function normalizePrefs(input: Partial<AppPrefs> | null | undefined): App
     appearance: input?.appearance === "light" ? "light" : "dark",
     accent: hexColor(input?.accent, DEFAULT_PREFS.accent),
     ground: hexColor(input?.ground, DEFAULT_PREFS.ground),
+    ...compassPrefsFrom(input),
   };
 }
 

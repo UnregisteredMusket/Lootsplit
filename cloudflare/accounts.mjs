@@ -18,6 +18,7 @@ import {
 } from "./backup-rotation.mjs";
 import { campaignBackupKey } from "../src/lib/account/campaign-backups.ts";
 import { accountShortcuts } from "./account-shortcuts.mjs";
+import { accountCompassDial } from "./account-compass-dial.mjs";
 import { accountRequestOrigin } from "../src/lib/deployment/origins.mjs";
 import { ownerTestMode } from "./test-mode.mjs";
 import { campaignRecordsStream } from "./campaign-records.mjs";
@@ -545,6 +546,19 @@ export async function handleAccounts(request, env, context = null) {
       return cors(
         json(
           await accountShortcuts(
+            db,
+            userId,
+            request.method,
+            request.method === "GET"
+              ? { role: new URL(request.url).searchParams.get("role") }
+              : body,
+          ),
+        ),
+      );
+    if (path === "/api/account/compass-dial" && ["GET", "POST"].includes(request.method))
+      return cors(
+        json(
+          await accountCompassDial(
             db,
             userId,
             request.method,

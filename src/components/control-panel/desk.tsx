@@ -7,7 +7,7 @@ import { encounterRequest } from "@/lib/encounters/client";
 import { FeatureCards } from "../feature-navigation";
 import { AppLink } from "@/components/app-link";
 import { FantasyIcon } from "@/components/fantasy-icon";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { Users } from "lucide-react";
 import { useEconomy } from "@/lib/quire/economy-context";
@@ -41,13 +41,13 @@ import { DeskPinned } from "./pins";
 import { QuickHp } from "./quick-hp";
 type Roll = NonNullable<Purse["rolls"]>[number];
 
-export function DmDesk() {
+export function DmDesk({ top }: { top?: ReactNode } = {}) {
   const campaigns = useSyncExternalStore(subscribeCampaigns, getCampaigns, serverCampaigns);
   const room = useSyncExternalStore(subscribeCloudTable, getCloudTable, getServerCloudTable);
-  return <DmDeskContents key={`${campaigns.activeId}:${room.joined ? room.code : "device"}`} />;
+  return <DmDeskContents key={`${campaigns.activeId}:${room.joined ? room.code : "device"}`} top={top} />;
 }
 
-function DmDeskContents() {
+function DmDeskContents({ top }: { top?: ReactNode }) {
   const { ready, purses, sheets, journal, loans, ledger, holdings } = useEconomy(),
     profiles = useSheetReadouts();
   const campaigns = useSyncExternalStore(subscribeCampaigns, getCampaigns, serverCampaigns),
@@ -189,6 +189,7 @@ function DmDeskContents() {
           <h1>Desk</h1>
           <Guide />
         </div>
+        {top}
         <DeskGroupsGlance />
         <div className="desk-connection-row">
           {!room.joined && (

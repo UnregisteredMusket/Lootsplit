@@ -36,6 +36,7 @@ import { removeRowKey, syncRowKeys } from "@/lib/quire/row-keys";
 import { getCampaigns, serverCampaigns, subscribeCampaigns } from "@/lib/quire/campaigns";
 import { getCloudTable, getServerCloudTable, subscribeCloudTable } from "@/lib/quire/cloud-client";
 import { useEconomy } from "@/lib/quire/economy-context";
+import { onSheetSection, takeSheetSection, type SheetAsk } from "@/components/compass/sheet-section";
 import { useSeat } from "@/lib/quire/seat";
 import { getSeat } from "@/lib/quire/table";
 import {
@@ -551,6 +552,17 @@ function CharacterEditor({
     [playTab, setPlayTab] = useState("actions");
   const [sheetToolsOpen, setSheetToolsOpen] = useState(false);
   const diceTray = useRef<HTMLElement>(null);
+  const resourcesHeading = useRef<HTMLDivElement>(null);
+  // The compass on Home asks for a section of this sheet (components/compass/sheet-section.ts).
+  const [sheetAsk, setSheetAsk] = useState<SheetAsk | null>(null);
+  useEffect(() => {
+    const take = () => {
+      const section = takeSheetSection();
+      if (section) setSheetAsk(section);
+    };
+    take();
+    return onSheetSection(take);
+  }, []);
   const [detail, setDetail] = useState<Detail | null>(null),
     [sheetState, setSheet] = useState<Sheet | null>(null),
     [error, setError] = useState(""),
@@ -567,6 +579,38 @@ function CharacterEditor({
     if (summary) setLastRoll(summary);
   };
   const sheet = sheetState;
+  useEffect(() => {
+    if (!sheetAsk || !sheetState) return;
+    if (!playView) return setPlayView(true); // runs again once the Play view is showing
+    const { section: ask, arriving } = sheetAsk;
+    const tab = ask === "actions" || ask === "spells" || ask === "skills";
+    if (tab) setPlayTab(ask);
+    setSheetAsk(null);
+    // Not cancelled on cleanup: clearing the request above re-runs this effect at once. The
+    // section may not be drawn yet (the sheet is still loading), and arriving from another
+    // screen the router's own scroll-to-top lands late, so look until it is there and has stayed.
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    let tries = 0,
+      shown = false;
+    const show = () => {
+      const target =
+        ask === "dice" ? diceTray.current : ask === "features" ? resourcesHeading.current : document.getElementById(playTabs.tabId(ask));
+      if (target?.isConnected) {
+        const box = target.getBoundingClientRect();
+        // Only the router's jump back to the top on arriving is undone; a reader who scrolls
+        // away is left alone.
+        const reset = arriving && window.scrollY < 4 && box.top > window.innerHeight;
+        if (!shown || (reset && tries < 8)) {
+          target.scrollIntoView({ block: tab ? "center" : "start", behavior: shown || still ? "auto" : "smooth" });
+          target.focus({ preventScroll: true });
+        } else if (tries > 4) return;
+        shown = true;
+      }
+      if (++tries < 20) setTimeout(show, 120);
+    };
+    requestAnimationFrame(show);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetAsk, sheetState, playView]);
   // Only context identity changes reload the sheet; ledger refreshes must preserve drafts.
   const deviceCampaignRef = useRef(deviceCampaign);
   deviceCampaignRef.current = deviceCampaign;
@@ -1227,7 +1271,7 @@ function CharacterEditor({
               </div>
             )}
           </div>
-          <div className="panel-heading mt-5">
+          <div className="panel-heading mt-5" ref={resourcesHeading} tabIndex={-1} style={{ scrollMarginTop: headerHeight + 16 }}>
             <h3>Resources</h3>
             <button
               onClick={() => {
