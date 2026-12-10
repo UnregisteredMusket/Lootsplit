@@ -37,7 +37,7 @@ export function CompassSettings({ dm, onNavigate }: { dm: boolean; onNavigate: (
       <p className="text-xs text-muted">
         {prefs.compassHome
           ? `${dm ? "The Desk" : "Home"} shows the compass, and a die button on every other screen brings you back. Classic UI mode returns the bottom tab bar.`
-          : `Turn this off to try the compass: every screen from ${dm ? "the Desk" : "Home"}, and a die button in place of the bottom tab bar.`}
+          : `The earlier layout, with the bottom tab bar. Untick for the compass: every screen from ${dm ? "the Desk" : "Home"}, and a die button on other screens.`}
       </p>
       {prefs.compassHome && (
         <>

@@ -97,15 +97,30 @@ try {
     console.log(label);
     const phone = view.width < 600;
 
-    // ---- Classic UI mode is what an untouched device gets until the compass is switched on.
+    // ---- Classic UI mode, once chosen, is the layout as it was: no compass, the tab bar back.
     {
-      const context = await newContext(view, {});
+      const context = await newContext(view, { compassHome: false });
       const { page, errors } = await open(context, "dm");
       await expect(page.getByRole("heading", { name: "Desk", level: 1 })).toBeVisible();
       await expect(page.locator("svg.compass")).toHaveCount(0);
       await expect(page.locator(".die-button")).toHaveCount(0);
       await expect(page.locator("nav.loot-tabbar")).toHaveCount(1);
       assert.deepEqual(errors, [], `${label} classic: no page errors`);
+      await context.close();
+    }
+    // ---- A device that has never chosen gets the compass. The shared helpers choose Classic
+    // for audits unless this marker says to leave the layout untouched.
+    {
+      const context = await browser.newContext({ viewport: view, reducedMotion: "reduce", serviceWorkers: "block" });
+      await context.addInitScript(() => {
+        localStorage.setItem("quire.guide.offer.v3", "seen");
+        localStorage.setItem("lootsplit.audit.untouched-layout", "1");
+      });
+      const { page, errors } = await open(context, "dm");
+      await expect(page.locator(".compass-section svg.compass")).toBeVisible();
+      await expect(page.locator("nav.loot-tabbar")).toHaveCount(0);
+      assert.equal(await page.evaluate(() => localStorage.getItem("quire.prefs.v1")), null, `${label}: nothing chose a layout`);
+      assert.deepEqual(errors, [], `${label} default: no page errors`);
       await context.close();
     }
 

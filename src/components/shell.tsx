@@ -108,7 +108,9 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
   const href = useRouterState({ select: (state) => state.location.href });
   useEffect(() => rememberScreen(pathname, href), [pathname, href]);
   const { prefs: compassPrefs, ready: prefsReady } = usePrefs();
-  const compass = prefsReady && compassPrefs.compassHome && seatKnown && !NON_CAMPAIGN_ROUTES.has(pathname);
+  // Until this device's settings are read, neither the tab bar nor the die button is drawn, so
+  // neither flashes for someone who uses the other.
+  const compass = prefsReady && seatKnown ? compassPrefs.compassHome : null;
   const compassView = (search as { view?: unknown }).view;
   const compassHomeScreen = pathname === "/" && (!compassView || compassView === "home");
   const split = useSplitView();
@@ -462,7 +464,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
         dm={dm}
         campaign={campaignName}
       />
-      {compass ? (
+      {compass === null ? null : compass ? (
         // Compass mode: the die button replaces the tab bar (Classic UI mode brings it back).
         // Maps fills the page with its own controls and close button, as it does without the tab bar.
         compassHomeScreen || pathname === "/maps" ? null : <DieButton />
