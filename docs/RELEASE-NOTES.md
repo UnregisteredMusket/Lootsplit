@@ -1,10 +1,10 @@
-# Lootsplitter 1.21.0
+# Lootsplitter 1.21.1
 
-Android version code **29**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.20.0 build (#508, `953cdc3`): tabletop protocol **34 → 39**, so the app no longer asks to update for downtime tracking, the NPC lifecycle, NPC DM notes, longer quest text or rooms.
+Android version code **30**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Version 1.21.0 (code 29) was never published: its release run stopped before signing, and it lacked the touch fix below. Bundles the web client merged since the 1.20.0 build (#508, `953cdc3`): tabletop protocol **34 → 39**, so the app no longer asks to update for downtime tracking, the NPC lifecycle, NPC DM notes, longer quest text or rooms.
 
 ## Added
 
-- **Compass Home and Desk** (#532, #535, #536): Home (players) and the Desk (DM) open on a compass of every screen. Tap an area to fan out its screens, or drag the die to an area and outward to a screen. The outer ring is a dial of six shortcuts saved to the account. The DM gets a preview card for the chosen screen; a player's Actions, Skills, Spells and Features open in place on Home, which carries the whole sheet. On other pages a die button replaces the bottom tab bar: tap for Home, press and hold to pick the die up and open the compass where it lands. Android Back closes the compass. **Classic UI mode** (Settings & Management, at the top) brings the earlier layout back, per device.
+- **Compass Home and Desk** (#532, #535, #536, #538): Home (players) and the Desk (DM) open on a compass of every screen. Tap an area to fan out its screens, or drag the die to an area and outward to a screen. The outer ring is a dial of six shortcuts saved to the account. Tapping a screen opens it; a player's Actions, Skills, Spells and Features open in place on Home, which carries the whole sheet. On other pages a die button replaces the bottom tab bar: tap for Home, press and hold to pick the die up and open the compass where it lands. Android Back closes the compass. **Classic UI mode** (Settings & Management, at the top) brings the earlier layout back, per device.
 - **Quests** (#511–#514, #521): a Quests tab, import from a spreadsheet with objectives, rewards, places and several givers, types, arcs and a connections map; session journal import.
 - **Places and maps** (#524–#527, #530): rooms inside places, pins file import, Update from an index workbook, a redesigned map menu, people and shops at a place from 200% zoom, smoother gestures.
 - **Generators, no AI** (#518–#520): NPCs, quests, shops with campaign name lists and shop types, dungeon and cave maps, and Journal → Prepare a session.
@@ -21,6 +21,7 @@ Android version code **29**, same package and permanent signing certificate. Ins
 
 - Update from an index workbook no longer stops after 29 place descriptions (#531).
 - The encounter turn bar sits above the die button (#536).
+- Dragging the die and press-and-hold on the die button work on touch screens (#538).
 
 ## After updating
 
