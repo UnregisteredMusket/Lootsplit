@@ -55,6 +55,12 @@ async function dragDie(page, compass, areaAngle, screenAngle) {
     await page.waitForTimeout(60);
   }
 }
+/** Back on Home: the compass is there and the Desk has finished loading under it. */
+async function home(page, compass) {
+  await expect(compass).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(300);
+}
 async function open(context, role) {
   const page = await context.newPage();
   page.setDefaultTimeout(45000);
@@ -146,15 +152,14 @@ try {
       await compass.locator('[data-area-id="treasury"]').click();
       await expect(compass.locator(".compass-screen")).toHaveCount(5);
       await page.screenshot({ path: `${out}/dm-desk-${view.width}.png` });
+      // Tapping the open area again closes its fan.
+      await compass.locator('[data-area-id="treasury"]').click();
+      await expect(compass.locator(".compass-screen")).toHaveCount(0);
+      await compass.locator('[data-area-id="treasury"]').click();
       await compass.locator('[data-screen="bank"]').click();
       await expect(page).toHaveURL(/\/features\/bank/);
       await page.locator(".die-button").click();
-      await expect(compass).toBeVisible();
-      // Tapping the open area again closes its fan.
-      await compass.locator('[data-area-id="treasury"]').click();
-      await expect(compass.locator(".compass-screen")).toHaveCount(5);
-      await compass.locator('[data-area-id="treasury"]').click();
-      await expect(compass.locator(".compass-screen")).toHaveCount(0);
+      await home(page, compass);
 
       // Keyboard: an area opens with Enter, its screens are reachable, Escape closes the fan.
       await compass.locator('[data-area-id="story"]').focus();
@@ -175,7 +180,7 @@ try {
       // gesture as a scroll, and letting go on the screen opens it.
       if (phone) {
         await page.locator(".die-button").click();
-        await expect(compass).toBeVisible();
+        await home(page, compass);
         await compass.scrollIntoViewIfNeeded();
         const cdp = await context.newCDPSession(page);
         const touch = (type, at) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: at ? [{ x: at.x, y: at.y, id: 1 }] : [] });
@@ -212,7 +217,7 @@ try {
         await expect(page).toHaveURL(/\/features\/quests/);
         // And a finger tap on the die button goes Home.
         await page.locator(".die-button").tap();
-        await expect(compass).toBeVisible();
+        await home(page, compass);
         await compass.locator('[data-area-id="story"]').tap();
         await compass.locator('[data-screen="quests"]').tap();
         await expect(page).toHaveURL(/\/features\/quests/);
