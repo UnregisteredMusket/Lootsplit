@@ -1,11 +1,11 @@
 {
-  "version": "1.20.0",
-  "date": "December 4, 2026",
-  "filename": "Lootsplit-1.20.0.apk",
-  "sha256": "6bf71e47cb9378a1bf9f38e7d93079166f0d93bdbfa010935a1c7dbb15a20378",
-  "apkUrl": "https://github.com/UnregisteredMusket/Lootsplit/releases/download/android-v1.20.0/Lootsplit-1.20.0.apk",
-  "releaseUrl": "https://github.com/UnregisteredMusket/Lootsplit/releases/tag/android-v1.20.0",
+  "version": "1.21.1",
+  "date": "December 10, 2026",
+  "filename": "Lootsplit-1.21.1.apk",
+  "sha256": "5ce370e18cbbf4e7258b51bb3aa6fe432c594b23fa097248c58ae7f6598ade4d",
+  "apkUrl": "https://github.com/UnregisteredMusket/Lootsplit/releases/download/android-v1.21.1/Lootsplit-1.21.1.apk",
+  "releaseUrl": "https://github.com/UnregisteredMusket/Lootsplit/releases/tag/android-v1.21.1",
   "historyUrl": "https://github.com/UnregisteredMusket/Lootsplit/releases",
-  "checksumUrl": "https://github.com/UnregisteredMusket/Lootsplit/releases/download/android-v1.20.0/SHA256SUMS.txt",
-  "versionCode": 28
+  "checksumUrl": "https://github.com/UnregisteredMusket/Lootsplit/releases/download/android-v1.21.1/SHA256SUMS.txt",
+  "versionCode": 30
 }

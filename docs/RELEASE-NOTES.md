@@ -27,6 +27,15 @@ Android version code **30**, same package and permanent signing certificate. Ins
 
 Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. The app opens on the compass; tick Classic UI mode in Settings & Management for the tab bar. 1.20.0 installs keep working with the website.
 
+## Release verification
+
+Published December 10, 2026 by `android-release.yml` (run 48567893208, second attempt), started automatically by the version bump merged to main `65c5c54` (#539). The first attempt failed in `native-widget (24)` when the Gradle distribution download timed out; the owner approved re-running the failed jobs, and every job then passed: main verification, both native widget checks, the signed-APK upgrade gate and publish.
+
+Independent inspection of the public APK, downloaded through the GitHub API:
+- SHA-256 `5ce370e18cbbf4e7258b51bb3aa6fe432c594b23fa097248c58ae7f6598ade4d` (33,456,358 bytes), matching SHA256SUMS.txt and the asset digest GitHub reports.
+- Its v2 signing block carries the permanent certificate (`baca95a8…f730a0`, unchanged from 1.20.0).
+- The manifest keeps package `com.unregisteredmusket.lootsplit`, with versionName 1.21.1; the bundled web client contains the compass.
+
 ---
 
 # Lootsplitter 1.20.0
