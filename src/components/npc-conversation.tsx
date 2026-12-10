@@ -8,9 +8,9 @@ import { canonicalJson } from "@/lib/quire/canonical-json";
 import { snapshotText } from "@/lib/quire/item-identity";
 import { formatCopper, toCopper } from "@/lib/quire/money";
 import {
-  STANCE_LINES,
   formatCampaignMinute,
   npcAnswersBarter,
+  npcLineTemplate,
   oddsWords,
   quoteNpcBarter,
   readNpcBarter,
@@ -349,8 +349,8 @@ export function NpcConversation({
   const [chosenId, setCharacterId] = useState("");
   const character = characters.find((p) => p.id === chosenId) ?? characters[0],
     characterId = character?.id ?? "";
-  const lines = npc.barter?.lines,
-    say = (key: "greet" | "barter" | "bye") => lines?.[key] ?? STANCE_LINES.fair[key];
+  // The NPC's own line, else its stance's (the campaign stance when it has none).
+  const say = (key: "greet" | "barter" | "bye") => npcLineTemplate(npc, state.rules, key);
   const [step, setStep] = useState<"hub" | "barter" | "services" | "service" | "left">("hub");
   const [local, setLocal] = useState<Line[]>(() => [{ kind: "npc", text: say("greet"), key: "greet-0" }]);
   const [typing, setTyping] = useState<string | undefined>("greet-0");

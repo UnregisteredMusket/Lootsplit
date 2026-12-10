@@ -1,0 +1,9 @@
+{
+  "title": "Index workbooks fill NPC barter lines",
+  "summary": "Update from an index workbook can now give NPCs a barter stance and their own dialogue lines.",
+  "items": [
+    "An NPCs sheet can carry Barter stance and ten line columns (greeting, opens a trade, accepts, counter-offer, refuses, offer too low, no interest, come back later, asks the DM, farewell). Only lines an NPC doesn't already have are filled.",
+    "Talking to an NPC now opens with its stance's greeting and farewell, not always the fair one."
+  ],
+  "audience": "everyone"
+}
