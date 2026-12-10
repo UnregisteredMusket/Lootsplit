@@ -1,0 +1,10 @@
+{
+  "title": "Android 1.21.1 download with the compass",
+  "audience": "android",
+  "summary": "The website's Android download is now version 1.21.1. The app opens on the compass, with a die button on other pages, and catches up with the website's quests, rooms, generators and Library connections.",
+  "items": [
+    "Downloads offers Android 1.21.1 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept.",
+    "Prefer the bottom tab bar? Tick Classic UI mode at the top of Settings & Management.",
+    "The app no longer asks to update for rooms, longer quest text, NPC notes or downtime tracking."
+  ]
+}
