@@ -1,0 +1,12 @@
+{
+  "title": "Compass: dragging the die works on phones, and screens open at once",
+  "summary": "On a phone you can now drag the die to a screen and pick the die button up. Choosing a screen opens it straight away, and the Desk and Home drop the menus the compass already covers.",
+  "items": [
+    "Dragging the die on a touch screen no longer scrolls the page instead of moving the die.",
+    "Press and hold on the die button picks the die up on phones; let go and the compass opens.",
+    "Tapping a screen on the compass opens it. The DM's preview card is gone.",
+    "With the compass on, the Desk no longer repeats Multiplayer settings, the Pinned row and Campaign tools.",
+    "With the compass on, player Home no longer repeats Your services. Classic UI mode still shows all of these."
+  ],
+  "audience": "everyone"
+}

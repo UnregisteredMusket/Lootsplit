@@ -61,16 +61,6 @@
 .compass-sheet { margin-top: 1.5rem; }
 
 /* The DM's preview tab. */
-.compass-preview { margin: 0.9rem auto 0; max-width: 520px; border: 1px solid var(--color-border); border-radius: 0.9rem; background: var(--color-elevated); overflow: hidden; }
-.compass-preview-handle { position: relative; display: flex; align-items: center; gap: 0.6rem; width: 100%; min-height: 52px; padding: 0.7rem 0.9rem 0.45rem; text-align: left; touch-action: none; }
-.compass-preview-grip { position: absolute; top: 6px; left: 50%; width: 42px; height: 4px; margin-left: -21px; border-radius: 2px; background: color-mix(in srgb, var(--color-fg) 30%, transparent); }
-.compass-preview-name { display: grid; flex: 1; min-width: 0; }
-.compass-preview-name strong { font-family: var(--font-display); font-variant: small-caps; font-size: 1.35rem; line-height: 1.15; }
-.compass-preview-body { padding: 0 0.9rem 0.9rem; }
-.compass-preview-body p { margin-bottom: 0.6rem; font-size: 0.95rem; }
-.compass-preview-actions { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
-.compass-preview-actions .settings-link { width: auto; }
-.compass-preview-open { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border-radius: 0.6rem; background: var(--color-accent); color: var(--color-bg); font-weight: 600; }
 
 /* The die button on every page but Home. */
 .die-button-wrap { position: fixed; z-index: 20; bottom: calc(14px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; }

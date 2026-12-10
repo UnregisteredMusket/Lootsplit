@@ -28,7 +28,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 const playerServices = normalizeShortcuts(null, "player").map((item) =>
   shortcutDestinations.find((target) => target.id === item.destination)!,
 );
-export function PlayerHome({ top }: { top?: ReactNode } = {}) {
+/**
+ * `compass`: the compass above already reaches every screen, so Home's own menus (the two links
+ * and Your services) are left out (owner, 2026-12-10). Classic UI mode keeps them.
+ */
+export function PlayerHome({ top, compass = false }: { top?: ReactNode; compass?: boolean } = {}) {
   const { purses, ready, holdings, sheets, journal } = useEconomy(),
     seat = useSeat();
   const mine = purses.filter((p) => seat.purseIds.includes(p.id) && p.kind === "character");
@@ -78,13 +82,18 @@ export function PlayerHome({ top }: { top?: ReactNode } = {}) {
         )}
         {ready && mine.length > 0 && <JoinTips sheetHref={`/characters?id=${encodeURIComponent(`party:${mine[0]!.id}`)}`} />}
         {ready && mine.length > 0 && <PlayerQuestHome />}
-        <AppLink className="settings-link" href="/share">
-          Campaign, messages & session status →
-        </AppLink>
-        <AppLink className="settings-link" href="/features/downtime">
-          Time & downtime →
-        </AppLink>
+        {!compass && (
+          <>
+            <AppLink className="settings-link" href="/share">
+              Campaign, messages & session status →
+            </AppLink>
+            <AppLink className="settings-link" href="/features/downtime">
+              Time & downtime →
+            </AppLink>
+          </>
+        )}
       </section>
+      {!compass && (
       <section className="desk-shortcuts" aria-label="Player features">
         <h2>Your services</h2>
         <div className="shortcut-grid">
@@ -102,6 +111,7 @@ export function PlayerHome({ top }: { top?: ReactNode } = {}) {
           ))}
         </div>
       </section>
+      )}
     </div>
   );
 }
