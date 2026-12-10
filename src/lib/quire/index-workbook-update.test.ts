@@ -101,3 +101,35 @@ test("planning again after applying finds nothing left to add", () => {
   }
   assert.deepEqual(planIndexUpdate(book, c).changes, []);
 });
+
+test("an NPC's barter stance and lines fill only what the NPC doesn't set itself", () => {
+  const head = ["NPC", "DM notes", "Barter stance", "Line: greeting", "Line: counter-offer", "Line: farewell", "Line: refuses"];
+  const sheet: SheetTable[] = [
+    {
+      name: "NPCs",
+      rows: [
+        head,
+        ["Ida Brack", "", "Shrewd", "Mind the nets.", "Another {coins} and it's yours.", "None", "No."],
+        ["Oskar Vane", "", "stingy", "Hello.", "", "", ""],
+      ],
+    },
+  ];
+  const c = campaign({
+    npcs: [
+      { id: "ida", name: "Ida Brack", description: "", locationId: null, visible: true, barterAllowed: true, controllerPurseId: null, barter: { lines: { refuse: "My own refusal." } } },
+      { id: "osk", name: "Oskar Vane", description: "", locationId: null, visible: true, barterAllowed: false, controllerPurseId: null, barter: { stance: "fair" } },
+    ] as never,
+  });
+  const plan = planIndexUpdate(sheet, c);
+  const ida = plan.changes.find((ch) => ch.id === "ida") as { after: { barter: unknown }; lines: { field: string; players?: true }[] };
+  assert.deepEqual(ida.after.barter, { stance: "shrewd", lines: { refuse: "My own refusal.", greet: "Mind the nets.", counter: "Another {coins} and it's yours." } });
+  assert.ok(ida.lines.filter((l) => l.field.startsWith("Line:")).every((l) => l.players), "players hear the lines");
+  assert.ok(plan.skipped.some((s) => s.name === "Ida Brack" && /Line: refuses kept/.test(s.reason)));
+  // An NPC with its own stance keeps it; an unknown stance is reported, not saved.
+  const osk = plan.changes.find((ch) => ch.id === "osk") as { after: { barter: unknown } };
+  assert.deepEqual(osk.after.barter, { stance: "fair", lines: { greet: "Hello." } });
+  assert.ok(!plan.skipped.some((s) => s.name === "Oskar Vane" && /stance/.test(s.reason)), "its own stance wins quietly");
+  // Applying, then planning again, finds nothing left.
+  const next = campaign({ npcs: plan.changes.map((ch) => (ch as { after: unknown }).after) as never });
+  assert.deepEqual(planIndexUpdate(sheet, next).changes, []);
+});
