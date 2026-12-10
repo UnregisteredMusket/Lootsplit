@@ -24,6 +24,7 @@ import { QuestUpdateToasts } from "@/components/quest-toasts";
 import { PrefsProvider } from "@/lib/quire/prefs";
 import { MenuAudioBridge } from "@/components/menu-audio-bridge";
 import { installMobileApi } from "@/lib/mobile/boot";
+import { AppPreload } from "@/components/app-preload";
 import { useEffect } from "react";
 import { APP_VISITOR_COOKIE } from "@/lib/deployment/public-urls.mjs";
 import { SplitViewProvider, usePane } from "@/components/split-view";
@@ -118,6 +119,7 @@ function RootDocument() {
         <PreviewHostBridge />
         {import.meta.env.VITE_MOBILE === "true" && <MobileOwnerWidgetBridge />}
         {!playerDisplay && <MemberActivity />}
+        {appPage && <AppPreload />}
         <RouteLoading />
         {/* Themed confirm/prompt dialogs for every screen and the split-view pane (audit D7). */}
         <DialogHost />
