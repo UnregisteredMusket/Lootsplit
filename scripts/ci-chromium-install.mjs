@@ -122,6 +122,18 @@ function main() {
     });
     return { text: `${result.stdout || ""}\n${result.stderr || ""}`, parsed: parseDryRun(result.stdout || "") };
   };
+  // When apt can't locate only optional fonts, the headless shell runs on the image's own fonts,
+  // as it does after a failed font install. Returns false when other packages are missing.
+  const withoutFonts = (text, why) => {
+    const absent = unlocatable(text);
+    if (!absent || !fontsOnly(absent)) return false;
+    console.log(`::warning title=Chromium install::${why}; optional font packages skipped: ${absent.join(" ")}`);
+    const shell = bounded("headless shell", node, [cli, "install", "--only-shell", "chromium"], { seconds: 120 });
+    console.log(
+      `::notice title=Chromium install::System libraries: ${absent.length} missing, all optional fonts (${absent.join(" ")}); ${why.toLowerCase()}, continued without them. Headless shell ${process.env.CHROMIUM_CACHE_HIT === "true" ? "restored from cache" : "downloaded"}, ready in ${shell}s.`,
+    );
+    return true;
+  };
   let check = dryRun();
   // The simulation needs current package lists; refresh them once and ask again.
   if (!check.parsed) {
@@ -129,18 +141,14 @@ function main() {
       update();
     } catch (error) {
       // The archive is unreachable (2026-11-11: every runner, for hours). Without lists apt still
-      // names the packages that are not installed; when those are only optional fonts, the
-      // headless shell runs on the image's own fonts, as it does after a failed font install.
-      const absent = unlocatable(check.text);
-      if (!absent || !fontsOnly(absent)) throw error;
-      console.log(`::warning title=Chromium install::Package archive unreachable; optional font packages skipped: ${absent.join(" ")}`);
-      const shell = bounded("headless shell", node, [cli, "install", "--only-shell", "chromium"], { seconds: 120 });
-      console.log(
-        `::notice title=Chromium install::System libraries: ${absent.length} missing, all optional fonts (${absent.join(" ")}); archive unreachable, continued without them. Headless shell ${process.env.CHROMIUM_CACHE_HIT === "true" ? "restored from cache" : "downloaded"}, ready in ${shell}s.`,
-      );
-      return;
+      // names the packages that are not installed.
+      if (withoutFonts(check.text, "Package archive unreachable")) return;
+      throw error;
     }
     check = dryRun();
+    // The lists refreshed but still lack the font packages (2026-12-10: twice in a day, a mirror
+    // without them): the same optional fonts, the same answer.
+    if (!check.parsed && withoutFonts(check.text, "Package lists lack the font packages")) return;
   }
   if (!check.parsed) throw Error(`Unrecognized Playwright dependency check: ${check.text.trim().slice(0, 600)}`);
   let missing = check.parsed.missing;
