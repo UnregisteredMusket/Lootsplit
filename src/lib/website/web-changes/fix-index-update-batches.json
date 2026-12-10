@@ -1,0 +1,9 @@
+{
+  "title": "Index workbook updates save in batches",
+  "summary": "Update from an index workbook now saves large workbooks completely in a shared room.",
+  "items": [
+    "Places, NPCs and quests from the workbook are saved in batches of up to 40, so hundreds of updates are no longer refused partway for sending changes too quickly.",
+    "If a batch is refused, nothing in it is saved, and choosing the workbook again lists what is still missing."
+  ],
+  "audience": "dm"
+}
