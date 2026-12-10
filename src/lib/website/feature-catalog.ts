@@ -1180,6 +1180,17 @@ export const FEATURE_AREAS: FeatureArea[] = [
         help: "android",
       },
       {
+        title: "Compass and die button",
+        summary:
+          "Reach every screen from a compass on Home or the Desk, and from a die button on other pages.",
+        details: [
+          "Tap an area to fan out its screens, or drag the die straight to one",
+          "A dial of six shortcuts that follows your account",
+          "Classic UI mode keeps the bottom tab bar instead",
+        ],
+        help: "compass",
+      },
+      {
         title: "Split view and windows",
         summary:
           "Show two screens side by side, or open screens in separate tabs and windows across monitors.",
