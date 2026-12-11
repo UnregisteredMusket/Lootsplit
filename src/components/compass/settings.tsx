@@ -1,6 +1,7 @@
 import { AppLink } from "@/components/app-link";
 import { compassAreas } from "@/lib/quire/compass";
 import { usePrefs } from "@/lib/quire/prefs";
+import { useDesktop } from "@/lib/quire/use-desktop";
 import { FANTASY_LOOKS } from "@/lib/quire/theme";
 import { useDial } from "./use-dial";
 
@@ -8,11 +9,14 @@ import { useDial } from "./use-dial";
  * Quick settings at the top of Settings & Management (compass design, owner 2026-12-09): the
  * theme, Classic UI mode, where the die button sits, the dial and its six shortcuts, and for a
  * player the way to edit the sheet. All but the dial's shortcuts are kept on this device.
+ * On desktop the layout is always Classic UI (compassLayout, owner 2026-12-11), so only the theme
+ * and a line saying so are shown there; the setting itself is kept for this device's narrow screens.
  */
 export function CompassSettings({ dm, onNavigate }: { dm: boolean; onNavigate: () => void }) {
   const { prefs, setPrefs } = usePrefs();
   const dial = useDial(dm);
   const areas = compassAreas(dm);
+  const desktop = useDesktop();
   return (
     <section className="compass-settings" aria-label="Quick settings">
       <label>
@@ -30,6 +34,12 @@ export function CompassSettings({ dm, onNavigate }: { dm: boolean; onNavigate: (
           <option value="light">Light · Adventurer’s Ledger</option>
         </select>
       </label>
+      {desktop ? (
+        <p className="text-xs text-muted">
+          On a computer (1024 pixels and wider) Lootsplitter always uses the classic layout, with the sidebar. The compass and Classic UI mode are for phones and tablets.
+        </p>
+      ) : (
+      <>
       <label className="flex gap-3 items-center">
         <input type="checkbox" checked={!prefs.compassHome} onChange={(e) => setPrefs({ compassHome: !e.target.checked })} />
         Classic UI mode
@@ -91,6 +101,8 @@ export function CompassSettings({ dm, onNavigate }: { dm: boolean; onNavigate: (
             </fieldset>
           )}
         </>
+      )}
+      </>
       )}
     </section>
   );

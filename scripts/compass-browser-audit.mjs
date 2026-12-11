@@ -1,6 +1,7 @@
 // The compass Home, die button and overlay (claude/compass-home-design.md) in a disposable device
-// campaign seeded with the synthetic "Wayfarers" fixture, as the DM and as a player, at 1280 and
-// 390 px. Covers: areas fan out their screens and a tap opens one; dragging the die to a screen
+// campaign seeded with the synthetic "Wayfarers" fixture, as the DM and as a player, at 900 (a
+// tablet, below the desktop line) and 390 px. At 1280 and 1920 px (desktop) it checks the opposite:
+// the classic layout whatever the device setting (owner, 2026-12-11; compassLayout in compass-prefs.ts). Covers: areas fan out their screens and a tap opens one; dragging the die to a screen
 // with a mouse and with touch events; the die button (tap = Home, hold = pick up, Compass = overlay); the dial;
 // sheet sections opening in place for a player; players are offered no DM-only screen; and
 // Classic UI mode bringing the tab bar back. Never targets a real campaign.
@@ -22,7 +23,7 @@ const browser = await chromium.launch({
 });
 const table = buildWayfarers();
 const VIEWS = [
-  { width: 1280, height: 900 },
+  { width: 900, height: 1200 },
   { width: 390, height: 844 },
 ];
 const noOverflow = async (page, label) =>
@@ -98,6 +99,42 @@ const newContext = (view, prefs) =>
     });
 
 try {
+  // ---- Desktop keeps the classic layout, even with the compass chosen on this device: the
+  // sidebar, the classic Desk and Home, no compass and no die button. Only the overall layout is
+  // split; each screen is shared, so a page's own content is the same on both.
+  for (const view of [{ width: 1280, height: 900 }, { width: 1920, height: 1080 }]) {
+    for (const role of ["dm", "player"]) {
+      const label = `desktop ${view.width}px ${role}`;
+      console.log(label);
+      for (const prefs of [{ compassHome: true }, null]) {
+        const context = prefs
+          ? await newContext(view, prefs)
+          : await browser.newContext({ viewport: view, reducedMotion: "reduce", serviceWorkers: "block" }).then(async (c) => {
+              await c.addInitScript(() => {
+                localStorage.setItem("quire.guide.offer.v3", "seen");
+                localStorage.setItem("lootsplit.audit.untouched-layout", "1");
+              });
+              return c;
+            });
+        const { page, errors } = await open(context, role);
+        const sidebar = page.locator("aside").filter({ has: page.getByRole("link", { name: "Lootsplitter" }) });
+        await expect(sidebar).toBeVisible();
+        await expect(page.locator("svg.compass")).toHaveCount(0);
+        await expect(page.locator(".die-button")).toHaveCount(0);
+        if (role === "dm") await expect(page.getByRole("heading", { name: "Desk", level: 1 })).toBeVisible();
+        await page.goto(origin + "/market");
+        await continueIntoApp(page);
+        await expect(page.getByRole("heading", { name: "Market", level: 1 })).toBeVisible();
+        await expect(page.locator(".die-button")).toHaveCount(0);
+        await expect(sidebar).toBeVisible();
+        await noOverflow(page, label);
+        if (prefs) await page.screenshot({ path: `${out}/desktop-${role}-${view.width}.png` });
+        assert.deepEqual(errors, [], `${label}: no page errors`);
+        await context.close();
+      }
+    }
+  }
+
   for (const view of VIEWS) {
     const label = `${view.width}px`;
     console.log(label);

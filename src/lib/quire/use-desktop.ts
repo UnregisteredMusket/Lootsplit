@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
+import { DESKTOP_QUERY } from "./compass-prefs.ts";
 
-const query = "(min-width: 1024px)";
+/** The desktop breakpoint (`--bp-wide`); also where the compass gives way to Classic UI. */
+const query = DESKTOP_QUERY;
 const snapshot = () => window.matchMedia(query).matches;
 const serverSnapshot = () => false;
 function subscribe(change: () => void) {
