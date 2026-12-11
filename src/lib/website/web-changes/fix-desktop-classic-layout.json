@@ -1,0 +1,10 @@
+{
+  "title": "Computers keep the classic layout; the compass stays on phones and tablets",
+  "summary": "On a computer Lootsplitter is back to its classic layout with the sidebar. Phones and tablets keep the compass.",
+  "items": [
+    "In a window 1024 pixels wide or more, the Desk and Home use the classic layout with the sidebar again, with no compass or die button, whatever Classic UI mode is set to.",
+    "Phones and tablets still open on the compass, and Classic UI mode still brings the tab bar back there.",
+    "Each screen is the same on both, so improvements to a screen reach computers and phones alike."
+  ],
+  "audience": "everyone"
+}

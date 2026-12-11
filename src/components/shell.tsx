@@ -3,6 +3,8 @@ import { FeatureCards } from "./feature-navigation";
 import { WorkspaceWindows } from "./workspace-windows";
 import { CommandPaletteButton } from "./command-palette";
 import { DieButton } from "./compass/die-button";
+import { compassLayout } from "@/lib/quire/compass-prefs";
+import { useDesktop } from "@/lib/quire/use-desktop";
 import { usePrefs } from "@/lib/quire/prefs";
 import { SessionChip } from "./session-chip";
 import { SubmenuBackdrop } from "./submenu-backdrop";
@@ -109,8 +111,10 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
   useEffect(() => rememberScreen(pathname, href), [pathname, href]);
   const { prefs: compassPrefs, ready: prefsReady } = usePrefs();
   // Until this device's settings are read, neither the tab bar nor the die button is drawn, so
-  // neither flashes for someone who uses the other.
-  const compass = prefsReady && seatKnown ? compassPrefs.compassHome : null;
+  // neither flashes for someone who uses the other. On desktop it is always Classic UI
+  // (compassLayout, owner 2026-12-11).
+  const desktop = useDesktop();
+  const compass = prefsReady && seatKnown ? compassLayout(compassPrefs, desktop) : null;
   const compassView = (search as { view?: unknown }).view;
   const compassHomeScreen = pathname === "/" && (!compassView || compassView === "home");
   const split = useSplitView();

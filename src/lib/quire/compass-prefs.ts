@@ -31,3 +31,25 @@ export function compassPrefsFrom(input: Partial<Record<keyof CompassPrefs, unkno
     compassDie: isCompassDie(input?.compassDie) ? input.compassDie : DEFAULT_COMPASS_PREFS.compassDie,
   };
 }
+
+/**
+ * Desktop and mobile layouts are kept apart (owner, 2026-12-11: "The desktop and mobile versions
+ * need hard coding to ensure they remain separate from each other and are not overwritten or
+ * changed with future updates. I didn't mind the previous Lootsplitter formatting/ UI for the
+ * desktop version of the application.").
+ *
+ * At DESKTOP_MIN_WIDTH and wider (the app's desktop breakpoint, `--bp-wide` in styles.css, where
+ * the sidebar replaces the bottom tab bar) the app ALWAYS uses Classic UI: sidebar, classic Desk
+ * and Home, no compass, no die button, whatever this device's Classic UI mode setting says.
+ * Narrower screens (phones, tablets) follow the setting, the compass by default.
+ *
+ * Every layout choice goes through compassLayout; reading `compassHome` anywhere else is refused by
+ * compass-layout-guard.test.ts. Do not change this rule without the owner's say-so.
+ */
+export const DESKTOP_MIN_WIDTH = 1024;
+export const DESKTOP_QUERY = `(min-width: ${DESKTOP_MIN_WIDTH}px)`;
+/** Whether this screen shows the compass layout: never on desktop; otherwise the device setting. */
+export function compassLayout(prefs: Pick<CompassPrefs, "compassHome">, desktop: boolean): boolean {
+  if (desktop) return false;
+  return prefs.compassHome;
+}
