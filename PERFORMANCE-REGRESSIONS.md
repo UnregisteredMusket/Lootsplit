@@ -231,7 +231,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | verify / Code checks and immutable builds / Run actions/setup-node@v4 | open | 3 | 3s → 7s | +4s | +133.33% |
 | verify / Development / accounts / Run npm ci | open | 3 | 11s → 45s | +34s | +309.09% |
 | verify / Development / gameplay / Run npm ci | open | 3 | 12s → 45s | +33s | +275% |
-| verify / Development / governance / Start disposable development server | open | 4 | 3s → 11s | +8s | +266.67% |
+| verify / Development / governance / Start disposable development server | open | 5 | 3s → 14s | +11s | +366.67% |
 | verify / Development / accounts / Start disposable development server | open | 3 | 4s → 10s | +6s | +150% |
 | verify / Development / gameplay / Run npx playwright install --with-deps chromium | open | 2 | 24s → 82s | +58s | +241.67% |
 | verify / Code checks and immutable builds / Run actions/upload-artifact@v4 | open | 2 | 2s → 4s | +2s | +100% |
@@ -252,12 +252,12 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | verify / Packaged Worker / interface / worker-library-navigation | open | 3 | 8s → 50s | +42s | +525% |
 | verify / Packaged Worker / interface / worker-loot | open | 3 | 4s → 8s | +4s | +100% |
 | verify / Packaged Worker / interface | open | 3 | 130s → 911s | +781s | +600.77% |
-| Android signed release APK | open | 5 | 238s → 1681s | +1443s | +606.3% |
+| Android signed release APK | open | 6 | 238s → 2284s | +2046s | +859.66% |
 | verify / Development / governance / Run actions/setup-node@v4 | open | 2 | 3s → 14s | +11s | +366.67% |
 | verify / Development / governance / Run npm ci | open | 3 | 10s → 45s | +35s | +350% |
 | verify / Code checks and immutable builds / Run npm ci | open | 3 | 11s → 45s | +34s | +309.09% |
 | verify / Code checks and immutable builds / unit-tests | open | 8 | 11s → 190s | +179s | +1627.27% |
-| verify / Code checks and immutable builds / typecheck | open | 4 | 9s → 40s | +31s | +344.44% |
+| verify / Code checks and immutable builds / typecheck | open | 5 | 9s → 49s | +40s | +444.44% |
 | verify / Code checks and immutable builds / lint | open | 4 | 6s → 22s | +16s | +266.67% |
 | verify / Code checks and immutable builds / web-build | open | 9 | 5s → 161s | +156s | +3120% |
 | verify / Development / gameplay / dev-bug-data-integrity | open | 3 | 5s → 10s | +5s | +100% |
@@ -718,7 +718,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | verify / Development / gameplay / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 2 | 3s → 9s | +6s | +200% |
 | verify / Development / governance / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 1s → 6s | +5s | +500% |
 | verify / Development / governance / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 4 | 3s → 9s | +6s | +200% |
-| verify / Packaged Worker / accounts / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 1s → 3s | +2s | +200% |
+| verify / Packaged Worker / accounts / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 3 | 1s → 4s | +3s | +300% |
 | verify / Packaged Worker / interface / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 1s → 3s | +2s | +200% |
 | verify / Packaged Worker / interface / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 2 | 3s → 7s | +4s | +133.33% |
 | verify / Development / desktop / dev-blacksmith | open | 3 | 52s → 92s | +40s | +76.92% |
@@ -1031,13 +1031,24 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / world / dev-quest-generator | open | 2 | 10s → 29s | +19s | +190% |
 | Development / world / dev-npc-generator | open | 2 | 9s → 26s | +17s | +188.89% |
 | Development / world / dev-quest-generator | open | 2 | 10s → 29s | +19s | +190% |
+| Development / world / dev-npc-generator | open | 2 | 8s → 25s | +17s | +212.5% |
 | Development / world / dev-index-workbook | open | 2 | 8s → 12s | +4s | +50% |
-| Development / gameplay / dev-compass | open | 2 | 34s → 46s | +12s | +35.29% |
+| Development / gameplay / dev-compass | open | 3 | 34s → 78s | +44s | +129.41% |
+| Development / gameplay / dev-compass | open | 2 | 39s → 78s | +39s | +100% |
 
 ## Recorded slowdowns
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-11T08:26:49Z | step: Development / world / dev-npc-generator | 11s → 25s | +14s | +127.27% | failure | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48121490296/job/147673151384) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48742187252/job/149836919975) |
+| 2026-12-11T07:53:41Z | step: Development / gameplay / dev-compass | 53s → 78s | +25s | +47.17% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48620811031/job/149418396201) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48737832228/job/149822599553) |
+| 2026-12-11T07:40:35.000Z | workflow: Android signed release APK | 1681s → 2284s | +603s | +35.87% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39802895414) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48733058121) |
+| 2026-12-11T07:29:29Z | step: Development / gameplay / dev-compass | 46s → 78s | +32s | +69.57% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48525143823/job/149077893185) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48734645510/job/149812061472) |
+| 2026-12-11T07:22:23Z | step: verify / Development / world / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | 4s → 5s | +1s | +25% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39582853282/job/119164484664) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48733058121/job/149806799828) |
+| 2026-12-11T07:09:27Z | step: verify / Packaged Worker / accounts / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | 3s → 4s | +1s | +33.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39938514278/job/120365234710) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48733058121/job/149809803128) |
+| 2026-12-11T07:09:23Z | step: verify / Packaged Worker / accounts / Set up job | 2s → 3s | +1s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/37391400899/job/112037297026) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48733058121/job/149809803128) |
+| 2026-12-11T07:07:26Z | step: verify / Code checks and immutable builds / typecheck | 40s → 49s | +9s | +22.5% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40849851166/job/123366321230) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48733058121/job/149806747416) |
+| 2026-12-11T07:03:37Z | step: verify / Development / governance / Start disposable development server | 11s → 14s | +3s | +27.27% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/43074920467/job/130712186553) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48733058121/job/149806799840) |
 | 2026-12-10T19:10:03Z | step: Development / gameplay / dev-compass | 39s → 53s | +14s | +35.9% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48523211619/job/149079772536) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48620811031/job/149418396201) |
 | 2026-12-10T18:56:59Z | step: Packaged standby / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | 15s → 23s | +8s | +53.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/42868543155/job/130018265464) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48620811031/job/149423153436) |
 | 2026-12-10T18:23:13.000Z | workflow: Android signed release APK | 3918s → 14173s | +10255s | +261.74% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40683410097) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48567893208) |
