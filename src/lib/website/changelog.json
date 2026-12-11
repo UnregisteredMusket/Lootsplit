@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.21.2",
+    "date": "2026-12-11",
+    "summary": "The compass die now rolls, and screens open without stopping to load.",
+    "features": [
+      "The die turns under your finger as you drag it and tumbles back to the middle when you let go.",
+      "The die you pick up from the die button turns as you carry it, then bounces and rolls into place."
+    ],
+    "improvements": [
+      "Every screen is loaded in the background as soon as the app opens, so moving between screens no longer pauses on the loading mark."
+    ],
+    "fixes": []
+  },
+  {
     "version": "1.21.1",
     "date": "2026-12-10",
     "summary": "The compass arrives: Home and the Desk open on a compass of every screen, with a die button on other pages. The app also catches up with a week of website work: quests, rooms, generators, Library connections and campaign export.",

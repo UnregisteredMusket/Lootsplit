@@ -1,3 +1,21 @@
+# Lootsplitter 1.21.2
+
+Android version code **31**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.1 build (#539, `65c5c54`). Tabletop protocol stays at 39.
+
+## Added
+
+- **The compass die rolls** (#541): it turns under the finger while dragged and tumbles back to the middle when let go; the die picked up from the die button turns as it is carried, then bounces and rolls into place before the compass opens. Reduced-motion settings cut these to an instant.
+
+## Improved
+
+- **Screens open without stopping to load** (#541): every screen's code is loaded in the background from the title screen on.
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. 1.21.1 installs keep working with the website.
+
+---
+
 # Lootsplitter 1.21.1
 
 Android version code **30**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Version 1.21.0 (code 29) was never published: its release run stopped before signing, and it lacked the touch fix below. Bundles the web client merged since the 1.20.0 build (#508, `953cdc3`): tabletop protocol **34 → 39**, so the app no longer asks to update for downtime tracking, the NPC lifecycle, NPC DM notes, longer quest text or rooms.
