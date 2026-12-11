@@ -10,7 +10,9 @@
     "improvements": [
       "Every screen is loaded in the background as soon as the app opens, so moving between screens no longer pauses on the loading mark."
     ],
-    "fixes": []
+    "fixes": [
+      "None in this release"
+    ]
   },
   {
     "version": "1.21.1",
