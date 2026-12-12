@@ -1,5 +1,5 @@
 import { SearchSelect } from "@/components/search-select";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { captureMutationScope, type ExpectedMutationScope } from "@/lib/quire/cloud-client";
@@ -21,10 +21,13 @@ export function MarketNameImport({
   market,
   shops,
   disabled,
+  file,
 }: {
   market: MarketLocations;
   shops: Shop[];
   disabled?: boolean;
+  /** A names file handed over by Import files (import-files.tsx): the import opens with it. */
+  file?: File;
 }) {
   const { commandOutcome } = useEconomy();
   const [open, setOpen] = useState(false),
@@ -99,6 +102,31 @@ export function MarketNameImport({
     }
   }
   const count = preview ? preview.plan.locations.length + preview.plan.shops.length : 0;
+  const choose = async (chosen: File) => {
+    invalidate();
+    setBusy(true);
+    try {
+      const extension = chosen.name.split(".").at(-1)?.toLowerCase();
+      if (!["txt", "csv", "tsv", "json"].includes(extension || ""))
+        throw Error("Choose a TXT, CSV, TSV or JSON file.");
+      if (chosen.size > 128000) throw Error("Choose a file no larger than 128 KB.");
+      const source = await chosen.text();
+      setText(source);
+      setFormat(extension!);
+      setFileName(chosen.name);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not read this file.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    if (!file) return;
+    setOpen(true);
+    void choose(file);
+    // Once per handed-over file.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file]);
   return (
     <>
       <Button
@@ -176,28 +204,10 @@ export function MarketNameImport({
               accept=".txt,.csv,.tsv,.json,text/plain,text/csv,application/json"
               className="mt-1 block w-full text-sm"
               disabled={busy}
-              onChange={async (event) => {
-                const file = event.target.files?.[0];
+              onChange={(event) => {
+                const chosen = event.target.files?.[0];
                 event.target.value = "";
-                if (!file) return;
-                invalidate();
-                setBusy(true);
-                try {
-                  const extension = file.name.split(".").at(-1)?.toLowerCase();
-                  if (!["txt", "csv", "tsv", "json"].includes(extension || ""))
-                    throw Error("Choose a TXT, CSV, TSV or JSON file.");
-                  if (file.size > 128000) throw Error("Choose a file no larger than 128 KB.");
-                  const source = await file.text();
-                  setText(source);
-                  setFormat(extension!);
-                  setFileName(file.name);
-                } catch (failure) {
-                  setError(
-                    failure instanceof Error ? failure.message : "Could not read this file.",
-                  );
-                } finally {
-                  setBusy(false);
-                }
+                if (chosen) void choose(chosen);
               }}
             />
           </label>

@@ -1,0 +1,12 @@
+{
+  "title": "Import files and blank files in the Library",
+  "summary": "DMs can bring several files in at once from one place, and download blank files laid out exactly as the import reads them.",
+  "items": [
+    "Library › Library tools › Import files takes several files at once, or pasted rows. It says what each file is and opens its review: index workbooks, quest lists, session write-ups and place names are reviewed right there.",
+    "Files that belong to another screen, like NPC files, commodity lists, resource packs, map pins, encounters, backups, character sheets and books, are named with a link to the screen that imports them. A PDF asks whether it is a session write-up, a character sheet or a book.",
+    "Blank files downloads an index workbook (.xlsx) with Places, NPCs, Shops and Quests sheets, a Read me, notes on what each column takes and drop-down lists, or a blank quest list or commodity list (.csv). Start from this campaign lists the names you already have.",
+    "Updating from an index workbook now adds places, NPCs, shops and quests the campaign doesn't have yet. New NPCs stay hidden from players and new quests stay with you until you share them. A quest's places can be written on the Quests sheet.",
+    "Every import button on the other screens works as before."
+  ],
+  "audience": "dm"
+}

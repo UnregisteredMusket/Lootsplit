@@ -69,7 +69,9 @@ test("an index workbook adds only what the campaign is missing", () => {
   // What players will read is marked.
   assert.ok((by("shop", "nets") as { lines: { players?: true }[] }).lines.every((l) => l.players));
   assert.ok(!(by("npc", "ida") as { lines: { players?: true }[] }).lines.some((l) => l.players));
-  assert.ok(plan.skipped.some((s) => s.name === "Nowhere"));
+  // A name the campaign doesn't have is added (blank file generator, owner 2026-12-11).
+  const nowhere = plan.changes.find((c) => c.kind === "new-place" && c.name === "Nowhere") as { after: { kind: string; parentId: null; description: string } };
+  assert.deepEqual([nowhere.after.kind, nowhere.after.parentId, nowhere.after.description], ["region", null, "Not here."]);
   // NPC: new DM notes added; sources already in the description are not repeated.
   const ida = by("npc", "ida") as { after: { dmNotes: string; description: string } };
   assert.equal(ida.after.dmNotes, "Owes the guild.");
@@ -94,6 +96,7 @@ test("planning again after applying finds nothing left to add", () => {
   const c = campaign();
   for (const ch of first.changes) {
     if (ch.kind === "place") c.market.locations = c.market.locations.map((l) => (l.id === ch.id ? ch.after : l));
+    if (ch.kind === "new-place") c.market.locations = [...c.market.locations, ch.after];
     if (ch.kind === "npc") c.npcs = [ch.after];
     if (ch.kind === "shop") c.shops = [ch.after];
     if (ch.kind === "quest")
@@ -132,4 +135,76 @@ test("an NPC's barter stance and lines fill only what the NPC doesn't set itself
   // Applying, then planning again, finds nothing left.
   const next = campaign({ npcs: plan.changes.map((ch) => (ch as { after: unknown }).after) as never });
   assert.deepEqual(planIndexUpdate(sheet, next).changes, []);
+});
+
+test("a filled-in blank file adds new places, NPCs, shops and quests that point at each other", () => {
+  let n = 0;
+  const blank: SheetTable[] = [
+    {
+      name: "Places",
+      rows: [
+        ["Place", "Type", "Inside", "Description"],
+        // A child before its parent: it waits for the parent.
+        ["Tar Pits", "Area", "Fenwick", "Sticky."],
+        ["Fenwick", "Town", "Grey Coast", ""],
+        ["Lighthouse Stair", "", "Tar Pits", ""],
+        ["Lost Isle", "", "Atlantis", ""],
+      ],
+    },
+    {
+      name: "NPCs",
+      rows: [
+        ["NPC", "Where", "Description (summary)", "DM notes", "Sources", "Barter stance", "Line: greeting"],
+        ["Old Marrow", "Fenwick", "A tar boiler.", "Knows the smugglers.", "Book B, p. 9", "shrewd", "Mind the pitch."],
+        ["Nobody", "", "", "", "", "", ""],
+      ],
+    },
+    { name: "Shops", rows: [["Shop", "Where", "Keeper", "Type", "Notes"], ["Pitch & Pine", "Grey Coast › Fenwick", "Old Marrow", "General", "Tar by the barrel."]] },
+    {
+      name: "Quests",
+      rows: [
+        ["Quest", "Arc", "Type", "Status", "Quest giver", "Where", "What players read", "Objective (DM summary)", "Comes after", "Promised reward"],
+        ["Seal the Hull", "Act 1", "Side", "Completed", "Old Marrow", "Tar Pits", "The boat leaks.", "Find pitch.", "Boil the Tar", "5 gp"],
+        ["Boil the Tar", "Act 1", "Side", "Active", "Ida Brack", "Fenwick", "", "", "", ""],
+      ],
+    },
+  ];
+  const plan = planIndexUpdate(blank, campaign({ newId: () => `new-${++n}` }));
+  const of = <K extends string>(kind: K, name: string) => plan.changes.find((c) => c.kind === kind && c.name === name) as never as Record<string, any>;
+  const fenwick = of("new-place", "Fenwick"), pits = of("new-place", "Tar Pits"), stair = of("new-place", "Lighthouse Stair");
+  assert.deepEqual([fenwick.after.kind, fenwick.after.parentId], ["town", "coast"]);
+  assert.deepEqual([pits.after.kind, pits.after.parentId, pits.after.description], ["area", fenwick.id, "Sticky."]);
+  // No Type: inside an area it is a room.
+  assert.deepEqual([stair.after.kind, stair.after.parentId], ["room", pits.id]);
+  // Parents are created before the places inside them.
+  const order = plan.changes.map((c) => c.name);
+  assert.ok(order.indexOf("Fenwick") < order.indexOf("Tar Pits") && order.indexOf("Tar Pits") < order.indexOf("Lighthouse Stair"));
+  assert.ok(plan.skipped.some((s) => s.name === "Lost Isle" && /Atlantis/.test(s.reason)));
+  // A new NPC: hidden, at its place, notes and sources DM-only, stance and line kept.
+  const marrow = of("new-npc", "Old Marrow");
+  assert.deepEqual(
+    [marrow.npc.locationId, marrow.npc.visible, marrow.npc.dmNotes, marrow.npc.barter],
+    [fenwick.id, false, "Knows the smugglers.\n\nSources: Book B, p. 9", { stance: "shrewd", lines: { greet: "Mind the pitch." } }],
+  );
+  assert.ok(plan.skipped.some((s) => s.name === "Nobody" && /needs a Where/.test(s.reason)));
+  // A new shop at a new place, named by its path.
+  const shop = of("new-shop", "Pitch & Pine");
+  assert.deepEqual(shop.shop, { name: "Pitch & Pine", keeper: "Old Marrow", notes: "Type: General\n\nTar by the barrel.", place: "Fenwick", locationId: fenwick.id });
+  // New quests: a giver who is new too, a place that is new, an earlier quest further down the sheet.
+  const seal = of("new-quest", "Seal the Hull"), boil = of("new-quest", "Boil the Tar");
+  assert.equal(seal.draft.giverNpcId, marrow.id);
+  assert.deepEqual(seal.draft.locationIds, [pits.id]);
+  assert.deepEqual(seal.draft.after, [{ questId: boil.id }]);
+  assert.deepEqual([seal.draft.category, seal.draft.arc, seal.draft.rewardText, seal.draft.dmNotes, seal.close], ["Side", "Act 1", "5 gp", "Objective (DM summary): Find pitch.", "completed"]);
+  assert.equal(boil.draft.giverNpcId, "ida");
+  assert.equal(boil.close, undefined);
+  // Planning again once they exist adds nothing.
+  const c = campaign();
+  for (const ch of plan.changes) {
+    if (ch.kind === "new-place") c.market.locations = [...c.market.locations, ch.after];
+    if (ch.kind === "new-npc") c.npcs = [...c.npcs, ch.npc];
+    if (ch.kind === "new-shop") c.shops = [...c.shops, { ...ch.shop, id: ch.id } as never];
+    if (ch.kind === "new-quest") c.quests = [...c.quests, { ...ch.draft, id: ch.id, revision: 0, status: "active", audience: { kind: "none" } } as never];
+  }
+  assert.deepEqual(planIndexUpdate(blank, c).changes.filter((ch) => ch.kind.startsWith("new-")), []);
 });

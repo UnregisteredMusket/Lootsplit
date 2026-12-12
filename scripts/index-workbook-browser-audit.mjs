@@ -158,10 +158,10 @@ try {
     const panel = page.getByRole("region", { name: "Update from an index workbook" });
     await panel.getByLabel("Index workbook").setInputFiles({ name: "Saltmere index - filled.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(workbook) });
     const review = panel.getByLabel("Index workbook review");
-    await review.getByText("5 of 5 entries to update · 2 kept as they are").waitFor();
+    await review.getByText("5 of 5 entries to add or update · 2 not changed").waitFor();
     await review.getByText("Places: 2 of 2").click();
     await review.getByText("Description (players read this): Peat fires and standing stones.").waitFor();
-    await review.getByText("Kept as they are (2)").click();
+    await review.getByText("Not changed (2)").click();
     await review.getByText(/Saltmere: Already has a description/).waitFor();
     await review.getByText(/Saltmere Harbour: Already has a description/).waitFor();
     await review.getByText("Inside: Black Moor").waitFor();

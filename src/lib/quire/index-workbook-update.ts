@@ -4,6 +4,9 @@
  * spreadsheet (sheets Places, NPCs, Shops, Quests and Index, as the campaign index workbook lays
  * them out) and brings it back; this plans what it adds to the campaign.
  *
+ * Names the campaign doesn't have yet are created (owner, 2026-12-11, blank file generator): a place
+ * where its Inside allows, an NPC (hidden from players) at its Where, a shop, a DM-only quest.
+ *
  * It only adds what is missing: an empty description, keeper or quest text is filled; notes,
  * sources and quest details the campaign doesn't already hold are added to the DM notes; nothing
  * the DM wrote is replaced, and a cell that differs from text already there is listed as kept.
@@ -16,7 +19,8 @@
  * the server checks each one, and planning again afterwards finds nothing left to add.
  */
 import { marketLocationsSchema, type MarketLocation, type MarketLocations } from "./shop-locations.ts";
-import { MAX_QUEST_AFTER, MAX_QUEST_LOCATIONS, QUEST_TEXT, type Quest, type QuestDraft } from "./quests-schema.ts";
+import { MAX_QUEST_AFTER, MAX_QUEST_LOCATIONS, MAX_QUESTS, QUEST_TEXT, type Quest, type QuestDraft } from "./quests-schema.ts";
+import { closingStatus } from "./quest-import.ts";
 import type { Npc } from "./world-schema.ts";
 import { barterStances, type BarterLineKey, type BarterStance } from "./npc-barter-schema.ts";
 import type { Shop } from "./types.ts";
@@ -28,7 +32,13 @@ export type IndexChange =
   | { kind: "place"; id: string; name: string; lines: IndexLine[]; before: MarketLocation; after: MarketLocation }
   | { kind: "npc"; id: string; name: string; lines: IndexLine[]; before: Npc; after: Npc }
   | { kind: "shop"; id: string; name: string; lines: IndexLine[]; before: Shop; after: Shop }
-  | { kind: "quest"; id: string; name: string; lines: IndexLine[]; revision: number; draft: QuestDraft };
+  | { kind: "quest"; id: string; name: string; lines: IndexLine[]; revision: number; draft: QuestDraft }
+  // Names the campaign doesn't have yet (blank file generator, owner 2026-12-11: "import it as an
+  // index after filling out the information"). Created through the usual DM saves.
+  | { kind: "new-place"; id: string; name: string; lines: IndexLine[]; after: MarketLocation }
+  | { kind: "new-npc"; id: string; name: string; lines: IndexLine[]; npc: Npc }
+  | { kind: "new-shop"; id: string; name: string; lines: IndexLine[]; shop: Pick<Shop, "name" | "keeper" | "notes" | "place"> & { locationId?: string } }
+  | { kind: "new-quest"; id: string; name: string; lines: IndexLine[]; draft: QuestDraft; close?: "completed" | "failed" };
 export type IndexSkip = { sheet: string; name: string; reason: string };
 export type IndexPlan = { changes: IndexChange[]; skipped: IndexSkip[]; sheets: string[] };
 export type IndexCampaign = {
@@ -38,6 +48,8 @@ export type IndexCampaign = {
   quests: readonly Quest[];
   /** The quest editor's draft of a quest (quest-view.ts `questDraft`). */
   draftOf: (q: Quest) => QuestDraft;
+  /** A new record's ID (tests pass a counter). */
+  newId?: () => string;
 };
 
 const NPC_NOTES = 2000;
@@ -119,6 +131,21 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
   const changes: IndexChange[] = [];
   const skipped: IndexSkip[] = [];
   const sheets: string[] = [];
+  const newId = c.newId ?? (() => crypto.randomUUID());
+  /** Records this plan adds (their rows are not also planned as updates). */
+  const created = new Set<string>();
+  /** New NPCs by folded name, for quest givers. */
+  const newNpcs = new Map<string, string>();
+  /** The places as they will be once new places are added (NPCs, shops and quests may name them). */
+  let world: MarketLocations = c.market;
+  /** A place named by its path ("Grey Coast › Saltmere") or by a name only one place has. */
+  const placeNamed = (text: string | undefined): MarketLocation | undefined => {
+    if (blank(text)) return undefined;
+    const exact = world.locations.filter((l) => fold(pathOf(world, l.id)) === fold(text!));
+    if (exact.length === 1) return exact[0];
+    const named = world.locations.filter((l) => fold(l.name) === fold(text!.split("›").pop()!.trim()));
+    return named.length === 1 ? named[0] : undefined;
+  };
 
   // --- Places ---
   const placeRows = sheetRows(tables, "Places", "Place");
@@ -136,6 +163,41 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
       return named.length === 1 ? named[0] : undefined;
     };
     const valid = (m: MarketLocations) => marketLocationsSchema.safeParse(m).success;
+    // New places first, a parent before the places inside it, so the rows below (and NPCs, shops
+    // and quests) can name them. A row whose Inside names a place still to come waits a round.
+    let waiting = placeRows.filter((row, i) => !(byName.get(fold(row.Place)) ?? []).length && placeRows.findIndex((r) => fold(r.Place) === fold(row.Place) && fold(r.Inside ?? "") === fold(row.Inside ?? "")) === i);
+    for (let progress = true; progress && waiting.length; ) {
+      progress = false;
+      for (const row of waiting) {
+        const inside = row.Inside ?? "";
+        const parent = parentOf(inside);
+        if (!blank(inside) && !parent) continue;
+        if (blank(inside) && (byName.get(fold(row.Place)) ?? []).length) continue;
+        const asked = (row.Type ?? "").trim().toLowerCase();
+        const kind: MarketLocation["kind"] = (["region", "city", "town", "area", "room"] as const).find((k) => k === asked) ??
+          (!parent ? "region" : parent.kind === "region" ? "town" : parent.kind === "city" || parent.kind === "town" ? "area" : "room");
+        const place: MarketLocation = { id: newId(), kind, parentId: parent?.id ?? null, name: row.Place.slice(0, 160), description: blank(row.Description) ? "" : row.Description!.slice(0, PLACE_TEXT) };
+        let trial: MarketLocations = { ...market, locations: [...market.locations, place] };
+        if (!valid(trial) && parent) {
+          place.kind = "room";
+          trial = { ...market, locations: [...market.locations, place] };
+        }
+        progress = true;
+        waiting = waiting.filter((r) => r !== row);
+        if (!valid(trial)) {
+          skipped.push({ sheet: "Places", name: row.Place, reason: `Not added: a ${kind} can't sit ${parent ? `inside ${parent.name}` : "at the top"} (a region is at the top, a city or town in a region, an area in a city or town).` });
+          continue;
+        }
+        market.locations = trial.locations;
+        byName.set(fold(place.name), [...(byName.get(fold(place.name)) ?? []), place]);
+        const lines: IndexLine[] = [{ field: "Type", was: "", now: place.kind === "room" ? "room (inside any place)" : place.kind }];
+        if (parent) lines.push({ field: "Inside", was: "", now: pathOf(market, parent.id) });
+        if (place.description) lines.push({ field: "Description", was: "", now: place.description, players: true });
+        changes.push({ kind: "new-place", id: place.id, name: place.name, lines, after: { ...place } });
+        created.add(place.id);
+      }
+    }
+    for (const row of waiting) skipped.push({ sheet: "Places", name: row.Place, reason: `Not added: no single place called "${row.Inside}" to put it inside.` });
     const planned = new Map<string, { before: MarketLocation; after: MarketLocation; lines: IndexLine[]; move?: { kind: MarketLocation["kind"]; parentId: string | null; inside: string } }>();
     for (const row of placeRows) {
       const candidates = byName.get(fold(row.Place)) ?? [];
@@ -144,10 +206,11 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
           ? candidates[0]
           : candidates.find((l) => fold(pathOf(market, l.parentId)) === fold(row.Inside ?? "")) ?? undefined;
       if (!here) {
-        skipped.push({ sheet: "Places", name: row.Place, reason: candidates.length ? "Several places have this name; none is inside the place the row names." : "No place with this name in the campaign." });
+        if (candidates.length && !candidates.some((l) => created.has(l.id)))
+          skipped.push({ sheet: "Places", name: row.Place, reason: "Several places have this name; none is inside the place the row names." });
         continue;
       }
-      if (planned.has(here.id)) continue;
+      if (planned.has(here.id) || created.has(here.id)) continue;
       const before = c.market.locations.find((l) => l.id === here.id)!;
       const after = { ...before };
       const lines: IndexLine[] = [];
@@ -205,8 +268,9 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
     }
     // Moves go first (in the order found), then the rest.
     for (const [id, p] of planned) if (p.lines.length) changes.push({ kind: "place", id, name: p.before.name, lines: p.lines, before: p.before, after: p.after });
-    const order = (ch: IndexChange) => (ch.kind === "place" && ch.lines.some((l) => l.field !== "Description") ? 0 : 1);
+    const order = (ch: IndexChange) => (ch.kind === "new-place" ? 0 : ch.kind === "place" && ch.lines.some((l) => l.field !== "Description") ? 1 : 2);
     changes.sort((a, b) => order(a) - order(b));
+    world = market;
   }
 
   // --- NPCs ---
@@ -215,13 +279,54 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
     sheets.push("NPCs");
     for (const row of npcRows) {
       const found = c.npcs.filter((n) => fold(n.name) === fold(row.NPC));
+      if (!found.length) {
+        if (newNpcs.has(fold(row.NPC))) continue;
+        const place = placeNamed(row.Where);
+        if (!place) {
+          skipped.push({ sheet: "NPCs", name: row.NPC, reason: blank(row.Where) ? "Not added: a new NPC needs a Where (a place in the campaign or on the Places sheet)." : `Not added: no single place called "${row.Where}".` });
+          continue;
+        }
+        const npc: Npc = { id: newId(), name: row.NPC.slice(0, 160), description: blank(row["Description (summary)"]) ? "" : row["Description (summary)"]!.slice(0, 4000), locationId: place.id, visible: false, barterAllowed: false, controllerPurseId: null };
+        const lines: IndexLine[] = [{ field: "Where", was: "", now: pathOf(world, place.id) }];
+        if (npc.description) lines.push({ field: "Description", was: "", now: npc.description, players: true });
+        const notes = [blank(row["DM notes"]) ? "" : row["DM notes"]!, blank(row.Sources) ? "" : `Sources: ${row.Sources}`].filter(Boolean).join("\n\n");
+        if (notes) {
+          npc.dmNotes = notes.slice(0, NPC_NOTES);
+          lines.push({ field: "DM notes", was: "", now: npc.dmNotes });
+        }
+        const stance = row["Barter stance"]?.trim().toLowerCase();
+        if (!blank(stance)) {
+          if ((barterStances as readonly string[]).includes(stance!)) {
+            npc.barter = { stance: stance as BarterStance };
+            lines.push({ field: "Barter stance", was: "", now: stance! });
+          } else skipped.push({ sheet: "NPCs", name: npc.name, reason: `Barter stance "${row["Barter stance"]}" isn't generous, fair or shrewd.` });
+        }
+        for (const [column, key] of NPC_LINE_COLUMNS) {
+          const value = row[column];
+          if (blank(value)) continue;
+          if (value!.length > BARTER_LINE) {
+            skipped.push({ sheet: "NPCs", name: npc.name, reason: `${column} is longer than 500 characters.` });
+            continue;
+          }
+          npc.barter = { ...npc.barter, lines: { ...npc.barter?.lines, [key]: value } };
+          lines.push({ field: column, was: "", now: value!, players: true });
+        }
+        newNpcs.set(fold(npc.name), npc.id);
+        changes.push({ kind: "new-npc", id: npc.id, name: npc.name, lines, npc });
+        continue;
+      }
       if (found.length !== 1) {
-        skipped.push({ sheet: "NPCs", name: row.NPC, reason: found.length ? "Several NPCs have this name." : "No NPC with this name in the campaign." });
+        skipped.push({ sheet: "NPCs", name: row.NPC, reason: "Several NPCs have this name." });
         continue;
       }
       const before = found[0]!;
       const after = { ...before };
       const lines: IndexLine[] = [];
+      const summary = row["Description (summary)"];
+      if (!blank(summary) && !before.description.trim()) {
+        after.description = summary!.slice(0, 4000);
+        lines.push({ field: "Description", was: "", now: after.description, players: true });
+      }
       const known = () => `${after.description}\n${after.dmNotes ?? ""}`;
       for (const [label, value] of [["DM notes", row["DM notes"]], ["Sources", row.Sources]] as const) {
         if (blank(value) || holds(known(), value!)) continue;
@@ -265,10 +370,24 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
   const shopRows = sheetRows(tables, "Shops", "Shop");
   if (shopRows) {
     sheets.push("Shops");
+    const newShops = new Set<string>();
     for (const row of shopRows) {
       const found = c.shops.filter((s) => fold(s.name) === fold(row.Shop));
+      if (!found.length) {
+        if (newShops.has(fold(row.Shop))) continue;
+        newShops.add(fold(row.Shop));
+        const place = placeNamed(row.Where);
+        const notes = [!blank(row.Type) && !/^(black market|open|closed)$/i.test(row.Type!) ? `Type: ${row.Type}` : "", blank(row.Notes) ? "" : row.Notes!].filter(Boolean).join("\n\n").slice(0, SHOP_NOTES);
+        const shop = { name: row.Shop.slice(0, 160), keeper: blank(row.Keeper) ? "" : row.Keeper!.slice(0, 160), notes, place: place ? place.name : blank(row.Where) ? "" : row.Where!.slice(0, 160), ...(place ? { locationId: place.id } : {}) };
+        const lines: IndexLine[] = [];
+        if (shop.place) lines.push({ field: "Where", was: "", now: place ? pathOf(world, place.id) : shop.place, players: true });
+        if (shop.keeper) lines.push({ field: "Keeper", was: "", now: shop.keeper, players: true });
+        if (shop.notes) lines.push({ field: "Notes", was: "", now: shop.notes, players: true });
+        changes.push({ kind: "new-shop", id: newId(), name: shop.name, lines, shop });
+        continue;
+      }
       if (found.length !== 1) {
-        skipped.push({ sheet: "Shops", name: row.Shop, reason: found.length ? "Several shops have this name." : "No shop with this name in the campaign." });
+        skipped.push({ sheet: "Shops", name: row.Shop, reason: "Several shops have this name." });
         continue;
       }
       const before = found[0]!;
@@ -298,10 +417,83 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
     sheets.push("Quests");
     const where = new Map((sheetRows(tables, "Index", "Name") ?? []).filter((r) => fold(r.Type ?? "") === "quest" && !blank(r.Where)).map((r) => [fold(r.Name), r.Where]));
     const titled = (t: string) => c.quests.filter((q) => fold(q.title) === fold(t));
+    // New quests get their IDs first, so "Comes after" can name a quest further down the sheet.
+    const newQuests = new Map<string, { id: string; title: string }>();
+    let room = MAX_QUESTS - c.quests.length;
     for (const row of questRows) {
+      const t = row.Quest.trim().slice(0, 100);
+      if (!t || titled(t).length || newQuests.has(fold(t))) continue;
+      if (room-- <= 0) {
+        skipped.push({ sheet: "Quests", name: t, reason: `Not added: a campaign holds ${MAX_QUESTS} quests.` });
+        continue;
+      }
+      newQuests.set(fold(t), { id: newId(), title: t });
+    }
+    const npcId = (name: string) => {
+      const found = c.npcs.filter((n) => fold(n.name) === fold(name));
+      return found.length === 1 ? found[0]!.id : newNpcs.get(fold(name));
+    };
+    const npcName = (id: string) => c.npcs.find((n) => n.id === id)?.name ?? [...newNpcs].find(([, v]) => v === id)?.[0] ?? id;
+    const done = new Set<string>();
+    for (const row of questRows) {
+      const fresh = newQuests.get(fold(row.Quest.trim().slice(0, 100)));
+      if (fresh) {
+        if (done.has(fresh.id)) continue;
+        done.add(fresh.id);
+        const lines: IndexLine[] = [];
+        const draft: QuestDraft = { title: fresh.title, summary: blank(row["What players read"]) ? "" : row["What players read"]!.slice(0, 2000), locationIds: [], markers: [], areas: [], objectives: [] };
+        if (draft.summary) lines.push({ field: "What players read", was: "", now: draft.summary, players: true });
+        if (!blank(row.Type)) {
+          draft.category = row.Type!.trim().slice(0, 40);
+          lines.push({ field: "Type", was: "", now: draft.category });
+        }
+        if (!blank(row.Arc)) {
+          draft.arc = row.Arc!.trim().slice(0, 60);
+          lines.push({ field: "Arc", was: "", now: draft.arc });
+        }
+        if (!blank(row["Promised reward"])) {
+          draft.rewardText = row["Promised reward"]!.slice(0, QUEST_TEXT.reward);
+          lines.push({ field: "Promised reward", was: "", now: draft.rewardText, players: true });
+        }
+        const givers = (row["Quest giver"] ?? "").split(/\s*,\s*/).filter((g) => !blank(g)).map(npcId).filter((id): id is string => !!id);
+        if (givers.length) {
+          draft.giverNpcId = givers[0];
+          lines.push({ field: "Given by", was: "", now: npcName(givers[0]!) });
+        }
+        for (const title of (row["Comes after"] ?? "").split(/\s*,\s*/).filter((t) => !blank(t))) {
+          const earlier = titled(title)[0]?.id ?? newQuests.get(fold(title))?.id;
+          if (!earlier || earlier === fresh.id || draft.after?.some((a) => a.questId === earlier) || (draft.after?.length ?? 0) >= MAX_QUEST_AFTER) continue;
+          draft.after = [...(draft.after ?? []), { questId: earlier }];
+          lines.push({ field: "Comes after", was: "", now: titled(title)[0]?.title ?? newQuests.get(fold(title))!.title });
+        }
+        const place = !blank(row.Where) ? row.Where! : where.get(fold(fresh.title));
+        if (place) {
+          draft.locationIds = placesIn(place, world).slice(0, MAX_QUEST_LOCATIONS);
+          if (draft.locationIds.length) lines.push({ field: "Where (places)", was: "", now: draft.locationIds.map((id) => world.locations.find((l) => l.id === id)!.name).join(", "), players: true });
+        }
+        const notes: string[] = [];
+        for (const [label, value] of [
+          ["Objective (DM summary)", row["Objective (DM summary)"]],
+          ["Prerequisite / trigger", row["Prerequisite / trigger"]],
+          ["Outcome / follow-up", row["Outcome / follow-up"]],
+          ["Downtime", row.Downtime],
+          ["Book page", row["Book page"]],
+        ] as const) {
+          if (blank(value)) continue;
+          notes.push(`${label}: ${value}`);
+          lines.push({ field: `DM notes: ${label}`, was: "", now: value! });
+        }
+        const close = closingStatus(row.Status ?? "");
+        if (!close && !blank(row.Status) && !/^(not started|active|open)$/i.test(row.Status!.trim())) notes.push(`Status: ${row.Status}`);
+        if (notes.length) draft.dmNotes = notes.join("\n\n").slice(0, QUEST_TEXT.dmNotes);
+        if (close) lines.push({ field: "Status", was: "", now: close === "completed" ? "Completed" : "Failed" });
+        changes.push({ kind: "new-quest", id: fresh.id, name: fresh.title, lines, draft, ...(close ? { close } : {}) });
+        continue;
+      }
       const found = titled(row.Quest).filter((q) => !q.archived);
       if (found.length !== 1) {
-        skipped.push({ sheet: "Quests", name: row.Quest, reason: found.length ? "Several quests have this title." : "No quest with this title in the campaign." });
+        if (found.length > 1) skipped.push({ sheet: "Quests", name: row.Quest, reason: "Several quests have this title." });
+        else if (titled(row.Quest).length) skipped.push({ sheet: "Quests", name: row.Quest, reason: "This quest is archived; it was kept as it is." });
         continue;
       }
       const q = found[0]!;
@@ -318,26 +510,26 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
       text("summary", "What players read", row["What players read"], 2000);
       text("rewardText", "Promised reward", row["Promised reward"], QUEST_TEXT.reward);
       if (!blank(row["Quest giver"]) && !draft.giverNpcId) {
-        const giver = c.npcs.filter((n) => fold(n.name) === fold(row["Quest giver"]!));
-        if (giver.length === 1) {
-          draft.giverNpcId = giver[0]!.id;
-          lines.push({ field: "Given by", was: "", now: giver[0]!.name });
+        const giver = npcId(row["Quest giver"]!.split(/\s*,\s*/)[0]!);
+        if (giver) {
+          draft.giverNpcId = giver;
+          lines.push({ field: "Given by", was: "", now: npcName(giver) });
         }
       }
       const after = (row["Comes after"] ?? "").split(/\s*,\s*/).filter((t) => !blank(t));
       for (const title of after) {
-        const earlier = titled(title)[0];
+        const earlier = titled(title)[0] ?? newQuests.get(fold(title));
         if (!earlier || earlier.id === q.id || draft.after?.some((a) => a.questId === earlier.id) || (draft.after?.length ?? 0) >= MAX_QUEST_AFTER) continue;
         draft.after = [...(draft.after ?? []), { questId: earlier.id }];
         lines.push({ field: "Comes after", was: "", now: earlier.title });
       }
-      const place = where.get(fold(q.title));
+      const place = !blank(row.Where) ? row.Where! : where.get(fold(q.title));
       if (place) {
-        const ids = placesIn(place, c.market).filter((id) => !draft.locationIds.includes(id));
+        const ids = placesIn(place, world).filter((id) => !draft.locationIds.includes(id));
         const room = MAX_QUEST_LOCATIONS - draft.locationIds.length;
         if (ids.length && room > 0) {
           draft.locationIds = [...draft.locationIds, ...ids.slice(0, room)];
-          lines.push({ field: "Where (places)", was: "", now: ids.slice(0, room).map((id) => c.market.locations.find((l) => l.id === id)!.name).join(", "), players: true });
+          lines.push({ field: "Where (places)", was: "", now: ids.slice(0, room).map((id) => world.locations.find((l) => l.id === id)!.name).join(", "), players: true });
         }
       }
       for (const [label, value] of [

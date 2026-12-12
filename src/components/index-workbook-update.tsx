@@ -4,7 +4,7 @@
  * ticked through the usual DM saves. Planning starts from the campaign as it is now, so applying
  * again (or after a stop) only offers what is still missing.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "./ui";
 import { useEconomy } from "@/lib/quire/economy-context";
@@ -17,14 +17,37 @@ import { planIndexUpdate, type IndexChange, type IndexPlan } from "@/lib/quire/i
 import { useDraftGuard } from "@/lib/quire/use-draft-guard";
 import type { CommandRequest } from "@/lib/quire/commands";
 
-const labels: Record<IndexChange["kind"], string> = { place: "Places", npc: "NPCs", shop: "Shops", quest: "Quests" };
+const labels: Record<IndexChange["kind"], string> = {
+  "new-place": "New places",
+  "new-npc": "New NPCs",
+  "new-shop": "New shops",
+  "new-quest": "New quests",
+  place: "Places",
+  npc: "NPCs",
+  shop: "Shops",
+  quest: "Quests",
+};
+const hints: Partial<Record<IndexChange["kind"], string>> = {
+  "new-npc": "Hidden from players until you reveal them.",
+  "new-quest": "Only you see them until you share them.",
+};
+type Saved = Exclude<IndexChange, { kind: "shop" } | { kind: "new-shop" }>;
+/** New records a change points at: a place's parent, an NPC's or shop's place, a quest's giver, places and earlier quests. */
+function needs(c: IndexChange): string[] {
+  if (c.kind === "new-place" || c.kind === "place") return c.after.parentId ? [c.after.parentId] : [];
+  if (c.kind === "new-npc") return [c.npc.locationId];
+  if (c.kind === "new-shop") return c.shop.locationId ? [c.shop.locationId] : [];
+  if (c.kind === "new-quest" || c.kind === "quest") return [...(c.draft.giverNpcId ? [c.draft.giverNpcId] : []), ...c.draft.locationIds, ...(c.draft.after ?? []).map((a) => a.questId)];
+  return [];
+}
 /** At most this many saves, or this much JSON, in one shared-room batch (the room takes 100, 2 MB). */
 const BATCH_ACTIONS = 40;
 const BATCH_BYTES = 600_000;
 const clip = (s: string, n = 160) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export function IndexWorkbookUpdate() {
-  const { commandOutcome, commandBatch, updateShop, ready } = useEconomy();
+/** `file`: a workbook handed over by Import files (import-files.tsx), reviewed here without the chooser. */
+export function IndexWorkbookUpdate({ file, onDone }: { file?: File; onDone?: () => void } = {}) {
+  const { commandOutcome, commandBatch, updateShop, createShop, ready } = useEconomy();
   const [plan, setPlan] = useState<IndexPlan | null>(null);
   const [off, setOff] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState("");
@@ -64,44 +87,70 @@ export function IndexWorkbookUpdate() {
     }
   };
 
+  useEffect(() => {
+    if (file && ready) void read(file);
+    // Read once per handed-over file.
+  }, [file, ready]);
+
   const apply = async () => {
     if (!plan || busy) return;
     let done = 0;
     setError("");
+    const fresh = new Map(plan.changes.filter((c) => c.kind.startsWith("new-")).map((c) => [c.id, c]));
+    const unticked = new Set(plan.changes.filter((c) => off.has(key(c))).map((c) => c.id));
+    const missing = chosen.flatMap((c) => needs(c).filter((id) => fresh.has(id) && unticked.has(id)).map((id) => `${c.name} needs ${fresh.get(id)!.name}`));
+    if (missing.length) {
+      setError(`Tick these too, or untick what needs them: ${[...new Set(missing)].slice(0, 8).join("; ")}.`);
+      return;
+    }
     // Shared rooms allow 120 quick submits, then 30 a minute: hundreds of saves one at a time
     // were refused partway (owner, 2026-12-09: only 29 of 456 descriptions landed). Places, NPCs
     // and quests now go together in batches; each batch is all-or-nothing.
-    const request = (c: Exclude<IndexChange, { kind: "shop" }>): CommandRequest =>
-      (c.kind === "place"
-        ? { id: crypto.randomUUID(), kind: "market-location", locationId: c.id, before: c.before, after: c.after }
-        : c.kind === "npc"
-          ? { id: crypto.randomUUID(), kind: "npc-save", before: c.before, npc: c.after }
-          : { id: crypto.randomUUID(), kind: "quest-save", questId: c.id, revision: c.revision, quest: c.draft }) as never;
+    const request = (c: Saved): CommandRequest[] =>
+      (c.kind === "new-place"
+        ? [{ id: crypto.randomUUID(), kind: "market-location", locationId: c.id, before: null, after: c.after }]
+        : c.kind === "new-npc"
+          ? [{ id: crypto.randomUUID(), kind: "npc-create", npc: c.npc, copper: 0, inventory: [] }]
+          : c.kind === "new-quest"
+            ? [
+                { id: c.id, kind: "quest-save", questId: null, revision: null, quest: c.draft },
+                ...(c.close ? [{ id: crypto.randomUUID(), kind: "quest-close", questId: c.id, revision: 0, status: c.close, message: false }] : []),
+              ]
+            : c.kind === "place"
+              ? [{ id: crypto.randomUUID(), kind: "market-location", locationId: c.id, before: c.before, after: c.after }]
+              : c.kind === "npc"
+                ? [{ id: crypto.randomUUID(), kind: "npc-save", before: c.before, npc: c.after }]
+                : [{ id: crypto.randomUUID(), kind: "quest-save", questId: c.id, revision: c.revision, quest: c.draft }]) as never;
     try {
-      const commands = chosen.filter((c): c is Exclude<IndexChange, { kind: "shop" }> => c.kind !== "shop");
+      // A new shop's place and a new quest's giver may be new too: places, NPCs and quests go first.
+      const commands = chosen.filter((c): c is Saved => c.kind !== "shop" && c.kind !== "new-shop");
       for (let at = 0; at < commands.length; ) {
-        const batch: typeof commands = [];
+        const batch: Saved[] = [];
         let bytes = 0;
         while (at < commands.length && batch.length < BATCH_ACTIONS) {
-          const size = JSON.stringify(request(commands[at])).length;
+          const size = JSON.stringify(request(commands[at]!)).length;
           if (batch.length && bytes + size > BATCH_BYTES) break;
-          batch.push(commands[at++]);
+          batch.push(commands[at++]!);
           bytes += size;
         }
         setBusy(`Adding ${done + 1}–${done + batch.length} of ${chosen.length}`);
-        const inputs = batch.map(request);
+        const inputs = batch.flatMap(request);
         try {
           await commandBatch(crypto.randomUUID(), inputs);
         } catch (e) {
           // On this device (no shared room) only finance batches exist; saves here are unlimited.
           if (!(e instanceof Error && /Not a finance command batch/.test(e.message))) throw e;
-          for (const input of inputs) {
-            await commandOutcome(input);
-            done++;
-          }
+          for (const input of inputs) await commandOutcome(input);
+          done += batch.length;
           continue;
         }
         done += batch.length;
+      }
+      for (const c of chosen) {
+        if (c.kind !== "new-shop") continue;
+        setBusy(`Adding ${done + 1} of ${chosen.length}: ${c.name}`);
+        await createShop(c.shop);
+        done++;
       }
       for (const c of chosen) {
         if (c.kind !== "shop") continue;
@@ -112,8 +161,9 @@ export function IndexWorkbookUpdate() {
         if (saved?.keeper !== c.after.keeper || saved?.notes !== c.after.notes) throw Error(`${c.name} was not saved`);
         done++;
       }
-      toast.success(`${done} ${done === 1 ? "entry" : "entries"} updated from the workbook.`);
+      toast.success(`${done} ${done === 1 ? "entry" : "entries"} added or updated from the workbook.`);
       setPlan(null);
+      onDone?.();
     } catch (e) {
       setError(
         `${done} of ${chosen.length} updated, then: ${e instanceof Error ? e.message : "a save failed"}. Choose the workbook again to add what is still missing.`,
@@ -124,27 +174,31 @@ export function IndexWorkbookUpdate() {
   };
 
   return (
-    <section className="mt-6 space-y-3" aria-label="Update from an index workbook">
-      <h2>Update from an index workbook</h2>
-      <p className="text-sm text-muted">
-        Bring back a filled-in campaign index (sheets Places, NPCs, Shops and Quests). Only what is missing is added: empty descriptions, keepers and quest text are
-        filled, and new notes, sources and quest details go into DM notes. Nothing you wrote is replaced. Lines marked "players read this" (place descriptions, shop keepers and notes, quest text and a quest's places) are seen by players once they can see that place, shop or quest; NPC and quest DM notes stay with you. Review every change before it is saved.
-      </p>
-      <label className="block text-sm">
-        Index workbook (.xlsx)
-        <input
-          className="mt-1 block w-full text-sm"
-          aria-label="Index workbook"
-          type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-          disabled={!!busy || !ready}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void read(file);
-          }}
-        />
-      </label>
+    <section className={file ? "space-y-3" : "mt-6 space-y-3"} aria-label={file ? `Review ${file.name}` : "Update from an index workbook"}>
+      {!file && (
+        <>
+          <h2>Update from an index workbook</h2>
+          <p className="text-sm text-muted">
+            Bring back a filled-in campaign index (sheets Places, NPCs, Shops and Quests). Names the campaign doesn't have yet are added: new NPCs stay hidden from players and new quests stay with you. For names it has, only what is missing is added: empty descriptions, keepers and quest text are
+            filled, and new notes, sources and quest details go into DM notes. Nothing you wrote is replaced. Lines marked "players read this" (place descriptions, NPC descriptions and lines, shop keepers and notes, quest text and a quest's places) are seen by players once they can see that place, NPC, shop or quest; NPC and quest DM notes stay with you. Review every change before it is saved.
+          </p>
+          <label className="block text-sm">
+            Index workbook (.xlsx)
+            <input
+              className="mt-1 block w-full text-sm"
+              aria-label="Index workbook"
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              disabled={!!busy || !ready}
+              onChange={(e) => {
+                const chosen = e.target.files?.[0];
+                e.target.value = "";
+                if (chosen) void read(chosen);
+              }}
+            />
+          </label>
+        </>
+      )}
       {busy && <p role="status">{busy}</p>}
       {error && (
         <p role="alert" className="text-danger whitespace-pre-wrap break-words">
@@ -154,14 +208,15 @@ export function IndexWorkbookUpdate() {
       {plan && (
         <div className="space-y-3 border border-border rounded-sm p-3" aria-label="Index workbook review">
           <p role="status">
-            {plan.changes.length ? `${chosen.length} of ${plan.changes.length} entries to update` : "Nothing is missing: the campaign already holds everything in this workbook."}
-            {plan.skipped.length ? ` · ${plan.skipped.length} kept as they are` : ""}
+            {plan.changes.length ? `${chosen.length} of ${plan.changes.length} entries to add or update` : "Nothing is missing: the campaign already holds everything in this workbook."}
+            {plan.skipped.length ? ` · ${plan.skipped.length} not changed` : ""}
           </p>
           {groups.map(([kind, rows]) => (
             <details key={kind} open={groups.length === 1}>
               <summary>
                 {labels[kind]}: {rows.filter((c) => !off.has(key(c))).length} of {rows.length}
               </summary>
+              {hints[kind] && <p className="text-sm text-muted mt-1">{hints[kind]}</p>}
               <label className="block text-sm mt-1">
                 <input
                   type="checkbox"
@@ -183,7 +238,7 @@ export function IndexWorkbookUpdate() {
                     <label className="flex items-start gap-2">
                       <input
                         type="checkbox"
-                        aria-label={`Update ${c.name}`}
+                        aria-label={`${c.kind.startsWith("new-") ? "Add" : "Update"} ${c.name}`}
                         checked={!off.has(key(c))}
                         onChange={(e) => {
                           const next = new Set(off);
@@ -209,7 +264,7 @@ export function IndexWorkbookUpdate() {
           ))}
           {plan.skipped.length > 0 && (
             <details>
-              <summary>Kept as they are ({plan.skipped.length})</summary>
+              <summary>Not changed ({plan.skipped.length})</summary>
               <ul className="index-update-list">
                 {plan.skipped.map((s, i) => (
                   <li key={i}>
@@ -230,7 +285,7 @@ export function IndexWorkbookUpdate() {
                 Apply {chosen.length} {chosen.length === 1 ? "update" : "updates"}
               </Button>
             )}
-            <Button variant="ghost" disabled={!!busy} onClick={() => setPlan(null)}>
+            <Button variant="ghost" disabled={!!busy} onClick={() => { setPlan(null); onDone?.(); }}>
               {plan.changes.length ? "Cancel" : "Close"}
             </Button>
           </div>
