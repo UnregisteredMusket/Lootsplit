@@ -9,6 +9,7 @@ import {
   reloadApplication,
   navigateApplication, afterJoining } from "./title-screen-navigation.mjs";
 import { chooseOption } from "./search-select-browser.mjs";
+import { counterTab, payFrom } from "./shop-browser.mjs";
 import { createAndSaveRoom } from "./browser/account-fixtures.mjs";
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 assert.match(
@@ -110,6 +111,7 @@ async function advance(page, days, status) {
     .toBe("applied");
   await expect.poll(async () => (await readJournal(page)).blacksmith.orders[0].status).toBe(status);
   await navigateApplication(page, origin + "/shop/forge");
+  await counterTab(page, "Services");
 }
 try {
   for (const width of [1280, 390]) {
@@ -165,7 +167,9 @@ try {
     }, fixture);
     await reloadApplication(page);
     await navigateApplication(page, origin + "/shop/forge");
-    await chooseOption(page.getByLabel("Paying from", { exact: true }), "hero");
+    await counterTab(page, "Services");
+    await payFrom(page, "hero");
+    await counterTab(page, "Services");
     const section = page.getByRole("region", { name: "Blacksmith services", exact: true });
     await expect(section).toContainText("The DM has not enabled");
     await section
@@ -270,6 +274,7 @@ try {
     await afterJoining(guest);
     await expect(guest.locator(".room-code")).toBeVisible();
     await navigateApplication(guest, origin + "/shop/forge");
+    await counterTab(guest, "Services");
     const gs = guest.getByRole("region", { name: "Blacksmith services", exact: true });
     await expect(
       gs.getByRole("button", { name: "Configure blacksmith services", exact: true }),
@@ -296,6 +301,7 @@ try {
     );
     await expect.poll(async () => (await readJournal(page)).blacksmith.orders.length).toBe(1);
     await navigateApplication(page, origin + "/shop/forge");
+    await counterTab(page, "Services");
     const saved = (await readJournal(page)).blacksmith.orders[0];
     currentPage = page;
     assert.equal(saved.progressDays, 0);
@@ -339,6 +345,7 @@ try {
       })
       .toBe("claimed");
     await reloadApplication(guest);
+    await counterTab(guest, "Services");
     await expect(
       gs.getByRole("heading", { name: "Moonward · claimed", exact: true }),
     ).toBeVisible();

@@ -1,18 +1,28 @@
-// Market and shop counter (design plan D6, P7; DM QoL 3 and 14; player QoL 6 and 12) in a
-// disposable device campaign at 1280, 390 and 320 px: Market opens with "Shops here" above the
-// trade exchange tile (collapsed, remembered per device) and the People & NPCs links; the shop
-// header comes first; a sticky "Paying from" bar remembers the last purse per shop; only the
-// edited row shows its cost/afterward sentence; DM "Sell to" mode buys exactly once per tap
-// (double tap and a reload mid-way); modern "$" prices are on for a fresh DM seat, off for a
-// fresh player seat and kept when chosen; Edit renders below its toggle with one Save bar; a
-// player's first Buy button is on the first screen at 390×844; Edit's stock boxes follow a sale
-// and reprice from another tab and never write stale stock back (audit D3). Never targets a real campaign.
+// Market and shop (page overhaul, 2026-12) in a disposable device campaign at 1280, 390 and
+// 320 px. The Market is an information page: Shops here above the trade exchange, price history,
+// recent activity and item search; New shop, Create a shop and Shop lists are on Market settings.
+// The DM's shop opens on Shop inventory with the Counter off: an item's name, price and quantity
+// are edited in one sheet and a stale edit is refused (audit D3). With the Counter on, the
+// "Paying from" purse is remembered per shop, an item shows its cost and the balance afterward,
+// "Sell to a character" sells exactly once per tap (double tap included), and a basket charges all
+// of its items or none. Activity undoes a purchase; Shop settings holds the Open switch, Restock
+// and the editor. A player gets the counter only, with "$" off by default and the first item on
+// the first screen at 390×844. Never targets a real campaign.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { expect as baseExpect } from "playwright/test";
 import { openApplication, reloadApplication } from "./title-screen-navigation.mjs";
-import { chooseOption } from "./search-select-browser.mjs";
+import {
+  editStockLine,
+  openCounter,
+  openItem,
+  openMarketSettings,
+  openShopSettings,
+  payFrom,
+  shopTab,
+} from "./shop-browser.mjs";
+import { themedDialog } from "./themed-dialogs.mjs";
 
 // Shared CI runners and busy sandboxes can take a while to open a campaign.
 const expect = baseExpect.configure({ timeout: 20000 });
@@ -141,163 +151,188 @@ try {
     await seed(page);
     await reloadApplication(page);
 
-    // Market: Shops here first, the exchange a collapsed summary, then the people links.
+    // Market: an information page. Shops here comes before the trade exchange; the DM's tools
+    // are on Market settings, not on the page.
     const shopsHere = page.getByRole("heading", { name: "Shops here", exact: true });
     const exchange = page.getByRole("region", { name: "Trade exchange", exact: true });
     await expect(exchange).toContainText(/Trade exchange · \d+ goods?/);
-    const people = page.locator("#main").getByRole("link", { name: "People & NPCs →", exact: true });
     assert.ok((await top(shopsHere)) < (await top(exchange)), "Shops here comes before the exchange");
-    assert.ok((await top(exchange)) < (await top(people)), "The exchange tile comes before People & NPCs");
-    const card = page.locator(".shop-tile").filter({ hasText: "The Brass Lantern" });
-    for (const name of ["Edit", "Restock", "Close"])
-      await expect(card.getByRole(name === "Edit" ? "link" : "button", { name, exact: true })).toBeVisible();
-    const board = exchange.locator("details");
-    assert.equal(await board.evaluate((d) => d.open), false, "The full board starts collapsed");
-    await board.locator("summary").click();
-    await expect(page.locator("#global-market")).toBeVisible();
-    await reloadApplication(page);
-    await expect(page.locator("#global-market")).toBeVisible();
-    await page.getByRole("region", { name: "Trade exchange", exact: true }).locator("summary").click();
-    await expect(page.locator("#global-market")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Price-change history", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Recent activity", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "New shop", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Create a shop/ })).toHaveCount(0);
     await noOverflow(page, `market ${width}`);
-    await page.screenshot({ path: `${output}/market-dm-${width}.png`, fullPage: true });
+    await page.screenshot({ path: `${output}/market-${width}.png`, fullPage: true });
+    // Searching lists matching items across shops, with the shop that sells each.
+    await page.getByPlaceholder("Search items or shops").fill("rope");
+    const hits = page.getByRole("region", { name: "Items", exact: true });
+    await expect(hits.getByRole("link").filter({ hasText: "Rope, hempen (50 ft)" })).toContainText("The Brass Lantern");
+    await page.getByPlaceholder("Search items or shops").fill("");
+    // Market settings holds New shop, Create a shop and the rest.
+    await openMarketSettings(page);
+    await expect(page.getByRole("heading", { name: "Market settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "New shop", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Create a shop/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Shop lists/ })).toBeVisible();
+    await noOverflow(page, `market settings ${width}`);
+    await page.screenshot({ path: `${output}/market-settings-${width}.png`, fullPage: true });
+    await page.getByRole("button", { name: "Market", exact: true }).first().click();
 
-    // DM shop: header, then Counter/Edit; $ on for a fresh DM seat, labelled as modern.
-    await card.getByRole("link", { name: "Edit", exact: true }).click();
-    const title = page.getByRole("heading", { name: "The Brass Lantern", exact: true });
-    const modeGroup = page.getByRole("group", { name: "Shop mode", exact: true });
-    assert.ok((await top(title)) < (await top(modeGroup)), "The shop name comes before the tabs");
-    await expect(page.getByRole("switch", { name: "Open for trading", exact: true })).toHaveAttribute(
-      "aria-checked",
-      "true",
+    // The DM's shop: Shop inventory, Activity and Services. The Counter is off by default.
+    await page.locator(".market-grid").getByRole("link").filter({ hasText: "The Brass Lantern" }).click();
+    await expect(page.getByRole("heading", { name: "The Brass Lantern", exact: true })).toBeVisible();
+    const counter = page.getByRole("checkbox", { name: "Counter", exact: true });
+    await expect(counter).not.toBeChecked();
+    await expect(page.getByRole("group", { name: "Shop mode", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Buy / })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Paying from", exact: true })).toHaveCount(0);
+    await noOverflow(page, `dm shop ${width}`);
+    await page.screenshot({ path: `${output}/dm-shop-${width}.png`, fullPage: true });
+
+    // Editing an item: name, price and quantity in one sheet; Save writes them.
+    const lantern = async () => (await rows(page, "stock")).find((s) => s.id === "good-1");
+    let editor = await editStockLine(page, "Lantern, hooded");
+    await editor.getByLabel("Price", { exact: true }).fill("6 gp");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(async () => (await lantern()).copper).toBe(600);
+    await expect(editor).toHaveCount(0);
+    // An edit made against a value that changed meanwhile (a sale elsewhere) is refused.
+    editor = await editStockLine(page, "Lantern, hooded");
+    const before = await lantern();
+    await page.evaluate(async () => {
+      const { buyFromShop } = await import("/src/lib/quire/economy.ts");
+      await buyFromShop({ stockId: "good-1", purseId: "hoard", quantity: 2 });
+    });
+    await editor.getByLabel("Quantity, blank if unlimited", { exact: true }).fill("9");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(
+      page.getByText(`Lantern, hooded changed while you were editing: quantity is now ${before.quantity - 2}.`, { exact: false }).first(),
+    ).toBeVisible();
+    assert.deepEqual(
+      [(await lantern()).quantity, (await lantern()).copper],
+      [before.quantity - 2, 600],
+      "a stale edit is refused",
     );
-    await expect(rowFor(page, "Crowbar")).toContainText(/≈ \$[\d,]+ modern/);
+    await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+    if (await themedDialog(page).count()) await themedDialog(page).getByRole("button", { name: "Discard changes", exact: true }).click();
+    await expect(editor).toHaveCount(0);
 
-    // Only the edited row explains its cost.
-    const inventory = page.getByRole("region", { name: "Shop inventory", exact: true });
-    await expect(inventory.getByText(/afterward/)).toHaveCount(0);
-    await rowFor(page, "Crowbar").getByLabel("Quantity of Crowbar", { exact: true }).focus();
-    await expect(inventory.getByText(/afterward/)).toHaveCount(1);
-    await expect(rowFor(page, "Crowbar")).toContainText("afterward");
-    await rowFor(page, "Bedroll").getByLabel("Quantity of Bedroll", { exact: true }).fill("2");
-    await expect(inventory.getByText(/afterward/)).toHaveCount(1);
-    await expect(rowFor(page, "Bedroll")).toContainText("2 × 1 gp = 2 gp");
-
-    // Sell to Mira: the buyer once, then one tap per item, exactly once each.
-    await page.getByLabel("Sell to a character", { exact: true }).check();
-    await chooseOption(page.getByLabel("Sell to", { exact: true }), "mira");
-    const start = await purchases(page, "mira", "Rope");
-    const sellRope = rowFor(page, "Rope").getByRole("button", { name: /^Sell 1 · / });
-    await sellRope.dblclick();
-    await expect.poll(async () => (await purchases(page, "mira", "Rope")).lines).toBe(1);
-    await page.waitForTimeout(800);
-    let now = await purchases(page, "mira", "Rope");
-    assert.deepEqual(now, { coins: start.coins - 100, lines: 1, left: start.left - 1 }, "a double tap buys once");
-    await expect(rowFor(page, "Rope")).toContainText("Sold 1 to Mira Ashfall");
-    // A reload while the next tap is in flight: whatever landed was charged exactly once.
-    await sellRope.click();
+    // Counter on: the purse chosen for this shop is remembered on this device.
+    await payFrom(page, "mira");
     await reloadApplication(page);
-    now = await purchases(page, "mira", "Rope");
-    assert.ok(now.lines === 1 || now.lines === 2, `one tap is at most one purchase (${now.lines})`);
-    assert.equal(now.coins, start.coins - 100 * now.lines, "each purchase is charged once");
-    assert.equal(now.left, start.left - now.lines, "each purchase takes one unit");
-
-    // The last purse is remembered for this shop after the reload.
-    await expect(page.getByLabel("Paying from", { exact: true })).toHaveAttribute("data-value", "mira");
-    await noOverflow(page, `shop counter ${width}`);
-    for (const tile of await page.locator(".shop-total").all()) {
-      const box = await tile.boundingBox();
-      assert.ok(box.x >= 0 && box.x + box.width <= width + 1, "inventory totals are not clipped");
-    }
-    await page.screenshot({ path: `${output}/shop-dm-counter-${width}.png`, fullPage: true });
-
-    // Edit: below its own toggle, one Save bar for every drafted part.
-    await modeGroup.getByRole("button", { name: "Edit", exact: true }).click();
-    const nameField = page.getByLabel("Shop name", { exact: true });
-    assert.ok((await top(modeGroup)) < (await top(nameField)), "The edit form renders below its toggle");
-    await expect(page.getByRole("button", { name: "Save changes", exact: true })).toHaveCount(1);
-    await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: /Save shop location|Save black-market/ })).toHaveCount(0);
-    await nameField.fill(`The Brass Lantern ${width}`);
-    await page.getByLabel("Shopkeeper", { exact: true }).fill("Odile Marsh the Younger");
-    await page.getByRole("button", { name: "Black-market vendor rules" }).click();
-    await page.getByLabel("Price premium multiplier", { exact: true }).fill("2");
-    const bar = page.getByRole("group", { name: "Save shop changes", exact: true });
-    await expect(bar).toContainText("Unsaved: Shop details, Black-market rules");
-    assert.equal(await bar.evaluate((el) => getComputedStyle(el).position), "sticky");
-    await bar.getByRole("button", { name: "Save changes", exact: true }).click();
-    await expect(bar.getByRole("status")).toContainText("Shop details: Saved.");
-    await expect(bar.getByRole("status")).toContainText("Black-market rules:");
-    await expect(bar).toContainText("All changes saved");
-    const saved = (await rows(page, "shops")).find((s) => s.id === "lantern");
-    assert.equal(saved.name, `The Brass Lantern ${width}`);
-    assert.equal(saved.keeper, "Odile Marsh the Younger");
-    assert.equal(saved.blackMarketPremium, 2);
-    await noOverflow(page, `shop edit ${width}`);
-    await page.screenshot({ path: `${output}/shop-dm-edit-${width}.png`, fullPage: true });
-    // Restore the name so the player steps read the same shop.
-    await nameField.fill("The Brass Lantern");
-    await bar.getByRole("button", { name: "Save changes", exact: true }).click();
-    await expect
-      .poll(async () => (await rows(page, "shops")).find((s) => s.id === "lantern").name)
-      .toBe("The Brass Lantern");
-    await expect(bar).toContainText("All changes saved");
-
-    // Stale stock boxes (audit 2026-11-10 D3): with Edit open here, another tab sells a hooded
-    // lantern and reprices it. The boxes follow; tabbing through the row writes nothing back, and
-    // an edit typed before the next sale arrives is refused with what changed.
-    if (width === 1280) {
-      const lantern = async () => (await rows(page, "stock")).find((l) => l.id === "good-1");
-      const other = await context.newPage();
-      other.on("pageerror", (e) => errors.push(`other tab: ${e.message}`));
-      await openApplication(other, origin + "/market");
-      const elsewhere = (copper) =>
-        other.evaluate(async (copper) => {
-          const economy = await import("/src/lib/quire/economy.ts");
-          const { announceWorkspaceChange } = await import("/src/lib/quire/workspace-events.ts");
-          await economy.executeLocalCommand({ id: crypto.randomUUID(), kind: "buy", stockId: "good-1", purseId: "bram", quantity: 1 });
-          const line = (await economy.economySnapshot()).stock.find((l) => l.id === "good-1");
-          if (copper !== null) await economy.saveStock({ ...line, copper });
-          announceWorkspaceChange();
-        }, copper);
-      const first = await lantern();
-      const goodIndex = () =>
-        page.locator('input[aria-label="Good"]').evaluateAll((inputs) => inputs.findIndex((i) => i.value === "Lantern, hooded"));
-      const row = page.locator('li:has(> input[aria-label="Good"])').nth(await goodIndex());
-      const qtyBox = row.getByLabel("Quantity, blank if unlimited", { exact: true });
-      const priceBox = row.getByLabel("Price", { exact: true });
-      await expect(qtyBox).toHaveValue(String(first.quantity));
-      await expect(priceBox).toHaveValue("5 gp");
-      await elsewhere(600);
-      await expect.poll(async () => [(await lantern()).quantity, (await lantern()).copper]).toEqual([first.quantity - 1, 600]);
-      await expect(qtyBox).toHaveValue(String(first.quantity - 1));
-      await expect(priceBox).toHaveValue("6 gp");
-      await row.getByLabel("Good", { exact: true }).focus();
-      for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
-      await page.waitForTimeout(1500);
-      let books = await lantern();
-      assert.deepEqual([books.name, books.quantity, books.copper], ["Lantern, hooded", first.quantity - 1, 600], "tabbing through writes nothing back");
-      // Typed against 5 left; another lantern sells before the box is left: refused, nothing written.
-      await qtyBox.fill("9");
-      await elsewhere(null);
-      await expect.poll(async () => (await lantern()).quantity).toBe(first.quantity - 2);
-      await page.waitForTimeout(800);
-      await expect(qtyBox).toHaveValue("9");
-      await page.keyboard.press("Tab");
-      await expect(page.getByText(`Lantern, hooded changed while you were editing: quantity is now ${first.quantity - 2}.`, { exact: false }).first()).toBeVisible();
-      books = await lantern();
-      assert.deepEqual([books.quantity, books.copper], [first.quantity - 2, 600], "a stale typed edit is refused");
-      await expect(qtyBox).toHaveValue(String(first.quantity - 2));
-      // Typed against the current value: saved.
-      await qtyBox.fill("12");
-      await page.keyboard.press("Tab");
-      await expect.poll(async () => (await lantern()).quantity).toBe(12);
-      await expect(qtyBox).toHaveValue("12");
-      assert.equal((await lantern()).copper, 600, "a quantity edit keeps the price");
-      await other.close();
+    await expect(counter).not.toBeChecked();
+    await openCounter(page);
+    await expect(page.locator('[data-purse="mira"]')).toHaveAttribute("aria-pressed", "true");
+    // The Paying from bar stays on screen while scrolling.
+    if (width !== 1280) {
+      await page.mouse.wheel(0, 900);
+      await page.waitForTimeout(300);
+      const pay = await page.locator(".shop-paybar").boundingBox();
+      assert.ok(pay.y >= 0 && pay.y < height / 2, `Paying from stays on screen (${pay.y})`);
+      await page.mouse.wheel(0, -900);
     }
 
-    // A player seat on the same device: $ off by default, Visit, first Buy on the first screen.
+    // An item opens with its cost and the balance afterward; modern "$" is on for a fresh DM seat.
+    let item = await openItem(page, "Bedroll");
+    await item.getByLabel("Quantity of Bedroll", { exact: true }).fill("2");
+    await expect(item).toContainText("2 × 1 gp = 2 gp. Available 178 gp; afterward 176 gp.");
+    await expect(item).toContainText(/≈ \$[\d,]+ modern/);
+    await noOverflow(page, `item ${width}`);
+    await page.screenshot({ path: `${output}/item-${width}.png` });
+    await item.getByRole("button", { name: /^Buy 2 gp/ }).click();
+    await expect(page.getByText("Purchase recorded.").first()).toBeVisible();
+    let bought = await purchases(page, "mira", "Bedroll");
+    assert.deepEqual([bought.coins, bought.lines, bought.left], [17600, 1, 7], "two bedrolls, charged once");
+
+    // DM "Sell to a character": one tap sells one, and a double tap is still one sale.
+    await page.getByRole("checkbox", { name: "Sell to a character", exact: true }).check();
+    await rowFor(page, "Waterskin").getByRole("button", { name: /^Sell 1 · / }).dblclick();
+    await expect(page.getByText(/^Sold 1 to /).first()).toBeVisible();
+    await page.waitForTimeout(1200);
+    const skins = await purchases(page, (await rows(page, "ledger")).find((l) => l.summary.includes("Waterskin")).purseId, "Waterskin");
+    assert.deepEqual([skins.lines, skins.left], [1, 11], "a double tap sells exactly one");
+    await page.getByRole("checkbox", { name: "Sell to a character", exact: true }).uncheck();
+
+    // A basket: several items agreed together, each with its own ledger line.
+    await payFrom(page, "mira");
+    const start = await purchases(page, "mira", "Crowbar");
+    item = await openItem(page, "Crowbar");
+    await item.getByRole("button", { name: "Add to basket", exact: true }).click();
+    item = await openItem(page, "Tinderbox");
+    await item.getByLabel("Quantity of Tinderbox", { exact: true }).fill("2");
+    await item.getByRole("button", { name: "Add to basket", exact: true }).click();
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+    let basket = page.getByRole("dialog", { name: "Basket", exact: true });
+    await expect(basket).toContainText("You pay 3 gp");
+    await noOverflow(page, `basket ${width}`);
+    await page.screenshot({ path: `${output}/basket-${width}.png` });
+    await basket.getByRole("button", { name: /^Agree · You pay 3 gp/ }).click();
+    await expect(page.getByText("Purchase recorded.").first()).toBeVisible();
+    await expect(basket).toHaveCount(0);
+    const crowbar = await purchases(page, "mira", "Crowbar");
+    const tinder = await purchases(page, "mira", "Tinderbox");
+    assert.deepEqual(
+      [crowbar.coins, crowbar.lines, crowbar.left, tinder.lines, tinder.left],
+      [start.coins - 300, 1, 2, 1, 3],
+      "the basket charges both items once",
+    );
+    // All or nothing: when one item can no longer be bought, nothing in the basket is charged.
+    item = await openItem(page, "Crowbar");
+    await item.getByRole("button", { name: "Add to basket", exact: true }).click();
+    item = await openItem(page, "Tinderbox");
+    await item.getByRole("button", { name: "Add to basket", exact: true }).click();
+    await page.getByRole("button", { name: "Review", exact: true }).click();
+    basket = page.getByRole("dialog", { name: "Basket", exact: true });
+    await page.evaluate(async () => {
+      const active = localStorage.getItem("quire.campaign.v1");
+      const name = JSON.parse(localStorage.getItem("quire.campaigns.v1") || "[]").find((row) => row.id === active)?.db || "quire";
+      const db = await new Promise((resolve, reject) => {
+        const open = indexedDB.open(name);
+        open.onsuccess = () => resolve(open.result);
+        open.onerror = () => reject(open.error);
+      });
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("stock", "readwrite"), store = tx.objectStore("stock"), read = store.get("good-6");
+        read.onsuccess = () => store.put({ ...read.result, quantity: 0 });
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+    });
+    await basket.getByRole("button", { name: /^Agree · / }).click();
+    await expect(basket.getByRole("alert")).toContainText("Not enough stock");
+    const refused = await purchases(page, "mira", "Crowbar");
+    assert.deepEqual(
+      [refused.coins, refused.lines, refused.left],
+      [crowbar.coins, 1, 2],
+      "a refused basket charges nothing and takes no stock",
+    );
+    await basket.getByRole("button", { name: "Cancel", exact: true }).click();
+
+    // Activity: the shop's trades, with Undo for a purchase.
+    await shopTab(page, "Activity");
+    const activity = page.getByRole("region", { name: "Activity", exact: true });
+    const bedrolls = activity.locator("li").filter({ hasText: "Bought 2 Bedroll" });
+    await bedrolls.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(page.getByText(/^Purchase undone\./).first()).toBeVisible();
+    bought = await purchases(page, "mira", "Bedroll");
+    assert.equal(bought.left, 9, "Undo returns the bedrolls to the shop");
+    await noOverflow(page, `activity ${width}`);
+    await page.screenshot({ path: `${output}/activity-${width}.png`, fullPage: true });
+
+    // Shop settings: the Open switch, Restock, the editor with its one Save bar, duplicate, remove.
+    await openShopSettings(page);
+    await expect(page.getByRole("heading", { name: "Shop settings", exact: true })).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Open for trading", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Restock", exact: true })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Save shop changes", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Duplicate shop", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove shop", exact: true })).toBeVisible();
+    await noOverflow(page, `shop settings ${width}`);
+    await page.screenshot({ path: `${output}/shop-settings-${width}.png`, fullPage: true });
+    await page.locator(".shop-header-back").first().click();
+
+    // A player seat on the same device: the counter only, no settings, "$" off by default.
     await page.evaluate(async () => {
       const t = await import("/src/lib/quire/table.ts");
       t.setSeat({ role: "player", purseIds: ["mira"], shopIds: ["lantern", "forge"], openedAt: Date.now() });
@@ -305,37 +340,28 @@ try {
     await reloadApplication(page);
     await page.locator(".shop-header-back").click();
     await expect(page.getByRole("heading", { name: "Shops here", exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "Visit The Brass Lantern", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Market settings", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Available", exact: true })).toContainText("Available · Mira Ashfall");
+    await noOverflow(page, `player market ${width}`);
+    await page.screenshot({ path: `${output}/player-market-${width}.png`, fullPage: true });
+    await page.locator(".market-grid").getByRole("link").filter({ hasText: "The Brass Lantern" }).click();
     await expect(page.getByRole("heading", { name: "The Brass Lantern", exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Shop inventory", exact: true })).not.toContainText("$");
+    await expect(page.getByRole("checkbox", { name: "Counter", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Shop settings", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "Shop mode", exact: true })).toHaveCount(0);
     await expect(page.getByText(/Not on a map yet|Not placed|No map location/)).toHaveCount(0);
     if (width === 390) {
-      const buy = page.getByRole("button", { name: /^Buy / }).first();
-      const box = await buy.boundingBox();
-      const nav = await page.getByRole("navigation", { name: "Sections" }).last().boundingBox();
-      assert.ok(box.y + box.height <= Math.min(height, nav.y), `first Buy is on the first screen (${box.y})`);
+      // The first item is on the first screen.
+      const first = await page.getByRole("region", { name: "Shop inventory", exact: true }).locator("li.shop-row").first().boundingBox();
+      assert.ok(first.y + first.height <= height, `the first item is on the first screen (${first.y})`);
     }
-    // The Paying from bar stays visible while scrolling.
-    await page.mouse.wheel(0, 700);
-    await page.waitForTimeout(300);
-    const pay = await page.locator(".shop-paybar").boundingBox();
-    assert.ok(pay.y >= 0 && pay.y < height / 3, `Paying from stays on screen (${pay.y})`);
-    await expect(page.locator(".shop-paybar")).toContainText("Mira Ashfall");
-    await expect(page.getByLabel("Sell to a character")).toHaveCount(0);
-    const before = await purchases(page, "mira", "Waterskin");
-    await rowFor(page, "Waterskin").getByLabel("Quantity of Waterskin", { exact: true }).focus();
-    await expect(rowFor(page, "Waterskin")).toContainText("afterward");
-    await rowFor(page, "Waterskin").getByRole("button", { name: /^Buy / }).click();
-    await expect.poll(async () => (await purchases(page, "mira", "Waterskin")).lines).toBe(before.lines + 1);
+    item = await openItem(page, "Crowbar");
+    await expect(item.getByRole("button", { name: /^Buy 2 gp/ })).toBeVisible();
+    await expect(item.getByRole("button", { name: "Add to basket", exact: true })).toBeVisible();
+    await expect(item).not.toContainText("$");
     await noOverflow(page, `player shop ${width}`);
-    await page.screenshot({ path: `${output}/shop-player-${width}.png`, fullPage: false });
-    // An explicit choice on this device is respected for the player seat.
-    await page.evaluate(() => {
-      const prefs = JSON.parse(localStorage.getItem("quire.prefs.v1") || "{}");
-      localStorage.setItem("quire.prefs.v1", JSON.stringify({ ...prefs, showDollars: true, dollarsChosen: true }));
-    });
-    await reloadApplication(page);
-    await expect(rowFor(page, "Crowbar")).toContainText(/≈ \$[\d,]+ modern/);
+    await page.screenshot({ path: `${output}/player-item-${width}.png` });
+    await page.keyboard.press("Escape");
 
     assert.deepEqual(errors, [], `no page errors at ${width}`);
     await context.close();

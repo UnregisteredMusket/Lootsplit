@@ -352,7 +352,7 @@ test("read-only: a DM command already waiting when a preview starts is refused, 
   // economy.ts runs the engine with this device's own seat, captured before the lock.
   const source = readFileSync(new URL("./economy.ts", import.meta.url), "utf8");
   assert.ok(!source.includes("const seat = getSeat();\n  return {\n    id: \"local\""));
-  assert.equal(source.match(/const sitting = getActualSeat\(\);/g)?.length, 2);
+  assert.equal(source.match(/const sitting = getActualSeat\(\);/g)?.length, 3);
 });
 
 test("account and DM-token reads are refused or answered from the projection during preview", () => {

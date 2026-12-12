@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { openApplication } from "./title-screen-navigation.mjs";
 import { chooseOption } from "./search-select-browser.mjs";
+import { buyItem, openItem, openSellItem, payFrom, sellItem } from "./shop-browser.mjs";
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_EXECUTABLE_PATH,
@@ -52,7 +53,8 @@ async function addEvent(page, { name, items, multiplier, days, secret }) {
 }
 async function breakdown(page) {
   await openApplication(page, origin + "/shop/baker");
-  await chooseOption(page.getByLabel("Paying from", { exact: true }), "aria");
+  await payFrom(page, "aria");
+  await openItem(page);
   const toggle = page.getByRole("button", { name: "Why this price?" }).first();
   await toggle.click();
   return page.getByRole("region", { name: "Price breakdown" }).first();
@@ -103,7 +105,8 @@ try {
 
     // Selling one sack: 333 × 1.2 × 1.8 = 719.28, × 50% = 359.64 → 360 cp, as Why this payout? shows.
     await openApplication(page, origin + "/shop/baker");
-    await chooseOption(page.getByLabel("Paying from", { exact: true }), "aria");
+    await payFrom(page, "aria");
+    await openSellItem(page);
     await page.getByRole("button", { name: "Why this payout?" }).first().click();
     const payout = page.getByRole("region", { name: "Price breakdown" }).first();
     for (const text of ["Lot value", "Market event: Blight in the Riverlands +80%", "Shop buys at 50%", "360 cp"])

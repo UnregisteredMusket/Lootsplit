@@ -22,6 +22,13 @@ async function openExchangeBoard(page) {
   if (!(await board.evaluate((d) => d.open))) await board.locator("summary").click();
   await expect(page.locator("#global-market")).toBeVisible();
 }
+/** DM: the party's location is set on Market settings; the exchange board is on the Market page. */
+async function setPartyLocation(page, id) {
+  await page.getByRole("button", { name: "Market settings", exact: true }).click();
+  await chooseOption(page.getByRole("combobox", { name: "Party location", exact: true }), id);
+  await page.getByRole("button", { name: "Market", exact: true }).first().click();
+  await openExchangeBoard(page);
+}
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 assert.match(
   origin,
@@ -912,9 +919,8 @@ async function cityAccessAndCatalogue(page, width) {
   const documentId = await page.evaluate(() => window.__cityMarketDocument);
   await page.getByRole("link", { name: "Market", exact: true }).first().click();
   await openExchangeBoard(page);
-  const location = page.getByRole("combobox", { name: "Party location", exact: true });
   for (const id of ["", "coast", "desert", "village", "village-square"]) {
-    await chooseOption(location, id);
+    await setPartyLocation(page, id);
     await expect(
       page.getByRole("region", { name: "Global market access", exact: true }),
     ).toContainText("Closed here");
@@ -938,7 +944,7 @@ async function cityAccessAndCatalogue(page, width) {
   await page.getByRole("link", { name: "Market", exact: true }).first().click();
   await openExchangeBoard(page);
   for (const id of ["port", "dock"]) {
-    await chooseOption(location, id);
+    await setPartyLocation(page, id);
     await expect(
       page.getByRole("region", { name: "Global commodity quotes", exact: true }),
     ).toBeVisible();

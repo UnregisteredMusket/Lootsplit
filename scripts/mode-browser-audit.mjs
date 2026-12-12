@@ -2,6 +2,7 @@ import { openApplication, reloadApplication } from "./title-screen-navigation.mj
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { buyItem } from "./shop-browser.mjs";
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8081";
 const browser = await chromium.launch({
   headless: true,
@@ -46,7 +47,7 @@ try {
   await player.getByRole("button", { name: "Submit changes and end turn", exact: true }).waitFor();
   await openApplication(player, origin + "/market");
   await player.getByRole("link").filter({ hasText: "Hearth" }).first().click();
-  await player.getByRole("button", { name: /^Buy / }).first().click();
+  await buyItem(player);
   await player.getByText("1 pending action", { exact: false }).first().waitFor();
   await reloadApplication(player);
   await player.getByText("1 pending action", { exact: false }).first().waitFor();
@@ -77,7 +78,7 @@ try {
   await player.getByText("Live · Room online · Play active · Saved to room", { exact: true }).waitFor();
   await openApplication(player, origin + "/market");
   await player.getByRole("link").filter({ hasText: "Hearth" }).first().click();
-  await player.getByRole("button", { name: /^Buy / }).first().click();
+  await buyItem(player);
   await player.getByText("Live · Room online · Play active · Saved to room", { exact: true }).waitFor();
   results.push("Live purchase accepted and synchronized");
   await openApplication(dm, origin + "/settings");

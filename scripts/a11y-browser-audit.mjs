@@ -30,7 +30,7 @@ const DM = ["/", "/party", "/market", "/characters", "/encounters", "/maps", "/l
 const WIDTHS = [1280, 390];
 // Seeded screens, as the DM and as Mira's player seat, in each approved theme. Each names something
 // visible it must show, so an empty or broken screen cannot pass. The Brass Lantern is at the
-// party's location and on Mira's seat, so she can trade there (the "Sell to this shop" picker).
+// party's location and on Mira's seat, so she can trade there (the "Paying from" bar).
 const SHOP = "/shop/lantern";
 const SHEET = "/characters?id=party%3Amira";
 const SEEDED = {
@@ -51,7 +51,7 @@ const SEEDED = {
     ["/party?section=fairness", "text=Party average"],
     // The global board is folded on Market; its link opens it, so both are checked.
     ["/market#global-market", "text=Golden grain"],
-    [SHOP, "[aria-label='Item to sell']"],
+    [SHOP, "[aria-label='Paying from']"],
     [SHEET, "[role=tab]"],
     ["/features/npcs", "text=Find an NPC"],
   ],

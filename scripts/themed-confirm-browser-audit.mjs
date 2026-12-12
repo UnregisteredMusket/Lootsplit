@@ -98,7 +98,7 @@ try {
       native.push(`${d.type()}: ${d.message()}`);
       void d.dismiss();
     });
-    await openApplication(page, origin + "/market");
+    await openApplication(page, origin + "/market?view=settings");
     // Disposable campaign: one shop with finite stock (for Restock).
     await page.evaluate(async () => {
       const { applyCloudTable } = await import("/src/lib/quire/economy.ts");
@@ -140,7 +140,7 @@ try {
         journal: readJournal({}),
       });
     });
-    await reloadApplication(page, origin + "/market");
+    await reloadApplication(page, origin + "/market?view=settings");
 
     // 1. Danger confirmation at a real call site: Remove location.
     const name = `Disposable Coast ${width}`;
@@ -182,6 +182,8 @@ try {
     assert.ok(!remaining.includes(`${name} · region`), "Confirming removes the location once");
 
     // 2. Discard question stacked over an open dialog (Restock).
+    await openApplication(page, origin + "/shop/audit-shop");
+    await page.getByRole("button", { name: "Shop settings", exact: true }).click();
     await page.getByRole("button", { name: "Restock", exact: true }).first().click();
     const restock = page.getByRole("dialog", { name: /^Restock / });
     const amount = restock.getByRole("spinbutton");

@@ -8,6 +8,7 @@ import {
   openApplication,
   reloadApplication,
   navigateApplication, afterJoining } from "./title-screen-navigation.mjs";
+import { sellItem } from "./shop-browser.mjs";
 import { answerThemedDialog } from "./themed-dialogs.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
@@ -524,7 +525,7 @@ try {
       .getByRole("link")
       .filter({ hasText: "Estate broker" })
       .click();
-    await recipient.getByRole("button", { name: "Sell", exact: true }).click();
+    await sellItem(recipient);
     await expect.poll(async () => (await rows(dm, "holdings")).length).toBe(0);
     await navigateApplication(recipient, origin + "/party?section=funds");
     await expect(recipient.locator(".inventory-panel .property-deed-thumbnail")).toHaveCount(0);

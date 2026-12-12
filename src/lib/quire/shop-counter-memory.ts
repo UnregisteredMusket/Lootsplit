@@ -75,3 +75,36 @@ export function writeDeviceFlag(key: string, value: boolean, given?: Store | nul
     /* Remembered for this page only. */
   }
 }
+
+const PINNED_KEY = "lootsplit.market.pinned-shops.v1";
+const PINNED_LIMIT = 50;
+
+/** Shops this device pinned to the top of the Market's list, per campaign. */
+export function pinnedShops(campaignId: string, given?: Store | null): string[] {
+  try {
+    const parsed: unknown = JSON.parse(store(given)?.getItem(PINNED_KEY) || "{}");
+    const list = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>)[campaignId] : null;
+    return Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Pins or unpins a shop on this device and returns the campaign's new list. */
+export function togglePinnedShop(campaignId: string, shopId: string, given?: Store | null): string[] {
+  const storage = store(given);
+  const current = pinnedShops(campaignId, storage);
+  const next = current.includes(shopId)
+    ? current.filter((id) => id !== shopId)
+    : [...current, shopId].slice(-PINNED_LIMIT);
+  try {
+    const all: unknown = JSON.parse(storage?.getItem(PINNED_KEY) || "{}");
+    storage?.setItem(
+      PINNED_KEY,
+      JSON.stringify({ ...(all && typeof all === "object" && !Array.isArray(all) ? all : {}), [campaignId]: next }),
+    );
+  } catch {
+    /* The pin still applies on this page. */
+  }
+  return next;
+}

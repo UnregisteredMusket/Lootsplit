@@ -7,6 +7,7 @@ import {
   openApplication,
   reloadApplication,
   navigateApplication, afterJoining } from "./title-screen-navigation.mjs";
+import { buyItem } from "./shop-browser.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 assert.match(
@@ -208,10 +209,29 @@ const saveShopEdits = (page) =>
   page
     .getByRole("group", { name: "Save shop changes", exact: true })
     .getByRole("button", { name: "Save changes", exact: true });
+/** DM: Market settings, from the Market, a shop or its settings. */
+async function marketTools(page) {
+  const title = page.getByRole("heading", { name: "Market settings", exact: true });
+  if (await title.count()) return;
+  await marketHome(page);
+  await page.getByRole("button", { name: "Market settings", exact: true }).click();
+  await title.waitFor();
+}
+/** The Market page itself, from Market settings, a shop or its settings. */
+async function marketHome(page) {
+  if (await page.getByRole("heading", { name: "Shop settings", exact: true }).count())
+    await page.locator(".shop-header-back").first().click();
+  if (await page.getByRole("heading", { name: "Market settings", exact: true }).count())
+    await page.getByRole("button", { name: "Market", exact: true }).first().click();
+  else if (!(await page.getByRole("heading", { name: "Market", exact: true, level: 1 }).count()))
+    await page.getByRole("link", { name: "Market", exact: true }).first().click();
+  await page.getByRole("heading", { name: "Market", exact: true, level: 1 }).waitFor();
+}
 async function newShop(page, name, locationId) {
+  await marketTools(page);
   await page.getByRole("button", { name: "New shop", exact: true }).click();
   await page.getByRole("heading", { name: "New shop", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Shop settings", exact: true }).click();
   const shopId = new URL(page.url()).pathname.split("/").at(-1);
   await page.getByLabel("Shop name", { exact: true }).fill(name);
   // One Save changes bar saves the details and the location/image parts in sequence.
@@ -224,6 +244,9 @@ async function newShop(page, name, locationId) {
   await expect
     .poll(async () => (await rows(page, "shops")).find((shop) => shop.id === shopId)?.name)
     .toBe(name);
+  await page.getByText("All changes saved", { exact: true }).waitFor();
+  await page.locator(".shop-header-back").first().click();
+  await page.getByRole("button", { name: "New item", exact: true }).click();
   await page.getByLabel("New item", { exact: true }).fill("Location audit good");
   await page.getByLabel("New price", { exact: true }).fill("13 cp");
   await page.getByLabel("New quantity", { exact: true }).fill("7");
@@ -235,6 +258,7 @@ async function newShop(page, name, locationId) {
   // the actual cleared draft before navigating so its guard retains its role.
   await expect(page.getByLabel("New item", { exact: true })).toHaveValue("");
   await expect(page.getByRole("status").filter({ hasText: "Item added." })).toBeVisible();
+  await page.getByRole("dialog", { name: "Add item", exact: true }).getByRole("button", { name: "Done", exact: true }).click();
   await page.getByRole("link", { name: "Market", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Market", exact: true })).toBeVisible();
   assert.equal(await page.locator(".loot-opening").count(), 0);
@@ -245,6 +269,7 @@ try {
     const dm = await device(width);
     currentPage = dm;
     await openApplication(dm, origin + "/market");
+    await marketTools(dm);
     await dm.getByRole("button", { name: "New shop", exact: true }).waitFor();
     // Funds are an unrelated prerequisite; the audited trade still uses the real counter.
     await dm.evaluate(async () => {
@@ -276,7 +301,9 @@ try {
       }
     });
     await reloadApplication(dm);
+    await marketTools(dm);
     await dm.getByRole("button", { name: /^Manage regions, cities, towns and areas/ }).click();
+    await marketTools(dm);
     await dm.getByRole("button", { name: "Import names", exact: true }).click();
     const importDialog = dm.getByRole("dialog", { name: "Import location and shop names" });
     const namesFile = {
@@ -293,7 +320,9 @@ try {
     ).toBeVisible();
     await dm.screenshot({ path: `${output}/import-preview-${width}.png` });
     await importDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await marketTools(dm);
     await dm.getByRole("button", { name: /^Manage regions, cities, towns and areas/ }).click();
+    await marketTools(dm);
     await dm.getByRole("button", { name: "Import names", exact: true }).click();
     await expect(importDialog.getByLabel("Names to import", { exact: true })).toHaveValue(
       namesFile.buffer.toString(),
@@ -303,6 +332,7 @@ try {
     ).toBeVisible();
     await importDialog.getByRole("button", { name: "Import 6 new entries", exact: true }).click();
     await expect(importDialog).toHaveCount(0);
+    await marketTools(dm);
     await dm.getByRole("button", { name: /^Manage regions, cities, towns and areas/ }).click();
     const importedShop = (await rows(dm, "shops")).find(
       (shop) => shop.name === `Imported Forge ${width}`,
@@ -315,6 +345,7 @@ try {
     const importedLocations = (await market(dm)).locations;
     assert.equal(importedLocations.length, 4);
     await assertCityDefaults(dm);
+    await marketTools(dm);
     await dm.getByRole("button", { name: "Import names", exact: true }).click();
     await importDialog.getByLabel("Import names file", { exact: true }).setInputFiles(namesFile);
     await importDialog.getByRole("button", { name: "Review import", exact: true }).click();
@@ -349,18 +380,20 @@ try {
     }
     await assertCityDefaults(dm);
     const other = await createLocation(dm, "region", `Desert ${width}`);
+    await marketTools(dm);
     await chooseOption(dm.getByLabel("Party location", { exact: true }), area);
     await expect.poll(async () => (await market(dm)).currentLocationId).toBe(area);
     for (const name of [`Coast ${width}`, `Port ${width}`, `Docks ${width}`])
       await decode(dm.getByAltText(name, { exact: true }));
     const localShop = await newShop(dm, `Dock shop ${width}`, area);
     const remoteShop = await newShop(dm, `Desert shop ${width}`, other);
+    await marketHome(dm);
     await dm
       .locator(".market-grid")
       .getByRole("link")
       .filter({ hasText: `Dock shop ${width}` })
       .click();
-    await dm.getByRole("button", { name: "Edit", exact: true }).click();
+    await dm.getByRole("button", { name: "Shop settings", exact: true }).click();
     const assignment = dm.getByRole("group", { name: "Shop location and image" });
     await chooseOption(assignment.getByLabel("Shop availability", { exact: true }), other);
     // Emulate an independent writer after the form captured its baseline.
@@ -413,8 +446,10 @@ try {
     await chooseOption(assignment.getByLabel("Shop availability", { exact: true }), area);
     await saveShopEdits(dm).click();
     await expect(saveShopEdits(dm)).toBeDisabled();
-    await dm.getByRole("link", { name: "Market", exact: true }).first().click();
+    await marketHome(dm);
     // One Location filter replaces the party checkbox and assigned-location picker (UI audit K1).
+    await marketHome(dm);
+    await dm.getByRole("button", { name: "Sort", exact: true }).click();
     await chooseOption(dm.getByLabel("Market location", { exact: true }), "party");
     await expect(
       dm
@@ -474,13 +509,14 @@ try {
       .filter({ hasText: `Dock shop ${width}` })
       .click();
     await decode(player.getByAltText(`Dock shop ${width}`, { exact: true }));
-    await player.getByRole("button", { name: /^Buy / }).first().click();
+    await buyItem(player);
     await expect
       .poll(
         async () => (await rows(dm, "stock")).find((stock) => stock.shopId === localShop)?.quantity,
       )
       .toBe(6);
     await navigateApplication(dm, origin + "/market");
+    await marketTools(dm);
     await chooseOption(dm.getByLabel("Party location", { exact: true }), other);
     await player.getByRole("heading", { name: "Missing shop", exact: true }).waitFor();
     await player.getByRole("link", { name: "Back to the market", exact: true }).click();
@@ -513,7 +549,9 @@ try {
     currentPage = dm;
     const responseFault = await importResponseFaults(dm, invitation.code);
     // The shared DM imports a plain shop list through the actual server command path.
+    await marketTools(dm);
     await dm.getByRole("button", { name: /^Manage regions, cities, towns and areas/ }).click();
+    await marketTools(dm);
     await dm.getByRole("button", { name: "Import names", exact: true }).click();
     await chooseOption(importDialog.getByLabel("Imported name type", { exact: true }), "shop");
     await chooseOption(importDialog.getByLabel("Import parent location", { exact: true }), other);
@@ -547,6 +585,9 @@ try {
     // Retain that exact queued action and recover with the visible Retry control.
     currentPage = dm;
     const recoveredShopName = `Recovered Imported Shop ${width}`;
+    await marketTools(dm);
+    await dm.getByRole("button", { name: /^Manage regions, cities, towns and areas/ }).click();
+    await marketTools(dm);
     await dm.getByRole("button", { name: "Import names", exact: true }).click();
     await chooseOption(importDialog.getByLabel("Imported name type", { exact: true }), "shop");
     await chooseOption(importDialog.getByLabel("Import parent location", { exact: true }), other);
@@ -628,6 +669,7 @@ try {
     assert.deepEqual(await rows(dm, "ledger"), beforeLostResponse.ledger);
     assert.deepEqual(await market(dm), beforeLostResponse.locations);
     await navigateApplication(dm, origin + "/market");
+    await marketTools(dm);
     await dm.getByRole("button", { name: "Import names", exact: true }).click();
     await chooseOption(importDialog.getByLabel("Imported name type", { exact: true }), "shop");
     await chooseOption(importDialog.getByLabel("Import parent location", { exact: true }), other);
@@ -645,6 +687,7 @@ try {
     // Use only synthetic names; the user's resource-book CSV remains private.
     currentPage = dm;
     const largeFile = largeHierarchyFile(width);
+    await marketTools(dm);
     await dm.getByRole("button", { name: "Import names", exact: true }).click();
     await importDialog.getByLabel("Import names file", { exact: true }).setInputFiles(largeFile);
     await importDialog.getByRole("button", { name: "Review import", exact: true }).click();
@@ -698,6 +741,7 @@ try {
       (await market(dm)).currentLocationId,
       beforeIncomplete.locations.currentLocationId,
     );
+    await marketTools(dm);
     await dm.getByRole("button", { name: "Import names", exact: true }).click();
     await importDialog.getByLabel("Import names file", { exact: true }).setInputFiles(largeFile);
     await importDialog.getByRole("button", { name: "Review import", exact: true }).click();

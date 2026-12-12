@@ -1,0 +1,13 @@
+{
+  "title": "Market and shops redesigned",
+  "audience": "everyone",
+  "summary": "The Market is now an information page and each shop has a clearer counter. Dungeon masters get a management view of each shop, and their setup tools move to Market settings and Shop settings.",
+  "items": [
+    "Market shows price-change history as a chart, market conditions, the shops where the party is, the trade exchange, listings and recent activity. Search also lists matching items across shops, cheapest first.",
+    "In a shop, Buy, Sell and Services are tabs. Tap an item to see why it costs what it does and your balance afterward, then buy it or add it to a basket and agree several purchases and sales together.",
+    "A character's basket can have the party fund pay a quarter, half or all of the cost in the same step.",
+    "Dungeon masters open a shop on Shop inventory, where an item's name, price and quantity are edited in one place, with Activity (undo a purchase) and Services beside it. Buying for a character is behind a Counter tick box that starts off.",
+    "Market settings (the gear on Market) holds New shop, Create a shop, Shop lists, Black market, Prices from a book and Market locations, plus Restock, Open all and Close all for the shops where the party is. Shop settings holds the Open switch, Restock, the shop editor, Duplicate shop and Remove shop.",
+    "Pin a shop to the top of the Market list with its star; the pin is kept on your device."
+  ]
+}

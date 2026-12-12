@@ -63,6 +63,7 @@ try {
     await page.goto(origin + "/market");
     await continueIntoApp(page);
     const url = page.url();
+    await page.getByRole("button", { name: "Sort", exact: true }).click();
     const picker = page.getByRole("combobox", { name: "Market location", exact: true });
     await picker.click();
     const menu = page.locator(".record-select-menu");
@@ -71,12 +72,16 @@ try {
     await expect(menu).toHaveCount(0);
     assert.equal(page.url(), url, `${label}: closing the picker does not navigate`);
 
+    await page.goto(origin + "/shop/lantern");
+    await continueIntoApp(page);
+    const shopUrl = page.url();
+    await page.getByRole("button", { name: "Shop settings", exact: true }).click();
     await page.getByRole("button", { name: "Restock", exact: true }).first().click();
     const restock = page.getByRole("dialog", { name: /^Restock / });
     await expect(restock).toBeVisible();
     assert.equal(await androidBack(page), true, `${label}: Back consumes the Restock dialog`);
     await expect(restock).toHaveCount(0);
-    assert.equal(page.url(), url);
+    assert.equal(page.url(), shopUrl);
 
     await page.goto(origin + "/party?section=funds");
     await continueIntoApp(page);

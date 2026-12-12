@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { openApplication } from "./title-screen-navigation.mjs";
 import { chooseOption } from "./search-select-browser.mjs";
+import { buyItem, openItem, openSellItem, payFrom, sellItem } from "./shop-browser.mjs";
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_EXECUTABLE_PATH,
@@ -54,7 +55,8 @@ async function partyRenown(page, name, amount, reason) {
 }
 async function breakdown(page) {
   await openApplication(page, origin + "/shop/drink");
-  await chooseOption(page.getByLabel("Paying from", { exact: true }), "aria");
+  await payFrom(page, "aria");
+  await openItem(page);
   await page.getByRole("button", { name: "Why this price?" }).first().click();
   return page.getByRole("region", { name: "Price breakdown" }).first();
 }

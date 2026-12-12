@@ -153,7 +153,16 @@ export function ShopStockList({
   );
 }
 
-export function CatalogStockPicker({ shop }: { shop: Shop }) {
+export function CatalogStockPicker({
+  shop,
+  bare = false,
+  onAdded,
+}: {
+  shop: Shop;
+  /** Inside a dialog that already carries the "Add from catalog" title: no fold around the form. */
+  bare?: boolean;
+  onAdded?: () => void;
+}) {
   const { catalog, stock, realm, addCatalogStock } = useEconomy();
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("all");
@@ -196,6 +205,7 @@ export function CatalogStockPicker({ shop }: { shop: Shop }) {
       );
       toast.success(`${added} catalog item${added === 1 ? "" : "s"} added. Existing stock kept.`);
       setSelected(new Set());
+      onAdded?.();
     } catch (failure) {
       setError(
         failure instanceof Error
@@ -207,8 +217,8 @@ export function CatalogStockPicker({ shop }: { shop: Shop }) {
     }
   }
 
-  return (
-    <Disclosure variant="section" summary="Add from catalog">
+  const form = (
+    <>
       <p className="mt-2 text-sm text-muted">
         Select exact items or add every matching item. New prices use this shop’s wealth and
         economic settings. Existing items are kept with their current prices and quantities.
@@ -344,6 +354,11 @@ export function CatalogStockPicker({ shop }: { shop: Shop }) {
             : `Add ${chosen.length} selected ${chosen.length === 1 ? "item" : "items"}`}
         </Button>
       </fieldset>
+    </>
+  );
+  return bare ? form : (
+    <Disclosure variant="section" summary="Add from catalog">
+      {form}
     </Disclosure>
   );
 }

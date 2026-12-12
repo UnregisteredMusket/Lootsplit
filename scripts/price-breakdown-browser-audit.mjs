@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { openApplication } from "./title-screen-navigation.mjs";
 import { chooseOption } from "./search-select-browser.mjs";
+import { buyItem, openItem, openSellItem, payFrom, sellItem } from "./shop-browser.mjs";
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_EXECUTABLE_PATH,
@@ -66,7 +67,8 @@ try {
       });
     });
     await openApplication(page, origin + "/shop/backroom");
-    await chooseOption(page.getByLabel("Paying from", { exact: true }), "aria");
+    await payFrom(page, "aria");
+    await openItem(page);
     // 1337 × 1.15 = 1538 (markup); × 1.37 → 2106 (premium); Charisma 16 takes 6% → 1980.
     const toggle = page.getByRole("button", { name: "Why this price?" }).first();
     assert.equal(await toggle.getAttribute("aria-expanded"), "false");
@@ -83,11 +85,13 @@ try {
     await page.getByText("Purchase recorded.").first().waitFor();
     assert.equal(before - (await copperOf(page, "aria")), 1980, `${width}: the charge equals the breakdown total`);
     // Selling: the payout disclosure explains the shop's buy rate.
+    await openSellItem(page);
     const why = page.getByRole("button", { name: "Why this payout?" });
     await why.click();
     const sale = page.getByRole("region", { name: "Price breakdown" }).last();
     for (const text of ["Lot value", "777 cp", "Shop buys at 33%", "−521 cp", "256 cp"]) await sale.getByText(text).first().waitFor();
     assert.equal(await sideways(page), false, `${width}: the sale breakdown scrolls sideways`);
+    await page.keyboard.press("Escape");
     // The DM's shop card: the percent and the description players get.
     await page.getByTestId("shop-markup").getByText("black market: +37%, players see Pricey").waitFor();
 
@@ -96,6 +100,7 @@ try {
       await seat(page, "player");
       await openApplication(page, origin + "/shop/backroom");
       await page.getByTestId("shop-markup").getByText(`black market: ${expectCard}`).waitFor();
+      await openItem(page);
       const why = page.getByRole("button", { name: "Why this price?" }).first();
       await why.click();
       const region = page.getByRole("region", { name: "Price breakdown" }).first();
@@ -111,7 +116,7 @@ try {
 
     // The DM switches players to percentages beside the Black market toggle.
     await seat(page, "dm");
-    await openApplication(page, origin + "/market");
+    await openApplication(page, origin + "/market?view=settings");
     await page.getByRole("button", { name: /^Black market Reveal or hide/ }).click();
     await page.getByTestId("markup-display-setting").getByText("descriptions", { exact: true }).waitFor();
     assert.equal(await sideways(page), false, `${width}: the market settings scroll sideways`);
