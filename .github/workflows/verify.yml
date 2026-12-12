@@ -485,6 +485,9 @@ jobs:
       - name: dev-index-workbook
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-index-workbook 240 node scripts/index-workbook-browser-audit.mjs
+      - name: dev-import-files
+        if: matrix.group == 'world'
+        run: node scripts/recovery-step.mjs dev-import-files 240 node scripts/import-files-browser-audit.mjs
       - name: dev-encounter-delete
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-encounter-delete 180 node scripts/encounter-delete-browser-audit.mjs
