@@ -7,6 +7,7 @@ import { expect } from "playwright/test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { openApplication, reloadApplication, navigateApplication, afterJoining } from "./title-screen-navigation.mjs";
 import { chooseOption } from "./search-select-browser.mjs";
+import { buyItem, openItem, openSellItem, payFrom, sellItem } from "./shop-browser.mjs";
 import { closeMapSettings, selectMapType } from "./map-workspace-browser.mjs";
 import { buildWayfarers } from "./product-screenshot-fixture.mjs";
 import { autoAnswerThemedDialogs } from "./themed-dialogs.mjs";
@@ -371,7 +372,7 @@ try {
   await shot("market", {}, async (page) => {
     await navigateApplication(page, origin + "/shop/lantern");
     await page.getByText("Potion of healing", { exact: false }).first().waitFor();
-    await chooseOption(page.getByLabel("Paying from", { exact: true }), "party").catch(() => {});
+    await payFrom(page, "party").catch(() => {});
     await scrollTo(page, page.getByText("Eastmarch / Brackenport / Dock Ward", { exact: true }), 90);
   });
 

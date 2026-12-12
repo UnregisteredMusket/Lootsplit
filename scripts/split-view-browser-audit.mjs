@@ -5,6 +5,7 @@ import { expect } from "playwright/test";
 import assert from "node:assert/strict";
 import { continueIntoApp, openApplication, reloadApplication } from "./title-screen-navigation.mjs";
 import { chooseOption } from "./search-select-browser.mjs";
+import { buyItem, openItem, openSellItem, payFrom, sellItem } from "./shop-browser.mjs";
 import { buildWayfarers } from "./product-screenshot-fixture.mjs";
 import { autoAnswerThemedDialogs } from "./themed-dialogs.mjs";
 
@@ -152,7 +153,7 @@ try {
 
   // Buy once in the right pane; the purse beside it updates without reload, exactly once.
   const shop = right("Shop");
-  await chooseOption(shop.getByLabel("Paying from", { exact: true }), "mira");
+  await payFrom(shop, "mira");
   const row = shop.locator("li").filter({ has: page.getByLabel("Quantity of Bedroll", { exact: true }) });
   await expect(row.getByRole("button", { name: /^Buy / })).toBeEnabled();
   // Only the row being edited explains its cost and the balance afterward.

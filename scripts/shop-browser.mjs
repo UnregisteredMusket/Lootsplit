@@ -56,14 +56,19 @@ export async function buyItem(scope, itemName, quantity = 1) {
   await dialog.getByRole("button", { name: /^Buy / }).click();
 }
 
-/** Sells a holding at the counter's Sell tab (the first one listed when no name is given). */
-export async function sellItem(scope, holdingName, quantity = 1) {
+/** Opens a holding on the counter's Sell tab (the first one listed when no name is given); returns its dialog. */
+export async function openSellItem(scope, holdingName) {
   await counterTab(scope, "Sell");
   const page = scope.page ? scope.page() : scope;
   const list = scope.getByRole("region", { name: "Sell to this shop", exact: true });
   const row = holdingName ? list.locator("li").filter({ hasText: holdingName }) : list.locator("li");
   await row.first().getByRole("button").click();
-  const dialog = page.getByRole("dialog").last();
+  return page.getByRole("dialog").last();
+}
+
+/** Sells a holding at the counter's Sell tab. The result arrives as a toast, as before. */
+export async function sellItem(scope, holdingName, quantity = 1) {
+  const dialog = await openSellItem(scope, holdingName);
   if (quantity !== 1) await dialog.getByLabel("Quantity to sell", { exact: true }).fill(String(quantity));
   await dialog.getByRole("button", { name: "Sell", exact: true }).click();
 }

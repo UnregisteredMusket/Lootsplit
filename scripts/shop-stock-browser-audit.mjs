@@ -1,4 +1,5 @@
 import { chooseOption } from "./search-select-browser.mjs";
+import { buyItem, openItem, openSellItem, payFrom, sellItem } from "./shop-browser.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { mkdir, readFile } from "node:fs/promises";
@@ -156,7 +157,7 @@ try {
     );
     assert.equal(rows.filter((row) => row.shopId === shopId).length, expected);
     assert.ok(rows.filter((row) => row.shopId === shopId).every((row) => row.quantity === 3));
-    await chooseOption(page.getByLabel("Paying from", { exact: false }), "audit-buyer");
+    await payFrom(page, "audit-buyer");
     const inventory = page.getByRole("region", { name: "Shop inventory", exact: true });
     await inventory.getByLabel("Search shop inventory", { exact: true }).fill("Audit good 000");
     const beforePrice = rows.find(

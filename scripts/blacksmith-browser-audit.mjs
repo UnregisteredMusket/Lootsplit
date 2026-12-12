@@ -9,6 +9,7 @@ import {
   reloadApplication,
   navigateApplication, afterJoining } from "./title-screen-navigation.mjs";
 import { chooseOption } from "./search-select-browser.mjs";
+import { buyItem, openItem, openSellItem, payFrom, sellItem } from "./shop-browser.mjs";
 import { createAndSaveRoom } from "./browser/account-fixtures.mjs";
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 assert.match(
@@ -165,7 +166,7 @@ try {
     }, fixture);
     await reloadApplication(page);
     await navigateApplication(page, origin + "/shop/forge");
-    await chooseOption(page.getByLabel("Paying from", { exact: true }), "hero");
+    await payFrom(page, "hero");
     const section = page.getByRole("region", { name: "Blacksmith services", exact: true });
     await expect(section).toContainText("The DM has not enabled");
     await section
