@@ -49,7 +49,7 @@ import {
   peekSessionName,
   forgetSessionName,
 } from "@/lib/quire/session-name-draft";
-function RecordedChange({ change }: { change: NonNullable<Journal["events"][number]["change"]> }) {
+export function RecordedChange({ change }: { change: NonNullable<Journal["events"][number]["change"]> }) {
   const keys = [
     ...new Set([...Object.keys(change.before || {}), ...Object.keys(change.after || {})]),
   ].filter((key) => change.before?.[key] !== change.after?.[key]);

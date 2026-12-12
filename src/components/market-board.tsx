@@ -22,12 +22,21 @@ import { FinanceReadiness } from "./finance-input";
 import { AppLink } from "./app-link";
 import { Button, Fold, Segmented, TextInput } from "@/components/ui";
 
-export function MarketBoard() {
+export function MarketBoard({ plain = false }: { /** The Market page: a section, not a fold. */ plain?: boolean } = {}) {
   return (
     <>
-      <Fold title="Holdings and property" hint="Items and places for sale, apart from the shops.">
-        <Listings />
-      </Fold>
+      {plain ? (
+        <section aria-labelledby="market-listings-title">
+          <h2 className="market-section-title" id="market-listings-title">
+            Holdings and property
+          </h2>
+          <Listings />
+        </section>
+      ) : (
+        <Fold title="Holdings and property" hint="Items and places for sale, apart from the shops.">
+          <Listings />
+        </Fold>
+      )}
       <section className="journal-entry">
         <p>Loans, repayments and financial requests</p>
         <FeatureLink feature="bank">Open Bank</FeatureLink>
