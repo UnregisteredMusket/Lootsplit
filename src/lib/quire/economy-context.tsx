@@ -845,7 +845,7 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
         return outcome;
       },
       shopBasket: async (batchId, inputs) => {
-        if (!inputs.length || !inputs.every((i) => i.kind === "buy" || i.kind === "sell"))
+        if (!inputs.length || !inputs.every((i) => ["buy", "sell", "give"].includes(i.kind)))
           throw Error("Not a shop basket.");
         const invoked = captureMutationScope();
         let outcome: EconomyMutationOutcome;

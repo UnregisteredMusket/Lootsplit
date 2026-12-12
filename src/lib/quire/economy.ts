@@ -2966,7 +2966,8 @@ function writeCampaignChanges(tx: IDBTransaction, source: CloudTable, next: Clou
 }
 
 /**
- * A shop basket on this device: several `buy` and `sell` commands as one atomic action, through
+ * A shop basket on this device: several `buy` and `sell` commands (and the `give` that moves the
+ * party fund's share to the buyer) as one atomic action, through
  * the same `applyCommandBatch` a shared room uses. All apply or none do; `batchId` (one per
  * Agree, reused on retry) makes a retry a no-op. Each command keeps its own ID, so its ledger
  * line, receipt and Undo are the ones a single purchase or sale has.
@@ -2983,7 +2984,7 @@ export async function executeShopBasket(
     assertScope?.();
   };
   guard();
-  if (!inputs.length || inputs.length > 40 || !inputs.every((i) => i.kind === "buy" || i.kind === "sell"))
+  if (!inputs.length || inputs.length > 40 || !inputs.every((i) => ["buy", "sell", "give"].includes(i.kind)))
     throw Error("Not a shop basket.");
   const commands = inputs.map(
     (input) =>
