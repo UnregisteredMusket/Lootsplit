@@ -219,8 +219,12 @@ async function marketTools(page) {
 }
 /** The Market page itself, from Market settings, a shop or its settings. */
 async function marketHome(page) {
-  if (await page.getByRole("heading", { name: "Shop settings", exact: true }).count())
+  if (await page.getByRole("heading", { name: "Shop settings", exact: true }).count()) {
+    // The Save bar is also disabled while it saves; leave only once the editor reports no draft.
+    await page.getByText("All changes saved", { exact: true }).waitFor();
     await page.locator(".shop-header-back").first().click();
+    await page.getByRole("heading", { name: "Shop settings", exact: true }).waitFor({ state: "detached" });
+  }
   if (await page.getByRole("heading", { name: "Market settings", exact: true }).count())
     await page.getByRole("button", { name: "Market", exact: true }).first().click();
   else if (!(await page.getByRole("heading", { name: "Market", exact: true, level: 1 }).count()))
