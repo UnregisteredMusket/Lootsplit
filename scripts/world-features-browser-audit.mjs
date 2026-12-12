@@ -679,6 +679,7 @@ try {
       )
       .toBe(2.5);
     await fits(page);
+    await page.getByText("All changes saved", { exact: true }).waitFor();
     await page.locator(".shop-header-back").first().click();
     await page
       .getByRole("link", { name: "Market", exact: true })
