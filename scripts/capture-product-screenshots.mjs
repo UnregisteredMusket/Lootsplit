@@ -547,12 +547,8 @@ try {
       .getByRole("heading", { name: "Mira Ashfall", exact: true })
       .first()
       .waitFor();
-    const row = shop.locator("li").filter({ has: page.getByLabel("Quantity of Torches (bundle of 5)", { exact: true }) });
-    const buy = row.getByRole("button", { name: /^Buy / });
-    if (await buy.isEnabled().catch(() => false)) {
-      await buy.click();
-      await row.getByText(/Purchase recorded|pending/i).first().waitFor({ timeout: 8000 }).catch(() => {});
-    }
+    await buyItem(shop, "Torches (bundle of 5)").catch(() => {});
+    await page.getByText(/Purchase recorded|pending/i).first().waitFor({ timeout: 8000 }).catch(() => {});
     await page.locator('[data-split-pane="primary"]').click({ position: { x: 30, y: 90 } });
     // Frame each pane like the approved mockup: the sheet's vitals and the shop's header.
     await page.evaluate(() => {
