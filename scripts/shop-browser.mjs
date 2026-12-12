@@ -90,3 +90,19 @@ export async function editStockLine(scope, itemName) {
   await counterRow(scope, itemName).first().getByRole("button").click();
   return page.getByRole("dialog").last();
 }
+
+/** DM: a tab of the shop's management view (Shop inventory, Activity or Services). */
+export async function shopTab(scope, name) {
+  await closeCounter(scope);
+  await scope.getByRole("group", { name: "Shop mode", exact: true }).getByRole("button", { name, exact: true }).click();
+}
+
+/** The shop's Services, for either seat: the DM's Services tab, or the counter's for a player. */
+export async function openServices(scope) {
+  await scope.locator(".shop-header").first().waitFor();
+  if (await scope.getByRole("checkbox", { name: "Counter", exact: true }).count()) {
+    const modes = scope.getByRole("group", { name: "Shop mode", exact: true });
+    if (await modes.count()) return modes.getByRole("button", { name: "Services", exact: true }).click();
+  }
+  return scope.getByRole("group", { name: "Counter", exact: true }).getByRole("button", { name: /^Services/ }).click();
+}

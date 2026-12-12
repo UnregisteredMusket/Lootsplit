@@ -11,6 +11,7 @@ import { defaultSmith } from "../src/lib/quire/blacksmith-schema.ts";
 import { validateWorld } from "../src/lib/quire/world.ts";
 import { servicesFixture, workshopFixture, innFixture, linksFixture, sageFixture, trainerFixture, courierFixture, stableFixture, svcDm } from "../src/lib/quire/test-fixtures/services.ts";
 import { openApplication, reloadApplication, navigateApplication } from "./title-screen-navigation.mjs";
+import { openServices } from "./shop-browser.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 // Local diagnostics only: SERVICES_AUDIT_ONLY=links runs one section (CI always runs everything).
@@ -220,6 +221,7 @@ async function inn(page, width) {
 /** DM setup on the shop page: edit an offer's price and save; the change is one DM command. */
 async function setup(page) {
   await navigateApplication(page, origin + "/shop/temple");
+  await openServices(page);
   const section = page.getByRole("region", { name: "Services at this shop" });
   await section.getByText("Configure Temple", { exact: true }).click();
   const row = section.locator(".svc-offer-row").filter({ hasText: "Cure Wounds" });
@@ -292,6 +294,7 @@ async function temple(page, width) {
 
   // The shop page lists the temple's offers and the order.
   await navigateApplication(page, origin + "/shop/temple");
+  await openServices(page);
   const section = page.getByRole("region", { name: "Services at this shop" });
   await expect(section).toContainText("Raise Dead");
   await expect(section).toContainText("completed");

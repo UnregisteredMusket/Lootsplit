@@ -84,11 +84,13 @@ export function ShopCounter({
   lines,
   dm,
   sellHoldingId,
+  initialTab,
 }: {
   shop: Shop;
   lines: StockLine[];
   dm: boolean;
   sellHoldingId?: string;
+  initialTab?: Tab;
 }) {
   const economy = useEconomy();
   const seat = useSeat();
@@ -96,7 +98,7 @@ export function ShopCounter({
     () => (seat.role === "player" ? economy.purses.filter((purse) => seat.purseIds.includes(purse.id)) : economy.purses),
     [economy.purses, seat],
   );
-  const [tab, setTab] = useState<Tab>(sellHoldingId ? "sell" : "buy");
+  const [tab, setTab] = useState<Tab>(sellHoldingId ? "sell" : (initialTab ?? "buy"));
   const [sellTo, setSellTo] = useState(false);
   const [purseId, setPurseId] = useState(() => {
     const held = sellHoldingId ? economy.holdings.find((h) => h.id === sellHoldingId)?.purseId : undefined;
@@ -598,10 +600,17 @@ function SellList({
   dm: boolean;
   onOpen: (id: string) => void;
 }) {
-  if (!held.length) return <p className="mt-6 text-sm text-muted">This account has nothing this shop will buy.</p>;
+  if (!held.length)
+    return (
+      <p id="sell" className="mt-6 text-sm text-muted">
+        This account has nothing this shop will buy.
+      </p>
+    );
   return (
-    <section aria-label="Sell to this shop">
-      <p className="mt-4 text-sm text-muted">Sell to this shop</p>
+    <section id="sell" aria-label="Sell to this shop" style={{ scrollMarginTop: "6rem" }}>
+      <p className="mt-4 text-sm text-muted">
+        Sell to this shop · merchant rate {Math.round(shop.buyRate * 100)}%
+      </p>
       <ul className="mt-1 divide-y divide-border border-y border-border">
         {held.map((holding) => (
           <SellRow key={holding.id} holding={holding} shop={shop} dm={dm} onOpen={() => onOpen(holding.id)} />

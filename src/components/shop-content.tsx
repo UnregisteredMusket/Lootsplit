@@ -23,7 +23,7 @@ import { downloadShopPdf } from "@/lib/quire/shop-pdf";
 import type { Shop } from "@/lib/quire/types";
 import { useSeatGroups } from "@/lib/quire/use-seat-groups";
 import { shopVisible } from "@/lib/quire/world";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Settings } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -57,8 +57,10 @@ export function ShopContent({
   const shop = economy.shops.find((item) => item.id === shopId);
   const lines = economy.stock.filter((line) => line.shopId === shopId);
   const [view, setView] = useState<"shop" | "settings">("shop");
-  const [counter, setCounter] = useState(!!sellHoldingId);
-  const [tab, setTab] = useState<DmTab>("inventory");
+  // Links elsewhere open a tab by anchor: `#sell` (a fence's "Services · Fence") and `#services`.
+  const hash = useRouterState({ select: (s) => s.location.hash });
+  const [counter, setCounter] = useState(!!sellHoldingId || hash === "sell");
+  const [tab, setTab] = useState<DmTab>(hash === "services" ? "services" : "inventory");
   const [editDirty, setEditDirty] = useState(false);
   const [restocking, setRestocking] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -272,7 +274,13 @@ export function ShopContent({
         </label>
       ) : null}
       {!dm || counter ? (
-        <ShopCounter shop={shop} lines={lines} dm={dm} sellHoldingId={sellHoldingId} />
+        <ShopCounter
+          shop={shop}
+          lines={lines}
+          dm={dm}
+          sellHoldingId={sellHoldingId}
+          initialTab={hash === "sell" ? "sell" : hash === "services" ? "services" : undefined}
+        />
       ) : (
         <>
           <div className="mt-3">
