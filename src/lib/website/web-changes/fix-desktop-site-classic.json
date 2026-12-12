@@ -1,0 +1,10 @@
+{
+  "title": "Desktop site mode keeps the classic layout",
+  "summary": "A browser set to its desktop site, such as Chrome's Desktop site on a phone, now gets the classic layout instead of the compass.",
+  "items": [
+    "When a browser says it is a computer, Lootsplitter uses the classic layout at any width, with no compass or die button.",
+    "Phones and tablets in their usual mode keep the compass. Many tablet browsers ask for the desktop site by default; turn that off in the browser's menu to use the compass there.",
+    "The Android app still chooses by screen width."
+  ],
+  "audience": "everyone"
+}

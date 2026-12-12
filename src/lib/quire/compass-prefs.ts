@@ -43,11 +43,22 @@ export function compassPrefsFrom(input: Partial<Record<keyof CompassPrefs, unkno
  * and Home, no compass, no die button, whatever this device's Classic UI mode setting says.
  * Narrower screens (phones, tablets) follow the setting, the compass by default.
  *
+ * A browser that says it is a computer also gets Classic UI, whatever its width (owner, 2026-12-12:
+ * "Go by what the browser says", after Chrome's Desktop site on a phone, about 980 px wide, still
+ * showed the compass). The Android app goes by width only.
+ *
  * Every layout choice goes through compassLayout; reading `compassHome` anywhere else is refused by
  * compass-layout-guard.test.ts. Do not change this rule without the owner's say-so.
  */
 export const DESKTOP_MIN_WIDTH = 1024;
 export const DESKTOP_QUERY = `(min-width: ${DESKTOP_MIN_WIDTH}px)`;
+/**
+ * Whether the browser says it is a computer: its user agent names no phone or tablet. Chrome's and
+ * Safari's "Desktop site" make a phone or tablet say "X11; Linux" or "Macintosh" instead.
+ */
+export function browserSaysDesktop(userAgent: string | undefined): boolean {
+  return !!userAgent && !/Mobi|Android|iPhone|iPad|iPod|Tablet|Silk|Kindle|CrOS.*Touch/i.test(userAgent);
+}
 /** Whether this screen shows the compass layout: never on desktop; otherwise the device setting. */
 export function compassLayout(prefs: Pick<CompassPrefs, "compassHome">, desktop: boolean): boolean {
   if (desktop) return false;

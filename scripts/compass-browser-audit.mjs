@@ -81,10 +81,16 @@ async function open(context, role) {
   );
   return { page, errors };
 }
+// Phones and tablets say so in their user agent; a browser that says it is a computer (a phone's
+// "Desktop site") gets the classic layout (owner, 2026-12-12), so narrow views use these.
+const PHONE_UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+const TABLET_UA = "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const deviceUa = (view) => (view.width < 600 ? { userAgent: PHONE_UA } : view.width < 1024 ? { userAgent: TABLET_UA } : {});
 const newContext = (view, prefs) =>
   browser
     .newContext({
       viewport: view,
+      ...deviceUa(view),
       isMobile: view.width < 600,
       hasTouch: view.width < 600,
       reducedMotion: "reduce",
@@ -151,10 +157,25 @@ try {
       assert.deepEqual(errors, [], `${label} classic: no page errors`);
       await context.close();
     }
+    // ---- A phone or tablet browser set to its desktop site says it is a computer: the classic
+    // layout, even with the compass chosen (owner, 2026-12-12: "Go by what the browser says").
+    {
+      const context = await browser.newContext({ viewport: view, reducedMotion: "reduce", serviceWorkers: "block" });
+      await context.addInitScript(() => {
+        localStorage.setItem("quire.guide.offer.v3", "seen");
+        localStorage.setItem("quire.prefs.v1", JSON.stringify({ compassHome: true }));
+      });
+      const { page, errors } = await open(context, "dm");
+      await expect(page.getByRole("heading", { name: "Desk", level: 1 })).toBeVisible();
+      await expect(page.locator("svg.compass")).toHaveCount(0);
+      await expect(page.locator(".die-button")).toHaveCount(0);
+      assert.deepEqual(errors, [], `${label} desktop site: no page errors`);
+      await context.close();
+    }
     // ---- A device that has never chosen gets the compass. The shared helpers choose Classic
     // for audits unless this marker says to leave the layout untouched.
     {
-      const context = await browser.newContext({ viewport: view, reducedMotion: "reduce", serviceWorkers: "block" });
+      const context = await browser.newContext({ viewport: view, ...deviceUa(view), reducedMotion: "reduce", serviceWorkers: "block" });
       await context.addInitScript(() => {
         localStorage.setItem("quire.guide.offer.v3", "seen");
         localStorage.setItem("lootsplit.audit.untouched-layout", "1");
