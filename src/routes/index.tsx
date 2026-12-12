@@ -10,7 +10,7 @@ import { Shell } from "@/components/shell";
 import { useSeat } from "@/lib/quire/seat";
 import { usePrefs } from "@/lib/quire/prefs";
 import { compassLayout } from "@/lib/quire/compass-prefs";
-import { useDesktop } from "@/lib/quire/use-desktop";
+import { useDesktopLayout } from "@/lib/quire/use-desktop";
 import { DmCompassHome, PlayerCompassHome } from "@/components/compass/home";
 
 export const Route = createFileRoute("/")({
@@ -31,9 +31,9 @@ function Home() {
   const navigate=useNavigate(),hash=useRouterState({select:s=>s.location.hash});
   useEffect(()=>{const feature=({journal:"journal",review:seat.role === "dm" ? "review" : "bank","review-inbox":seat.role === "dm" ? "review" : "bank","campaign-finance":"downtime","campaign-operations":"properties"} as Record<string,string>)[hash];if(feature)void navigate({to:"/features/$feature",params:{feature},search:{from:"/?view=overview",code:undefined},replace:true});},[hash,navigate,seat.role]);
   // The compass Home (claude/compass-home-design.md); off is Classic UI mode, a device setting.
-  // Desktop is always Classic UI (compassLayout, owner 2026-12-11).
+  // Desktop is always Classic UI (compassLayout, owner 2026-12-11), as in a browser that says it is a computer (2026-12-12).
   const { prefs, ready } = usePrefs();
-  const desktop = useDesktop();
+  const desktop = useDesktopLayout();
   const compass = compassLayout(prefs, desktop);
   // This device's choice between the compass and Classic UI mode is read first, so the other
   // layout never flashes.
