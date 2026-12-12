@@ -386,11 +386,13 @@ function PriceIndex() {
   const dm = useSeat().role === "dm";
   const [range, setRange] = useState<"7" | "30" | "all">("30");
   const [now] = useState(() => Date.now());
-  const all = useMemo(() => priceIndexSeries(journal.events, realm.inflation, now), [journal.events, realm.inflation, now]);
+  // DM-only log lines (secret market events) never reach a player seat's list or chart.
+  const visible = useMemo(() => journal.events.filter((x) => dm || !x.dmOnly), [journal.events, dm]);
+  const all = useMemo(() => priceIndexSeries(visible, realm.inflation, now), [visible, realm.inflation, now]);
   const points = range === "all" ? all : priceIndexWindow(all, now - Number(range) * DAY);
   const percent = Math.round(realm.inflation * 100);
   const line = percent - 100;
-  const changes = journal.events.filter((x) => x.kind === "prices");
+  const changes = visible.filter((x) => x.kind === "prices");
   return (
     <section className="mt-5" aria-labelledby="price-history-title">
       <h2 className="text-sm font-medium text-muted" id="price-history-title">
