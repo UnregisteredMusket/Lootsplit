@@ -656,9 +656,13 @@ try {
       .filter({ visible: true })
       .first()
       .click();
+    // The DM's market tools are on Market settings; the shops stay on the Market page.
+    await page.getByRole("button", { name: "Market settings", exact: true }).click();
     await page.getByText("Black market", { exact: true }).click();
     await page.getByRole("button", { name: "Reveal black market", exact: true }).click();
     await expect(page.getByText("Black market is available.", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Market", exact: true }).first().click();
+    await page.getByRole("group", { name: "Shops shown", exact: true }).getByRole("button", { name: "All locations", exact: true }).click();
     await page.getByRole("link", { name: /Moonlit broker/ }).click();
     // Black-market rules live in the shop's Edit tab and save with its one Save changes bar.
     await page.getByRole("button", { name: "Shop settings", exact: true }).click();
@@ -675,11 +679,13 @@ try {
       )
       .toBe(2.5);
     await fits(page);
+    await page.locator(".shop-header-back").first().click();
     await page
       .getByRole("link", { name: "Market", exact: true })
       .filter({ visible: true })
       .first()
       .click();
+    await page.getByRole("button", { name: "Market settings", exact: true }).click();
     await page
       .getByRole("link", { name: "Session Time", exact: false })
       .filter({ visible: true })
