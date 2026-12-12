@@ -403,7 +403,7 @@ function PriceIndex() {
         {line !== 0 ? `Prices ${line > 0 ? "+" : ""}${line}% from inflation` : "No inflation"}
       </p>
       <PriceChart points={points} from={range === "all" ? (points[0]?.at ?? now) : now - Number(range) * DAY} to={now} />
-      <div className="mt-2">
+      <div className="mt-2 max-w-xl">
         <Segmented
           label="Price-change history range"
           value={range}
@@ -455,7 +455,7 @@ function PriceChart({ points, from, to }: { points: PricePoint[]; from: number; 
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
-      className="mt-2 w-full"
+      className="mt-2 w-full max-w-xl"
       role="img"
       aria-label={`Inflation from ${Math.min(...values)}% to ${Math.max(...values)}% of list price; now ${last?.percent ?? 100}%.`}
     >
