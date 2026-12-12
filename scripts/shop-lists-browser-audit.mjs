@@ -47,7 +47,7 @@ try {
       errors = [];
     page.setDefaultTimeout(25000);
     page.on("pageerror", (e) => errors.push(e.message));
-    await openApplication(page, origin + "/market");
+    await openApplication(page, origin + "/market?view=settings");
     await page.evaluate(
       async ({ general, smithy, stock }) => {
         const { applyCloudTable, blankPurse } = await import("/src/lib/quire/economy.ts");
@@ -76,7 +76,7 @@ try {
     const start = await snapshot(page);
 
     // 1. Create a list in Market → Shop lists.
-    await openApplication(page, origin + "/market");
+    await openApplication(page, origin + "/market?view=settings");
     await page.getByRole("button", { name: /^Shop lists/ }).click();
     const panel = page.getByTestId("shop-lists-panel");
     await panel.getByRole("button", { name: "New shop list" }).click();
@@ -153,7 +153,7 @@ try {
       return projectRecord(await economySnapshot(), { role: "player", purseIds: ["aria"] }).journal;
     });
     assert.equal("shopLists" in projected, false, `${width}: the player projection carries the library`);
-    await openApplication(page, origin + "/market");
+    await openApplication(page, origin + "/market?view=settings");
     await page.getByText("Harbor General").first().waitFor();
     assert.equal(await page.getByRole("button", { name: /^Shop lists/ }).count(), 0, `${width}: players have no Shop lists panel`);
     assert.equal(await sideways(page), false, `${width}: the player's market scrolls sideways`);

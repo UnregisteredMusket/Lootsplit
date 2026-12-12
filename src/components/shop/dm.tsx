@@ -187,7 +187,7 @@ function NewItem({ shop, onClose }: { shop: Shop; onClose: () => void }) {
   const [notice, setNotice] = useState("");
   useDraftGuard(!!name || !!price || !!qty, "shop item");
   return (
-    <Modal open title="New item" onOpenChange={(open) => !open && onClose()}>
+    <Modal open title="Add item" onOpenChange={(open) => !open && onClose()}>
       <form
         className="flex flex-col gap-2"
         onSubmit={async (event) => {

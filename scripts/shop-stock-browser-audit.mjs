@@ -1,5 +1,5 @@
 import { chooseOption } from "./search-select-browser.mjs";
-import { buyItem, openItem, openSellItem, payFrom, sellItem } from "./shop-browser.mjs";
+import { closeCounter, editStockLine, payFrom } from "./shop-browser.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { mkdir, readFile } from "node:fs/promises";
@@ -70,7 +70,7 @@ try {
     const page = await context.newPage();
     lastPage = page;
     page.on("pageerror", (error) => errors.push(error.message));
-    await openApplication(page, origin + "/market");
+    await openApplication(page, origin + "/market?view=settings");
     await page.getByRole("button", { name: /^Create a shop/ }).click();
     await page.getByRole("heading", { name: "Create a shop", exact: true }).waitFor();
     await page.evaluate(async () => {
@@ -163,7 +163,8 @@ try {
     const beforePrice = rows.find(
       (row) => row.shopId === shopId && row.name === "Audit good 000",
     ).copper;
-    await inventory.getByRole("button", { name: /^Buy / }).click();
+    await inventory.locator("li.shop-row").first().getByRole("button").click();
+    await page.getByRole("dialog").last().getByRole("button", { name: /^Buy / }).click();
     await waitStock(page, (rows) =>
       rows.some(
         (row) => row.shopId === shopId && row.name === "Audit good 000" && row.quantity === 2,
@@ -189,21 +190,22 @@ try {
     assert.equal(personal.notes, "Existing personal equipment");
     assert.equal(personal.equipped, true);
     assert.equal(lots.find((row) => row.id !== personal.id).quantity, 1);
-    const editMode = page.getByRole("button", { name: "Edit", exact: true });
-    await editMode.click();
-    assert.equal(await editMode.getAttribute("aria-pressed"), "true");
-    await editMode.press("Home");
-    const tradeMode = page
-      .getByRole("group", { name: "Shop mode", exact: true })
-      .getByRole("button", { name: "Counter", exact: true });
-    assert.equal(await tradeMode.getAttribute("aria-pressed"), "true");
-    assert.equal(await tradeMode.evaluate((element) => element === document.activeElement), true);
-    await tradeMode.press("End");
-    assert.equal(await editMode.getAttribute("aria-pressed"), "true");
-    assert.equal(await editMode.evaluate((element) => element === document.activeElement), true);
-    const row = inventory.locator("li").first();
-    await row.getByLabel("Price", { exact: true }).fill("17 cp");
-    await row.getByLabel("Price", { exact: true }).press("Tab");
+    // The DM's own view: Shop inventory, Activity and Services, with roving arrow-key focus.
+    await closeCounter(page);
+    const modes = page.getByRole("group", { name: "Shop mode", exact: true });
+    const stockMode = modes.getByRole("button", { name: "Shop inventory", exact: true });
+    const servicesMode = modes.getByRole("button", { name: "Services", exact: true });
+    assert.equal(await stockMode.getAttribute("aria-pressed"), "true");
+    await stockMode.press("End");
+    assert.equal(await servicesMode.getAttribute("aria-pressed"), "true");
+    assert.equal(await servicesMode.evaluate((element) => element === document.activeElement), true);
+    await servicesMode.press("Home");
+    assert.equal(await stockMode.getAttribute("aria-pressed"), "true");
+    assert.equal(await stockMode.evaluate((element) => element === document.activeElement), true);
+    await inventory.getByLabel("Search shop inventory", { exact: true }).fill("Audit good 000");
+    const editor = await editStockLine(page, "Audit good 000");
+    await editor.getByLabel("Price", { exact: true }).fill("17 cp");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
     await waitStock(page, (rows) =>
       rows.some(
         (row) => row.shopId === shopId && row.name === "Audit good 000" && row.copper === 17,
@@ -219,15 +221,10 @@ try {
       .getByRole("navigation", { name: "Shop inventory pages" })
       .getByText(`26–50 of ${expected}`)
       .waitFor();
-    assert.equal(
-      await page.locator("summary:visible").filter({ hasText: "Add from catalog" }).count(),
-      1,
-      "Repeated shop mode changes preserve one catalog picker",
-    );
-    await page.locator("summary:visible").filter({ hasText: "Add from catalog" }).click();
-    const picker = page
-      .locator("details:visible")
-      .filter({ has: page.locator("summary:visible").filter({ hasText: "Add from catalog" }) });
+    const addFromCatalog = page.getByRole("button", { name: "Add from catalog", exact: true });
+    assert.equal(await addFromCatalog.count(), 1, "one Add from catalog");
+    await addFromCatalog.click();
+    const picker = page.getByRole("dialog", { name: "Add from catalog", exact: true });
     await picker.getByLabel("Search catalog for stock", { exact: true }).fill("Spyglass");
     await picker.getByRole("checkbox", { name: "Stock Spyglass", exact: true }).check();
     await picker
@@ -265,28 +262,34 @@ try {
       rows.find((row) => row.shopId === shopId && row.name === "Audit good 000").quantity,
       2,
     );
+    // Adding closes the picker; opened again, what the shop now stocks is ticked and locked.
+    await addFromCatalog.click();
     await picker.getByLabel("Search catalog for stock", { exact: true }).fill("Spyglass");
     assert.equal(
       await picker.getByRole("checkbox", { name: "Stock Spyglass", exact: true }).isDisabled(),
       true,
     );
-    await chooseOption(
-      inventory.getByLabel("Inventory stock filter", { exact: true }),
-      "unlimited",
-    );
+    await picker.getByLabel("Search catalog for stock", { exact: true }).fill("Mail shirt");
+    await page.screenshot({ path: `${output}/catalog-${width}.png` });
+    await page.keyboard.press("Escape");
+    await picker.waitFor({ state: "hidden" });
+    await inventory.getByRole("button", { name: "Filter", exact: true }).click();
+    await inventory
+      .getByRole("group", { name: "Inventory stock filter", exact: true })
+      .getByRole("button", { name: "Unlimited", exact: true })
+      .click();
     assert.equal(await inventory.locator("li").count(), 1);
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
       false,
     );
-    await picker.getByLabel("Search catalog for stock", { exact: true }).fill("Mail shirt");
     await page.screenshot({ path: `${output}/management-${width}.png`, fullPage: true });
     await reloadApplication(page);
     const restored = (await readRows(page, "stock")).filter((row) => row.shopId === shopId);
     assert.equal(restored.length, expected + 2);
     assert.equal(restored.find((row) => row.name === "Audit good 000").copper, 17);
     assert.equal(restored.find((row) => row.name === "Spyglass").quantity, 7);
-    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "New item", exact: true }).click();
     await page.getByLabel("New item", { exact: true }).fill("Retained invalid stock draft");
     await page.getByLabel("New price", { exact: true }).fill("2 gp");
     await page.getByLabel("New quantity", { exact: true }).fill("1.5");
@@ -326,7 +329,9 @@ try {
       await addForm.getByRole("button", { name: "Add item", exact: true }).isEnabled(),
       true,
     );
+    await page.getByRole("dialog", { name: "Add item", exact: true }).getByRole("button", { name: "Done", exact: true }).click();
     await page.getByRole("link", { name: "Market", exact: true }).first().click();
+    await page.getByRole("button", { name: "Market settings", exact: true }).click();
     await page.getByRole("button", { name: /^Create a shop/ }).click();
     await page.getByRole("heading", { name: "Create a shop", exact: true }).waitFor();
     assert.equal(await page.locator(".loot-opening").count(), 0);
