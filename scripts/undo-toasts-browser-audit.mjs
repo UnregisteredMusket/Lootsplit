@@ -13,6 +13,7 @@ import { mkdir } from "node:fs/promises";
 import { expect } from "playwright/test";
 import { continueIntoApp, openApplication } from "./title-screen-navigation.mjs";
 import { chooseOption } from "./search-select-browser.mjs";
+import { buyItem, payFrom, sellItem } from "./shop-browser.mjs";
 import { buildWayfarers } from "./product-screenshot-fixture.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
@@ -83,9 +84,9 @@ try {
     // --- Buy: View receipt.
     await page.goto(origin + "/shop/lantern");
     await continueIntoApp(page);
-    await chooseOption(page.getByLabel("Paying from", { exact: true }), "mira");
+    await payFrom(page, "mira");
     const start = await books(page);
-    await rowFor(page, "Hempen rope").getByRole("button", { name: /^Buy / }).click();
+    await buyItem(page, "Hempen rope");
     let bought = toast(page, "Purchase recorded.");
     await expect(bought.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
     await expect(bought.getByRole("button", { name: "View receipt", exact: true })).toBeVisible();
@@ -108,7 +109,7 @@ try {
 
     // --- Buy again, then Undo: the existing ledger void restores coins, stock and items once.
     await dismissToasts(page);
-    await rowFor(page, "Hempen rope").getByRole("button", { name: /^Buy / }).click();
+    await buyItem(page, "Hempen rope");
     bought = toast(page, "Purchase recorded.");
     await expect(bought.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
     // Rest the pointer on the toast so its 10 s Undo window pauses (as it does for a player
@@ -127,9 +128,7 @@ try {
     assert.equal(undone.ledger, once.ledger + 2, "the purchase and its void are both recorded");
 
     // --- Sell: View receipt, no Undo.
-    const sell = page.locator("form#sell");
-    await sell.scrollIntoViewIfNeeded();
-    await sell.getByRole("button", { name: /^Sell/ }).click();
+    await sellItem(page);
     const sold = toast(page, "Sale recorded.");
     await expect(sold.getByRole("button", { name: "View receipt", exact: true })).toBeVisible();
     await expect(sold.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);

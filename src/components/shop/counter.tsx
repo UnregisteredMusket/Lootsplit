@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
-import { AppLink } from "@/components/app-link";
 import { BlacksmithServices } from "@/components/blacksmith-services";
 import { FantasyIcon } from "@/components/fantasy-icon";
 import { FinanceReadiness } from "@/components/finance-input";
@@ -484,7 +483,6 @@ function BuySheet({
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ notice: string; commandId: string; undo: boolean } | null>(null);
   if (!line || !quote) return null;
   const available = toCopper(payer.coins);
   const price = quote.unit * asked;
@@ -505,11 +503,12 @@ function BuySheet({
       // The price and item shown: a reprice or a swapped line is refused with nothing charged.
       const outcome = await buy(line.id, payer.id, asked, { commandId, expect: { unit: quote.unit, name: line.name } });
       action.renew();
-      setDone({
-        notice: mutationNotice(outcome, "Purchase recorded."),
-        commandId,
-        undo: outcome.status === "committed" && getSeat().role === "dm",
+      // Result toast (design D9): the receipt, and Undo for the DM while the ledger void applies.
+      resultToast(mutationNotice(outcome, "Purchase recorded."), {
+        receipt: () => showActionReceipt({ title: "Purchase receipt", commandId, holdingId: commandId + "-item" }),
+        ...(outcome.status === "committed" && getSeat().role === "dm" ? { undo: () => void undoPurchase(commandId) } : {}),
       });
+      onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Purchase failed.");
     } finally {
@@ -518,36 +517,8 @@ function BuySheet({
     }
   }
   return (
-    <Modal open title={done ? done.notice : line.name} onOpenChange={(open) => !open && onClose()}>
-      {done ? (
-        <>
-          <p role="status" className="sr-only">
-            {done.notice}
-          </p>
-          <p className="text-sm text-muted">
-            {asked} × {line.name} · {formatCopper(price)} from {payer.name}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button
-              variant="secondary"
-              onClick={() => showActionReceipt({ title: "Purchase receipt", commandId: done.commandId, holdingId: done.commandId + "-item" })}
-            >
-              View receipt
-            </Button>
-            {done.undo ? (
-              <Button variant="secondary" onClick={() => void undoPurchase(done.commandId).then((ok) => ok && onClose())}>
-                Undo
-              </Button>
-            ) : null}
-            <Button className="flex-1" onClick={onClose}>
-              Done
-            </Button>
-          </div>
-          <AppLink className="tap-link mt-2 inline-flex min-h-11 items-center text-sm" href="/party?section=funds">
-            Open inventory & ledger
-          </AppLink>
-        </>
-      ) : (
+    <Modal open title={line.name} onOpenChange={(open) => !open && onClose()}>
+      {
         <>
           <p className="text-sm text-muted">
             {stockCategory(line)} · {line.rarity}
@@ -587,7 +558,7 @@ function BuySheet({
             </Button>
           </div>
         </>
-      )}
+      }
     </Modal>
   );
 }
@@ -689,27 +660,6 @@ function SellSheet({
   const action = useCommandId(`${holding?.id}|${qty}`);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ notice: string; commandId: string; text: string } | null>(null);
-  if (done)
-    return (
-      <Modal open title={done.notice} onOpenChange={(open) => !open && onClose()}>
-        <p role="status" className="sr-only">
-          {done.notice}
-        </p>
-        <p className="text-sm text-muted">{done.text}</p>
-        <div className="mt-3 flex gap-2">
-          <Button variant="secondary" onClick={() => showActionReceipt({ title: "Sale receipt", commandId: done.commandId })}>
-            View receipt
-          </Button>
-          <Button className="flex-1" onClick={onClose}>
-            Done
-          </Button>
-        </div>
-        <AppLink className="tap-link mt-2 inline-flex min-h-11 items-center text-sm" href="/party?section=funds">
-          Open original inventory & ledger
-        </AppLink>
-      </Modal>
-    );
   if (!holding || !quote) return null;
   const blocked =
     locked ||
@@ -730,11 +680,10 @@ function SellSheet({
       const result = await sell(holding.id, shop.id, asked, { commandId, expect: { unit: quote.unit } });
       action.renew();
       // No Undo: a shop sale has no goods-return receipt for the ledger void to reverse.
-      setDone({
-        notice: mutationNotice(result, "Sale recorded."),
-        commandId,
-        text: `${asked} × ${holding.name} · ${formatCopper(quote.payout)}`,
+      resultToast(mutationNotice(result, "Sale recorded."), {
+        receipt: () => showActionReceipt({ title: "Sale receipt", commandId }),
       });
+      onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Sale failed.");
     } finally {
@@ -839,7 +788,6 @@ function BasketSheet({
   const [share, setShare] = useState<(typeof SHARES)[number][0]>("0");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState("");
   const action = useCommandId(JSON.stringify([payer.id, basket, share]));
   const negotiator = negotiatorFor(payer, economy.sheets);
   const gets = basket.flatMap((item) => {
@@ -916,27 +864,14 @@ function BasketSheet({
       const outcome = await economy.shopBasket(batchId, commands);
       action.renew();
       setBasket([]);
-      setDone(mutationNotice(outcome, gets.length ? "Purchase recorded." : "Sale recorded."));
+      resultToast(mutationNotice(outcome, gets.length ? "Purchase recorded." : "Sale recorded."));
+      onClose();
     } catch (e) {
       setError(e instanceof Error ? e.message : "The basket could not be agreed. Nothing was charged.");
     } finally {
       setBusy(false);
     }
   }
-  if (done)
-    return (
-      <Modal open title={done} onOpenChange={(open) => !open && onClose()}>
-        <p role="status" className="sr-only">
-          {done}
-        </p>
-        <AppLink className="tap-link inline-flex min-h-11 items-center text-sm" href="/party?section=funds">
-          Open inventory & ledger
-        </AppLink>
-        <Button className="mt-2 w-full" onClick={onClose}>
-          Done
-        </Button>
-      </Modal>
-    );
   const row = (key: string, name: string, qty: number, total: number, item: BasketItem, short: boolean) => (
     <li key={key} className="flex items-center gap-3 py-2">
       <span className="min-w-0 flex-1">
