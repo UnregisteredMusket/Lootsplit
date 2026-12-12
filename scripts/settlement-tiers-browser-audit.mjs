@@ -51,7 +51,7 @@ try {
       errors = [];
     page.setDefaultTimeout(25000);
     page.on("pageerror", (e) => errors.push(e.message));
-    await openApplication(page, origin + "/market");
+    await openApplication(page, origin + "/market?view=settings");
     await page.evaluate(async (tavern) => {
       const { applyCloudTable, blankPurse } = await import("/src/lib/quire/economy.ts");
       const { readJournal } = await import("/src/lib/quire/journal.ts");
@@ -77,7 +77,7 @@ try {
         }),
       });
     }, tavern);
-    await openApplication(page, origin + "/market");
+    await openApplication(page, origin + "/market?view=settings");
     await manage(page);
     await chooseOption(page.getByLabel("Edit location", { exact: true }), "port-city");
     const form = page.getByTestId("settlement-profile-form");
@@ -124,7 +124,7 @@ try {
     assert.equal(playerQuote, "Shops in Port City pay at most 16,000 gp for one item; this one would fetch 20,000 gp, so this shop won't buy it.");
     // The DM is exempt (owner decision 2026-11-10): the sell form warns, then sells at the full payout.
     await openApplication(page, origin + "/shop/tavern?sell=crown");
-    const sellForm = page.locator("form#sell");
+    const sellForm = page.getByRole("dialog").last();
     await sellForm.waitFor();
     await sellForm
       .getByTestId("settlement-sale-dm-warning")
@@ -143,7 +143,7 @@ try {
     assert.equal(books.shops[0].merchantPurse, tavern.merchantPurse - 2_000_000, `${width}: the shop's purse paid it`);
 
     // The party's place cards show the size; the Docks' card is the area, Port City's carries it.
-    await openApplication(page, origin + "/market");
+    await openApplication(page, origin + "/market?view=settings");
     await page.getByTestId("settlement-tier").filter({ hasText: "Metropolis · about 25,000" }).first().waitFor();
 
     // Create a shop at the Docks starts Princely, with the defaults' source named.

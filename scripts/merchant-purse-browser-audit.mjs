@@ -66,7 +66,7 @@ try {
     await reloadApplication(page);
     await openApplication(page, origin + "/shop/marlow?sell=sword");
     await page.getByText("Purse 12 gp, 3 sp (DM only)").first().waitFor();
-    const sellForm = page.locator("form#sell");
+    const sellForm = page.getByRole("dialog", { name: "Sell Longsword", exact: false });
     await sellForm.waitFor();
     // Two swords (20 gp) don't fit the purse: refused before confirming.
     await sellForm.getByLabel("Quantity to sell").fill("2");
@@ -77,14 +77,14 @@ try {
     // One sword fits: paid from the purse.
     await sellForm.getByLabel("Quantity to sell").fill("1");
     await sellForm.getByRole("button", { name: "Sell", exact: true }).click();
-    await sellForm.getByText("Sale recorded.").waitFor();
+    await page.getByText("Sale recorded.").first().waitFor();
     let after = await books(page);
     assert.equal(after.shop.merchantPurse, 230);
     assert.equal(after.copper.ash, 5000 + 1000);
     assert.equal(after.swords, 2);
     assert.equal(after.ledger.length, 1);
     // DM Edit tab: buy anything else at 40% of the buy rate.
-    await page.getByRole("group", { name: "Shop mode" }).getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Shop settings", exact: true }).click();
     const settings = page.getByRole("group", { name: "Merchant purse and buy list" });
     await settings.waitFor();
     await settings.getByLabel("Buys anything else at").fill("40");
@@ -96,8 +96,7 @@ try {
     assert.equal(after.shop.offListPercent, 40);
     assert.equal(after.shop.merchantPurse, 230, "editing other fields keeps the purse");
     // Restock refills the purse to 100 gp.
-    await openApplication(page, origin + "/market");
-    await page.getByRole("button", { name: "Restock" }).first().click();
+    await page.getByRole("button", { name: "Restock", exact: true }).first().click();
     await page.getByText("Merchant purse: 2 gp, 3 sp → 100 gp").waitFor();
     assert.equal(await sideways(page), false, `${width}: the restock dialog scrolls sideways`);
     await page.getByRole("button", { name: "Add units & restock" }).click();

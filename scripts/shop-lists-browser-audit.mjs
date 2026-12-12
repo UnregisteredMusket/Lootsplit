@@ -100,7 +100,7 @@ try {
 
     // 2. Save the smithy's stock as a list; the smithy is unchanged.
     await openApplication(page, origin + "/shop/smithy");
-    await page.getByRole("group", { name: "Shop mode" }).getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "Shop settings", exact: true }).click();
     const smithyLists = page.getByTestId("shop-stock-lists");
     await smithyLists.getByLabel("New list name").fill("Smithy basics");
     await smithyLists.getByRole("button", { name: "Save stock as list" }).click();
@@ -111,7 +111,7 @@ try {
 
     // 3. Swap Harbor General to Winter goods; the confirmation names what is replaced and saved.
     await openApplication(page, origin + "/shop/general");
-    await page.getByRole("group", { name: "Shop mode" }).getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "Shop settings", exact: true }).click();
     const lists = page.getByTestId("shop-stock-lists");
     await lists.getByText("No shop list swapped in yet.").waitFor();
     await lists.getByLabel("Swap stock to").selectOption({ label: "Winter goods · 2 items" });

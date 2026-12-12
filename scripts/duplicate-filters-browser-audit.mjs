@@ -62,7 +62,7 @@ try {
     // --- Duplicate shop.
     await page.goto(origin + "/shop/lantern");
     await continueIntoApp(page);
-    await page.getByRole("group", { name: "Shop mode", exact: true }).getByRole("button", { name: "Edit", exact: true }).click();
+    await page.getByRole("button", { name: "Shop settings", exact: true }).click();
     const before = await books(page);
     const original = before.stock.filter((s) => s.shopId === "lantern");
     await page.getByRole("button", { name: "Duplicate shop", exact: true }).click();
