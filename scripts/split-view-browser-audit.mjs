@@ -5,7 +5,7 @@ import { expect } from "playwright/test";
 import assert from "node:assert/strict";
 import { continueIntoApp, openApplication, reloadApplication } from "./title-screen-navigation.mjs";
 import { chooseOption } from "./search-select-browser.mjs";
-import { buyItem, openItem, openSellItem, payFrom, sellItem } from "./shop-browser.mjs";
+import { counterRow, openItem, payFrom } from "./shop-browser.mjs";
 import { buildWayfarers } from "./product-screenshot-fixture.mjs";
 import { autoAnswerThemedDialogs } from "./themed-dialogs.mjs";
 
@@ -154,16 +154,16 @@ try {
   // Buy once in the right pane; the purse beside it updates without reload, exactly once.
   const shop = right("Shop");
   await payFrom(shop, "mira");
-  const row = shop.locator("li").filter({ has: page.getByLabel("Quantity of Bedroll", { exact: true }) });
-  await expect(row.getByRole("button", { name: /^Buy / })).toBeEnabled();
-  // Only the row being edited explains its cost and the balance afterward.
-  await row.getByLabel("Quantity of Bedroll", { exact: true }).focus();
-  await expect(row).toContainText("afterward");
-  const rowText = await row.innerText();
-  const stockBefore = Number(/(\d+) left/.exec(rowText)[1]);
-  const afterward = copper(/afterward ([^.]+)\./.exec(rowText)[1]);
+  const row = counterRow(shop, "Bedroll");
+  // The opened item explains its cost and the balance afterward.
+  const item = await openItem(shop, "Bedroll");
+  await expect(item.getByRole("button", { name: /^Buy / })).toBeEnabled();
+  await expect(item).toContainText("afterward");
+  const itemText = await item.innerText();
+  const stockBefore = Number(/(\d+) left/.exec(itemText)[1]);
+  const afterward = copper(/afterward ([^.]+)\./.exec(itemText)[1]);
   assert.ok(afterward < before, `price is charged (${before} → ${afterward})`);
-  await row.getByRole("button", { name: /^Buy / }).click();
+  await item.getByRole("button", { name: /^Buy / }).click();
   await expect(row).toContainText(`${stockBefore - 1} left`);
   await expect.poll(async () => copper(await ledger.innerText()), { timeout: 15000 }).toBe(afterward);
   await page.waitForTimeout(1500);
