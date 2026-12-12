@@ -2937,24 +2937,73 @@ async function runLocalCommand(
       manualRolls: seat.role === "dm",
     });
     hooks.amend?.(next);
-    for (const store of ["purses", "holdings", "shops", "stock", "ledger"] as const) {
-      const prior = new Map(source[store].map((row) => [row.id, JSON.stringify(row)]));
-      const retained = new Set(next[store].map((row) => row.id));
-      for (const row of next[store]) {
-        if (prior.get(row.id) !== JSON.stringify(row)) tx.objectStore(store).put(row);
-      }
-      for (const id of prior.keys()) if (!retained.has(id)) tx.objectStore(store).delete(id);
+    changedChat = writeCampaignChanges(tx, source, next);
+  });
+  if (changedChat) await refreshChat();
+}
+
+/** Writes what a command changed, row by row, inside the caller's transaction. True when chat changed. */
+function writeCampaignChanges(tx: IDBTransaction, source: CloudTable, next: CloudTable): boolean {
+  for (const store of ["purses", "holdings", "shops", "stock", "ledger"] as const) {
+    const prior = new Map(source[store].map((row) => [row.id, JSON.stringify(row)]));
+    const retained = new Set(next[store].map((row) => row.id));
+    for (const row of next[store]) {
+      if (prior.get(row.id) !== JSON.stringify(row)) tx.objectStore(store).put(row);
     }
-    const meta = tx.objectStore("meta");
-    if (JSON.stringify(source.realm) !== JSON.stringify(next.realm))
-      meta.put({ id: "settings", ...clampRealm(next.realm) });
-    for (const id of ["listings", "loans", "sheets", "handouts"] as const) {
-      if (JSON.stringify(source[id]) !== JSON.stringify(next[id])) meta.put({ id, [id]: next[id] });
-    }
-    if (JSON.stringify(source.journal) !== JSON.stringify(next.journal))
-      meta.put({ id: "journal", value: next.journal });
-    changedChat = JSON.stringify(source.notes) !== JSON.stringify(next.notes);
-    if (changedChat) meta.put({ id: "chat", notes: next.notes });
+    for (const id of prior.keys()) if (!retained.has(id)) tx.objectStore(store).delete(id);
+  }
+  const meta = tx.objectStore("meta");
+  if (JSON.stringify(source.realm) !== JSON.stringify(next.realm))
+    meta.put({ id: "settings", ...clampRealm(next.realm) });
+  for (const id of ["listings", "loans", "sheets", "handouts"] as const) {
+    if (JSON.stringify(source[id]) !== JSON.stringify(next[id])) meta.put({ id, [id]: next[id] });
+  }
+  if (JSON.stringify(source.journal) !== JSON.stringify(next.journal))
+    meta.put({ id: "journal", value: next.journal });
+  const changedChat = JSON.stringify(source.notes) !== JSON.stringify(next.notes);
+  if (changedChat) meta.put({ id: "chat", notes: next.notes });
+  return changedChat;
+}
+
+/**
+ * A shop basket on this device: several `buy` and `sell` commands as one atomic action, through
+ * the same `applyCommandBatch` a shared room uses. All apply or none do; `batchId` (one per
+ * Agree, reused on retry) makes a retry a no-op. Each command keeps its own ID, so its ledger
+ * line, receipt and Undo are the ones a single purchase or sale has.
+ */
+export async function executeShopBasket(
+  batchId: string,
+  inputs: CommandRequest[],
+  assertScope?: () => void,
+): Promise<void> {
+  assertNotPreviewing();
+  const invoked = captureDeviceMutationScope();
+  const guard = () => {
+    assertDeviceMutationScope(invoked);
+    assertScope?.();
+  };
+  guard();
+  if (!inputs.length || inputs.length > 40 || !inputs.every((i) => i.kind === "buy" || i.kind === "sell"))
+    throw Error("Not a shop basket.");
+  const commands = inputs.map(
+    (input) =>
+      ({ ...input, id: input.id || crypto.randomUUID() }) as Parameters<typeof applyCommand>[2],
+  );
+  const receipt = await actionReceipt(batchId, () => canonicalJson(commands.map(commandIdentity)));
+  guard();
+  let changedChat = false;
+  const sitting = getActualSeat();
+  await atomic([...ECONOMY], async (tx) => {
+    assertNotPreviewing();
+    if (await alreadyApplied(tx, receipt)) return;
+    const source = await readEconomyTransaction(tx);
+    guard();
+    assertNotPreviewing();
+    const next = applyCommandBatch(source, localSeat(sitting), commands, () => ({
+      source: "local" as const,
+      random: randomTradeRoll,
+    }));
+    changedChat = writeCampaignChanges(tx, source, next);
   });
   if (changedChat) await refreshChat();
 }

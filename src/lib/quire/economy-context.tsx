@@ -26,6 +26,7 @@ import {
   executeLocalCommand,
   executeFinanceCommand,
   executeFinanceBatch,
+  executeShopBasket,
 } from "./economy.ts";
 import { loadSeatLock, passwordMatches } from "./lock.ts";
 import {
@@ -147,6 +148,13 @@ type EconomyApi = {
    * Pass one `batchId` per user action and reuse it on retry.
    */
   commandBatch: (batchId: string, inputs: CommandRequest[]) => Promise<EconomyMutationOutcome>;
+  /**
+   * A shop basket: `buy` and `sell` commands applied together. Live rooms and this device apply
+   * them as one atomic batch (all or none); a turn-based room stages each one with the turn's
+   * other pending actions, which are submitted together. One `batchId` per Agree, reused on retry;
+   * each command carries its own ID.
+   */
+  shopBasket: (batchId: string, inputs: CommandRequest[]) => Promise<EconomyMutationOutcome>;
   ready: boolean;
   purses: Purse[];
   holdings: Holding[];
@@ -834,6 +842,27 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
               );
         announceWorkspaceChange();
         await refreshAccepted();
+        return outcome;
+      },
+      shopBasket: async (batchId, inputs) => {
+        if (!inputs.length || !inputs.every((i) => i.kind === "buy" || i.kind === "sell"))
+          throw Error("Not a shop basket.");
+        const invoked = captureMutationScope();
+        let outcome: EconomyMutationOutcome;
+        if (invoked.code === "device")
+          outcome = await acceptedMutation(
+            () => executeShopBasket(batchId, inputs, () => assertMutationScope(invoked)),
+            () => false,
+          );
+        else if (getCloudWatch().live) outcome = await queueCommandBatch(batchId, inputs, invoked);
+        else {
+          // Turn-based: staged like any other action; the turn submits them together.
+          outcome = { status: "pending" };
+          for (const input of inputs) outcome = await acceptCommand(input, invoked);
+        }
+        announceWorkspaceChange();
+        await refreshAccepted();
+        if (outcome.status === "committed") void playSound("coins");
         return outcome;
       },
       command: async (input) => {
