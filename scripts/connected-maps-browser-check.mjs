@@ -12,6 +12,7 @@ import { openApplication, reloadApplication } from "./title-screen-navigation.mj
 import { chooseOption } from "./search-select-browser.mjs";
 import { checkPlaceHub, noHorizontalScroll } from "./place-hub-browser-check.mjs";
 import { answerThemedDialog } from "./themed-dialogs.mjs";
+import { buyItem } from "./shop-browser.mjs";
 export async function checkConnectedMaps({ browser, origin, output }) {
   assert.match(origin, /^http:\/\/(localhost|127\.0\.0\.1):/);
   const results = [];
@@ -256,9 +257,9 @@ export async function checkConnectedMaps({ browser, origin, output }) {
       // One record with a service opens straight into its place card.
       const details = frame.getByRole("region", { name: "Map record details", exact: true });
       await expect(details.getByRole("heading", { name: "Ash & Anvil", exact: true })).toBeVisible();
-      await details.getByRole("button", { name: /^Buy / }).click();
-      await expect(details).toContainText("Purchase recorded.");
-      await details.getByRole("button", { name: "Edit", exact: true }).click();
+      await buyItem(details);
+      await expect(page.getByText("Purchase recorded.").first()).toBeVisible();
+      await details.getByRole("button", { name: "Shop settings", exact: true }).click();
       await details.getByRole("button", { name: "Remove shop", exact: true }).click();
       const confirmation = page.getByRole("alertdialog", {
         name: "Remove this shop?",

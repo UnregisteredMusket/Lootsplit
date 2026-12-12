@@ -57,7 +57,7 @@ export async function checkPlaceHub(page, origin, width) {
   await expect(cardHeading).toBeVisible();
   await expect(cardHeading).toBeFocused();
   await expect(frame.getByRole("img", { name: "Brackenford", exact: true })).toBeVisible();
-  await expect(card.getByRole("button", { name: /^Buy / }).first()).toBeVisible();
+  await expect(card.getByRole("region", { name: "Shop inventory", exact: true })).toBeVisible();
   assert.ok(await noHorizontalScroll(page), `Deep-linked card fits at ${width}px`);
   await card.getByRole("button", { name: "Close details", exact: true }).click();
   await expect(frame.locator(".map-record-highlight")).toHaveCount(0);
