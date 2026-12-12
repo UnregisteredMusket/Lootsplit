@@ -2,7 +2,7 @@
 // device, review what was found, and write one journal entry per chosen session. The parser is
 // session-journal-import.ts; entries are ordinary `journal-note` commands, sent in batches with IDs
 // fixed when the review opens, so a retried import never writes an entry twice.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button, Modal } from "./ui";
 import { useEconomy } from "@/lib/quire/economy-context";
@@ -31,7 +31,8 @@ async function documentText(file: File, onProgress: (message: string) => void) {
   throw Error("Choose a PDF or a text file (.txt or .md). From Google Docs or Word, download as PDF or plain text.");
 }
 
-export function SessionJournalImport() {
+/** `file`: a document handed over by Import files (import-files.tsx): the review opens with it. */
+export function SessionJournalImport({ file }: { file?: File } = {}) {
   const { journal, commandBatch } = useEconomy();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState("");
@@ -102,10 +103,29 @@ export function SessionJournalImport() {
       setBusy("");
     }
   };
+  const choose = async (chosen: File) => {
+    setBusy("Reading the document…");
+    setError("");
+    try {
+      const read = await documentText(chosen, setBusy);
+      review(read.text, read.warnings);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not read this document.");
+    } finally {
+      setBusy("");
+    }
+  };
+  useEffect(() => {
+    if (!file) return;
+    setOpen(true);
+    void choose(file);
+    // Once per handed-over file.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file]);
   return (
     <>
       <Button variant="secondary" onClick={() => setOpen(true)}>
-        Import sessions
+        {file ? "Review session write-ups" : "Import sessions"}
       </Button>
       <Modal
         open={open}
@@ -132,20 +152,10 @@ export function SessionJournalImport() {
                   aria-label="Choose a session document"
                   accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown"
                   disabled={!!busy}
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
+                  onChange={(e) => {
+                    const chosen = e.target.files?.[0];
                     e.target.value = "";
-                    if (!file) return;
-                    setBusy("Reading the document…");
-                    setError("");
-                    try {
-                      const read = await documentText(file, setBusy);
-                      review(read.text, read.warnings);
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : "Could not read this document.");
-                    } finally {
-                      setBusy("");
-                    }
+                    if (chosen) void choose(chosen);
                   }}
                 />
               </label>

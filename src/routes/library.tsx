@@ -1,6 +1,8 @@
 import { AppLink } from "@/components/app-link";
 import { ResourcePacks } from "@/components/resource-packs";
 import { IndexWorkbookUpdate } from "@/components/index-workbook-update";
+import { ImportFiles } from "@/components/import-files";
+import { BlankFiles } from "@/components/blank-files";
 import { useWorldTable } from "@/lib/quire/use-world-table";
 import { libraryRecords } from "@/lib/quire/library-records";
 import { LibraryRecordsSection } from "@/components/library-records-section";
@@ -23,7 +25,7 @@ export const Route = createFileRoute("/library")({
   component: LibraryHub,
 });
 const TOOLS_KEY = "quire.library.tools.v1";
-const TOOL_ANCHORS = ["#library-tools", "#reference-access", "#index-workbook", "#resource-packs"];
+const TOOL_ANCHORS = ["#library-tools", "#import-files", "#blank-files", "#reference-access", "#index-workbook", "#resource-packs"];
 function LibraryHub() {
   const seat = useSeat(),
     dm = seat.role === "dm",
@@ -216,10 +218,14 @@ function LibraryHub() {
           <summary>
             <h2>Library tools</h2>
             <small>
-              Player reference lookup, update from an index workbook, resource packs and campaign
-              export
+              Import files, blank files, player reference lookup, update from an index workbook,
+              resource packs and campaign export
             </small>
           </summary>
+          <section className="world-card mt-4">
+            <ImportFiles />
+            <BlankFiles />
+          </section>
           <section className="world-card mt-4" id="reference-access">
             <ReferenceControls />
           </section>

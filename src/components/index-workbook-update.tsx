@@ -4,7 +4,7 @@
  * ticked through the usual DM saves. Planning starts from the campaign as it is now, so applying
  * again (or after a stop) only offers what is still missing.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "./ui";
 import { useEconomy } from "@/lib/quire/economy-context";
@@ -45,7 +45,8 @@ const BATCH_ACTIONS = 40;
 const BATCH_BYTES = 600_000;
 const clip = (s: string, n = 160) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export function IndexWorkbookUpdate() {
+/** `file`: a workbook handed over by Import files (import-files.tsx), reviewed here without the chooser. */
+export function IndexWorkbookUpdate({ file, onDone }: { file?: File; onDone?: () => void } = {}) {
   const { commandOutcome, commandBatch, updateShop, createShop, ready } = useEconomy();
   const [plan, setPlan] = useState<IndexPlan | null>(null);
   const [off, setOff] = useState<Set<string>>(new Set());
@@ -85,6 +86,11 @@ export function IndexWorkbookUpdate() {
       setBusy("");
     }
   };
+
+  useEffect(() => {
+    if (file && ready) void read(file);
+    // Read once per handed-over file.
+  }, [file, ready]);
 
   const apply = async () => {
     if (!plan || busy) return;
@@ -155,8 +161,9 @@ export function IndexWorkbookUpdate() {
         if (saved?.keeper !== c.after.keeper || saved?.notes !== c.after.notes) throw Error(`${c.name} was not saved`);
         done++;
       }
-      toast.success(`${done} ${done === 1 ? "entry" : "entries"} updated from the workbook.`);
+      toast.success(`${done} ${done === 1 ? "entry" : "entries"} added or updated from the workbook.`);
       setPlan(null);
+      onDone?.();
     } catch (e) {
       setError(
         `${done} of ${chosen.length} updated, then: ${e instanceof Error ? e.message : "a save failed"}. Choose the workbook again to add what is still missing.`,
@@ -167,27 +174,31 @@ export function IndexWorkbookUpdate() {
   };
 
   return (
-    <section className="mt-6 space-y-3" aria-label="Update from an index workbook">
-      <h2>Update from an index workbook</h2>
-      <p className="text-sm text-muted">
-        Bring back a filled-in campaign index (sheets Places, NPCs, Shops and Quests). Only what is missing is added: empty descriptions, keepers and quest text are
-        filled, and new notes, sources and quest details go into DM notes. Nothing you wrote is replaced. Lines marked "players read this" (place descriptions, shop keepers and notes, quest text and a quest's places) are seen by players once they can see that place, shop or quest; NPC and quest DM notes stay with you. Review every change before it is saved.
-      </p>
-      <label className="block text-sm">
-        Index workbook (.xlsx)
-        <input
-          className="mt-1 block w-full text-sm"
-          aria-label="Index workbook"
-          type="file"
-          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-          disabled={!!busy || !ready}
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) void read(file);
-          }}
-        />
-      </label>
+    <section className={file ? "space-y-3" : "mt-6 space-y-3"} aria-label={file ? `Review ${file.name}` : "Update from an index workbook"}>
+      {!file && (
+        <>
+          <h2>Update from an index workbook</h2>
+          <p className="text-sm text-muted">
+            Bring back a filled-in campaign index (sheets Places, NPCs, Shops and Quests). Names the campaign doesn't have yet are added: new NPCs stay hidden from players and new quests stay with you. For names it has, only what is missing is added: empty descriptions, keepers and quest text are
+            filled, and new notes, sources and quest details go into DM notes. Nothing you wrote is replaced. Lines marked "players read this" (place descriptions, NPC descriptions and lines, shop keepers and notes, quest text and a quest's places) are seen by players once they can see that place, NPC, shop or quest; NPC and quest DM notes stay with you. Review every change before it is saved.
+          </p>
+          <label className="block text-sm">
+            Index workbook (.xlsx)
+            <input
+              className="mt-1 block w-full text-sm"
+              aria-label="Index workbook"
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              disabled={!!busy || !ready}
+              onChange={(e) => {
+                const chosen = e.target.files?.[0];
+                e.target.value = "";
+                if (chosen) void read(chosen);
+              }}
+            />
+          </label>
+        </>
+      )}
       {busy && <p role="status">{busy}</p>}
       {error && (
         <p role="alert" className="text-danger whitespace-pre-wrap break-words">
@@ -274,7 +285,7 @@ export function IndexWorkbookUpdate() {
                 Apply {chosen.length} {chosen.length === 1 ? "update" : "updates"}
               </Button>
             )}
-            <Button variant="ghost" disabled={!!busy} onClick={() => setPlan(null)}>
+            <Button variant="ghost" disabled={!!busy} onClick={() => { setPlan(null); onDone?.(); }}>
               {plan.changes.length ? "Cancel" : "Close"}
             </Button>
           </div>

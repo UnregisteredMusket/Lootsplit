@@ -2,7 +2,7 @@
 // choose what each column means, review the quests and their connections, then create them as
 // drafts only the DM sees. Each quest is one `quest-save` whose ID was fixed when the review
 // opened, so pressing Import again after an error never makes a quest twice.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button, Modal, Select, Switch, TextInput } from "./ui";
 import { useEconomy } from "@/lib/quire/economy-context";
@@ -44,7 +44,8 @@ async function readFile(file: File): Promise<SheetTable[]> {
   throw Error("Choose an Excel workbook (.xlsx) or a CSV file. From Google Sheets or Numbers, download as .xlsx or CSV.");
 }
 
-export function QuestImport({ onImported }: { onImported?: () => void }) {
+/** `file`: a quest list handed over by Import files (import-files.tsx): the review opens with it. */
+export function QuestImport({ onImported, file }: { onImported?: () => void; file?: File }) {
   const economy = useEconomy();
   const [open, setOpen] = useState(false);
   const [tables, setTables] = useState<SheetTable[] | null>(null);
@@ -159,10 +160,28 @@ export function QuestImport({ onImported }: { onImported?: () => void }) {
       setBusy("");
     }
   };
+  const choose = async (chosen: File) => {
+    setError("");
+    setBusy("Reading the file…");
+    try {
+      begin(await readFile(chosen));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not read this file.");
+    } finally {
+      setBusy("");
+    }
+  };
+  useEffect(() => {
+    if (!file) return;
+    setOpen(true);
+    void choose(file);
+    // Once per handed-over file.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file]);
   return (
     <>
       <Button variant="secondary" onClick={() => setOpen(true)}>
-        Import quests
+        {file ? "Review quest list" : "Import quests"}
       </Button>
       <Modal
         open={open}
@@ -188,19 +207,10 @@ export function QuestImport({ onImported }: { onImported?: () => void }) {
                   aria-label="Choose a quest list"
                   accept=".xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   disabled={!!busy}
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
+                  onChange={(e) => {
+                    const chosen = e.target.files?.[0];
                     e.target.value = "";
-                    if (!file) return;
-                    setError("");
-                    setBusy("Reading the file…");
-                    try {
-                      begin(await readFile(file));
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : "Could not read this file.");
-                    } finally {
-                      setBusy("");
-                    }
+                    if (chosen) void choose(chosen);
                   }}
                 />
               </label>

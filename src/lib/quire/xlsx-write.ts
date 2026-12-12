@@ -26,6 +26,8 @@ export type XlsxSheet = {
 
 const esc = (s: string) =>
   s
+    // XML 1.0 has no place for most control characters.
+    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
