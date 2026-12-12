@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { DEFAULT_COMPASS_PREFS, DESKTOP_MIN_WIDTH, DESKTOP_QUERY, compassLayout } from "./compass-prefs.ts";
+import { DEFAULT_COMPASS_PREFS, DESKTOP_MIN_WIDTH, DESKTOP_QUERY, browserSaysDesktop, compassLayout } from "./compass-prefs.ts";
 
 const root = new URL("../../../", import.meta.url).pathname;
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -26,6 +26,28 @@ test("narrower screens keep the compass by default and follow Classic UI mode", 
   assert.equal(compassLayout(DEFAULT_COMPASS_PREFS, false), true);
   assert.equal(compassLayout({ compassHome: true }, false), true);
   assert.equal(compassLayout({ compassHome: false }, false), false);
+});
+
+test("a browser that says it is a computer is a computer, even on a phone's Desktop site (owner, 2026-12-12)", () => {
+  // Chrome on a phone with Desktop site ticked; a Windows and a Mac browser; iPad Safari's default desktop site.
+  for (const ua of [
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15",
+  ])
+    assert.equal(browserSaysDesktop(ua), true, ua);
+  // Phones and tablets in their usual mode, and the Android app's web view.
+  for (const ua of [
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+    "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.0.0 Mobile Safari/537.36",
+  ])
+    assert.equal(browserSaysDesktop(ua), false, ua);
+  assert.equal(browserSaysDesktop(undefined), false);
+  const hook = read("src/lib/quire/use-desktop.ts");
+  assert.match(hook, /export function useDesktopLayout/);
+  assert.match(hook, /VITE_MOBILE !== "true"/, "the Android app goes by width only");
 });
 
 test("the desktop line is the app's own desktop breakpoint (sidebar instead of tab bar)", () => {
@@ -50,6 +72,8 @@ test("every layout choice goes through compassLayout", () => {
   };
   walk("src");
   assert.deepEqual(offenders, [], "read the layout with compassLayout(prefs, useDesktop()) instead of prefs.compassHome");
-  for (const path of ["src/components/shell.tsx", "src/routes/index.tsx"])
+  for (const path of ["src/components/shell.tsx", "src/routes/index.tsx"]) {
     assert.match(read(path), /compassLayout\(\w+, desktop\)/, `${path} must choose its layout with compassLayout`);
+    assert.match(read(path), /const desktop = useDesktopLayout\(\)/, `${path} must ask useDesktopLayout whether this is a computer`);
+  }
 });

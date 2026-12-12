@@ -1,7 +1,7 @@
 import { AppLink } from "@/components/app-link";
 import { compassAreas } from "@/lib/quire/compass";
 import { usePrefs } from "@/lib/quire/prefs";
-import { useDesktop } from "@/lib/quire/use-desktop";
+import { useDesktopLayout } from "@/lib/quire/use-desktop";
 import { FANTASY_LOOKS } from "@/lib/quire/theme";
 import { useDial } from "./use-dial";
 
@@ -16,7 +16,7 @@ export function CompassSettings({ dm, onNavigate }: { dm: boolean; onNavigate: (
   const { prefs, setPrefs } = usePrefs();
   const dial = useDial(dm);
   const areas = compassAreas(dm);
-  const desktop = useDesktop();
+  const desktop = useDesktopLayout();
   return (
     <section className="compass-settings" aria-label="Quick settings">
       <label>
@@ -36,7 +36,7 @@ export function CompassSettings({ dm, onNavigate }: { dm: boolean; onNavigate: (
       </label>
       {desktop ? (
         <p className="text-xs text-muted">
-          On a computer (1024 pixels and wider) Lootsplitter always uses the classic layout, with the sidebar. The compass and Classic UI mode are for phones and tablets.
+          On a computer (1024 pixels and wider, or a browser set to its desktop site) Lootsplitter always uses the classic layout. The compass and Classic UI mode are for phones and tablets.
         </p>
       ) : (
       <>
