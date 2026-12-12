@@ -1033,13 +1033,17 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / world / dev-quest-generator | open | 2 | 10s → 29s | +19s | +190% |
 | Development / world / dev-npc-generator | open | 2 | 8s → 25s | +17s | +212.5% |
 | Development / world / dev-index-workbook | open | 2 | 8s → 12s | +4s | +50% |
-| Development / gameplay / dev-compass | open | 3 | 34s → 78s | +44s | +129.41% |
-| Development / gameplay / dev-compass | open | 2 | 39s → 78s | +39s | +100% |
+| Development / gameplay / dev-compass | open | 4 | 34s → 92s | +58s | +170.59% |
+| Development / gameplay / dev-compass | open | 3 | 39s → 97s | +58s | +148.72% |
 
 ## Recorded slowdowns
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-12T08:21:35Z | step: Development / world / dev-import-files | 9s → 12s | +3s | +33.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48934842721/job/150505590317) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48950296873/job/150555702658) |
+| 2026-12-12T07:26:29Z | step: Development / gameplay / dev-compass | 78s → 97s | +19s | +24.36% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48737832228/job/149822599553) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48945345826/job/150539773783) |
+| 2026-12-12T07:25:57Z | step: Development / world / dev-import-files | 9s → 12s | +3s | +33.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48937190721/job/150513286115) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48945345826/job/150539773768) |
+| 2026-12-12T06:58:50Z | step: Development / gameplay / dev-compass | 78s → 92s | +14s | +17.95% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48734645510/job/149812061472) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48942948524/job/150532063981) |
 | 2026-12-11T08:26:49Z | step: Development / world / dev-npc-generator | 11s → 25s | +14s | +127.27% | failure | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48121490296/job/147673151384) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48742187252/job/149836919975) |
 | 2026-12-11T07:53:41Z | step: Development / gameplay / dev-compass | 53s → 78s | +25s | +47.17% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48620811031/job/149418396201) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48737832228/job/149822599553) |
 | 2026-12-11T07:40:35.000Z | workflow: Android signed release APK | 1681s → 2284s | +603s | +35.87% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39802895414) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48733058121) |
