@@ -242,7 +242,9 @@ try {
       await menu(page, "Arrows", "Sell to shop");
       await page.getByRole("dialog", { name: "Sell Arrows" }).getByRole("link", { name: /The Brass Lantern/ }).click();
       await page.waitForURL((url) => url.pathname === "/shop/lantern" && url.searchParams.get("sell") === "mira-item-2");
-      assert.equal(await page.getByLabel("Item to sell", { exact: true }).getAttribute("data-value"), "mira-item-2");
+      // The counter's Sell tab opens on that item.
+      await page.getByRole("dialog", { name: /^Sell Arrows/ }).getByLabel("Quantity to sell", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
       await page.goto(origin + "/party?section=funds");
       await continueIntoApp(page);
       await page.locator(".party-inventory").waitFor();

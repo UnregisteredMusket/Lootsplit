@@ -112,7 +112,7 @@ try {
     await row.getByRole("button", { name: "Hide black market" }).waitFor();
     assert.equal((await page.getByTestId("visibility-state-black-market").innerText()).trim(), "Available");
     assert.equal(await blackMarket(page), true);
-    await navigateApplication(page, origin + "/market");
+    await navigateApplication(page, origin + "/market?view=settings");
     // The original control (Market › Black market) shows the same state.
     await page.getByRole("button", { name: /^Black market.*Reveal or hide/ }).click();
     await page.getByText("Black market is available.").first().waitFor();

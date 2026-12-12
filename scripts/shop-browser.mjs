@@ -87,6 +87,6 @@ export async function openMarketSettings(page) {
 export async function editStockLine(scope, itemName) {
   await closeCounter(scope);
   const page = scope.page ? scope.page() : scope;
-  await scope.getByRole("button", { name: `Edit ${itemName}`, exact: true }).click();
+  await counterRow(scope, itemName).first().getByRole("button").click();
   return page.getByRole("dialog").last();
 }

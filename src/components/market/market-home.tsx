@@ -312,7 +312,7 @@ export function MarketHome({ onSettings }: { onSettings: () => void }) {
           />
         </div>
       ) : null}
-      <ul className="mt-3 divide-y divide-border border-y border-border" aria-labelledby="shops-here">
+      <ul className="market-grid mt-3 divide-y divide-border border-y border-border" aria-labelledby="shops-here">
         {filtered.map((shop) => {
           const summary = summaries.get(shop.id)!;
           const isPinned = pinned.includes(shop.id);

@@ -53,7 +53,6 @@ export function DmInventory({ shop, lines }: { shop: Shop; lines: StockLine[] })
             <button
               type="button"
               className="flex w-full items-center gap-3 py-3 text-left"
-              aria-label={`Edit ${row.name}`}
               onClick={() => setEditing(row.id)}
             >
               <FantasyIcon entry={row} size={32} className="shrink-0" />

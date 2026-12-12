@@ -31,6 +31,9 @@ export function MarketBoard({ plain = false }: { /** The Market page: a section,
             Holdings and property
           </h2>
           <Listings />
+          <AppLink className="settings-link mt-2" href="/features/properties?from=%2Fmarket">
+            Property listings · deeds & dwellings →
+          </AppLink>
         </section>
       ) : (
         <Fold title="Holdings and property" hint="Items and places for sale, apart from the shops.">

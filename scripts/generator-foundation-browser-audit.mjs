@@ -90,7 +90,7 @@ try {
     await page.getByRole("list", { name: "Your shop types" }).getByText("Canopy outfitter").waitFor();
 
     // The shop generator uses only what the type allows, and keepers from the list.
-    await openApplication(page, origin + "/market");
+    await openApplication(page, origin + "/market?view=settings");
     await page.getByRole("button", { name: /^Create a shop/ }).click();
     await page.getByLabel("Your shop type").selectOption({ label: "Canopy outfitter" });
     await chooseOption(page.getByLabel("Item variety", { exact: true }), "all");
