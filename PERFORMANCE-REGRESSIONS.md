@@ -1020,10 +1020,12 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | publish-apk / Publish versioned download and checksum | open | 2 | 5s → 9s | +4s | +80% |
 | Development / gameplay / dev-settlement-tiers | open | 2 | 19s → 34s | +15s | +78.95% |
 | deploy / Install Chromium for Playwright | open | 2 | 15s → 32s | +17s | +113.33% |
+| Committed secrets (gitleaks) / Run gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 | open | 2 | 10s → 15s | +5s | +50% |
 | Accessibility (axe-core) / Install Chromium for Playwright | open | 2 | 14s → 22s | +8s | +57.14% |
 | Player references / development / account shard 1 / Set up job | open | 2 | 2s → 4s | +2s | +100% |
 | native / native-widget (35) / Install Chromium for Playwright | open | 2 | 12s → 24s | +12s | +100% |
 | Development / world / dev-quest-import | open | 4 | 13s → 36s | +23s | +176.92% |
+| GitHub Actions security (zizmor) / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 2s → 6s | +4s | +200% |
 | Development / world / dev-quest-import | open | 2 | 16s → 34s | +18s | +112.5% |
 | Development / world / dev-encounter-delete | open | 2 | 10s → 14s | +4s | +40% |
 | Development / world / dev-generator-foundation | open | 2 | 13s → 18s | +5s | +38.46% |
@@ -1040,6 +1042,10 @@ Open trends require investigation. Resolved trends retain their history; each ve
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-15T01:30:52Z | step: Committed secrets (gitleaks) / Run gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 | 13s → 15s | +2s | +15.38% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/43898542160/job/133408585553) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/49438800136/job/152182621335) |
+| 2026-12-15T01:30:34Z | step: GitHub Actions security (zizmor) / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | 3s → 6s | +3s | +100% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47899098540/job/146909509850) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/49438800136/job/152182620923) |
+| 2026-12-15T01:30:34Z | step: Unused files, exports and dependencies (knip) / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | 4s → 7s | +3s | +75% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/41406666801/job/125150158308) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/49438800136/job/152182621049) |
+| 2026-12-15T01:30:28Z | step: GitHub Actions security (zizmor) / Set up job | 2s → 3s | +1s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/41406666801/job/125150158241) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/49438800136/job/152182620923) |
 | 2026-12-12T08:21:35Z | step: Development / world / dev-import-files | 9s → 12s | +3s | +33.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48934842721/job/150505590317) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48950296873/job/150555702658) |
 | 2026-12-12T07:26:29Z | step: Development / gameplay / dev-compass | 78s → 97s | +19s | +24.36% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48737832228/job/149822599553) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48945345826/job/150539773783) |
 | 2026-12-12T07:25:57Z | step: Development / world / dev-import-files | 9s → 12s | +3s | +33.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48937190721/job/150513286115) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48945345826/job/150539773768) |
