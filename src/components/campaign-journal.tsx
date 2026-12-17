@@ -877,7 +877,7 @@ export function CampaignJournal({
       )}
       {section === "reports" && (
         <Fold
-          title="Full activity"
+          title="Activity"
           hint="Transactions and management events recorded by this version."
         >
           <div className="flex flex-wrap gap-2">

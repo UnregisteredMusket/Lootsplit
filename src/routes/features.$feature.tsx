@@ -2,6 +2,10 @@ import { LocationNpcs } from "@/components/location-npcs";
 import { CampaignTrading } from "@/components/campaign-trading";
 import { SessionTime } from "@/components/session-time";
 import { PinToDesk } from "@/components/control-panel/pins";
+import { PinToDial } from "@/components/compass/pin-to-dial";
+import { compassLayout } from "@/lib/quire/compass-prefs";
+import { usePrefs } from "@/lib/quire/prefs";
+import { useDesktopLayout } from "@/lib/quire/use-desktop";
 import { getCampaigns, serverCampaigns, subscribeCampaigns } from "@/lib/quire/campaigns";
 import { CampaignReports } from "@/components/campaign-reports";
 import { EconomyHealth } from "@/components/economy-health";
@@ -100,6 +104,9 @@ function FeaturePage() {
     { from, code, bank, lesson, quest, hours } = Route.useSearch(),
     seat = useSeat(),
     dm = seat.role === "dm";
+  const { prefs: layoutPrefs, ready: prefsReady } = usePrefs();
+  const desktop = useDesktopLayout();
+  const compass = prefsReady && compassLayout(layoutPrefs, desktop);
   const campaigns = useSyncExternalStore(subscribeCampaigns, getCampaigns, serverCampaigns);
   const room = useSyncExternalStore(subscribeCloudTable, getCloudTable, getServerCloudTable);
   const screen = Object.hasOwn(featureScreens, feature)
@@ -114,7 +121,16 @@ function FeaturePage() {
         <FeatureHeader
           eyebrow={screen ? FEATURE_EYEBROWS[feature as Feature] : undefined}
           title={screen ? featureTitle(feature as Feature, dm) : "Feature unavailable"}
-          primary={screen && dm ? <PinToDesk feature={feature} /> : undefined}
+          primary={
+            screen && dm ? (
+              // The compass layout has no Pinned row on the Desk; there the pin goes to the dial.
+              compass ? (
+                <PinToDial feature={feature} />
+              ) : (
+                <PinToDesk feature={feature} />
+              )
+            ) : undefined
+          }
         />
         {!screen || (screen.dm && !dm) ? (
           <p>This screen is available to the campaign DM.</p>

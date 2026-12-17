@@ -436,7 +436,7 @@ function DmDeskContents({ top, compass }: { top?: ReactNode; compass: boolean })
             name: "Activity",
             content: (
               <>
-                <h2>Activity log</h2>
+                <h2>Activity</h2>
                 <small>
                   Latest {recent.length} of {ledger.length + journal.events.length} recorded events
                 </small>
@@ -458,7 +458,7 @@ function DmDeskContents({ top, compass }: { top?: ReactNode; compass: boolean })
                 </ol>
                 {!recent.length && <p>No recorded activity yet.</p>}
                 <AppLink href="/features/reports?from=%2F" className="information-action">
-                  Open full activity & reports →
+                  Open activity & reports →
                 </AppLink>
               </>
             ),

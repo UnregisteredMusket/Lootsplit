@@ -1,6 +1,6 @@
 // Ledger CSV export (loot plan phase 6) in a disposable device campaign: one archived session and
-// a live one. Review Reports → Full activity → Download CSV as the DM holds every line of both sessions with formula
-// cells neutralised; as a player seat (My Finances → Recorded transactions) it holds only that character's lines (no other player's
+// a live one. Review Reports → Activity → Download CSV as the DM holds every line of both sessions with formula
+// cells neutralised; as a player seat (My Finances → Activity) it holds only that character's lines (no other player's
 // private purse, hidden NPC treasury or DM-only event). No sideways scrolling at 1280, 390 and
 // 320 px. Never targets a real campaign.
 import { chromium } from "playwright";
@@ -66,7 +66,7 @@ try {
       await applyCloudTable(table);
     });
     await reloadApplication(page, origin + "/features/reports");
-    await page.getByRole("button", { name: /^Full activity/ }).click();
+    await page.getByRole("button", { name: /^Activity/ }).click();
     const dmCsv = await download(page, width, "dm");
     const dmRows = dmCsv.trimEnd().split("\r\n"); // trim() would also drop the leading BOM
     assert.ok(dmRows[0].startsWith("﻿Date and time,Session,Record,"), "header");
@@ -81,7 +81,7 @@ try {
       const { setSeat } = await import("/src/lib/quire/table.ts");
       setSeat({ role: "player", purseIds: ["aria"], shopIds: [], openedAt: Date.now() });
     });
-    // A player reads their history in My Finances → Recorded transactions.
+    // A player reads their history in My Finances → Activity.
     await openApplication(page, origin + "/features/finances");
     const playerCsv = await download(page, width, "player");
     for (const id of ["old-aria", "new-aria"])

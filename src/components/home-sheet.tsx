@@ -20,6 +20,10 @@ export function HomeSheet() {
   const { ready, purses, holdings, sheets } = useEconomy();
   const seat = useSeat();
   const cloud = useSyncExternalStore(subscribeCloudTable, getCloudTable, getServerCloudTable);
+  // Pay and Add are the DM's direct edits: the party page refuses both for a player seat, so a
+  // player is not offered them (access audit B2, owner 2026-12-17). Give, Sell and Request loan
+  // stay. A DM previewing or holding the sheet on their own device keeps all five.
+  const canEditDirectly = seat.role === "dm" && !cloud.joined;
   const mine = purses.filter(
     (purse) => purse.kind === "character" && seat.purseIds.includes(purse.id),
   );
@@ -143,7 +147,7 @@ export function HomeSheet() {
         </div>
       </section>
       <div className="mt-3 grid grid-cols-4 gap-2 text-center text-sm">
-        {!cloud.joined ? (
+        {canEditDirectly ? (
           <Link
             to="/party"
             search={{ action: "pay" }}
@@ -167,7 +171,7 @@ export function HomeSheet() {
           Sell
         </Link>
         <FeatureLink feature="bank">Request loan</FeatureLink>
-        {!cloud.joined ? (
+        {canEditDirectly ? (
           <Link
             to="/party"
             search={{ action: "add" }}

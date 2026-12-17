@@ -312,6 +312,14 @@ function ReviewEntry({
       {item.kind === "training" && <TrainingReviewEntry requestId={item.id} />}
       {item.kind === "pool" && <LootClaimsReview />}
       {item.kind === "imports" && room.joined && <CharacterImportReviews code={room.code} onPending={onImports} />}
+      {/* Decided on their own screens, unchanged; the Inbox says they are waiting (audit A3). */}
+      {item.kind === "favor" && <AppLink className="settings-link" href="/features/factions">Open Factions →</AppLink>}
+      {item.kind === "npc-barter" && (
+        <AppLink className="settings-link" href={`/features/npcs?npc=${encodeURIComponent(item.npcId ?? "")}`}>
+          Open People & NPCs →
+        </AppLink>
+      )}
+      {item.kind === "trade" && <AppLink className="settings-link" href="/features/trading">Open Trading & Barter →</AppLink>}
     </ReviewCard>
   );
 }

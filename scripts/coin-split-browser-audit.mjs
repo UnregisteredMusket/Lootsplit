@@ -126,7 +126,7 @@ try {
     assert.equal(replay, true);
     // Activity shows the split as one row that opens to its four lines.
     await openApplication(page, origin + "/features/reports");
-    const fold = page.getByRole("button", { name: /Full activity/ });
+    const fold = page.getByRole("button", { name: /^Activity/ });
     if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
     const row = page.locator(".coin-split-entry").filter({ hasText: "Coin split from The Hoard" });
     await row.waitFor();

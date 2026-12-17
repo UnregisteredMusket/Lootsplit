@@ -211,7 +211,7 @@ function PartyPage() {
         </div>
         {seat.role === "dm" && (
           <AppLink href={seat.role === "dm" ? "/features/reports" : "/features/finances"}>
-            Ledger
+            Activity
           </AppLink>
         )}
       </div>

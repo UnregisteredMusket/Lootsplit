@@ -219,7 +219,7 @@ try {
     assert.equal(replay, true);
     // Activity: one row for the resolution.
     await openApplication(page, origin + "/features/reports");
-    const fold = page.getByRole("button", { name: /Full activity/ });
+    const fold = page.getByRole("button", { name: /^Activity/ });
     if ((await fold.getAttribute("aria-expanded")) !== "true") await fold.click();
     const row = page.locator(".coin-split-entry").filter({ hasText: "Treasure pool resolved" });
     await row.waitFor();

@@ -150,7 +150,7 @@ try {
       .locator('nav[aria-label="Sections"]:visible')
       .getByRole("link", { name: "Party", exact: true })
       .click();
-    await page.getByRole("link", { name: "Ledger", exact: true }).click();
+    await page.getByRole("link", { name: "Activity", exact: true }).click();
     await page.waitForURL((u) => u.pathname === "/features/reports");
     await page.getByRole("heading", { name: "Review Reports", exact: true }).waitFor();
     await stillOpen();

@@ -291,7 +291,7 @@
 
 # Ledger CSV export — November 4, 2026 (loot plan phase 6)
 
-- **Download CSV.** Review Reports → Full activity (DM) and My Finances → Recorded transactions (players) have **Download CSV** (`src/components/ledger-csv-button.tsx`). One row per ledger line and Activity event, oldest first: date and time (local), session, record (ledger, event or gap), purse or account, counterparty (shop), summary, type, amount in copper, amount formatted (gp/sp/cp), purse total over the file's lines, receipt ID, group ID (split, trade, treasure pool, award or reversed line), DM only.
+- **Download CSV.** Review Reports → Activity (DM) and My Finances → Activity (players) have **Download CSV** (`src/components/ledger-csv-button.tsx`). One row per ledger line and Activity event, oldest first: date and time (local), session, record (ledger, event or gap), purse or account, counterparty (shop), summary, type, amount in copper, amount formatted (gp/sp/cp), purse total over the file's lines, receipt ID, group ID (split, trade, treasure pool, award or reversed line), DM only.
 - **Whole history.** Built from the whole stored campaign (`ledgerExportRows` in `src/lib/quire/ledger-export.ts`): every archived session (oldest first) and the live ledger and events. Shared campaigns first load every older page and archived session with the loader Download a copy uses (`loadWholeCampaignForExport` in `cloud-client.ts`) and refuse, downloading nothing, when any part could not be loaded; device campaigns read their stored history from IndexedDB. An archived session that cannot be read is an explicit gap row. Pending actions do not block it.
 - **Privacy.** DM: everything in the DM's view. Player: exactly their projection, the live table projected as `economyView` projects a player seat and each archived session as the session reader reads it, so other players' private purses, hidden NPC treasuries and DM-only events never reach the file (`ledger-export.test.ts`, `ledger-export-room.test.ts`).
 - **File.** Built on the device, nothing stored, no server route; CSV per RFC 4180 with a UTF-8 byte order mark; text cells starting with `=`, `+`, `-` or `@` (or a tab or carriage return) get an apostrophe; numbers we write stay numbers. Browser audit: `ledger-export`.
@@ -967,3 +967,20 @@ Widget log rows expand on tap (owner request, 2026-10-22): every main-widget log
 - **Die button** (every campaign screen but Home and Maps, in place of the phone tab bar; Maps fills the page and keeps its own close button, as it already hid the tab bar): tap = Home; press and hold = pick the die up, release anywhere, it rolls to the centre and the compass overlay opens there; Compass button = the overlay by tap. Overlay closes with outside tap, Close, Escape or Android Back. The row of dice under the compass picks the die drawn in the compass and on the button (d4–d100).
 - A player's compass, dial and server-side dial never list a DM-only screen (unit, API and browser tests). Every screen is an existing route that does its own permission checks.
 - Audit: `scripts/compass-browser-audit.mjs` (`npm run verify:focus -- compass`).
+
+## Access and overlap audit fixes (2026-12-17)
+
+Source: project doc `audit/2026-12-17-access-and-overlap-audit.md`. Nothing was removed; every way in is a compass selection with a classic sidebar counterpart, no new control on a page.
+
+- **Ships** (both roles; DM Treasury, player Money): `/features/properties#ships`, the Ships section of Property Management (ships listed under their own heading, "No ships yet." when empty).
+- **Places** (DM, Market area): the place editor in Market settings (`/market?view=settings#market-locations`).
+- **Services** (players, World): `/maps?here=services` opens the map's Here sheet on its Services filter. With no map shared it shows Maps as before.
+- **Favorites** (players): listed in the classic sidebar as well as on the compass.
+- An area may hold six selections (was five).
+- **Pin to dial** on a feature screen in the compass layout; the classic layout keeps Pin to Desk.
+- **Review Inbox** also lists pending Favor requests, NPC barter offers left to the DM and trade offers awaiting an NPC, each linking to the screen that decides it (types Favors and Barter). No decision moved.
+- **One name per thing:** the record of what happened is Activity everywhere (was also Ledger, Full activity, Activity log, Recorded transactions); "Property Management" on the player shortcut; DM selections "Funds & inventory" and "Financial"; player selection "Party & inventory".
+- **Controls shown only where they work:** Pay and Add on the Home sheet's items only for a DM editing directly (the server already refused players); the Review Inbox link on Property only for the DM.
+- **Music and ambience** is listed as a DM tool (owner, 2026-12-17: the DM controls music for now).
+- **Guard:** `src/lib/website/feature-access.ts` records how each role reaches each of the 140 catalog features; its test fails when a feature has no way in or a named selection disappears.
+- **Not built:** a player Encounter screen without a map (needs a new server projection and a privacy decision).

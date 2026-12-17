@@ -1,0 +1,13 @@
+{
+  "title": "Ships, Places and Services on the compass, and one Review Inbox",
+  "audience": "everyone",
+  "summary": "Screens that had no menu entry now have one on the compass and in the classic sidebar, the Review Inbox lists every kind of waiting request, and each thing has one name.",
+  "items": [
+    "Ships has its own selection beside Property, and its own section in Property Management.",
+    "Players have a Services selection under World; DMs have Places in the Market area.",
+    "The Review Inbox also lists Favor requests, NPC barter offers left to the DM and trade offers waiting on an NPC.",
+    "The record of what happened is called Activity everywhere.",
+    "On phones, Pin to dial adds a feature screen to the compass dial.",
+    "Pay and Add on a player's Home sheet, and the Review Inbox link on Property, now show only for the DM, who is the only one they worked for."
+  ]
+}

@@ -32,7 +32,10 @@ export function MapHereSheet({
   quests = [],
   openQuest,
   tokenLine,
+  initialFilter,
 }: {
+  /** The filter the sheet opens on (`/maps?here=services`); All when absent. */
+  initialFilter?: HereRow["group"];
   /** Zones (map tokens PR 7A): "Your token is on The Commons (Testville)". */
   tokenLine?: string;
   /** Quests here (docs/QUESTS.md): an open objective's, the quest's or its giver's place. */
@@ -55,7 +58,7 @@ export function MapHereSheet({
   /** The party's journey under way (progress panel or status card). */
   showJourney?: () => void;
 }) {
-  const [filter, setFilter] = useState<"all" | "quests" | HereRow["group"]>("all");
+  const [filter, setFilter] = useState<"all" | "quests" | HereRow["group"]>(initialFilter ?? "all");
   const header = (title: string, subtitle: string) => (
     <header className="map-place-header">
       <span className="map-place-glyph" aria-hidden="true">

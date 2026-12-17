@@ -7,6 +7,7 @@ import { useEconomy } from "@/lib/quire/economy-context";
 import { readFinance } from "@/lib/quire/finance";
 import { formatCopper } from "@/lib/quire/money";
 import { featureScreens, featureTitle, safeReturn, type Feature } from "@/lib/quire/feature-navigation";
+import { extraSidebarLinks } from "@/lib/quire/compass";
 import { questsOf } from "@/lib/quire/quests";
 export function FeatureLink({
   feature,
@@ -109,6 +110,16 @@ export function FeatureCards({
           <FeatureLink feature={id as Feature}>{desktop ? featureTitle(id as Feature, dm) : `Open ${featureTitle(id as Feature, dm)}`}</FeatureLink>
         </div>
       ))}
+      {/* The classic sidebar's counterparts of the compass selections that are not feature
+          screens (access audit, 2026-12-17). */}
+      {desktop &&
+        extraSidebarLinks(dm).map((link) => (
+          <div className="journal-entry" key={link.id}>
+            <AppLink className="settings-link" href={link.href}>
+              {link.label} →
+            </AppLink>
+          </div>
+        ))}
     </section>
   );
 }

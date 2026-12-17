@@ -517,7 +517,7 @@ function RecentActivity({ shopIds }: { shopIds: string[] }) {
         ))}
       </ul>
       <AppLink className="settings-link mt-2" href={dm ? "/features/reports" : "/features/finances"}>
-        {dm ? "Full activity →" : "Recorded transactions →"}
+        Activity →
       </AppLink>
     </section>
   );
