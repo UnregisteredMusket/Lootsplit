@@ -4,6 +4,7 @@
   "license": "SEE LICENSE IN LICENSE.md",
   "sideEffects": false,
   "type": "module",
+  "packageManager": "npm@10.9.9",
   "overrides": {
     "nf3": "0.3.17",
     "@esbuild-kit/core-utils": {
