@@ -123,8 +123,12 @@ jobs:
           # Other approved origins (src/lib/deployment/origins.mjs legacy minus website), audited
           # the same way; empty while the website is the only origin. migration:check enforces it.
           AUDIT_LEGACY_ORIGINS: "https://lootsplit.oliverstorie2017.workers.dev"
+        # The live audit's limit covers both origins, and each first waits for the release's
+        # assets to be served everywhere (13 to 55 s measured on 2026-12-17). At 180 s a slow
+        # rollout on the first origin left the second too little time and the step was killed
+        # while the site was healthy (release run 50085271410), so the limit is 420 s.
         run: |
-          node scripts/recovery-step.mjs website-live-audit 180 node scripts/live-audit-origins.mjs scripts/live-release-audit.mjs
+          node scripts/recovery-step.mjs website-live-audit 420 node scripts/live-audit-origins.mjs scripts/live-release-audit.mjs
           node scripts/recovery-step.mjs website-browser-audit 600 node scripts/live-audit-origins.mjs scripts/website-browser-audit.mjs
       # Runs whenever this commit was deployed. Its success is the deployment marker the web
       # changelog and owner monitor read (src/lib/deployment/release-run.mjs); never rename or
