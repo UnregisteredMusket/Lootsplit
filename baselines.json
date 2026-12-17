@@ -73417,5 +73417,39 @@
     "finishedAt": "2026-12-12T07:25:57Z",
     "durationMs": 12000,
     "trendId": "48937190721:1:67e5991de90cbefeaf47def3941ce0937eed4987d0eb61fc855c1e4f050590b3"
+  },
+  "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"queue\",\"npm_and_yarn in /. for cross-spawn, cross-spawn, cross-spawn, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite, ws - Update #1797124312 / initial queue\",\"ubuntu-latest\",\"full\"]": {
+    "schema": 1,
+    "id": "49970615607:1:d592f597b467b8c48a76ef4f5d857ca145ae2bee8fd696782f268af41cfc4d4e",
+    "scope": "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"queue\",\"npm_and_yarn in /. for cross-spawn, cross-spawn, cross-spawn, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite, ws - Update #1797124312 / initial queue\",\"ubuntu-latest\",\"full\"]",
+    "kind": "queue",
+    "name": "npm_and_yarn in /. for cross-spawn, cross-spawn, cross-spawn, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite, ws - Update #1797124312 / initial queue",
+    "environment": "ubuntu-latest",
+    "commit": "ea55190c90eb7406af2bc6534f6c5b38a02d914f",
+    "runId": 49970615607,
+    "attempt": 1,
+    "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/49970615607",
+    "outcome": "success",
+    "startedAt": "2026-12-17T03:48:26Z",
+    "finishedAt": "2026-12-17T03:48:31.000Z",
+    "durationMs": 5000,
+    "trendId": "49970615607:1:d592f597b467b8c48a76ef4f5d857ca145ae2bee8fd696782f268af41cfc4d4e"
+  },
+  "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"workflow\",\"npm_and_yarn in /. for cross-spawn, cross-spawn, cross-spawn, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite, ws - Update #1797124312\",\"ubuntu-latest\",\"full\"]": {
+    "schema": 1,
+    "id": "49970615607:1:3e339cf51a20c8453674754249e8c5983c777a6517da26cadc79860c991f2ca1",
+    "scope": "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"workflow\",\"npm_and_yarn in /. for cross-spawn, cross-spawn, cross-spawn, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite, ws - Update #1797124312\",\"ubuntu-latest\",\"full\"]",
+    "kind": "workflow",
+    "name": "npm_and_yarn in /. for cross-spawn, cross-spawn, cross-spawn, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite, ws - Update #1797124312",
+    "environment": "ubuntu-latest",
+    "commit": "ea55190c90eb7406af2bc6534f6c5b38a02d914f",
+    "runId": 49970615607,
+    "attempt": 1,
+    "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/49970615607",
+    "outcome": "success",
+    "startedAt": "2026-12-17T03:48:31.000Z",
+    "finishedAt": "2026-12-17T03:49:26.000Z",
+    "durationMs": 55000,
+    "trendId": "49970615607:1:3e339cf51a20c8453674754249e8c5983c777a6517da26cadc79860c991f2ca1"
   }
 }
