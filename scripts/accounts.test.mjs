@@ -420,6 +420,47 @@ test("the storage guard refuses new backups, characters and map images through t
   }
 });
 
+test("the sign-in email changes only with the session and the current password", async () => {
+  const { DB, call, signup } = setup();
+  try {
+    const a = await signup("old-address@example.com");
+    const other = await signup("taken@example.com");
+    const password = "a long unique test password";
+    const key = await call("recovery-key", {}, a.cookie);
+    // No session, a wrong password, a bad address and a taken address change nothing.
+    assert.equal((await call("email", { email: "new-address@example.com", password })).response.status, 401);
+    const wrong = await call("email", { email: "new-address@example.com", password: "not the password!" }, a.cookie);
+    assert.equal(wrong.response.status, 401, JSON.stringify(wrong.data));
+    assert.equal((await call("email", { email: "not an address", password }, a.cookie)).response.status, 400);
+    assert.equal((await call("email", { email: "Taken@Example.com", password }, a.cookie)).response.status, 409);
+    assert.equal((await call("email", { email: "old-address@example.com", password }, a.cookie)).response.status, 400);
+    assert.equal((await call("library", undefined, a.cookie)).data.user.email, "old-address@example.com");
+    // The change succeeds and is stored lower case.
+    const changed = await call("email", { email: " New-Address@Example.com ", password }, a.cookie);
+    assert.equal(changed.response.status, 200, JSON.stringify(changed.data));
+    assert.deepEqual(changed.data, { email: "new-address@example.com" });
+    // The session stays signed in and shows the new address; the other account is untouched.
+    assert.equal((await call("library", undefined, a.cookie)).data.user.email, "new-address@example.com");
+    assert.equal((await call("library", undefined, other.cookie)).data.user.email, "taken@example.com");
+    await clearAuthLimiter(DB);
+    assert.equal((await call("auth/sign-in/email", { email: "new-address@example.com", password })).response.status, 200);
+    assert.notEqual((await call("auth/sign-in/email", { email: "old-address@example.com", password })).response.status, 200);
+    // The recovery key follows the account to its new address.
+    const recovered = await call("recover", { email: "new-address@example.com", key: key.data.key, password: "replacement password here" });
+    assert.equal(recovered.response.status, 200, JSON.stringify(recovered.data));
+    // Five attempts a day, wrong passwords included; the sixth is refused before the password is looked at.
+    const again = await call("auth/sign-in/email", { email: "new-address@example.com", password: "replacement password here" });
+    assert.equal(again.response.status, 200, JSON.stringify(again.data));
+    assert.equal((await call("email", { email: "third-address@example.com", password: "not the password!" }, again.cookie)).response.status, 401);
+    const limited = await call("email", { email: "third-address@example.com", password: "replacement password here" }, again.cookie);
+    assert.equal(limited.response.status, 429, JSON.stringify(limited.data));
+    assert.ok(Number(limited.response.headers.get("retry-after")) > 0);
+    assert.equal((await call("library", undefined, again.cookie)).data.user.email, "new-address@example.com");
+  } finally {
+    DB.close();
+  }
+});
+
 test("recovery rotates the key, revokes sessions and rejects replay", async () => {
   const { DB, call, signup } = setup();
   try {

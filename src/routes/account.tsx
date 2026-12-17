@@ -13,6 +13,7 @@ import { ServerMonitor } from "@/components/account/server-monitor";
 import { OwnerMonitor } from "@/components/account/owner-monitor";
 import { MobileOwnerWidget } from "@/components/account/mobile-owner-widget";
 import { ProfileControls } from "@/components/account/profile-controls";
+import { SignInEmail } from "@/components/account/sign-in-email";
 import { HumanCheck, type HumanCheckHandle } from "@/components/account/turnstile";
 import { StaffControls } from "@/components/account/staff-controls";
 import { CommunityControls } from "@/components/account/community-controls";
@@ -1141,6 +1142,7 @@ function Account() {
                     {library.hasRecoveryKey ? "Replace recovery key" : "Create recovery key"}
                   </button>
                 </section>
+                <SignInEmail email={library.user.email} onSaved={reload} />
               </div>
               <div {...panel("backups")}>
                 <section id="account-backups" className="portal-account-section">

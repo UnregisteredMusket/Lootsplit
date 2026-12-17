@@ -9,7 +9,7 @@ The old Grok-broker scaffold remains disabled. Real Lootsplit identity uses the 
 
 Web sessions use HttpOnly cookies. The packaged client's account code uses signed bearer sessions to the existing API origin; it does not depend on third-party cookies. Android 1.6.0 is the published APK. Further bundled client changes require a new signed APK version and the existing Android gates. No Windows/macOS binary is advertised; PC installation uses the browser's web-app feature when offered.
 
-Email addresses are login identifiers, not verified identities. No email-based invitations or automatic account linking exist. Email reset is not enabled. Recovery keys are 256-bit random values, stored only as hashes; resetting rotates the key and atomically revokes all account sessions. A fresh sign-in is required to replace a recovery key. Rate limits and origin checks cover custom mutations as well as Better Auth's own protections.
+Email addresses are login identifiers, not verified identities. No email-based invitations or automatic account linking exist. Email reset is not enabled. A signed-in member can change the sign-in address with the current password (`POST /api/account/email`, `cloudflare/account-email.mjs`; five attempts per account per UTC day, wrong passwords included; sessions, password and recovery key are kept; no message is sent to either address). Recovery keys are 256-bit random values, stored only as hashes; resetting rotates the key and atomically revokes all account sessions. A fresh sign-in is required to replace a recovery key. Rate limits and origin checks cover custom mutations as well as Better Auth's own protections.
 
 ## Human check (Cloudflare Turnstile)
 
