@@ -58,6 +58,7 @@ import { monitorApi } from "./monitor-journal.mjs";
 import { throttledSignin } from "./signin-throttle.mjs";
 import { captchaConfig, verifyCaptcha } from "./turnstile.mjs";
 import { appCredentialAllowance, limitedSignup } from "./credential-limits.mjs";
+import { changeSignInEmail } from "./account-email.mjs";
 import { assertStorageOpen, STORAGE_GUARD_MESSAGE, storageGuard } from "./storage-guard.mjs";
 import {
   assertActive,
@@ -719,6 +720,8 @@ export async function handleAccounts(request, env, context = null) {
         }),
       );
     }
+    if (path === "/api/account/email" && request.method === "POST")
+      return cors(json(await changeSignInEmail(db, userId, body, env.ACCOUNT_SECRET)));
     if (path === "/api/account/recovery-key" && request.method === "POST") {
       if (Date.now() - new Date(session.session.createdAt).getTime() > 600000)
         fail("Sign out and sign in again before replacing your recovery key.", 403);

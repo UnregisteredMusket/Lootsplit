@@ -1,0 +1,9 @@
+{
+  "title": "Change your sign-in email",
+  "audience": "everyone",
+  "summary": "You can now change the email address your account signs in with, from My account.",
+  "items": [
+    "On My account, Sign-in email takes a new address and your current password. Nothing is sent to either address.",
+    "Your password, recovery key, campaigns and backups stay the same, and devices that are signed in stay signed in."
+  ]
+}
