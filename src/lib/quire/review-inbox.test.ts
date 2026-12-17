@@ -154,3 +154,30 @@ test("device: the same approvals run the same command once, with matching balanc
   assert.equal(shown.ledger.filter((l) => l.copper === -80).length, 1);
   assert.equal(shown.journal!.requests.find((r) => r.id === "pay-old")!.status, "approved");
 });
+
+// Access audit A3 (owner, 2026-12-17): requests the Inbox did not list.
+test("a trade offer waiting on an NPC is listed for the DM; one between players is not", () => {
+  const t = campaign();
+  t.purses.push({ id: "smith", name: "Orla the smith", kind: "character", control: "npc", coins: coins(20) } as never);
+  const side = (purseId: string) => ({ purseId, copper: 0, items: [] });
+  const offer = (id: string, to: string, status = "pending") => ({
+    id,
+    revision: 0,
+    left: side("ilsa"),
+    right: side(to),
+    awaitingId: to,
+    status,
+    at: 2000,
+  });
+  t.journal = {
+    ...t.journal!,
+    world: { trades: [offer("to-npc", "smith"), offer("to-player", "tor"), offer("done", "smith", "accepted")] },
+    // A stored shape this version cannot read lists nothing and does not break the queue.
+    factions: "not a list",
+  } as never;
+  const barter = reviewItems({ ...t, loans: [] }).filter((i) => i.type === "barter");
+  assert.deepEqual(barter.map((i) => i.key), ["trade:to-npc"]);
+  assert.equal(barter[0].who, "Ilsa Brann");
+  assert.equal(barter[0].what, "Trade offer to Orla the smith waits for an answer");
+  assert.equal(reviewCounts(reviewItems({ ...t, loans: [] })).barter, 1);
+});

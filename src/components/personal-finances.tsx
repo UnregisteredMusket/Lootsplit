@@ -254,7 +254,7 @@ export function PersonalFinances({ bank = false }: { bank?: boolean }) {
       ))}
       {!bank && (
         <section>
-          <h3>Recorded transactions</h3>
+          <h3>Activity</h3>
           <div className="grid gap-2 sm:grid-cols-2">
             <label>
               Financial account

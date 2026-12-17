@@ -1,6 +1,6 @@
 // History on demand (sectioned storage step 4, tabletop protocol 12). A disposable DM shares a
 // synthetic campaign with a long party ledger and chat (about 2.5 MB, stored in history pages)
-// and one archived session, live. Checks: the DM's Full activity lists the newest entries and
+// and one archived session, live. Checks: the DM's Activity lists the newest entries and
 // "Load earlier entries" adds older ones; a search covers earlier entries (loaded as it runs); an
 // archived session is listed without its contents until "Load this session"; a player's chat at
 // 320 px offers "Load earlier messages" at its oldest end; Download a copy holds the whole
@@ -133,7 +133,7 @@ try {
   assert.equal(held.report.deferred, true);
   assert.equal(held.report.snapshot, "");
 
-  // 1. DM, Full activity: newest entries, then Load earlier entries.
+  // 1. DM, Activity: newest entries, then Load earlier entries.
   await openApplication(dm.page, origin + "/features/reports");
   // The page has read the room (its history cursors are known) before anything is opened.
   await expect
@@ -141,14 +141,14 @@ try {
       dm.page.evaluate(async () => (await import("/src/lib/quire/room-history.ts")).getRoomHistory().ledger.more),
     )
     .toBe(true);
-  const fold = dm.page.getByRole("button", { name: /Full activity/ });
+  const fold = dm.page.getByRole("button", { name: /^Activity/ });
   await openFold(fold);
   await openFold(fold);
   const before = await recordCount(dm.page).catch(async (error) => {
     await dm.page.screenshot({ path: `${output}/records-failure.png` });
     throw Error(`${error.message}\nexpanded=${await fold.getAttribute("aria-expanded")} errors=${JSON.stringify(errors)}`);
   });
-  assert.ok(before < 1100, `Full activity starts with the newest entries (${before})`);
+  assert.ok(before < 1100, `Activity starts with the newest entries (${before})`);
   // The device holds the newest lines of the stored ledger, contiguously. (A DM device stores its
   // ledger by ID, so the shared campaign's ledger is in ID order: "l-6999" < "l-7".)
   const order = Array.from({ length: LINES }, (_, i) => `l-${i}`).sort();

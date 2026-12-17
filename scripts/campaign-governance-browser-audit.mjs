@@ -275,7 +275,7 @@ try {
   await guestPage.getByRole("heading", { name: "Home", exact: true }).waitFor();
   await expect(
     guestPage.getByRole("region", { name: "Player features", exact: true }).getByRole("link"),
-  ).toHaveText(["Character Sheet", "Bank", "My Finances", "Properties", "Journal", "Party chat"]);
+  ).toHaveText(["Character Sheet", "Bank", "My Finances", "Property Management", "Journal", "Party chat"]);
   await expect(guestPage.locator('.shortcut-grid a[href^="/features/bank?"]')).toBeVisible();
   assert.equal(await guestPage.getByRole("button", { name: "Customize", exact: true }).count(), 0);
   assert.equal(
@@ -549,7 +549,7 @@ try {
     "Character Sheet",
     "Bank",
     "My Finances",
-    "Properties",
+    "Property Management",
     "Journal",
     "Party chat",
   ]);
@@ -755,7 +755,7 @@ try {
   await visit(player.page, "/");
   await player.page
     .getByRole("region", { name: "Player features", exact: true })
-    .getByRole("link", { name: "Properties", exact: true })
+    .getByRole("link", { name: "Property Management", exact: true })
     .click();
   await player.page.getByLabel("Property name", { exact: true }).fill("Draft before session pause");
   await visit(host.page, "/share");

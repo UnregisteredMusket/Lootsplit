@@ -282,8 +282,14 @@ export function PropertyOperations({ holding: h }: { holding: Holding }) {
         </>
       )}
       <p>
-        <AppLink href="/features/downtime">Review and advance campaign downtime</AppLink> ·{" "}
-        <AppLink href="/features/review">Review Inbox</AppLink>
+        <AppLink href="/features/downtime">Review and advance campaign downtime</AppLink>
+        {/* The Review Inbox is the DM's screen; players were shown a link to it (audit C1). */}
+        {dm && (
+          <>
+            {" "}
+            · <AppLink href="/features/review">Review Inbox</AppLink>
+          </>
+        )}
       </p>
     </section>
   );

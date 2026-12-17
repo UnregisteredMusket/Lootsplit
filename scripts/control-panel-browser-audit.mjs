@@ -350,7 +350,7 @@ try {
       await expect(page.locator("#party-panel-funds")).toBeHidden();
       assert.equal(await characterTab.getAttribute("aria-controls"), "party-panel-characters");
       await expect(partyTabs.getByRole("link")).toHaveCount(0);
-      await expect(page.getByRole("link", { name: "Ledger", exact: true })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Activity", exact: true })).toBeVisible();
     }
     await capture(name);
   }

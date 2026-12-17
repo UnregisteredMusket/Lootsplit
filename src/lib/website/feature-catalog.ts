@@ -1100,6 +1100,8 @@ export const FEATURE_AREAS: FeatureArea[] = [
       },
       {
         title: "Music and ambience",
+        // The DM's tool (owner, 2026-12-17: "Music is entirely controlled by the DM for now").
+        dm: true,
         summary:
           "Bundled music and ambient loops per scene, plus your own audio files in device playlists.",
         details: [

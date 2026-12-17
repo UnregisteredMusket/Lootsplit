@@ -4,6 +4,10 @@ import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import test from "node:test";
 import {
+  SHIPS_HREF,
+  PLACES_HREF,
+  SERVICES_HREF,
+  extraSidebarLinks,
   COMPASS,
   DIAL_SLOTS,
   DIE_REACH,
@@ -24,6 +28,7 @@ import {
   findScreen,
   normalizeDial,
   pinToDial,
+  screenAt,
   sectorPath,
 } from "./compass.ts";
 import { featureScreens } from "./feature-navigation.ts";
@@ -38,7 +43,8 @@ test("nine DM areas and six player areas; IDs are unique per seat", () => {
     const ids = compassScreens(dm).map((s) => s.id);
     assert.equal(new Set(ids).size, ids.length);
     assert.equal(new Set(list.map((a) => a.id)).size, list.length);
-    for (const area of list) assert.ok(area.screens.length >= 1 && area.screens.length <= 5, area.id);
+    // Six at most: a fan of six spans half the ring (FAN_STEP 30°), the widest that stays on it.
+    for (const area of list) assert.ok(area.screens.length >= 1 && area.screens.length <= 6, area.id);
   }
 });
 
@@ -185,4 +191,30 @@ test("a page knows which compass screen it is, for pinning", async () => {
   assert.equal(screenAt("/?view=home", false), undefined, "Home's sheet sections are not pages");
   assert.equal(screenAt("/features/review", false), undefined, "a DM-only page is not a player screen");
   assert.equal(screenAt("/settings", true), undefined);
+});
+
+// Access audit (owner, 2026-12-17): ways in that had no name on any menu.
+test("ships, places and services are named on the compass, with classic sidebar counterparts", () => {
+  const dm = compassScreens(true),
+    player = compassScreens(false);
+  assert.equal(dm.find((s) => s.id === "ships")?.href, SHIPS_HREF);
+  assert.equal(player.find((s) => s.id === "ships")?.href, SHIPS_HREF);
+  assert.equal(dm.find((s) => s.id === "places")?.href, PLACES_HREF);
+  assert.equal(player.find((s) => s.id === "places"), undefined, "the place editor is the DM's");
+  assert.equal(player.find((s) => s.id === "services")?.href, SERVICES_HREF);
+  // Ships sit beside Property in the same area for both seats.
+  for (const dmSeat of [true, false]) {
+    const area = compassAreas(dmSeat).find((a) => a.screens.some((s) => s.id === "ships"))!;
+    const ids = area.screens.map((s) => s.id);
+    assert.equal(ids.indexOf("ships"), ids.indexOf("properties") + 1);
+  }
+  // Every added way in is also in the classic sidebar for the same seat, and nothing else is.
+  assert.deepEqual(extraSidebarLinks(true).map((l) => l.id), ["ships", "places"]);
+  assert.deepEqual(extraSidebarLinks(false).map((l) => l.id), ["ships", "services", "favorites"]);
+  for (const dmSeat of [true, false])
+    for (const link of extraSidebarLinks(dmSeat))
+      assert.equal(compassScreens(dmSeat).find((s) => s.id === link.id)?.href, link.href, link.id);
+  // A page knows which of two selections on one route it is.
+  assert.equal(screenAt("/features/properties", true)?.id, "properties");
+  assert.equal(screenAt(SHIPS_HREF, true)?.id, "ships");
 });

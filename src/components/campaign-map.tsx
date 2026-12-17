@@ -436,7 +436,8 @@ function CampaignMapWorkspace({ viewScope }: { viewScope: { key: string; ephemer
     requestedRecord = useRouterState({ select: (s) => s.location.search.record }),
     requestedQuest = useRouterState({ select: (s) => s.location.search.quest }),
     requestedPlace = useRouterState({ select: (s) => s.location.search.place }),
-    requestedPlan = useRouterState({ select: (s) => s.location.search.plan });
+    requestedPlan = useRouterState({ select: (s) => s.location.search.plan }),
+    requestedHere = useRouterState({ select: (s) => s.location.search.here });
   const navigate = useNavigate(),
     router = useRouter();
   const [entryCamera, setEntryCamera] = useState<{
@@ -1338,6 +1339,7 @@ function CampaignMapWorkspace({ viewScope }: { viewScope: { key: string; ephemer
           <MapViewport
             map={map}
             planRequest={requestedPlan}
+            hereRequest={requestedHere}
             planMapId={requestedMap}
             navigation={navigation}
             maps={allMaps}
@@ -1945,6 +1947,7 @@ function MapEditor({
 function MapViewport({
   map,
   planRequest,
+  hereRequest,
   planMapId,
   maps,
   indexedRecords,
@@ -1986,6 +1989,8 @@ function MapViewport({
   map: CampaignMap;
   /** `plan=party` or `plan=ship:<propertyId>` from the URL opens the route planner. */
   planRequest?: string;
+  /** `here=` from the address: open the Here sheet once, on Services when it says so. */
+  hereRequest?: string;
   planMapId?: string;
   maps: CampaignMap[];
   indexedRecords: { mapId: string; context: string; record: MapRecord }[];
@@ -2754,6 +2759,20 @@ function MapViewport({
       setHereOpen(true);
     });
   };
+  // The compass's Services selection (`/maps?here=services`): the same opening as the Here
+  // button, once per address.
+  const handledHere = useRef("");
+  useEffect(() => {
+    if (!hereRequest) {
+      handledHere.current = "";
+      return;
+    }
+    if (handledHere.current === hereRequest) return;
+    handledHere.current = hereRequest;
+    if (!hereOpen) toggleHere();
+    // Handled once per URL.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hereRequest]);
   const toggleLayers = () => {
     if (layersOpen) {
       setLayersOpen(false);
@@ -5507,6 +5526,7 @@ function MapViewport({
             <MapHereSheet
               sheet={here}
               dm={useDm}
+              initialFilter={hereRequest === "services" ? "services" : undefined}
               partyName={partySplit(recordTable) && hereGroup ? groupInfo(recordTable, hereGroup).name : undefined}
               tokenLine={(() => {
                 if (useDm) return undefined;

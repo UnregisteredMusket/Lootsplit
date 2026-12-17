@@ -208,7 +208,9 @@ try {
 
       // Tapping an area fans out its screens; tapping a screen opens it.
       await compass.locator('[data-area-id="treasury"]').click();
-      await expect(compass.locator(".compass-screen")).toHaveCount(5);
+      // Six since the access audit (owner, 2026-12-17): Ships sits beside Property.
+      await expect(compass.locator(".compass-screen")).toHaveCount(6);
+      await expect(compass.locator('.compass-screen[data-screen="ships"]')).toHaveCount(1);
       await page.screenshot({ path: `${out}/dm-desk-${view.width}.png` });
       // Tapping the open area again closes its fan.
       await compass.locator('[data-area-id="treasury"]').click();
@@ -427,6 +429,57 @@ try {
       assert.deepEqual(errors, [], `${label} player: no page errors`);
       await context.close();
     }
+  }
+  // ---- Access audit (owner, 2026-12-17): Ships, Places, Services and Favorites are named on
+  // the compass with classic sidebar counterparts, and nothing new was added to a page.
+  {
+    const phoneView = { width: 390, height: 844 };
+    const context = await newContext(phoneView, { compassHome: true });
+    const { page, errors } = await open(context, "dm");
+    const compass = page.locator(".compass-section svg.compass");
+    await home(page, compass);
+    await compass.locator('[data-area-id="treasury"]').click();
+    await compass.locator('.compass-screen[data-screen="ships"]').click();
+    await expect(page).toHaveURL(/\/features\/properties(\?[^#]*)?#ships$/);
+    await expect(page.getByRole("heading", { name: "Ships", exact: true, level: 2 })).toBeVisible();
+    // Pin to dial on a feature screen in the compass layout (Pin to Desk stays in classic).
+    await expect(page.getByRole("button", { name: /^(Pin to dial|On your dial)$/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Pin to Desk/ })).toHaveCount(0);
+    await noOverflow(page, "access: Ships");
+    await page.screenshot({ path: `${out}/access-ships-390.png` });
+    await page.getByRole("button", { name: "Compass", exact: true }).click();
+    const overlay = page.getByRole("dialog", { name: "Compass" });
+    await overlay.locator('[data-area-id="market"]').click();
+    await overlay.locator('[data-screen="places"]').click();
+    await expect(page).toHaveURL(/\/market\?view=settings[^#]*#market-locations$/);
+    assert.deepEqual(errors, [], "access DM: no page errors");
+    await context.close();
+  }
+  {
+    const context = await newContext({ width: 390, height: 844 }, { compassHome: true });
+    const { page, errors } = await open(context, "player");
+    const compass = page.locator(".compass-section svg.compass");
+    await home(page, compass);
+    await compass.locator('[data-area-id="world"]').click();
+    await expect(compass.locator('.compass-screen[data-screen="services"]')).toHaveCount(1);
+    await compass.locator('.compass-screen[data-screen="services"]').click();
+    await expect(page).toHaveURL(/\/maps\?here=services/);
+    assert.deepEqual(errors, [], "access player: no page errors");
+    await context.close();
+  }
+  for (const role of ["dm", "player"]) {
+    const context = await newContext({ width: 1366, height: 900 }, { compassHome: true });
+    const { page, errors } = await open(context, role);
+    const side = page.locator("aside, nav").filter({ has: page.getByRole("link", { name: "Ships →", exact: true }) }).first();
+    await expect(side).toBeVisible();
+    for (const name of role === "dm" ? ["Ships →", "Places →"] : ["Ships →", "Services →", "Favorites →"])
+      await expect(page.getByRole("link", { name, exact: true }).first()).toBeVisible();
+    if (role === "player") await expect(page.getByRole("link", { name: "Places →", exact: true })).toHaveCount(0);
+    await page.goto(origin + "/features/properties");
+    await expect(page.getByRole("button", { name: /Pin to dial/ })).toHaveCount(0);
+    await page.screenshot({ path: `${out}/access-sidebar-${role}-1366.png` });
+    assert.deepEqual(errors, [], `access classic ${role}: no page errors`);
+    await context.close();
   }
   console.log("Compass audit passed.");
 } finally {

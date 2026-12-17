@@ -37,6 +37,28 @@ const sheet = (id: NonNullable<CompassScreen["sheet"]>, title: string): CompassS
   sheet: id,
 });
 /** Shared by both roles: the Campaign screen's tabs. */
+/**
+ * Ways in added by the access audit (owner, 2026-12-17: a new way in is a compass selection with
+ * its classic sidebar counterpart, never a new control on a page). Each opens a screen that
+ * already existed: the Ships part of Property, the place editor in Market settings, and the Here
+ * sheet's services on Maps.
+ */
+export const SHIPS_HREF = "/features/properties#ships";
+export const PLACES_HREF = "/market?view=settings#market-locations";
+export const SERVICES_HREF = "/maps?here=services";
+/** The same ways in for the classic sidebar, by role (Favorites: owner, 2026-12-17). */
+export function extraSidebarLinks(dm: boolean): { id: string; label: string; href: string }[] {
+  return dm
+    ? [
+        { id: "ships", label: "Ships", href: SHIPS_HREF },
+        { id: "places", label: "Places", href: PLACES_HREF },
+      ]
+    : [
+        { id: "ships", label: "Ships", href: SHIPS_HREF },
+        { id: "services", label: "Services", href: SERVICES_HREF },
+        { id: "favorites", label: "Favorites", href: "/favorites" },
+      ];
+}
 const campaign = (dm: boolean): CompassScreen[] => [
   screen("chat", "Messages", "/share?chat=1"),
   screen("rolls", "Shared rolls", "/share?tab=rolls", "Rolls"),
@@ -85,16 +107,19 @@ export function compassAreas(dm: boolean): CompassArea[] {
           feature("shops", true, "Schedules"),
           feature("economy", true, "Exchanges"),
           screen("catalog", "Catalog", "/catalog"),
+          // The place editor lives in Market settings; this names it on the ring.
+          screen("places", "Places", PLACES_HREF),
         ],
       },
       {
         id: "treasury",
         title: "Treasury",
         screens: [
-          screen("funds", "Funds & awards", "/party?section=funds", "Funds"),
+          screen("funds", "Funds & inventory", "/party?section=funds", "Funds"),
           feature("bank", true),
           feature("properties", true, "Property"),
-          feature("financial", true, "Settings"),
+          screen("ships", "Ships", SHIPS_HREF),
+          feature("financial", true, "Financial"),
           feature("reports", true, "Reports"),
         ],
       },
@@ -121,7 +146,10 @@ export function compassAreas(dm: boolean): CompassArea[] {
     {
       id: "gear",
       title: "Gear",
-      screens: [screen("inventory", "Inventory", "/party"), screen("party", "Party", "/party?section=characters")],
+      screens: [
+        screen("inventory", "Party & inventory", "/party", "Inventory"),
+        screen("party", "Party", "/party?section=characters"),
+      ],
     },
     {
       id: "money",
@@ -130,6 +158,7 @@ export function compassAreas(dm: boolean): CompassArea[] {
         feature("finances", false, "Finances"),
         feature("bank", false),
         feature("properties", false, "Property"),
+        screen("ships", "Ships", SHIPS_HREF),
         feature("trading", false, "Barter"),
       ],
     },
@@ -139,6 +168,7 @@ export function compassAreas(dm: boolean): CompassArea[] {
       screens: [
         screen("market", "Market", "/market"),
         feature("economy", false, "Exchanges"),
+        screen("services", "Services", SERVICES_HREF),
         screen("maps", "Maps", "/maps"),
         screen("library", "Library", "/library"),
         screen("favorites", "Favorites", "/favorites"),

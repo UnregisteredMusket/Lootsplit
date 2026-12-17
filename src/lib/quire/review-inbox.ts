@@ -5,6 +5,9 @@ import { readServices } from "./services-schema.ts";
 import { readDowntimeActivities } from "./downtime-activities-schema.ts";
 import { lotClaims, pooledLots, readLootClaims } from "./loot-claims.ts";
 import { locationLabel, readMarketLocations } from "./shop-locations.ts";
+import { favorRequestsOf } from "./favor-market.ts";
+import { readFactions } from "./factions.ts";
+import { readNpcBarter } from "./npc-barter.ts";
 
 /**
  * Review Inbox (design D2, dm-mobile finding 3): every request that waits for the DM, as one list
@@ -23,6 +26,8 @@ export type ReviewType =
   | "training"
   | "groups"
   | "moves"
+  | "favors"
+  | "barter"
   | "imports";
 
 /** Chip labels, in the order the chips appear. */
@@ -38,6 +43,8 @@ export const REVIEW_TYPES: ReadonlyArray<{ type: ReviewType; label: string }> = 
   { type: "moves", label: "Token moves" },
   { type: "property", label: "Property" },
   { type: "ships", label: "Ships" },
+  { type: "favors", label: "Favors" },
+  { type: "barter", label: "Barter" },
   { type: "imports", label: "Imports" },
 ];
 export const reviewTypeLabel = (type: ReviewType) =>
@@ -58,6 +65,9 @@ export type ReviewKind =
   | "group"
   | "zone"
   | "move"
+  | "favor"
+  | "npc-barter"
+  | "trade"
   | "imports";
 
 export type ReviewItem = {
@@ -84,6 +94,8 @@ export type ReviewItem = {
   count: number;
   /** Property and ship requests: the holding they belong to (for "View receipt"). */
   propertyId?: string;
+  /** NPC barter offers: the NPC whose conversation holds the decision. */
+  npcId?: string;
 };
 
 type ReviewTable = Pick<CloudTable, "purses" | "holdings" | "journal"> & {
@@ -327,6 +339,63 @@ export function reviewItems(t: ReviewTable, imports: number | null = null): Revi
         copper: v.budgetCopper,
         count: 1,
       });
+
+  // Three kinds of request the Inbox did not list (access audit A3, owner 2026-12-17). Each is
+  // still decided where it always was (Factions, the NPC's conversation, Trading & Barter); the
+  // Inbox entry says it is waiting and links there. Read leniently: a stored shape this version
+  // cannot read lists nothing instead of breaking the queue.
+  try {
+    for (const f of readFactions((journal as { factions?: unknown } | undefined)?.factions))
+      for (const r of favorRequestsOf(f))
+        if (r.status === "pending")
+          items.push({
+            key: `favor:${r.id}`,
+            type: "favors",
+            kind: "favor",
+            id: r.id,
+            who: purseName(t, r.characterId),
+            what: `${r.name} from ${f.name} for ${r.cost} Favor`,
+            at: r.at,
+            count: 1,
+          });
+  } catch {
+    /* listed nowhere else either; Factions shows its own error */
+  }
+  try {
+    for (const a of readNpcBarter(journal?.world).attempts)
+      if (a.status === "queued")
+        items.push({
+          key: `npc-barter:${a.id}`,
+          type: "barter",
+          kind: "npc-barter",
+          id: a.id,
+          who: purseName(t, a.purseId),
+          what: `Barter offer to ${purseName(t, a.npcId, "an NPC")} waits for your decision`,
+          npcId: a.npcId,
+          at: a.at,
+          count: 1,
+        });
+  } catch {
+    /* as above */
+  }
+  // A barter offer awaiting an NPC's answer is the DM's to give (the NPC's controller).
+  const npcIds = new Set((journal?.world?.npcs ?? []).map((n) => n.id));
+  for (const o of journal?.world?.trades ?? []) {
+    if (o.status !== "pending" || !o.awaitingId) continue;
+    const awaiting = t.purses.find((p) => p.id === o.awaitingId);
+    if (!awaiting || !(awaiting.control === "npc" || npcIds.has(awaiting.id))) continue;
+    const from = o.left.purseId === o.awaitingId ? o.right.purseId : o.left.purseId;
+    items.push({
+      key: `trade:${o.id}`,
+      type: "barter",
+      kind: "trade",
+      id: o.id,
+      who: purseName(t, from),
+      what: `Trade offer to ${awaiting.name} waits for an answer`,
+      at: o.at,
+      count: 1,
+    });
+  }
 
   if (imports)
     items.push({
