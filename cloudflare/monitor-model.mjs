@@ -449,6 +449,28 @@ export function diagnostic(previous, check, now) {
   };
 }
 /**
+ * A check whose source could not be read on this refresh (owner, 2026-12-17: one unreadable
+ * source is one problem, on the source). The check keeps its last verified result unchanged:
+ * colour, state, first occurrence, last success and last check time are the previous reading's, so
+ * no colour change and no diagnostics log entry is recorded for it. `notRechecked` and the note in
+ * the symptom say that the result was not verified again; the source's own check carries the gap.
+ * The next reading that can verify the check goes through `diagnostic` and drops both.
+ */
+export function carriedDiagnostic(previous, note, now) {
+  const checkedSymptom = previous.checkedSymptom ?? previous.symptom;
+  return {
+    ...previous,
+    checkedSymptom,
+    symptom: `${checkedSymptom} ${note}`,
+    notRechecked: true,
+    notRecheckedSince: previous.notRecheckedSince || now,
+    // A confirmed failure that could not be rechecked is a retained failure, as in `diagnostic`.
+    retainedFailure: previous.confirmedFailure === true || previous.retainedFailure === true,
+    durationMs:
+      previous.color !== "green" && previous.firstOccurredAt ? now - previous.firstOccurredAt : 0,
+  };
+}
+/**
  * Overall status from the required checks. `status` separates the two amber meanings:
  * "attention" (only confirmed recent problems that are not current) and "unverified" (a required
  * check could not be verified). Checks with `required: false` are coverage limits: they never decide

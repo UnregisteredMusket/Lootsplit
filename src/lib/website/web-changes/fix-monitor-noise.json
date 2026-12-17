@@ -1,0 +1,10 @@
+{
+  "title": "Field monitor: one problem per cause",
+  "audience": "behind-the-scenes",
+  "summary": "The site owner's monitor now lists failed checks first and no longer counts one unreadable outside source as dozens of separate problems.",
+  "items": [
+    "Failed checks come first, so the home-screen widget always lists them.",
+    "Dependabot update jobs are one check instead of one each.",
+    "When GitHub or Cloudflare analytics cannot be read, the checks that depend on it keep their last result, marked as not rechecked."
+  ]
+}

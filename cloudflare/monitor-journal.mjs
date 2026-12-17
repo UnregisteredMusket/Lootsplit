@@ -31,6 +31,7 @@ import {
   explanation,
   taskView,
   transitionTask,
+  carriedDiagnostic,
   diagnostic,
   overall,
   workflowTaskRun,
@@ -478,6 +479,25 @@ export const isDependabotRun = (run) =>
   !!run &&
   DEPENDABOT_PREFIX.test(run.name || "") &&
   (run.event === "dynamic" || (!run.event && / - Update #\d+$/.test(run.name)));
+/**
+ * Dependabot update jobs are reported as one check per branch (owner, 2026-12-17). Each job has
+ * its own name, so each used to become a check of its own that never retired: 17 of the 45 live
+ * checks, which pushed real failures past the 30 the phone widget keeps. Within the check a
+ * failed or cancelled job that nothing has superseded still decides (DEPENDABOT_COVERED_BY is
+ * unchanged); otherwise the newest job does. Checks recorded under a job's own name retire once
+ * they are green; their history is retained.
+ */
+export const DEPENDABOT_GROUP = "Dependabot updates";
+const runComponent = (run) =>
+  workflowComponent(isDependabotRun(run) ? DEPENDABOT_GROUP : run.name, run.branch);
+/** The check names this reading's GitHub runs report under (used to load only those rows). */
+export function workflowRunComponents(development) {
+  const runs =
+    development?.state === "ready" && Array.isArray(development.data?.runs)
+      ? development.data.runs
+      : [];
+  return [...new Set(runs.filter((r) => !WORKFLOW_EXCLUDED.test(r.name)).map(runComponent))];
+}
 /** What can supersede this run, or null: a cancelled manual audit or a failed Dependabot job. */
 function coverFor(run) {
   if (!run || !Number.isSafeInteger(run.updatedAt)) return null;
@@ -549,7 +569,8 @@ async function loggedDecisiveRun(db, name, branch, now) {
  * that workflow succeeds. A branch whose pull request finished is retired once, with the reason
  * recorded in its diagnostic and history entry; stored history rows are never deleted.
  */
-async function workflowDiagnostics(db, development, previous, now, add) {
+export const GITHUB_NOT_READ = "Not rechecked: GitHub could not be read on this refresh.";
+async function workflowDiagnostics(db, development, previous, now, add, carry) {
   const ready = development?.state === "ready";
   const data = (ready && development.data) || {};
   const runs = ready && Array.isArray(data.runs) ? data.runs : [];
@@ -570,7 +591,7 @@ async function workflowDiagnostics(db, development, previous, now, add) {
   const groups = new Map();
   for (const run of runs) {
     if (WORKFLOW_EXCLUDED.test(run.name)) continue;
-    const component = workflowComponent(run.name, run.branch);
+    const component = runComponent(run);
     if (!groups.has(component)) groups.set(component, []);
     groups.get(component).push(run); // GitHub lists runs newest first
   }
@@ -640,7 +661,10 @@ async function workflowDiagnostics(db, development, previous, now, add) {
     const previousCheck = previous.get(component);
     const retired = previousCheck?.state === "retired";
     const parsed = seen
-      ? { name: list[0].name, branch: list[0].branch }
+      ? {
+          name: isDependabotRun(list[0]) ? DEPENDABOT_GROUP : list[0].name,
+          branch: list[0].branch,
+        }
       : parseWorkflowComponent(component);
     if (!parsed || WORKFLOW_EXCLUDED.test(parsed.name)) {
       if (!retired)
@@ -654,17 +678,42 @@ async function workflowDiagnostics(db, development, previous, now, add) {
       continue;
     }
     if (!ready) {
-      // Unchanged honest uncertainty: nothing is decided without GitHub data.
-      // The remembered decisive run is kept for when GitHub data returns.
-      if (!retired)
-        report(component, "unavailable", "No completed build or test result was returned.", null, {
-          lastRun: previousCheck?.lastRun || null,
-          historyChecked: previousCheck?.historyChecked || false,
-        });
+      // Nothing is decided without GitHub data, and nothing is changed either: the check keeps
+      // its last verified result, marked as not rechecked, and the "GitHub workflows" source
+      // check carries the gap (one unreadable source is one problem; owner, 2026-12-17).
+      if (!retired && carry(component, GITHUB_NOT_READ)) reported++;
       continue;
     }
     const { name, branch } = parsed;
-    const run = decisiveRun(list);
+    const grouped = seen && parsed.name !== list[0].name;
+    // A job recorded under its own name before Dependabot jobs were grouped: retire it once green.
+    if (
+      !seen &&
+      !retired &&
+      previousCheck?.color === "green" &&
+      name !== DEPENDABOT_GROUP &&
+      DEPENDABOT_PREFIX.test(name) &&
+      (!previousCheck.lastRun?.event || previousCheck.lastRun.event === "dynamic")
+    ) {
+      report(
+        component,
+        "retired",
+        `Dependabot update jobs are reported together as “${DEPENDABOT_GROUP}”; this job's history is retained.`,
+        previousCheck.lastRun || null,
+        { retiredAt: now, historyChecked: true },
+      );
+      continue;
+    }
+    // In the Dependabot check a failed or cancelled job that nothing superseded still decides.
+    const unsuperseded = grouped
+      ? list.find(
+          (r) =>
+            r.status === "completed" &&
+            [...WORKFLOW_FAILED, "cancelled"].includes(r.conclusion) &&
+            !supersedingRun(r, runs, previous),
+        )
+      : null;
+    const run = unsuperseded || decisiveRun(list);
     if (
       branch !== "main" &&
       branchesKnown &&
@@ -915,6 +964,10 @@ export async function latestUsage(db, now) {
     };
   return usage;
 }
+export const SOURCE_NOT_READ =
+  "Not rechecked: this refresh could not read the source. The last validated reading is kept; the check is flagged if the next refresh also fails.";
+export const ANALYTICS_NOT_READ =
+  "Not rechecked: Cloudflare analytics could not be read on this refresh.";
 async function updateDiagnostics(db, snapshot, now, settings) {
   // Reads that do not depend on each other start together: on the widget's request path each D1
   // round trip adds to a refresh the phone abandons after 4 s (2026-10-30: 4.1 s measured).
@@ -941,15 +994,37 @@ async function updateDiagnostics(db, snapshot, now, settings) {
   };
   // Settled now so an early failure is not an unhandled rejection; awaited below where used.
   for (const read of Object.values(pending)) read.catch(() => undefined);
+  // Only live checks are loaded (owner, 2026-12-17): retired branch workflows were 1,426 of the
+  // 1,471 rows and every reading parsed them all. A retired row is still read when this
+  // reading's GitHub runs report under its name, so a closed branch whose runs are still in the
+  // scan is not retired a second time. Retired rows stay in the table; history reads them.
   const previous = new Map(
-    (await rows(db, "SELECT component,body FROM owner_monitor_incidents")).map((r) => [
-      r.component,
-      decode(r),
-    ]),
+    (
+      await rows(
+        db,
+        "SELECT component,body FROM owner_monitor_incidents WHERE json_extract(body,'$.state') IS NOT 'retired'",
+      )
+    ).map((r) => [r.component, decode(r)]),
   );
+  const named = workflowRunComponents(snapshot.development).filter((c) => !previous.has(c));
+  for (let i = 0; i < named.length; i += 80) {
+    const part = named.slice(i, i + 80);
+    for (const r of await rows(
+      db,
+      `SELECT component,body FROM owner_monitor_incidents WHERE component IN (${part.map(() => "?").join(",")})`,
+      ...part,
+    ))
+      previous.set(r.component, decode(r));
+  }
   const checks = [];
   const add = (component, state, symptom, impact, action, errorCode = null, extra = {}) =>
     checks.push({ component, state, symptom, impact, action, errorCode, required: true, ...extra });
+  /** Keep a check's last verified result when its source could not be read; false if it has none. */
+  const carry = (component, note) => {
+    if (!previous.has(component)) return false;
+    checks.push({ component, carried: true, note });
+    return true;
+  };
   add(
     "Backend",
     "healthy",
@@ -990,6 +1065,20 @@ async function updateDiagnostics(db, snapshot, now, settings) {
       code = source?.errorCode;
     const unauthorized = code === "HTTP_401";
     const limited = code?.endsWith("_RATE_LIMITED");
+    // One refresh that cannot read a source is not yet a problem (owner, 2026-12-17): the check
+    // keeps its last verified result, marked as not rechecked, and is flagged when the next
+    // refresh also fails. A source that is not connected or refuses the request is flagged at once.
+    const before = previous.get(name);
+    if (
+      !ready &&
+      source?.state !== "not-connected" &&
+      !unauthorized &&
+      code !== "HTTP_403" &&
+      before?.color === "green" &&
+      !before.notRechecked &&
+      carry(name, SOURCE_NOT_READ)
+    )
+      continue;
     add(
       name,
       ready ? "healthy" : "unavailable",
@@ -1032,7 +1121,11 @@ async function updateDiagnostics(db, snapshot, now, settings) {
       ).map((r) => ({ slot: r.slot, errors: r.errors === null ? null : Number(r.errors) }))
     : [];
   const errorCheck = workerErrorCheck(trafficCurrent ? traffic.data : null, intervals);
-  add(
+  // Without a current analytics reading the count cannot be measured: the check keeps its last
+  // verified result and "Cloudflare analytics" carries the gap, instead of a second problem.
+  const countCarried = !trafficCurrent && carry("Worker execution errors", ANALYTICS_NOT_READ);
+  if (!countCarried)
+    add(
     "Worker execution errors",
     errorCheck.state,
     errorCheck.symptom,
@@ -1045,7 +1138,7 @@ async function updateDiagnostics(db, snapshot, now, settings) {
       Object.entries(errorCheck).filter(([key]) => !["state", "symptom"].includes(key)),
     ),
   );
-  await workflowDiagnostics(db, snapshot.development, previous, now, add);
+  await workflowDiagnostics(db, snapshot.development, previous, now, add, carry);
   const last = await pending.last;
   const latestInterval = await pending.latestInterval;
   const collectionFailed = latestInterval?.outcome === "failed";
@@ -1095,7 +1188,11 @@ async function updateDiagnostics(db, snapshot, now, settings) {
     storage.errorCode,
     storage.extra,
   );
-  const result = checks.map((check) => diagnostic(previous.get(check.component), check, now));
+  const result = checks.map((check) =>
+    check.carried
+      ? carriedDiagnostic(previous.get(check.component), check.note, now)
+      : diagnostic(previous.get(check.component), check, now),
+  );
   const writes = result.map((check) =>
     statement(
       db,
@@ -1120,8 +1217,13 @@ async function updateDiagnostics(db, snapshot, now, settings) {
         ),
       );
   await batches(db, writes);
+  // Checks that need attention come first (owner, 2026-12-17): the phone widget keeps the first
+  // 30, and two failed workflows at positions 39 and 40 were left off its list while its header
+  // said FAILURE. Red, then amber, then green; within each the order is as before, workflows last.
+  const rank = (check) => (check.color === "red" ? 0 : check.color === "green" ? 2 : 1);
   return result.sort(
     (a, b) =>
+      rank(a) - rank(b) ||
       Number(a.component.startsWith("Workflow:")) - Number(b.component.startsWith("Workflow:")),
   );
 }
