@@ -120,3 +120,12 @@ Playwright (including its test runner), TypeScript, ESLint and GitHub Actions ar
 Sources: [Playwright assertions](https://playwright.dev/docs/test-assertions), [test isolation and debugging](https://playwright.dev/docs/best-practices), [traces](https://playwright.dev/docs/trace-viewer).
 
 Feature-specific development rules (accounts, monitoring, maps, ships, trade, properties, downtime, blacksmith, encounters, windows, Android widgets) live in each feature's own document under "Development and verification rules".
+
+## Dependencies: one npm version
+
+`package.json` pins the npm that writes and reads `package-lock.json`: `"packageManager": "npm@10.9.9"`, the npm bundled with the Node 22 every workflow installs (`.nvmrc`). Owner, 2026-12-17.
+
+- **Why.** Dependabot takes its npm version from `packageManager` when it names a version; without it, it used its default (npm 11 or newer). npm 10 and npm 11 disagree about one optional peer dependency (`lru-cache`, wanted by nitro's copy of `unstorage`): npm 10 requires the lock entry and npm 11 removes it. So every Dependabot pull request failed at `npm ci` with "Missing: lru-cache@… from lock file" (#437, #500, #507, #554) and was repaired by hand. npm 11 also writes `libc` fields that npm 10 drops, which is why a plain `npm install` on a Dependabot lock used to lose them.
+- **Rule.** Change the lock file only with the pinned npm (`npm install --package-lock-only`, or the **Add npm packages** workflow). When the workflows move to a Node whose bundled npm has another major, change `packageManager` and regenerate the lock file with that npm in the same pull request.
+- **Guard.** `scripts/npm-version.test.mjs` fails when the npm running the checks has a different major from the pin, or when the lock file carries npm 11's `libc` fields.
+- A Dependabot pull request opened before the pin has the old lock: comment `@dependabot recreate` on it, or close it and let the next run redo it.
