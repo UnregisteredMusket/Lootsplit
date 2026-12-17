@@ -101,9 +101,13 @@ export async function waitForRelease({
   origin,
   manifest,
   fetchImpl,
-  timeoutMs = 90000,
-  intervalMs = 2500,
-  maxAttempts = 12,
+  // New asset files took longer than the old 30 s of probes to reach every edge on two releases
+  // (2026-12-17: runs 50022799309 and 50139169006, 404s that answered 200 minutes later), which
+  // marked a healthy release failed. Two minutes of read-only probes per origin fits the
+  // workflow's 420 s live-audit limit for both origins.
+  timeoutMs = 150000,
+  intervalMs = 5000,
+  maxAttempts = 24,
   onReport = async () => {},
 }) {
   const start = Date.now();
