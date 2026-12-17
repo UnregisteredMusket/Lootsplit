@@ -267,13 +267,19 @@ export async function checkConnectedMaps({ browser, origin, output }) {
       });
       await expect(confirmation).toBeVisible();
       const cancel = confirmation.getByRole("button", { name: "Cancel", exact: true });
-      assert.ok(
-        await cancel.evaluate((e) => {
-          const r = e.getBoundingClientRect();
-          return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-        }),
-        "Service confirmation belongs to the fullscreen top layer",
-      );
+      // Polled: the dialog is visible while it is still moving into place, and one hit test at
+      // the button's centre taken at that instant missed it (main verify 50103153505). It must
+      // still end up on top; a dialog that stays covered fails as before.
+      await expect
+        .poll(
+          () =>
+            cancel.evaluate((e) => {
+              const r = e.getBoundingClientRect();
+              return e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+            }),
+          { message: "Service confirmation belongs to the fullscreen top layer", timeout: 5000 },
+        )
+        .toBe(true);
       await cancel.click();
       await expect(confirmation).toHaveCount(0);
       await expect(frame).toHaveClass(/map-fullscreen/);
