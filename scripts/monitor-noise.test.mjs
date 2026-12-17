@@ -15,6 +15,10 @@ import {
   MANUAL_COVERED_BY,
   DEPENDABOT_COVERED_BY,
   isDependabotRun,
+  DEPENDABOT_GROUP,
+  GITHUB_NOT_READ,
+  SOURCE_NOT_READ,
+  ANALYTICS_NOT_READ,
 } from "../cloudflare/monitor-journal.mjs";
 import { readFileSync, readdirSync } from "node:fs";
 
@@ -752,7 +756,8 @@ test("without GitHub data or deploy evidence a cancelled manual run stays a gap,
     const live = find(result, LIVE_C);
     assert.equal(live.state, "unavailable");
     assert.equal(live.color, "yellow");
-    assert.match(live.symptom, /No completed build or test result was returned/);
+    assert.match(live.symptom, /cancelled.*Not rechecked: GitHub could not be read/);
+    assert.equal(live.notRechecked, true);
   } finally {
     DB.close();
   }
@@ -764,7 +769,9 @@ const DEPENDABOT_NAME = (
   "npm_and_yarn in /. for @better-auth/drizzle-adapter, @better-auth/kysely-adapter, " +
   "@tanstack/react-start, better-auth, minimatch, seroval, sharp, undici, uuid, vite, zod - Update #1684407833"
 ).slice(0, 160); // stored names are cut to 160 characters
-const DEPENDABOT_C = `Workflow: ${DEPENDABOT_NAME} (main)`;
+// Dependabot update jobs report as one check per branch (owner, 2026-12-17).
+const DEPENDABOT_C = `Workflow: ${DEPENDABOT_GROUP} (main)`;
+const DEPENDABOT_OLD_C = `Workflow: ${DEPENDABOT_NAME} (main)`;
 const SCANS = "Code health and security scans";
 const dependabot = (conclusion, fields = {}) =>
   run(DEPENDABOT_NAME, "main", conclusion, {
@@ -829,6 +836,183 @@ test("a failed scan on another branch does not cover, and a successful one there
       github({ runs: [branchScan, dependabot("failure")], openPulls: [pr(1, "fix/x")] }),
     );
     assert.equal(find(result, DEPENDABOT_C).color, "red");
+  } finally {
+    DB.close();
+  }
+});
+
+// Owner, 2026-12-17 (Field monitor findings M2–M6): the widget said FAILURE with "No active
+// problems" because two failed workflows were checks 39 and 40 and the phone keeps the first 30.
+const colourChanges = async (DB, since) =>
+  (
+    await DB.prepare(
+      "SELECT summary FROM owner_monitor_logs WHERE source='diagnostics' AND id LIKE 'diagnostic:%' AND observed_at>? ORDER BY observed_at",
+    )
+      .bind(since)
+      .all()
+  ).results.map((r) => r.summary);
+
+test("checks that need attention are listed before every green check", async () => {
+  const DB = localAccountDb();
+  try {
+    const runs = [];
+    for (let i = 0; i < 40; i++) runs.push(run(`Green workflow ${i}`, "main", "success"));
+    runs.push(run("Verify preserved functionality", "fix/late", "failure"));
+    const result = await snap(DB, github({ runs, openPulls: [pr(7, "fix/late")] }));
+    const colours = result.diagnostics.map((d) => d.color);
+    assert.ok(colours.length > 30);
+    assert.equal(result.diagnostics[0].component, "Workflow: Verify preserved functionality (fix/late)");
+    assert.equal(colours[0], "red");
+    const rank = (c) => (c === "red" ? 0 : c === "green" ? 2 : 1);
+    assert.deepEqual(colours.map(rank), colours.map(rank).sort(), "red, then amber, then green");
+    assert.ok(colours.indexOf("green") > 0 && colours.indexOf("green") < 30, "every non-green check is within the first 30");
+    const green = result.diagnostics.filter((d) => d.color === "green").map((d) => d.component.startsWith("Workflow:"));
+    assert.deepEqual(green, [...green].sort(), "within a colour, workflows stay last");
+  } finally {
+    DB.close();
+  }
+});
+
+test("Dependabot update jobs are one check, and a job recorded under its own name retires once green", async () => {
+  const DB = localAccountDb();
+  try {
+    // A job recorded before grouping, healthy, as production holds 17 of them.
+    await initializeMonitor(DB, instant - 5 * HOUR);
+    await DB.prepare("INSERT INTO owner_monitor_incidents VALUES(?,?)")
+      .bind(
+        DEPENDABOT_OLD_C,
+        JSON.stringify({
+          component: DEPENDABOT_OLD_C,
+          state: "healthy",
+          color: "green",
+          symptom: `${DEPENDABOT_NAME}: success.`,
+          required: true,
+          latestCheckAt: instant - 5 * HOUR,
+          lastSuccessAt: instant - 5 * HOUR,
+          historyChecked: true,
+          lastRun: { name: DEPENDABOT_NAME, branch: "main", status: "completed", conclusion: "success", event: "dynamic", updatedAt: instant - 59 * HOUR },
+        }),
+      )
+      .run();
+    const other = "npm_and_yarn in /. for glob, minimatch - Update #1747433950";
+    const jobs = [
+      run(other, "main", "success", { event: "dynamic", updatedAt: instant - 2 * HOUR }),
+      run("npm_and_yarn in /. for tar - Update #1750448683", "main", "success", { event: "dynamic", updatedAt: instant - 3 * HOUR }),
+    ];
+    let result = await snap(DB, github({ runs: jobs }));
+    const names = result.diagnostics.map((d) => d.component).filter((c) => /npm_and_yarn|Dependabot/.test(c));
+    assert.deepEqual(names.sort(), [DEPENDABOT_OLD_C, DEPENDABOT_C].sort());
+    assert.equal(find(result, DEPENDABOT_C).state, "healthy");
+    assert.match(find(result, DEPENDABOT_C).symptom, /glob, minimatch.*success/);
+    const old = find(result, DEPENDABOT_OLD_C);
+    assert.equal(old.state, "retired");
+    assert.match(old.symptom, /reported together as “Dependabot updates”; this job's history is retained/);
+    // Retired rows are not loaded, so the next reading does not report or retire it again.
+    result = await snap(DB, github({ runs: jobs }), instant + 1000);
+    assert.equal(find(result, DEPENDABOT_OLD_C), undefined);
+    assert.equal(
+      (await DB.prepare("SELECT json_extract(body,'$.state') s FROM owner_monitor_incidents WHERE component=?").bind(DEPENDABOT_OLD_C).first()).s,
+      "retired",
+      "the row and its history stay",
+    );
+    // A newer successful job does not hide an older failed one that nothing superseded.
+    result = await snap(
+      DB,
+      github({ runs: [run(other, "main", "success", { event: "dynamic", updatedAt: instant + HOUR }), dependabot("failure", { updatedAt: instant })] }),
+      instant + 2 * HOUR,
+    );
+    assert.equal(find(result, DEPENDABOT_C).color, "red");
+    assert.match(find(result, DEPENDABOT_C).symptom, /better-auth.*failure/);
+  } finally {
+    DB.close();
+  }
+});
+
+test("a closed branch whose runs are still scanned is retired once, with only live checks loaded", async () => {
+  const DB = localAccountDb();
+  try {
+    const branchRun = run("Verify preserved functionality", "fix/done", "success");
+    await snap(DB, github({ runs: [branchRun], openPulls: [pr(3, "fix/done")] }));
+    const closed = { runs: [branchRun], closedPulls: [pr(3, "fix/done", { mergedAt: instant + 500 })] };
+    let result = await snap(DB, github(closed), instant + 1000);
+    assert.equal(find(result, "Workflow: Verify preserved functionality (fix/done)").state, "retired");
+    result = await snap(DB, github(closed), instant + 2000);
+    assert.equal(find(result, "Workflow: Verify preserved functionality (fix/done)"), undefined);
+    result = await snap(DB, github(closed), instant + 3000);
+    assert.equal(find(result, "Workflow: Verify preserved functionality (fix/done)"), undefined);
+  } finally {
+    DB.close();
+  }
+});
+
+test("one unreadable source is one problem: workflow checks keep their result and log nothing", async () => {
+  const DB = localAccountDb();
+  try {
+    const runs = [
+      run("Verify preserved functionality", "main", "success"),
+      run("Deploy verified website", "main", "success"),
+      run("Code health and security scans", "fix/red", "failure"),
+    ];
+    const ready = github({ runs, openPulls: [pr(9, "fix/red")] });
+    let result = await snap(DB, ready);
+    const verify = find(result, "Workflow: Verify preserved functionality (main)");
+    // First refresh without GitHub: nothing changes colour, the source is not flagged yet.
+    result = await snap(DB, unavailable, instant + 1000);
+    const carried = find(result, "Workflow: Verify preserved functionality (main)");
+    assert.equal(carried.color, "green");
+    assert.equal(carried.notRechecked, true);
+    assert.equal(carried.lastSuccessAt, verify.lastSuccessAt, "not recorded as a new success");
+    assert.equal(carried.latestCheckAt, verify.latestCheckAt, "not recorded as a new check");
+    assert.ok(carried.symptom.endsWith(GITHUB_NOT_READ));
+    assert.equal(find(result, "Workflow: Code health and security scans (fix/red)").color, "red", "a failure stays red");
+    assert.equal(find(result, "Workflow: available results"), undefined);
+    const sourceCheck = find(result, "GitHub workflows");
+    assert.equal(sourceCheck.color, "green");
+    assert.ok(sourceCheck.symptom.endsWith(SOURCE_NOT_READ));
+    assert.deepEqual(await colourChanges(DB, instant), [], "one missed refresh logs no problem");
+    // Second refresh in a row: the source is the one problem.
+    result = await snap(DB, unavailable, instant + 2000);
+    assert.equal(find(result, "GitHub workflows").color, "yellow");
+    assert.equal(find(result, "Workflow: Verify preserved functionality (main)").color, "green");
+    assert.equal(overall(result.diagnostics).status, "failure", "the red branch workflow still decides");
+    const logged = await colourChanges(DB, instant);
+    assert.equal(logged.length, 1);
+    assert.match(logged[0], /^GitHub workflows: /);
+    // GitHub returns: checks are verified again and the notes go.
+    result = await snap(DB, ready, instant + 3000);
+    const back = find(result, "Workflow: Verify preserved functionality (main)");
+    assert.equal(back.notRechecked, undefined);
+    assert.equal(back.symptom, "Verify preserved functionality: success.");
+    assert.equal(back.latestCheckAt, instant + 3000);
+    assert.equal(find(result, "GitHub workflows").color, "green");
+  } finally {
+    DB.close();
+  }
+});
+
+test("a source that refuses the request is flagged at once, and analytics gaps do not add a Worker error problem", async () => {
+  const DB = localAccountDb();
+  try {
+    const collect = (overrides, now) =>
+      monitorSnapshot({ DB }, "owner", {
+        force: true,
+        now,
+        collector: async () => ({ ...reading(github({ runs: [run("Verify preserved functionality", "main", "success")] })), ...overrides }),
+      });
+    await collect({}, instant);
+    let result = await collect({ development: { state: "unavailable", checkedAt: instant, data: null, errorCode: "HTTP_401" } }, instant + 1000);
+    assert.equal(find(result, "GitHub workflows").color, "yellow", "rejected authorization is not a blip");
+    const noTraffic = { traffic: { state: "unavailable", checkedAt: instant, data: null, errorCode: "HTTP_502" } };
+    result = await collect(noTraffic, instant + 2000);
+    const errors = find(result, "Worker execution errors");
+    assert.equal(errors.color, "green");
+    assert.ok(errors.symptom.endsWith(ANALYTICS_NOT_READ));
+    assert.equal(find(result, "Cloudflare analytics").color, "green", "first missed refresh");
+    result = await collect(noTraffic, instant + 3000);
+    assert.equal(find(result, "Cloudflare analytics").color, "yellow");
+    assert.equal(find(result, "Worker execution errors").color, "green", "still one problem, on the source");
+    const logged = (await colourChanges(DB, instant + 1500)).filter((x) => !x.startsWith("GitHub workflows"));
+    assert.deepEqual(logged.map((x) => x.split(":")[0]), ["Cloudflare analytics"]);
   } finally {
     DB.close();
   }
