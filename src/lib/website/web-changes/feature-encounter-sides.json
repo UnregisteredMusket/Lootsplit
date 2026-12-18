@@ -1,0 +1,10 @@
+{
+  "title": "Allies, neutrals and enemies, and joining a fight in progress",
+  "audience": "everyone",
+  "summary": "A combatant's side changes with one tap, neutral is a new side, and creatures added mid-encounter join at once.",
+  "items": [
+    "Three Side buttons (Ally, Neutral, Enemy) on every combatant, before and during an encounter; Undo takes a change back.",
+    "Neutral creatures give no enemy XP and are shown to players by name only.",
+    "Add combatant, Add enemies from the index and Add the party during an encounter: the newcomer joins at once, and a blank one opens for its details."
+  ]
+}

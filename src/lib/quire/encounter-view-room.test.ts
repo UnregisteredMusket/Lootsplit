@@ -169,6 +169,11 @@ test("current turn: only the player whose character has the turn reads the count
   assert.deepEqual(viewOf(projectRecord(t, ariaSeat))!.turn, turn);
   assert.equal(viewOf(projectRecord(t, bramSeat))!.turn, undefined);
   assert.deepEqual(projectEncounterView(stored, dmSeat), stored);
+  // A neutral creature is told to players as neutral, by name only, like an ally.
+  const withNeutral = [...withInitiative, { id: "guide", name: "Guide", side: "ally" as const, neutral: true, hp: 7, maxHp: 9 }];
+  const n = viewOf(applyCommand(campaign(), dmSeat, share("s4", { entries: withNeutral, enemies: "hp" })))!;
+  const guide = (projectEncounterView(n, ariaSeat) as EncounterView).entries[3];
+  assert.deepEqual([guide.neutral, guide.hp, guide.maxHp, guide.shown], [true, 0, 0, undefined]);
   // The count is checked like the rest: unknown keys and rules are refused.
   assert.throws(() => applyCommand(campaign(), dmSeat, share("s3", { turn: { ...turn, notes: "secret" } })));
   assert.throws(() => applyCommand(campaign(), dmSeat, share("s3", { turn: { ...turn, rules: "homebrew" } })));
