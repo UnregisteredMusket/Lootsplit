@@ -31,6 +31,11 @@ export const combatantSchema = z
      * shown. Absent: shown once the encounter runs and the DM shares it.
      */
     hidden: z.boolean().optional(),
+    /**
+     * Optional (current turn screen, 2026-12-18): how many extra attack features this creature
+     * has. Under the Custom rules each one removes the following multi-attack penalty in order.
+     */
+    extraAttacks: z.number().int().min(0).max(2).optional(),
   })
   .refine((c) => c.hp <= c.maxHp, "HP cannot exceed maximum HP.");
 export const lootSchema = z.object({
@@ -137,6 +142,18 @@ export const encounterSchema = z
      */
     playerView: z
       .object({ share: z.boolean(), enemies: z.enum(["name", "state", "hp"]) })
+      .optional(),
+    /**
+     * Optional (current turn screen, 2026-12-18): which rules count the action points (absent:
+     * 5e), and what the creature whose turn it is has used so far (cleared when its turn ends).
+     * An older client drops both on save; nothing else depends on them.
+     */
+    turnRules: z.enum(["5e", "pathfinder", "custom"]).optional(),
+    turn: z
+      .object({
+        spent: z.array(z.string().min(1).max(20)).max(8),
+        attacks: z.number().int().min(0).max(99),
+      })
       .optional(),
   })
   .superRefine((e, ctx) => {
