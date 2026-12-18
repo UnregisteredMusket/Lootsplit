@@ -13,12 +13,16 @@
 #   auth stack (audit B01) and Lootsplitter never used it in production.
 # Commits are listed, not paths, so a new secret in any of these files is still found.
 # Never allowlist a live credential: rotate it, then remove it.
+# One path is listed: `src/lib/quire/srd/`, the public SRD reference built from Open5e
+# (scripts/build-srd-reference.mjs, 2026-12-18). It is published game text; its long item keys
+# trip the generic-api-key rule (first hit: an equipment key in items-srd-2014.json).
 
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Triaged historical findings (2026-12-04): test fixtures and removed template files"
+description = "Triaged historical findings (2026-12-04): test fixtures and removed template files; the bundled public SRD data"
+paths = ['''^src/lib/quire/srd/[a-z0-9-]+\.json$''']
 commits = [
   "578a51dd3962d1434237231841b1a2f7db551340",
   "333d8788e64acfbba3a2aebc0ea47d29d5cd40ac",

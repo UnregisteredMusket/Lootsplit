@@ -65,7 +65,9 @@ try {
     const name = await draft.getByLabel("Generated NPC name").inputValue();
     assert.ok(["Itzel Vane", "Kaan Moss"].includes(name), name);
     assert.match(await draft.getByLabel("Generated NPC DM notes").inputValue(), /Secret: .+Stat block: Guard/);
-    await draft.getByText(/Guard stat block found on Open5e|Open5e couldn't be reached or has no Guard/).waitFor({ timeout: 20000 });
+    // The bundled SRD copy answers (owner, 2026-12-17), so the stat block is always found and
+    // this no longer depends on an outside service.
+    await draft.getByText(/Guard stat block found on Open5e/).waitFor({ timeout: 20000 });
     const goods = await draft.getByRole("list", { name: "Generated NPC goods" }).innerText();
     assert.ok(!goods.includes("Forbidden dagger"), "an unticked item is never generated");
     await draft.getByLabel("Generated NPC name").fill(`${name} the Watchful`);

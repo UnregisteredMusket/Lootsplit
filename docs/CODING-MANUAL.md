@@ -129,3 +129,7 @@ Feature-specific development rules (accounts, monitoring, maps, ships, trade, pr
 - **Rule.** Change the lock file only with the pinned npm (`npm install --package-lock-only`, or the **Add npm packages** workflow). When the workflows move to a Node whose bundled npm has another major, change `packageManager` and regenerate the lock file with that npm in the same pull request.
 - **Guard.** `scripts/npm-version.test.mjs` fails when the npm running the checks has a different major from the pin, or when the lock file carries npm 11's `libc` fields.
 - A Dependabot pull request opened before the pin has the old lock: comment `@dependabot recreate` on it, or close it and let the next run redo it.
+
+## Bundled SRD reference
+
+The SRD data the app searches is committed in `src/lib/quire/srd/` (owner, 2026-12-17). Refresh it with `node scripts/build-srd-reference.mjs` (it reads Open5e and refuses to write a short section), review the diff, run `node --experimental-strip-types --test src/lib/quire/srd-reference.test.ts`, and ship it as its own pull request. If the app starts reading a new Open5e field, add it to `SRD_SECTION_FIELDS` in that script and rebuild; the test compares the lists. Browser audits must not depend on Open5e answering.

@@ -26,32 +26,17 @@ try {
   await page.getByRole("button", { name: "Save encounter", exact: true }).click();
   await page.getByText("Encounter saved.", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Builder & generator", exact: true }).click();
-  await page.route("https://api.open5e.com/v2/creatures/**", (route) =>
-    route.fulfill({
-      json: {
-        results: [
-          {
-            key: "srd-2014_goblin",
-            name: "Goblin",
-            document: { key: "srd-2014" },
-            hit_points: 7,
-            armor_class: 15,
-            challenge_rating: 0.25,
-            experience_points: 50,
-            initiative_bonus: 2,
-            type: { name: "Humanoid" },
-            environments: [{ name: "Forest" }],
-            traits: [],
-            actions: [],
-          },
-        ],
-        next: null,
-      },
-    }),
-  );
+  // The creature list is the bundled SRD copy (owner, 2026-12-17): a device encounter must not
+  // ask Open5e, so any request to it is refused and counted.
+  let open5eRequests = 0;
+  await page.route("https://api.open5e.com/**", (route) => {
+    open5eRequests++;
+    return route.abort();
+  });
   await page.getByLabel("Enemy name or type", { exact: true }).fill("goblin");
   await page.getByRole("button", { name: "Search enemy index", exact: true }).click();
   await page.getByRole("button", { name: "Add Goblin", exact: true }).waitFor();
+  if (open5eRequests) throw new Error(`The device creature list asked Open5e ${open5eRequests} time(s).`);
   await page.getByRole("button", { name: "Generate & add enemies", exact: true }).click();
   await page.getByText(/Added .* enemies/).waitFor();
   await page.getByLabel("Encounter name", { exact: true }).fill("Device ambush");

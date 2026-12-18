@@ -54,7 +54,8 @@ try {
     await panel.getByRole("button", { name: "Generate a quest" }).click();
     const draft = panel.getByRole("region", { name: "Generated quest draft" });
     await draft.getByText("given by Oda Brand", { exact: false }).waitFor();
-    await draft.getByText(/found on Open5e|couldn't be reached or has no/).waitFor({ timeout: 20000 });
+    // The bundled SRD copy answers (owner, 2026-12-17): always found, no outside service.
+    await draft.getByText(/found on Open5e/).waitFor({ timeout: 20000 });
     const title = await draft.getByRole("heading").innerText();
     await noOverflow(page, `generator ${width}`);
     await draft.getByRole("button", { name: "Save as a draft" }).click();

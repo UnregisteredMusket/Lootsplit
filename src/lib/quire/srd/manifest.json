@@ -1,0 +1,15 @@
+{
+  "source": "Open5e v2",
+  "license": "CC-BY-4.0",
+  "sections": {
+    "items-srd-2014": 237,
+    "items-srd-2024": 203,
+    "magicitems-srd-2014": 499,
+    "magicitems-srd-2024": 760,
+    "spells-srd-2014": 319,
+    "spells-srd-2024": 339,
+    "creatures-srd-2014": 325,
+    "creatures-srd-2024": 331,
+    "conditions": 15
+  }
+}
