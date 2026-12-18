@@ -399,9 +399,12 @@ test("encounter creature index asks only for the fields it converts", () => {
   assert.equal(CREATURE_INDEX_FIELDS.actions__fields, "name,desc");
 });
 
+// The Open5e path is the fallback for a bundled SRD file that cannot be read (srd-reference.test.ts
+// covers the bundled path), so these runs make the bundled read fail.
+const noBundle = { bundled: () => Promise.reject(new Error("no bundled file")) };
 test("encounter creature search fails clearly, then imports SRD creatures with attribution", async () => {
   await assert.rejects(
-    creatureIndex({ ...noEdge, fetch: mockFetch([timeoutError(), timeoutError()]).fn }),
+    creatureIndex({ ...noEdge, ...noBundle, fetch: mockFetch([timeoutError(), timeoutError()]).fn }),
     (e: Error & { status?: number }) => {
       assert.equal(e.status, 503);
       assert.match(
@@ -419,7 +422,7 @@ test("encounter creature search fails clearly, then imports SRD creatures with a
       results: [{ ...goblin, initiative_bonus: 2, environments: [{ name: "Forest" }] }],
     }),
   ]);
-  const rows = await creatureIndex({ ...noEdge, fetch: fn });
+  const rows = await creatureIndex({ ...noEdge, ...noBundle, fetch: fn });
   assert.equal(calls[0]!.url, creatureIndexUrl(1));
   assert.equal(rows.length, 1);
   assert.equal(rows[0]!.name, "Goblin");

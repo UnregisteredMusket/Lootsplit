@@ -41,12 +41,24 @@ export function creatureIndexUrl(page) {
   return url.toString();
 }
 /**
- * The SRD 5.1 creature list for encounters. Kept for an hour in this isolate; each page is also
- * cached by `readOpen5e`. If Open5e fails, the last list (up to a week old) is used instead.
- * @param {import("../quire/open5e-fetch.mjs").Open5eReadOptions} [options]
+ * The SRD 5.1 creature list for encounters, from the bundled SRD copy. Only if that file cannot
+ * be read is Open5e asked: kept for an hour in this isolate, each page also cached by
+ * `readOpen5e`, and if Open5e fails the last list (up to a week old) is used instead.
+ * @param {import("../quire/open5e-fetch.mjs").Open5eReadOptions & {bundled?: () => Promise<{rows: any[]}>}} [options]
  */
 export async function creatureIndex(options = {}) {
   if (creatureCache && Date.now() - creatureCache.at < 3600000) return creatureCache.rows;
+  // The bundled SRD copy first (owner, 2026-12-17: no waiting on Open5e while people play).
+  // It never goes stale within a release, so it is kept for the life of this isolate or tab.
+  try {
+    const rows = creatureRows((await (options.bundled ?? bundledCreatures)()).rows);
+    if (rows.length) {
+      creatureCache = { at: Infinity, rows };
+      return rows;
+    }
+  } catch {
+    // The bundled file could not be read here: fall back to Open5e below.
+  }
   try {
     return await loadCreatureIndex(options);
   } catch (error) {
@@ -58,6 +70,11 @@ export async function creatureIndex(options = {}) {
     );
   }
 }
+/** The SRD 5.1 creature file built by scripts/build-srd-reference.mjs. @returns {Promise<{rows: any[]}>} */
+const bundledCreatures = () =>
+  // No import attribute: the bundlers turn this JSON into a module, and a browser on the dev
+  // server refuses `with { type: "json" }` for it. (Plain Node cannot import it; tests inject.)
+  import("../quire/srd/creatures-srd-2014.json").then((m) => /** @type {any} */ (m).default ?? m);
 /** @param {import("../quire/open5e-fetch.mjs").Open5eReadOptions} options */
 async function loadCreatureIndex(options) {
   /** @type {Creature[]} */
@@ -66,7 +83,24 @@ async function loadCreatureIndex(options) {
     // The per-page list is large and the rows above are already kept in memory.
     const data = /** @type {any} */ (await readOpen5e(creatureIndexUrl(page), { memory: false, ...options }));
     if (!Array.isArray(data.results)) fail("Open5e returned an unexpected creature index.", 503);
-    for (const c of data.results) {
+    rows.push(...creatureRows(data.results));
+    if (!data.next) {
+      creatureCache = { at: Date.now(), rows };
+      return rows;
+    }
+  }
+  fail("Open5e index exceeds the supported size. Please use custom enemies for now.", 503);
+}
+/**
+ * Open5e creature rows (live or bundled) as encounter combatants.
+ * @param {any[]} results
+ * @returns {Creature[]}
+ */
+export function creatureRows(results) {
+  /** @type {Creature[]} */
+  const rows = [];
+  {
+    for (const c of results) {
       if (c.document?.key !== "srd-2014") continue;
       const r = combatantSchema.safeParse({
         id: c.key,
@@ -98,10 +132,6 @@ async function loadCreatureIndex(options) {
             .join(", "),
         });
     }
-    if (!data.next) {
-      creatureCache = { at: Date.now(), rows };
-      return rows;
-    }
   }
-  fail("Open5e index exceeds the supported size. Please use custom enemies for now.", 503);
+  return rows;
 }

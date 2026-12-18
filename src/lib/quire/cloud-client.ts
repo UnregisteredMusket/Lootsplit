@@ -266,6 +266,16 @@ export function captureMutationScope(): MutationScope {
 /** Attach the current seat only to an in-campaign reference request, never to cached results. */
 export async function searchCampaignReference(query: import("./open5e.ts").OpenQuery) {
   const current = session();
+  // On a device campaign the bundled SRD answers here, with no connection needed (owner,
+  // 2026-12-17). In a room the server still answers, because it checks the DM's lookup rules.
+  if (!current) {
+    try {
+      const { searchSrdReference } = await import("./srd-reference.ts");
+      return await searchSrdReference(query);
+    } catch {
+      // The section could not be loaded (offline before its first load): ask the server.
+    }
+  }
   const { searchOpen5e, searchScopedOpen5e } = await import("./open5e-api.ts");
   return current
     ? searchScopedOpen5e({

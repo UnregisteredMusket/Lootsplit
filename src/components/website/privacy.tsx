@@ -118,12 +118,13 @@ export function PrivacyPage() {
               run it.
             </li>
             <li>
-              <strong>Open5e:</strong> when you search monsters, spells, items or conditions from
-              the SRD, the Lootsplitter server asks api.open5e.com for you, sending only the
-              section, rules edition, search text and page; it keeps a copy of the public results
-              for up to a week so repeat searches are quick. Encounters in a campaign kept on your
-              device load the public SRD creature list from api.open5e.com directly. No account, campaign or
-              character data is sent to Open5e.
+              <strong>Open5e:</strong> the SRD monsters, spells, items and conditions you search
+              are a copy built from api.open5e.com and delivered with Lootsplitter, so a search
+              stays between your device and the Lootsplitter server. Only if that copy cannot be
+              read does the Lootsplitter server ask api.open5e.com for you, sending only the
+              section, rules edition, search text and page (or, for encounters in a campaign kept
+              on your device, your device asks for the public SRD creature list). No account,
+              campaign or character data is sent to Open5e.
             </li>
             <li>
               <strong>Ko-fi:</strong> donations are handled by Ko-fi, on its own site.

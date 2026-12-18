@@ -1,0 +1,10 @@
+{
+  "title": "SRD references load with the app",
+  "audience": "everyone",
+  "summary": "Creatures, spells, equipment, magic items and conditions from the SRD now come with Lootsplitter instead of being fetched from Open5e as you play.",
+  "items": [
+    "Reference searches, the encounter creature list and the NPC and quest generators answer at once.",
+    "On a campaign kept on your device they work without a connection.",
+    "The data is the same SRD 5.1 and 5.2 content, built from Open5e and credited in Resources."
+  ]
+}

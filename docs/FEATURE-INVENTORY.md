@@ -984,3 +984,15 @@ Source: project doc `audit/2026-12-17-access-and-overlap-audit.md`. Nothing was 
 - **Music and ambience** is listed as a DM tool (owner, 2026-12-17: the DM controls music for now).
 - **Guard:** `src/lib/website/feature-access.ts` records how each role reaches each of the 140 catalog features; its test fails when a feature has no way in or a named selection disappears.
 - **Not built:** a player Encounter screen without a map (needs a new server projection and a privacy decision).
+
+## Bundled SRD reference (2026-12-18)
+
+Owner, 2026-12-17: an offline copy of the Open5e data, loaded when the app starts.
+
+- `src/lib/quire/srd/*.json` holds the SRD 5.1 and 5.2 creatures, spells, equipment and magic items and the conditions (3,028 entries, about 3.6 MB, about 0.5 MB compressed), built from Open5e by `node scripts/build-srd-reference.mjs`. Rows are kept as Open5e returns them. CC-BY-4.0, credited in Resources.
+- `srd-reference.ts` answers reference searches from it with the same name filter, order and page size. The app loads every section in the background from the title screen on; the Worker and the Android app carry the files.
+- Device campaigns search on the device with no connection. In a room the server still answers, because it enforces the DM's Player reference lookup rules; it reads the bundled copy.
+- The encounter creature list and the NPC and quest generators read the same copy.
+- Open5e is asked only if a bundled file cannot be read (the old cached, retried path is kept), and when the copy is rebuilt during development.
+- Nothing removed: same screens, same wording, same results; older Android apps keep working through the same server functions.
+

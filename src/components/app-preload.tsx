@@ -16,6 +16,9 @@ const PARTS: (() => Promise<unknown>)[] = [
   () => import("./property-marketplace"),
   () => import("./property-operations"),
   () => import("./ship-management"),
+  // The bundled SRD reference (owner, 2026-12-17), so searches, the creature list and the
+  // generators answer at once and without a connection. Last: screens come first.
+  () => import("@/lib/quire/srd-reference").then((m) => m.preloadSrdReference()),
 ];
 let started = false;
 
