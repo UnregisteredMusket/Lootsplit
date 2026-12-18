@@ -115,6 +115,11 @@ export const encounterSchema = z
     coinSplit: encounterCoinSplitSchema.optional(),
     /** The party fund that holds this award's treasure-pool items (default: the designated fund). */
     poolFundId: z.string().max(120).optional(),
+    /**
+     * Optional (battle tracker, 2026-12-18): Next turn passes over enemies at 0 HP. Absent or
+     * false: every combatant keeps its turn, as before. An older client drops it on save.
+     */
+    skipDefeated: z.boolean().optional(),
   })
   .superRefine((e, ctx) => {
     if (e.loot.some((item) => item.pool && item.purseId))

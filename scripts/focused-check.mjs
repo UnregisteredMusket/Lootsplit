@@ -47,6 +47,7 @@ const featureAudits = {
   "journey-planner": "scripts/journey-planner-browser-audit.mjs",
   "party-split": "scripts/party-split-browser-audit.mjs",
   "tracker-time": "scripts/tracker-time-browser-audit.mjs",
+  "run-tracker": "scripts/run-tracker-browser-audit.mjs",
   "quest-log": "scripts/quest-log-browser-audit.mjs",
   "quest-import": "scripts/quest-import-browser-audit.mjs",
   "library-connections": "scripts/library-connections-browser-audit.mjs",

@@ -341,6 +341,9 @@ jobs:
       - name: dev-tracker-time
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-tracker-time 240 node scripts/tracker-time-browser-audit.mjs
+      - name: dev-run-tracker
+        if: matrix.group == 'governance'
+        run: node scripts/recovery-step.mjs dev-run-tracker 300 node scripts/run-tracker-browser-audit.mjs
       - name: dev-themed-confirm
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-themed-confirm 180 node scripts/themed-confirm-browser-audit.mjs

@@ -1,0 +1,296 @@
+// The Battle tracker while an encounter is active (owner, 2026-12-18: "difficult to use on the
+// fly vs paper"). One compact row per combatant, all visible at once; tapping a row opens its
+// panel (damage pad, conditions, actions) right under it on a phone and beside the order on a
+// computer. The full set of fields is one tap away under "Edit combatant". Nothing here decides
+// a game outcome: the DM sets every value.
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { z } from "zod";
+import type { combatantSchema, encounterSchema } from "@/lib/encounters/model.mjs";
+import {
+  adjustHp,
+  advanceTurn,
+  CONDITION_CHOICES,
+  conditionList,
+  hasCondition,
+  retreatTurn,
+  toggleCondition,
+} from "@/lib/encounters/tracker";
+import { FantasyIcon } from "@/components/fantasy-icon";
+import { HpBar } from "@/components/control-panel/readouts";
+
+type Combatant = z.infer<typeof combatantSchema>;
+type Encounter = z.infer<typeof encounterSchema>;
+/** One step back: the tracker as it was, and any character-sheet HP that changed with it. */
+type Step = { draft: Encounter; sheets: { purseId: string; delta: number }[] };
+
+export function RunTracker({
+  draft,
+  change,
+  disabled,
+  linked,
+  onSheetHp,
+  editor,
+}: {
+  draft: Encounter;
+  change: (next: Encounter) => void;
+  disabled: boolean;
+  /** Combatants that are party characters: their HP is the character sheet's. */
+  linked: ReadonlySet<string>;
+  /** Applies damage (negative) or healing to a party character's sheet. */
+  onSheetHp: (purseId: string, delta: number) => void;
+  /** The full field set for one combatant (the setup card's fields). */
+  editor: (c: Combatant) => ReactNode;
+}) {
+  const [selected, setSelected] = useState(draft.activeId),
+    [amount, setAmount] = useState(""),
+    [also, setAlso] = useState<string[]>([]),
+    [editing, setEditing] = useState(false),
+    [history, setHistory] = useState<Step[]>([]);
+  const root = useRef<HTMLDivElement>(null);
+  // Starting the encounter brings the turn order to the top of the screen, once.
+  useEffect(() => {
+    root.current?.scrollIntoView?.({ block: "start", behavior: "auto" });
+  }, []);
+  const current = draft.combatants.find((c) => c.id === selected) ?? null;
+  const skip = draft.skipDefeated === true;
+  const select = (id: string) => {
+    setSelected((was) => (was === id ? "" : id));
+    setAmount("");
+    setAlso([]);
+    setEditing(false);
+  };
+  const apply = (next: Encounter, sheets: Step["sheets"] = []) => {
+    if (next === draft && !sheets.length) return;
+    setHistory((steps) => [...steps.slice(-29), { draft, sheets }]);
+    change(next);
+  };
+  const turn = (next: Encounter) => {
+    apply(next);
+    setSelected(next.activeId);
+    setAmount("");
+    setAlso([]);
+    setEditing(false);
+  };
+  const value = Math.max(0, Math.min(1000000, Math.floor(Number(amount) || 0)));
+  const hit = (sign: 1 | -1) => {
+    if (!current || !value) return;
+    const ids = [current.id, ...also.filter((id) => draft.combatants.some((c) => c.id === id))];
+    const sheets = ids.filter((id) => linked.has(id)).map((purseId) => ({ purseId, delta: sign * value }));
+    for (const s of sheets) onSheetHp(s.purseId, s.delta);
+    apply(adjustHp(draft, ids, sign * value), sheets);
+    setAmount("");
+    setAlso([]);
+  };
+  const undo = () => {
+    const step = history[history.length - 1];
+    if (!step) return;
+    setHistory((steps) => steps.slice(0, -1));
+    for (const s of step.sheets) onSheetHp(s.purseId, -s.delta);
+    change(step.draft);
+  };
+  const activeName = draft.combatants.find((c) => c.id === draft.activeId)?.name ?? "";
+  return (
+    <div className="run-tracker" ref={root}>
+      <div className="run-order" role="list" aria-label="Turn order">
+        {draft.combatants.map((c) => {
+          const defeated = c.hp === 0;
+          const open = current?.id === c.id;
+          return (
+            <div key={c.id} role="listitem" className="run-item">
+              <button
+                type="button"
+                className={`run-row side-${c.side === "ally" ? "ally" : "enemy"}${draft.activeId === c.id ? " is-active" : ""}${defeated ? " is-defeated" : ""}`}
+                aria-expanded={open}
+                aria-current={draft.activeId === c.id ? "true" : undefined}
+                onClick={() => select(c.id)}
+              >
+                <span className="combat-side" role="img" aria-label={c.side === "ally" ? "Ally" : "Enemy"}>
+                  {c.side === "ally" ? "◆" : "✕"}
+                </span>
+                <span className="initiative-number">{c.initiative ?? "—"}</span>
+                <span className="run-name">
+                  <strong>{c.name}</strong>
+                  <HpBar hp={c.hp} max={c.maxHp} />
+                  {c.conditions && <small className="run-conditions">{c.conditions}</small>}
+                </span>
+                <span className="combat-hp">
+                  {c.hp} / {c.maxHp}
+                  <small>{defeated ? "Defeated" : `AC ${c.ac}`}</small>
+                </span>
+              </button>
+              {open && (
+                <section className="run-panel" aria-label={c.name}>
+                  <div className="run-panel-head">
+                    <span className="combat-portrait">
+                      <FantasyIcon entry={{ ...c, kind: "creatures" }} size={36} />
+                    </span>
+                    <h4>
+                      {c.name}
+                      <small>
+                        {c.hp} / {c.maxHp} HP · AC {c.ac}
+                        {linked.has(c.id) ? " · character sheet" : ""}
+                      </small>
+                    </h4>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={draft.activeId === c.id}
+                      onClick={() => apply({ ...draft, activeId: c.id })}
+                    >
+                      {draft.activeId === c.id ? "Current turn" : "Set active"}
+                    </button>
+                  </div>
+                  <div className="run-pad">
+                    <label>
+                      HP adjustment
+                      <input
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        placeholder="0"
+                        value={amount}
+                        disabled={disabled}
+                        onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 7))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") hit(-1);
+                        }}
+                      />
+                    </label>
+                    <button type="button" className="run-damage" disabled={disabled || !value} onClick={() => hit(-1)}>
+                      Damage
+                    </button>
+                    <button type="button" className="run-heal" disabled={disabled || !value} onClick={() => hit(1)}>
+                      Heal
+                    </button>
+                    <div className="run-quick" role="group" aria-label="Add to the amount">
+                      {[1, 5, 10].map((step) => (
+                        <button
+                          key={step}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => setAmount(String(Math.min(1000000, value + step)))}
+                        >
+                          +{step}
+                        </button>
+                      ))}
+                      <button type="button" disabled={disabled || !amount} onClick={() => setAmount("")}>
+                        Clear
+                      </button>
+                    </div>
+                  </div>
+                  {draft.combatants.length > 1 && (
+                    <details className="run-also">
+                      <summary>Apply to others too{also.length ? ` (${also.length})` : ""}</summary>
+                      <div className="run-chips">
+                        {draft.combatants
+                          .filter((other) => other.id !== c.id)
+                          .map((other) => (
+                            <button
+                              key={other.id}
+                              type="button"
+                              disabled={disabled}
+                              aria-pressed={also.includes(other.id)}
+                              onClick={() =>
+                                setAlso((ids) =>
+                                  ids.includes(other.id) ? ids.filter((id) => id !== other.id) : [...ids, other.id],
+                                )
+                              }
+                            >
+                              {other.name}
+                            </button>
+                          ))}
+                      </div>
+                    </details>
+                  )}
+                  <details className="run-also">
+                    <summary>
+                      Conditions{c.conditions ? `: ${c.conditions}` : ""}
+                    </summary>
+                  <div className="run-chips" role="group" aria-label="Conditions">
+                    {CONDITION_CHOICES.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        disabled={disabled}
+                        aria-pressed={hasCondition(c.conditions, name)}
+                        onClick={() =>
+                          apply({
+                            ...draft,
+                            combatants: draft.combatants.map((row) =>
+                              row.id === c.id ? { ...row, conditions: toggleCondition(row.conditions, name) } : row,
+                            ),
+                          })
+                        }
+                      >
+                        {name}
+                      </button>
+                    ))}
+                    {conditionList(c.conditions)
+                      .filter((name) => !CONDITION_CHOICES.some((known) => known.toLowerCase() === name.toLowerCase()))
+                      .map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          disabled={disabled}
+                          aria-pressed="true"
+                          onClick={() =>
+                            apply({
+                              ...draft,
+                              combatants: draft.combatants.map((row) =>
+                                row.id === c.id ? { ...row, conditions: toggleCondition(row.conditions, name) } : row,
+                              ),
+                            })
+                          }
+                        >
+                          {name}
+                        </button>
+                      ))}
+                  </div>
+                  </details>
+                  {c.notes.trim() && (
+                    <div className="run-actions">
+                      <h5>Actions & notes</h5>
+                      <p>{c.notes}</p>
+                    </div>
+                  )}
+                  <button type="button" className="run-edit" aria-expanded={editing} onClick={() => setEditing((on) => !on)}>
+                    Edit combatant
+                  </button>
+                  {editing && <div className="run-editor">{editor(c)}</div>}
+                </section>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <label className="run-skip">
+        <input
+          type="checkbox"
+          checked={skip}
+          disabled={disabled}
+          onChange={(e) => apply({ ...draft, skipDefeated: e.target.checked })}
+        />
+        Skip defeated enemies on Next turn
+      </label>
+      <div className="encounter-turn-bar run-turn-bar" role="group" aria-label="Turn order">
+        <button
+          type="button"
+          disabled={disabled || !draft.combatants.length}
+          aria-label="Previous turn"
+          onClick={() => turn(retreatTurn(draft, skip))}
+        >
+          <span aria-hidden="true">◀ Prev</span>
+        </button>
+        <span className="encounter-turn-round" aria-live="polite">
+          Round {draft.round}
+          {activeName ? <small>{activeName}</small> : null}
+        </span>
+        <button type="button" disabled={disabled || !history.length} onClick={undo}>
+          Undo
+        </button>
+        <button type="button" disabled={disabled || !draft.combatants.length} onClick={() => turn(advanceTurn(draft, skip))}>
+          Next turn <span aria-hidden="true">▶</span>
+        </button>
+      </div>
+    </div>
+  );
+}

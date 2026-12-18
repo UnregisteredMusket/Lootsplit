@@ -69,6 +69,8 @@ import {
   sortInitiative,
 } from "@/lib/encounters/model.mjs";
 import { requestConfirm } from "@/lib/quire/confirm-store";
+import { addParty, duplicateCombatant, rollEnemyInitiative } from "@/lib/encounters/tracker";
+import { RunTracker } from "./run-tracker";
 import { duplicateEncounter } from "@/lib/encounters/duplicate";
 import {
   assignLoot,
@@ -713,6 +715,86 @@ function EncounterEditor({
       });
     return () => c.abort();
   }, [id, reload]);
+  // While an encounter is running, changes save by themselves a few seconds after the last one
+  // (owner, 2026-12-18), without locking the tracker or replacing what is on screen. The Save
+  // button still works; a failed save stops the automatic one until the next manual save.
+  const detailNow = useRef(detail);
+  detailNow.current = detail;
+  const draftNow = useRef(draft),
+    quietSaving = useRef(false),
+    [autosaveStopped, setAutosaveStopped] = useState(false),
+    [saveTick, setSaveTick] = useState(0);
+  draftNow.current = draft;
+  useEffect(() => {
+    if (!detail || !draft || detail.status !== "active" || !dirty || busy || autosaveStopped) return;
+    if (detail.readOnly) return;
+    const body = draft,
+      revision = detail.revision;
+    const timer = setTimeout(async () => {
+      if (quietSaving.current) return;
+      quietSaving.current = true;
+      try {
+        await encounterRequest("encounters/save", { id, revision, encounter: body });
+        setDetail((now) => (now && now.revision === revision ? { ...now, body, revision: revision + 1 } : now));
+        if (draftNow.current === body) {
+          setDirty(false);
+          onDirty(false);
+        }
+        onSaved();
+      } catch (e) {
+        setAutosaveStopped(true);
+        setError(`${message(e)} Automatic saving has stopped; press Save encounter.`);
+      } finally {
+        quietSaving.current = false;
+        setSaveTick((t) => t + 1);
+      }
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, [draft, dirty, busy, detail?.status, detail?.revision, autosaveStopped, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A party character's HP in the tracker is their character sheet's (owner, 2026-12-18).
+  // Damage and healing go to the sheet through the same authoritative save the sheet uses
+  // (temporary HP first), one at a time; the tracker then follows the sheet.
+  const sheetQueue = useRef<Promise<void>>(Promise.resolve()),
+    sheetWrites = useRef(0);
+  const sheetHp = (purseId: string, delta: number) => {
+    sheetWrites.current++;
+    sheetQueue.current = sheetQueue.current.then(async () => {
+      try {
+        const { characterRequest } = await import("@/lib/characters/campaign-client");
+        type Play = { hp: number; maxHp: number; tempHp: number };
+        const sheet = (await characterRequest<{ body: Play }>("sheets/detail", { id: `party:${purseId}` })).body;
+        const damage = Math.max(0, -delta);
+        const next =
+          delta < 0
+            ? {
+                ...sheet,
+                tempHp: Math.max(0, sheet.tempHp - damage),
+                hp: Math.max(0, sheet.hp - Math.max(0, damage - sheet.tempHp)),
+              }
+            : { ...sheet, hp: Math.min(sheet.maxHp, sheet.hp + delta) };
+        await characterRequest("sheets/save", { id: `party:${purseId}`, before: sheet, sheet: next });
+        await reloadEconomy();
+      } catch (e) {
+        setError(message(e));
+      } finally {
+        sheetWrites.current--;
+        setSaveTick((t) => t + 1);
+      }
+    });
+  };
+  useEffect(() => {
+    if (!detail || !draft || detail.status !== "active" || detail.readOnly || sheetWrites.current) return;
+    let changed = false;
+    const combatants = draft.combatants.map((c) => {
+      const sheet = purses.find((p) => p.id === c.id && p.kind === "character")?.sheet;
+      if (!sheet || !Number.isSafeInteger(sheet.maxHp) || sheet.maxHp < 1) return c;
+      const hp = Math.max(0, Math.min(sheet.maxHp, sheet.hp));
+      if (c.hp === hp && c.maxHp === sheet.maxHp) return c;
+      changed = true;
+      return { ...c, hp, maxHp: sheet.maxHp };
+    });
+    if (changed) change({ ...draft, combatants });
+  }, [purses, detail?.status, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
   useDraftGuard(dirty, "encounter");
   function change(next: Encounter) {
     editing.current = true;
@@ -727,11 +809,15 @@ function EncounterEditor({
     setError("");
     setNotice("");
     try {
+      // Let an automatic save that is already on its way finish first.
+      for (let wait = 0; quietSaving.current && wait < 100; wait++)
+        await new Promise((done) => setTimeout(done, 50));
       const outcome = await encounterRequest<{ award?: Detail["award"]; duplicate?: boolean } | undefined>(
         `encounters/${path}`,
         {
           id,
-          revision: detail.revision,
+          // The latest revision: an automatic save may have finished since this render.
+          revision: detailNow.current?.revision ?? detail.revision,
           ...extra,
         },
       );
@@ -760,6 +846,7 @@ function EncounterEditor({
       }
       setDirty(false);
       onDirty(false);
+      setAutosaveStopped(false);
       onSaved();
       if ((path === "award" || path === "award-xp") && id.startsWith("local-")) await reloadEconomy();
       if (path === "award") {
@@ -1079,6 +1166,151 @@ function EncounterEditor({
       ...draft,
       combatants: draft.combatants.map((c) => (c.id === id ? { ...c, ...patch } : c)),
     });
+  /** Every field of one combatant: the setup card's body, and "Edit combatant" while running. */
+  const combatantFields = (c: Combatant) => (
+    <>
+                  <div className="encounter-vitals">
+                    <label>
+                      Name
+                      <input
+                        value={c.name}
+                        onChange={(e) => updateCombatant(c.id, { name: e.target.value })}
+                      />
+                    </label>
+                    <label>
+                      Side
+                      <select
+                        value={c.side}
+                        onChange={(e) =>
+                          updateCombatant(c.id, {
+                            side: e.target.value as Combatant["side"],
+                          })
+                        }
+                      >
+                        <option value="enemy">Enemy</option>
+                        <option value="ally">Ally / player</option>
+                      </select>
+                    </label>
+                    <label>
+                      Initiative
+                      <input
+                        type="number"
+                        value={c.initiative ?? ""}
+                        placeholder="Not rolled"
+                        onChange={(e) =>
+                          updateCombatant(c.id, {
+                            initiative: e.target.value === "" ? null : n(e.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                    <label>
+                      HP
+                      <input
+                        type="number"
+                        min="0"
+                        max={c.maxHp}
+                        value={c.hp}
+                        onChange={(e) => updateCombatant(c.id, { hp: n(e.target.value) })}
+                      />
+                    </label>
+                    <label>
+                      Max HP
+                      <input
+                        type="number"
+                        min="1"
+                        value={c.maxHp}
+                        onChange={(e) => updateCombatant(c.id, { maxHp: n(e.target.value) })}
+                      />
+                    </label>
+                    <label>
+                      AC
+                      <input
+                        type="number"
+                        value={c.ac}
+                        onChange={(e) => updateCombatant(c.id, { ac: n(e.target.value) })}
+                      />
+                    </label>
+                  </div>
+                  <label>
+                    Conditions
+                    <input
+                      placeholder="Prone, frightened, concentration…"
+                      value={c.conditions}
+                      onChange={(e) => updateCombatant(c.id, { conditions: e.target.value })}
+                    />
+                  </label>
+                  <details>
+                    <summary>Stats, notes & source</summary>
+                    <div className="encounter-grid">
+                      <label>
+                        CR
+                        <input
+                          type="number"
+                          min="0"
+                          max="30"
+                          step="0.125"
+                          value={c.cr}
+                          onChange={(e) => updateCombatant(c.id, { cr: n(e.target.value) })}
+                        />
+                      </label>
+                      <label>
+                        XP
+                        <input
+                          type="number"
+                          value={c.xp}
+                          onChange={(e) => updateCombatant(c.id, { xp: n(e.target.value) })}
+                        />
+                      </label>
+                      <label>
+                        Initiative modifier
+                        <input
+                          type="number"
+                          value={c.initiativeBonus}
+                          onChange={(e) =>
+                            updateCombatant(c.id, {
+                              initiativeBonus: n(e.target.value),
+                            })
+                          }
+                        />
+                      </label>
+                    </div>
+                    <label>
+                      Actions & notes
+                      <textarea
+                        rows={5}
+                        value={c.notes}
+                        onChange={(e) => updateCombatant(c.id, { notes: e.target.value })}
+                      />
+                    </label>
+                    <p className="text-sm text-muted">{c.source}</p>
+                    <button
+                      disabled={draft.combatants.length >= 100}
+                      onClick={() => change(duplicateCombatant(draft, c.id, crypto.randomUUID()))}
+                    >
+                      Duplicate combatant
+                    </button>
+                    <button
+                      onClick={() =>
+                        change({
+                          ...draft,
+                          combatants: draft.combatants.filter((r) => r.id !== c.id),
+                          activeId: draft.activeId === c.id ? "" : draft.activeId,
+                        })
+                      }
+                    >
+                      Remove combatant
+                    </button>
+                  </details>
+    </>
+  );
+  // Party characters in this campaign: "Add the party" and the sheet-backed HP of allies.
+  const partySheets = currentContext
+    ? purses.filter((p) => p.kind === "character" && currentParty.some((m) => m.id === p.id))
+    : [];
+  const linked = new Set(
+    partySheets.filter((p) => draft.combatants.some((c) => c.id === p.id)).map((p) => p.id),
+  );
   const recipients = (
     value: string,
     onChange: (v: string) => void,
@@ -1534,11 +1766,78 @@ function EncounterEditor({
               >
                 Add combatant
               </button>
+              {partySheets.length > 0 && (
+                <button
+                  disabled={partySheets.every((p) => linked.has(p.id))}
+                  onClick={() =>
+                    change(
+                      addParty(
+                        draft,
+                        partySheets.map((p) => ({
+                          id: p.id,
+                          name: p.name,
+                          hp: p.sheet?.hp,
+                          maxHp: p.sheet?.maxHp,
+                          ac: p.sheet?.ac,
+                        })),
+                      ),
+                    )
+                  }
+                >
+                  Add the party
+                </button>
+              )}
+              {!manual && (
+                <button
+                  disabled={!draft.combatants.some((c) => c.side === "enemy" && c.initiative === null)}
+                  onClick={() =>
+                    change(rollEnemyInitiative(draft, () => 1 + Math.floor(Math.random() * 20)))
+                  }
+                >
+                  Roll enemy initiative
+                </button>
+              )}
             </div>
+            {draft.combatants.length > 0 && (
+              <details className="encounter-initiative-list">
+                <summary>Enter initiative</summary>
+                <div className="encounter-initiative-rows">
+                  {draft.combatants.map((c) => (
+                    <label key={c.id}>
+                      <span>
+                        {c.side === "ally" ? "◆" : "✕"} {c.name}
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        aria-label={`Initiative for ${c.name}`}
+                        placeholder="Not rolled"
+                        value={c.initiative ?? ""}
+                        onChange={(e) =>
+                          updateCombatant(c.id, {
+                            initiative: e.target.value === "" ? null : n(e.target.value),
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              </details>
+            )}
             {!draft.combatants.length && (
               <p>No combatants yet. Add a custom combatant or open Builder & generator.</p>
             )}
-            {draft.combatants.map((c) => (
+            {detail.status === "active" && (
+              <RunTracker
+                draft={draft}
+                change={change}
+                disabled={locked}
+                linked={linked}
+                onSheetHp={sheetHp}
+                editor={combatantFields}
+              />
+            )}
+            {detail.status !== "active" && draft.combatants.map((c) => (
               <details
                 key={c.id}
                 open={draft.activeId === c.id || expanded === c.id || !draft.activeId}
@@ -1609,138 +1908,12 @@ function EncounterEditor({
                       {draft.activeId === c.id ? "Current turn" : "Set active"}
                     </button>
                   </div>
-                  <div className="encounter-vitals">
-                    <label>
-                      Name
-                      <input
-                        value={c.name}
-                        onChange={(e) => updateCombatant(c.id, { name: e.target.value })}
-                      />
-                    </label>
-                    <label>
-                      Side
-                      <select
-                        value={c.side}
-                        onChange={(e) =>
-                          updateCombatant(c.id, {
-                            side: e.target.value as Combatant["side"],
-                          })
-                        }
-                      >
-                        <option value="enemy">Enemy</option>
-                        <option value="ally">Ally / player</option>
-                      </select>
-                    </label>
-                    <label>
-                      Initiative
-                      <input
-                        type="number"
-                        value={c.initiative ?? ""}
-                        placeholder="Not rolled"
-                        onChange={(e) =>
-                          updateCombatant(c.id, {
-                            initiative: e.target.value === "" ? null : n(e.target.value),
-                          })
-                        }
-                      />
-                    </label>
-                    <label>
-                      HP
-                      <input
-                        type="number"
-                        min="0"
-                        max={c.maxHp}
-                        value={c.hp}
-                        onChange={(e) => updateCombatant(c.id, { hp: n(e.target.value) })}
-                      />
-                    </label>
-                    <label>
-                      Max HP
-                      <input
-                        type="number"
-                        min="1"
-                        value={c.maxHp}
-                        onChange={(e) => updateCombatant(c.id, { maxHp: n(e.target.value) })}
-                      />
-                    </label>
-                    <label>
-                      AC
-                      <input
-                        type="number"
-                        value={c.ac}
-                        onChange={(e) => updateCombatant(c.id, { ac: n(e.target.value) })}
-                      />
-                    </label>
-                  </div>
-                  <label>
-                    Conditions
-                    <input
-                      placeholder="Prone, frightened, concentration…"
-                      value={c.conditions}
-                      onChange={(e) => updateCombatant(c.id, { conditions: e.target.value })}
-                    />
-                  </label>
-                  <details>
-                    <summary>Stats, notes & source</summary>
-                    <div className="encounter-grid">
-                      <label>
-                        CR
-                        <input
-                          type="number"
-                          min="0"
-                          max="30"
-                          step="0.125"
-                          value={c.cr}
-                          onChange={(e) => updateCombatant(c.id, { cr: n(e.target.value) })}
-                        />
-                      </label>
-                      <label>
-                        XP
-                        <input
-                          type="number"
-                          value={c.xp}
-                          onChange={(e) => updateCombatant(c.id, { xp: n(e.target.value) })}
-                        />
-                      </label>
-                      <label>
-                        Initiative modifier
-                        <input
-                          type="number"
-                          value={c.initiativeBonus}
-                          onChange={(e) =>
-                            updateCombatant(c.id, {
-                              initiativeBonus: n(e.target.value),
-                            })
-                          }
-                        />
-                      </label>
-                    </div>
-                    <label>
-                      Actions & notes
-                      <textarea
-                        rows={5}
-                        value={c.notes}
-                        onChange={(e) => updateCombatant(c.id, { notes: e.target.value })}
-                      />
-                    </label>
-                    <p className="text-sm text-muted">{c.source}</p>
-                    <button
-                      onClick={() =>
-                        change({
-                          ...draft,
-                          combatants: draft.combatants.filter((r) => r.id !== c.id),
-                          activeId: draft.activeId === c.id ? "" : draft.activeId,
-                        })
-                      }
-                    >
-                      Remove combatant
-                    </button>
-                  </details>
+                  {combatantFields(c)}
                 </div>
               </details>
             ))}
             {/* Sticky turn bar (design D10): reachable with a thumb at the bottom of a phone. */}
-            <div className="encounter-turn-bar" role="group" aria-label="Turn order">
+            {detail.status !== "active" && <div className="encounter-turn-bar" role="group" aria-label="Turn order">
               <button
                 type="button"
                 disabled={!draft.combatants.length}
@@ -1764,7 +1937,7 @@ function EncounterEditor({
               >
                 Next turn <span aria-hidden="true">▶</span>
               </button>
-            </div>
+            </div>}
           </div>
         )}
         {tab === "build" && (

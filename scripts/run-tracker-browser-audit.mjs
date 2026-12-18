@@ -1,0 +1,216 @@
+// The Battle tracker while an encounter is active (owner, 2026-12-18: "difficult to use on the
+// fly vs paper"), in a disposable device campaign seeded with the synthetic "Wayfarers" fixture:
+// - setup: Add the party brings the party in as allies with their sheet HP and AC, once; Enter
+//   initiative fills every score in one list; a combatant can be duplicated;
+// - running: one compact row per combatant, the order on screen at once; tapping a row opens its
+//   pad; Damage, Heal, +1/+5/+10, Apply to others too, Conditions chips, Undo; Skip defeated
+//   enemies; Edit combatant keeps every field; changes save by themselves;
+// - a party character's HP is their character sheet's: damage in the tracker reaches the sheet;
+// - no control under 44px, no sideways scroll, at 1366, 390 and 320 px.
+// Never targets a real campaign.
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { expect } from "playwright/test";
+import { continueIntoApp, openApplication } from "./title-screen-navigation.mjs";
+import { autoAnswerThemedDialogs } from "./themed-dialogs.mjs";
+import { buildWayfarers } from "./product-screenshot-fixture.mjs";
+
+const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
+if (!["localhost", "127.0.0.1"].includes(new URL(origin).hostname))
+  throw Error("The run tracker audit changes a disposable campaign; run it only locally.");
+const out = `${process.env.AUDIT_RESULTS_DIR || "test-results"}/run-tracker`;
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({
+  executablePath: process.env.CHROMIUM_EXECUTABLE_PATH,
+  args: ["--no-sandbox"],
+});
+const table = buildWayfarers();
+const party = table.purses.filter((p) => p.kind === "character" && p.sheet);
+assert.ok(party.length >= 2, "the fixture has a party");
+const hero = party[0];
+
+try {
+  for (const view of [
+    { width: 1366, height: 900 },
+    { width: 390, height: 844 },
+    { width: 320, height: 700 },
+  ]) {
+    const label = `${view.width}px`;
+    const phone = view.width < 1000;
+    const context = await browser.newContext({
+      viewport: view,
+      isMobile: phone,
+      hasTouch: phone,
+      reducedMotion: "reduce",
+      serviceWorkers: "block",
+    });
+    await context.addInitScript(() => localStorage.setItem("quire.guide.offer.v3", "seen"));
+    const page = await context.newPage();
+    page.setDefaultTimeout(45000);
+    await autoAnswerThemedDialogs(page);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await openApplication(page, origin + "/", { waitUntil: "networkidle" });
+    await page.evaluate(async (t) => {
+      const { applyCloudTable } = await import("/src/lib/quire/economy.ts");
+      await applyCloudTable(t);
+    }, table);
+    await page.goto(origin + "/encounters");
+    await continueIntoApp(page);
+    await page.getByRole("button", { name: "New encounter", exact: true }).click();
+
+    // --- Setup.
+    const addParty = page.getByRole("button", { name: "Add the party", exact: true });
+    await addParty.click();
+    const cards = page.locator("details.encounter-combatant");
+    await expect(cards).toHaveCount(party.length);
+    await expect(addParty).toBeDisabled(); // nobody is added twice
+    const heroCard = cards.filter({ has: page.locator(".combat-identity strong", { hasText: hero.name }) });
+    await expect(heroCard.locator(".combat-hp")).toContainText(`${hero.sheet.hp} / ${hero.sheet.maxHp}`);
+    await expect(heroCard).toHaveClass(/side-ally/);
+    await page.getByRole("button", { name: "Add combatant", exact: true }).click();
+    await cards.last().getByLabel("Name", { exact: true }).fill("Audit ghoul");
+    await cards.last().locator("summary", { hasText: "Stats, notes & source" }).click();
+    await cards.last().getByLabel("Actions & notes").fill("Claws: +4 to hit, 2d4+2 slashing.");
+    await cards.last().getByRole("button", { name: "Duplicate combatant", exact: true }).click();
+    await expect(cards).toHaveCount(party.length + 2);
+    await expect(cards.last().locator(".combat-identity strong")).toHaveText("Audit ghoul 2");
+    await page.locator(".encounter-initiative-list > summary").click();
+    const names = [...party.map((p) => p.name), "Audit ghoul", "Audit ghoul 2"];
+    for (const [i, name] of names.entries())
+      await page.getByLabel(`Initiative for ${name}`, { exact: true }).fill(String(30 - i * 2));
+    await page.locator(".encounter-initiative-list > summary").click();
+    await page.getByRole("button", { name: "Sort initiative", exact: true }).click();
+    await page.getByRole("button", { name: "Save encounter", exact: true }).click();
+    await page.getByText("Encounter saved.", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Start encounter", exact: true }).click();
+
+    // --- Running: compact rows, all on screen.
+    const tracker = page.locator(".run-tracker");
+    await tracker.waitFor();
+    const rows = tracker.locator(".run-row");
+    await expect(rows).toHaveCount(names.length);
+    await expect(page.locator("details.encounter-combatant")).toHaveCount(0);
+    const row = (name) => rows.filter({ has: page.locator("strong", { hasText: new RegExp(`^${name}$`) }) });
+    const next = tracker.getByRole("button", { name: "Next turn", exact: true });
+    await next.click();
+    await expect(rows.first()).toHaveClass(/is-active/);
+    await rows.first().click(); // close the first panel: the bare order
+    await expect(tracker.locator(".run-panel")).toHaveCount(0);
+    const heights = await rows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+    assert.ok(heights.every((h) => h >= 56 && h <= 96), `${label}: row heights ${heights}`);
+
+    // Damage with the pad: tap, +5 +5, Damage. The amount starts empty every time.
+    await row("Audit ghoul").click();
+    const panel = tracker.locator(".run-panel");
+    await expect(panel.getByLabel("HP adjustment", { exact: true })).toHaveValue("");
+    await expect(panel.getByRole("button", { name: "Damage", exact: true })).toBeDisabled();
+    await panel.getByRole("button", { name: "+5", exact: true }).click();
+    await panel.getByRole("button", { name: "+1", exact: true }).click();
+    await panel.getByRole("button", { name: "Damage", exact: true }).click();
+    await expect(row("Audit ghoul").locator(".combat-hp")).toContainText("4 / 10");
+    await expect(panel.getByLabel("HP adjustment", { exact: true })).toHaveValue("");
+    await expect(panel.locator(".run-actions")).toContainText("Claws: +4 to hit");
+    // Both ghouls at once.
+    await panel.locator("summary", { hasText: "Apply to others too" }).click();
+    await panel.getByRole("button", { name: "Audit ghoul 2", exact: true }).click();
+    await panel.getByLabel("HP adjustment", { exact: true }).fill("3");
+    await panel.getByRole("button", { name: "Damage", exact: true }).click();
+    await expect(row("Audit ghoul").locator(".combat-hp")).toContainText("1 / 10");
+    await expect(row("Audit ghoul 2").locator(".combat-hp")).toContainText("7 / 10");
+    // Conditions as chips; what the DM typed is kept.
+    await panel.locator("summary", { hasText: "Conditions" }).click();
+    await panel.getByRole("button", { name: "Prone", exact: true }).click();
+    await panel.getByRole("button", { name: "Poisoned", exact: true }).click();
+    await expect(row("Audit ghoul").locator(".run-conditions")).toHaveText("Prone, Poisoned");
+    await panel.getByRole("button", { name: "Prone", exact: true }).click();
+    await expect(row("Audit ghoul").locator(".run-conditions")).toHaveText("Poisoned");
+    // Undo steps back one change at a time.
+    const undo = tracker.getByRole("button", { name: "Undo", exact: true });
+    await undo.click();
+    await expect(row("Audit ghoul").locator(".run-conditions")).toHaveText("Prone, Poisoned");
+    await undo.click();
+    await undo.click();
+    await expect(row("Audit ghoul").locator(".run-conditions")).toHaveCount(0);
+    await undo.click();
+    await expect(row("Audit ghoul").locator(".combat-hp")).toContainText("4 / 10");
+    await expect(row("Audit ghoul 2").locator(".combat-hp")).toContainText("10 / 10");
+
+    // Skip defeated enemies, off unless ticked.
+    await panel.getByLabel("HP adjustment", { exact: true }).fill("4");
+    await panel.getByRole("button", { name: "Damage", exact: true }).click();
+    await expect(row("Audit ghoul")).toHaveClass(/is-defeated/);
+    const lastHero = party[party.length - 1].name;
+    await row(lastHero).click();
+    await tracker.locator(".run-panel").getByRole("button", { name: "Set active", exact: true }).click();
+    await next.click();
+    await expect(row("Audit ghoul")).toHaveClass(/is-active/); // not ticked: it keeps its turn
+    await tracker.getByRole("button", { name: "Previous turn", exact: true }).click();
+    await tracker.getByLabel("Skip defeated enemies on Next turn").check();
+    await next.click();
+    await expect(row("Audit ghoul 2")).toHaveClass(/is-active/);
+
+    // Edit combatant keeps every field of the setup card.
+    await tracker.locator(".run-panel").getByRole("button", { name: "Edit combatant", exact: true }).click();
+    const editor = tracker.locator(".run-editor");
+    for (const field of ["Name", "Side", "Initiative", "HP", "Max HP", "AC", "Conditions"])
+      await expect(editor.locator("label").filter({ hasText: new RegExp(`^${field}`) }).first()).toBeVisible();
+    await expect(editor.locator("button", { hasText: "Remove combatant" })).toHaveCount(1); // inside its fold
+
+    // A party character's HP is their sheet's: damage here reaches the sheet (temporary HP first).
+    await row(hero.name).click();
+    const heroPanel = tracker.locator(".run-panel");
+    await expect(heroPanel).toContainText("character sheet");
+    await heroPanel.getByLabel("HP adjustment", { exact: true }).fill("6");
+    await heroPanel.getByRole("button", { name: "Damage", exact: true }).click();
+    const expected = hero.sheet.hp - Math.max(0, 6 - (hero.sheet.tempHp || 0));
+    await expect(row(hero.name).locator(".combat-hp")).toContainText(`${expected} / ${hero.sheet.maxHp}`);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async (id) => {
+            const { economySnapshot } = await import("/src/lib/quire/economy.ts");
+            return (await economySnapshot()).purses.find((p) => p.id === id)?.sheet?.hp;
+          }, hero.id),
+        { timeout: 15000 },
+      )
+      .toBe(expected);
+
+    // Changes save by themselves while the encounter runs.
+    await expect(page.locator(".encounter-badge").filter({ hasText: /Saved on this device/ })).toBeVisible({
+      timeout: 15000,
+    });
+
+    // Touch targets and layout.
+    const small = await tracker
+      .locator("button, input:not([type=checkbox]), summary")
+      .evaluateAll((els) =>
+        els
+          .filter((el) => {
+            const b = el.getBoundingClientRect();
+            return b.width > 0 && b.height < 43.5;
+          })
+          .map((el) => el.textContent || el.getAttribute("aria-label")),
+      );
+    assert.deepEqual(small, [], `${label}: controls under 44px`);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+      false,
+      `${label}: the page scrolls sideways`,
+    );
+    if (!phone) {
+      // A computer shows the order on the left and the chosen combatant beside it.
+      const a = await rows.first().boundingBox(),
+        b = await tracker.locator(".run-panel").boundingBox();
+      assert.ok(b.x >= a.x + a.width - 1, `${label}: the panel sits beside the order`);
+    }
+    await page.screenshot({ path: `${out}/run-${view.width}.png` });
+    assert.deepEqual(errors, [], `${label}: no page errors`);
+    await context.close();
+    console.log(`run-tracker ${label}: ok`);
+  }
+  console.log("Run tracker browser audit passed.");
+} finally {
+  await browser.close();
+}

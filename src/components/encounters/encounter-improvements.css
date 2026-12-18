@@ -268,3 +268,82 @@
   color: var(--color-bg);
   font-weight: 700;
 }
+
+/* Battle tracker while an encounter is active (run-tracker.tsx; owner, 2026-12-18).
+   Theme colours and fonts only; rows are at least 56px tall and every control 44px. */
+.encounter-workspace .run-tracker { margin-top: 0.75rem; scroll-margin-top: 5rem; }
+.encounter-workspace .run-order { display: grid; gap: 0.4rem; }
+.encounter-workspace .run-item { display: contents; }
+.encounter-workspace .run-row {
+  display: grid;
+  grid-template-columns: auto 2.25rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 56px;
+  padding: 0.45rem 0.7rem;
+  text-align: left;
+  justify-content: stretch;
+  justify-items: stretch;
+  border: 1px solid var(--sheet-line);
+  border-radius: 0.7rem;
+  background: var(--color-bg);
+}
+.encounter-workspace .run-row.side-ally { border-left: 4px solid var(--color-positive); }
+.encounter-workspace .run-row.side-enemy { border-left: 4px solid var(--color-negative); }
+.encounter-workspace .run-row.is-active {
+  border-color: var(--color-lead);
+  border-width: 2px;
+  border-left-width: 4px;
+  background: color-mix(in srgb, var(--color-lead) 10%, var(--color-bg));
+}
+.encounter-workspace .run-row.is-defeated { opacity: 0.6; }
+.encounter-workspace .run-row[aria-expanded="true"] { box-shadow: inset 0 0 0 1px var(--color-lead); }
+.encounter-workspace .run-name { display: grid; gap: 0.2rem; min-width: 0; }
+.encounter-workspace .run-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.encounter-workspace .run-conditions { color: var(--color-muted); font-size: 0.75rem; overflow-wrap: anywhere; }
+.encounter-workspace .run-panel {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.8rem;
+  border: 1px solid var(--color-lead);
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--color-elevated) 92%, transparent);
+}
+.encounter-workspace .run-panel-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.6rem; }
+.encounter-workspace .run-panel-head h4 { margin: 0; overflow-wrap: anywhere; }
+.encounter-workspace .run-panel-head h4 small { display: block; color: var(--color-muted); font-weight: 400; font-size: 0.8rem; }
+.encounter-workspace .run-panel button { min-height: 44px; }
+.encounter-workspace .run-pad { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 0.5rem; align-items: end; }
+.encounter-workspace .run-pad > label input { font-size: 1.25rem; min-height: 52px; }
+.encounter-workspace .run-quick { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem; }
+.encounter-workspace .run-quick button { padding-inline: 0.2rem; justify-content: center; white-space: nowrap; }
+.encounter-workspace .run-damage, .encounter-workspace .run-heal { min-height: 52px; justify-content: center; font-weight: 600; }
+.encounter-workspace .run-damage { border-color: var(--color-negative); color: var(--color-negative); }
+.encounter-workspace .run-heal { border-color: var(--color-positive); color: var(--color-positive); }
+.encounter-workspace .run-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.encounter-workspace .run-chips button { min-height: 44px; padding: 0.3rem 0.7rem; border-radius: 999px; font-size: 0.85rem; }
+.encounter-workspace .run-chips button[aria-pressed="true"] { background: var(--color-lead); color: var(--color-bg); border-color: var(--color-lead); }
+.encounter-workspace .run-also > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.encounter-workspace .run-actions h5 { margin: 0 0 0.25rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--color-lead); }
+.encounter-workspace .run-actions p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow-y: auto; font-size: 0.9rem; }
+.encounter-workspace .run-edit { justify-self: start; }
+.encounter-workspace .run-editor { border-top: 1px solid var(--sheet-line); padding-top: 0.5rem; }
+.encounter-workspace .run-skip { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; margin-top: 0.75rem; }
+.encounter-workspace .run-skip input { width: auto; flex: 0 0 auto; }
+.encounter-workspace .run-turn-bar { grid-template-columns: 1fr auto auto 1fr; }
+.encounter-initiative-list > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.encounter-initiative-rows { display: grid; gap: 0.4rem; margin-block: 0.5rem; }
+.encounter-initiative-rows label { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; align-items: center; gap: 0.5rem; }
+.encounter-initiative-rows label span { overflow-wrap: anywhere; }
+/* A computer shows the order on the left and the chosen combatant beside it. */
+@media (min-width: 1024px) {
+  /* No row gap here: the panel spans many empty rows, and each would add its gap. */
+  .encounter-workspace .run-order { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; column-gap: 1rem; row-gap: 0; }
+  .encounter-workspace .run-row { grid-column: 1; margin-bottom: 0.4rem; }
+  .encounter-workspace .run-panel { grid-column: 2; grid-row: 1 / span 200; position: sticky; top: 5rem; max-height: calc(100vh - 11rem); overflow-y: auto; }
+}
+.encounter-workspace .run-also > summary::before,
+.encounter-initiative-list > summary::before { content: "▸"; margin-right: 0.5rem; color: var(--color-lead); }
+.encounter-workspace .run-also[open] > summary::before,
+.encounter-initiative-list[open] > summary::before { content: "▾"; }
