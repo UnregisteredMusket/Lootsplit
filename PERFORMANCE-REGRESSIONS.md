@@ -1022,7 +1022,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Committed secrets (gitleaks) / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 7s → 12s | +5s | +71.43% |
 | publish-apk / Publish versioned download and checksum | open | 2 | 5s → 9s | +4s | +80% |
 | Development / gameplay / dev-settlement-tiers | open | 2 | 19s → 34s | +15s | +78.95% |
-| deploy / Install Chromium for Playwright | open | 2 | 15s → 32s | +17s | +113.33% |
+| deploy / Install Chromium for Playwright | open | 3 | 15s → 38s | +23s | +153.33% |
 | Committed secrets (gitleaks) / Run gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 | open | 2 | 10s → 15s | +5s | +50% |
 | Accessibility (axe-core) / Install Chromium for Playwright | open | 2 | 14s → 22s | +8s | +57.14% |
 | Player references / development / account shard 1 / Set up job | open | 2 | 2s → 4s | +2s | +100% |
@@ -1053,6 +1053,12 @@ Open trends require investigation. Resolved trends retain their history; each ve
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-18T15:46:48Z | step: backup / Wait for a running website release | 1s → 41s | +40s | +4000% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/43470435945/job/132040587532) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50330132105/job/155255296663) |
+| 2026-12-18T13:18:53Z | step: deploy / Install Chromium for Playwright | 32s → 38s | +6s | +18.75% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47381525469/job/145210627850) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50303320796/job/155162604243) |
+| 2026-12-18T12:14:27Z | step: Development / accounts / dev-player-encounter | 35s → 44s | +9s | +25.71% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50253060261/job/154992946076) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50291451600/job/155122632157) |
+| 2026-12-18T11:43:39Z | step: Development / governance / dev-run-tracker | 33s → 41s | +8s | +24.24% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50247328649/job/154974096148) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50287077182/job/155107702900) |
+| 2026-12-18T10:56:37Z | step: Development / governance / dev-compass | 88s → 116s | +28s | +31.82% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50054232721/job/154308367603) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50279216625/job/155081049039) |
+| 2026-12-18T10:54:41Z | step: Development / governance / dev-run-tracker | 32s → 42s | +10s | +31.25% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50253060261/job/154992946136) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50279216625/job/155081049039) |
 | 2026-12-18T06:08:39Z | step: Packaged standby / standby-audit | 121s → 140s | +19s | +15.7% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40196119560/job/121177947431) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50236309865/job/154940521950) |
 | 2026-12-18T06:05:31Z | step: Packaged standby / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | 23s → 32s | +9s | +39.13% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48620811031/job/149423153436) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50236309865/job/154940521950) |
 | 2026-12-18T05:33:24Z | step: Player references / development / account shard 2 / Verify complete account fixtures | 117s → 137s | +20s | +17.09% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40086554943/job/120850574472) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50232701314/job/154926300664) |
