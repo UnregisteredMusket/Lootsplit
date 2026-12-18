@@ -5,7 +5,9 @@ import {
   attacksFromSheet,
   attacksFromText,
   EMPTY_TURN,
+  changeSlot,
   resolveAttack,
+  slotsFromText,
   scoresFromText,
   spend,
   togglePoint,
@@ -139,4 +141,23 @@ test("an attack roll against AC, with damage", () => {
   // A natural 20 that would miss becomes a hit; a natural 1 that would hit becomes a miss.
   assert.equal(resolveAttack("pathfinder", scimitar, 0, 40, fixed([20, 3])).outcome, "hit");
   assert.equal(resolveAttack("pathfinder", scimitar, 0, 5, fixed([1])).outcome, "miss");
+});
+
+test("spell slots are read from a stat block and kept within their maximum", () => {
+  const mage =
+    "Spellcasting: The mage is a 9th-level spellcaster. It has the following wizard spells prepared:\n" +
+    "Cantrips (at will): fire bolt, light\n1st level (4 slots): detect magic, mage armor\n2nd level (3 slots): misty step\n5th level (1 slot): cone of cold";
+  assert.deepEqual(slotsFromText(mage), [
+    { level: 1, max: 4, used: 0 },
+    { level: 2, max: 3, used: 0 },
+    { level: 5, max: 1, used: 0 },
+  ]);
+  assert.deepEqual(slotsFromText("Pact Magic (2 5th-level slots): hold monster"), [{ level: 5, max: 2, used: 0 }]);
+  assert.deepEqual(slotsFromText("Scimitar: +4 to hit"), []);
+  let slots = slotsFromText(mage);
+  slots = changeSlot(slots, 5, 1);
+  assert.equal(slots[2].used, 1);
+  assert.equal(changeSlot(slots, 5, 1)[2].used, 1); // never past the maximum
+  assert.equal(changeSlot(changeSlot(slots, 5, -1), 5, -1)[2].used, 0); // never below none
+  assert.deepEqual(changeSlot(slots, 3, 1), slots);
 });

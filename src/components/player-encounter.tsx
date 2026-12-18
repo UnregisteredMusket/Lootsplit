@@ -15,7 +15,7 @@ import { modifier } from "@/lib/characters/model.mjs";
 import { HpBar } from "@/components/control-panel/readouts";
 import { AppLink } from "@/components/app-link";
 import { FantasyIcon } from "@/components/fantasy-icon";
-import { AbilityRow, ActionPoints } from "@/components/encounters/turn-screen";
+import { AbilityRow, ActionPoints, SlotPips } from "@/components/encounters/turn-screen";
 import "./encounters/encounter-improvements.css";
 
 /** The entries a seat answers an initiative call for: its own characters without a total yet. */
@@ -193,6 +193,21 @@ export function PlayerEncounter() {
               </div>
               <AbilityRow scores={sheet?.scores ?? null} />
               <ActionPoints rules={view.turn.rules} spent={view.turn.spent} />
+              {(sheet?.slots ?? []).some((s) => s.max > 0) && (
+                <div className="turn-slots" role="group" aria-label="Spell slots">
+                  <h5>Spell slots</h5>
+                  {[...(sheet?.slots ?? [])]
+                    .filter((s) => s.max > 0)
+                    .sort((a, b) => a.level - b.level)
+                    .map((s) => (
+                      <div key={s.level} className="turn-slot">
+                        <span>
+                          Level {s.level} <SlotPips slot={s} />
+                        </span>
+                      </div>
+                    ))}
+                </div>
+              )}
               <p className="turn-count">Your DM runs your turn here; this is to look at.</p>
             </section>
           </div>

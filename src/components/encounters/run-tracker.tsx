@@ -18,13 +18,13 @@ import {
 } from "@/lib/encounters/tracker";
 import { FantasyIcon } from "@/components/fantasy-icon";
 import { HpBar } from "@/components/control-panel/readouts";
-import { TurnScreen, type TurnStats } from "./turn-screen";
+import { TurnScreen, type SheetSlot, type TurnStats } from "./turn-screen";
 
 type Combatant = z.infer<typeof combatantSchema>;
 type Encounter = z.infer<typeof encounterSchema>;
 /** One step back: the tracker as it was, and any character-sheet HP that changed with it. */
 const RUN_VIEW_KEY = "lootsplit.encounter.run-view";
-type Step = { draft: Encounter; sheets: { purseId: string; delta: number }[] };
+type Step = { draft: Encounter; sheets: { purseId: string; delta: number }[]; slots: SheetSlot[] };
 
 export function RunTracker({
   draft,
@@ -33,6 +33,7 @@ export function RunTracker({
   linked,
   onSheetHp,
   editor,
+  onSheetSlot,
   virtual,
   stats,
   wide,
@@ -46,6 +47,8 @@ export function RunTracker({
   onSheetHp: (purseId: string, delta: number) => void;
   /** The full field set for one combatant (the setup card's fields). */
   editor: (c: Combatant) => ReactNode;
+  /** Uses or gives back one spell slot on a party character's sheet. */
+  onSheetSlot: (purseId: string, level: number, delta: 1 | -1) => void;
   /** Virtual Mode: the current turn screen rolls attacks itself. */
   virtual: boolean;
   /** Scores, speed, attacks and items for the current turn screen. */
@@ -89,9 +92,9 @@ export function RunTracker({
     setAlso([]);
     setEditing(false);
   };
-  const apply = (next: Encounter, sheets: Step["sheets"] = []) => {
-    if (next === draft && !sheets.length) return;
-    setHistory((steps) => [...steps.slice(-29), { draft, sheets }]);
+  const apply = (next: Encounter, sheets: Step["sheets"] = [], slots: SheetSlot[] = []) => {
+    if (next === draft && !sheets.length && !slots.length) return;
+    setHistory((steps) => [...steps.slice(-29), { draft, sheets, slots }]);
     change(next);
   };
   const turn = (moved: Encounter) => {
@@ -118,6 +121,7 @@ export function RunTracker({
     if (!step) return;
     setHistory((steps) => steps.slice(0, -1));
     for (const s of step.sheets) onSheetHp(s.purseId, -s.delta);
+    for (const s of step.slots) onSheetSlot(s.purseId, s.level, s.delta > 0 ? -1 : 1);
     change(step.draft);
   };
   const activeName = draft.combatants.find((c) => c.id === draft.activeId)?.name ?? "";
@@ -138,6 +142,7 @@ export function RunTracker({
           disabled={disabled}
           linked={linked}
           onSheetHp={onSheetHp}
+          onSheetSlot={onSheetSlot}
           virtual={virtual}
           stats={stats}
         />

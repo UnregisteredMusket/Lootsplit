@@ -10,6 +10,7 @@ import type { combatantSchema, encounterSchema } from "@/lib/encounters/model.mj
 import { adjustHp } from "@/lib/encounters/tracker";
 import {
   attackPenalty,
+  changeSlot,
   EMPTY_TURN,
   resolveAttack,
   spend,
@@ -17,6 +18,7 @@ import {
   TURN_RULES,
   TURN_RULES_LABEL,
   turnPoints,
+  type SpellSlot,
   type TurnAttack,
   type TurnRules,
   type TurnUse,
@@ -34,7 +36,22 @@ export type TurnStats = {
   attacks: TurnAttack[];
   /** A party character's items; null for anyone else. */
   items: { name: string; quantity: number }[] | null;
+  /** Spell slots: a party character's are the sheet's, anyone else's the tracker's own. */
+  slots: SpellSlot[];
 };
+/** A spell slot used (+1) or given back (-1) on a party character's sheet. */
+export type SheetSlot = { purseId: string; level: number; delta: 1 | -1 };
+
+/** Spell slots by level: used ●, not used ○. */
+export function SlotPips({ slot }: { slot: SpellSlot }) {
+  const left = Math.max(0, slot.max - slot.used);
+  return (
+    <span className="turn-slot-pips" role="img" aria-label={`Level ${slot.level}: ${left} of ${slot.max} left`}>
+      {"●".repeat(Math.min(slot.used, slot.max))}
+      {"○".repeat(left)}
+    </span>
+  );
+}
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 const modifier = (score: number) => Math.floor((score - 10) / 2);
 const damageText = (a: TurnAttack) => a.damage.map((d) => `${d.dice}${d.type ? ` ${d.type}` : ""}`).join(" plus ");
@@ -105,12 +122,15 @@ export function TurnScreen({
   disabled,
   linked,
   onSheetHp,
+  onSheetSlot,
   virtual,
   stats,
 }: {
   draft: Encounter;
   /** Records one step (with any character-sheet HP that changed), so Undo can take it back. */
-  apply: (next: Encounter, sheets?: { purseId: string; delta: number }[]) => void;
+  apply: (next: Encounter, sheets?: { purseId: string; delta: number }[], slots?: SheetSlot[]) => void;
+  /** Uses or gives back one spell slot on a party character's sheet. */
+  onSheetSlot: (purseId: string, level: number, delta: 1 | -1) => void;
   disabled: boolean;
   linked: ReadonlySet<string>;
   onSheetHp: (purseId: string, delta: number) => void;
@@ -207,6 +227,24 @@ export function TurnScreen({
         .join(" "),
     );
     if (result.outcome !== "miss" && !attack.damage.length) pad.current?.focus();
+  };
+  // A slot used counts an action point; a slot given back changes the slots only.
+  const slot = (level: number, delta: 1 | -1) => {
+    const row = info.slots.find((s) => s.level === level);
+    if (!row) return;
+    if (delta > 0 && row.used >= row.max) return note(`No level ${level} slots are left.`);
+    if (delta < 0 && row.used <= 0) return;
+    const used = delta > 0 ? spend(rules, state, "action") : { state, note: "" };
+    const counted = { ...draft, turn: used.state };
+    if (linked.has(active.id)) {
+      onSheetSlot(active.id, level, delta);
+      apply(counted, [], [{ purseId: active.id, level, delta }]);
+    } else
+      apply({
+        ...counted,
+        combatants: counted.combatants.map((c) => (c.id === active.id ? { ...c, slots: changeSlot(info.slots, level, delta) } : c)),
+      });
+    note([delta > 0 ? `Level ${level} spell slot used.` : `Level ${level} spell slot given back.`, used.note].filter(Boolean).join(" "));
   };
   const value = Math.max(0, Math.min(1000000, Math.floor(Number(amount) || 0)));
   const hit = (sign: 1 | -1) => {
@@ -337,6 +375,36 @@ export function TurnScreen({
                   ))}
                 </select>
               </label>
+            )}
+            {info.slots.length > 0 && (
+              <div className="turn-slots" role="group" aria-label="Spell slots">
+                <h5>
+                  Spell slots{linked.has(active.id) ? <small> · character sheet</small> : null}
+                </h5>
+                {info.slots.map((s) => (
+                  <div key={s.level} className="turn-slot">
+                    <span>
+                      Level {s.level} <SlotPips slot={s} />
+                    </span>
+                    <button
+                      type="button"
+                      disabled={disabled || s.used >= s.max}
+                      aria-label={`Use a level ${s.level} slot`}
+                      onClick={() => slot(s.level, 1)}
+                    >
+                      Use
+                    </button>
+                    <button
+                      type="button"
+                      disabled={disabled || s.used <= 0}
+                      aria-label={`Give back a level ${s.level} slot`}
+                      onClick={() => slot(s.level, -1)}
+                    >
+                      Give back
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
             <button type="button" className="turn-use" disabled={disabled} onClick={() => use("action", "Action used.")}>
               Use an action

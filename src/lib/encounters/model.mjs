@@ -36,6 +36,20 @@ export const combatantSchema = z
      * has. Under the Custom rules each one removes the following multi-attack penalty in order.
      */
     extraAttacks: z.number().int().min(0).max(2).optional(),
+    /**
+     * Optional (current turn screen, 2026-12-18): this creature's spell slots, once one has been
+     * used or given back. Absent: read from its notes. A party character's are its sheet's.
+     */
+    slots: z
+      .array(
+        z.object({
+          level: z.number().int().min(1).max(9),
+          max: z.number().int().min(0).max(99),
+          used: z.number().int().min(0).max(99),
+        }),
+      )
+      .max(9)
+      .optional(),
   })
   .refine((c) => c.hp <= c.maxHp, "HP cannot exceed maximum HP.");
 export const lootSchema = z.object({
