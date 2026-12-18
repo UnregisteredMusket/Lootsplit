@@ -663,7 +663,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | native-widget (35) / Set up job | open | 2 | 3s → 5s | +2s | +66.67% |
 | Packaged Worker / library / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 3 | 2s → 7s | +5s | +250% |
 | Packaged Worker / world / Run npm ci | open | 4 | 12s → 51s | +39s | +325% |
-| deploy / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 2s → 7s | +5s | +250% |
+| deploy / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 3 | 2s → 47s | +45s | +2250% |
 | Packaged Worker / economy / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 5 | 1s → 16s | +15s | +1500% |
 | Verify preserved functionality | open | 2 | 438s → 815s | +377s | +86.07% |
 | Development / economy / Start disposable development server | open | 2 | 7s → 13s | +6s | +85.71% |
@@ -836,7 +836,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / accounts / dev-downtime | open | 3 | 53s → 84s | +31s | +58.49% |
 | Packaged Worker / interface / Install Chromium for Playwright | open | 3 | 17s → 525s | +508s | +2988.24% |
 | Packaged Worker / library / Install Chromium for Playwright | open | 2 | 28s → 498s | +470s | +1678.57% |
-| publish / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 2s → 7s | +5s | +250% |
+| publish / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 3 | 2s → 28s | +26s | +1300% |
 | Player references / development / account shard 1 / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 4 | 2s → 8s | +6s | +300% |
 | Player references / worker / account shard 1 / Run npm ci | open | 4 | 14s → 52s | +38s | +271.43% |
 | Code checks and immutable builds / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 3 | 7s → 15s | +8s | +114.29% |
@@ -1022,7 +1022,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Committed secrets (gitleaks) / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 7s → 12s | +5s | +71.43% |
 | publish-apk / Publish versioned download and checksum | open | 2 | 5s → 9s | +4s | +80% |
 | Development / gameplay / dev-settlement-tiers | open | 2 | 19s → 34s | +15s | +78.95% |
-| deploy / Install Chromium for Playwright | open | 3 | 15s → 38s | +23s | +153.33% |
+| deploy / Install Chromium for Playwright | open | 4 | 15s → 46s | +31s | +206.67% |
 | Committed secrets (gitleaks) / Run gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 | open | 2 | 10s → 15s | +5s | +50% |
 | Accessibility (axe-core) / Install Chromium for Playwright | open | 2 | 14s → 22s | +8s | +57.14% |
 | Player references / development / account shard 1 / Set up job | open | 2 | 2s → 4s | +2s | +100% |
@@ -1053,6 +1053,9 @@ Open trends require investigation. Resolved trends retain their history; each ve
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-18T20:07:45Z | step: deploy / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | 7s → 47s | +40s | +571.43% | failure | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40720309652/job/122929090125) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50378333833/job/155423473323) |
+| 2026-12-18T20:07:26Z | step: publish / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | 7s → 28s | +21s | +300% | failure | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/42244967580/job/127984680598) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50378333665/job/155423471852) |
+| 2026-12-18T16:08:55Z | step: deploy / Install Chromium for Playwright | 38s → 46s | +8s | +21.05% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50303320796/job/155162604243) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50334227444/job/155269636781) |
 | 2026-12-18T15:46:48Z | step: backup / Wait for a running website release | 1s → 41s | +40s | +4000% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/43470435945/job/132040587532) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50330132105/job/155255296663) |
 | 2026-12-18T13:18:53Z | step: deploy / Install Chromium for Playwright | 32s → 38s | +6s | +18.75% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47381525469/job/145210627850) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50303320796/job/155162604243) |
 | 2026-12-18T12:14:27Z | step: Development / accounts / dev-player-encounter | 35s → 44s | +9s | +25.71% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50253060261/job/154992946076) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50291451600/job/155122632157) |
