@@ -9,6 +9,8 @@
 //   -0 / -5 / -10; an extra attack feature removes the following penalty);
 // - an attack, then an enemy: Pen & Paper mode asks for the damage, Virtual Mode rolls to hit
 //   and for damage and applies it; Undo takes a step back; a party character's HP is the sheet's;
+// - a party character's sheet shows through: who they are, saving throws, passive Perception,
+//   spell attack and save DC, spells with Cast (a slot of the spell's level), resources, features;
 // - spell slots: a party character's are the sheet's (used and given back there, Undo included);
 //   a creature's are read from its notes and kept on the tracker;
 // - a computer: the turn order, the current turn and Actions with Items side by side;
@@ -80,7 +82,8 @@ try {
     await page.goto(origin + "/encounters");
     await continueIntoApp(page);
     await page.getByRole("button", { name: "New encounter", exact: true }).click();
-    await page.getByRole("button", { name: "Add the party", exact: true }).click();
+    await page.getByRole("button", { name: "Import party members to encounter", exact: true }).click();
+    await page.getByRole("group", { name: "Import party members to encounter", exact: true }).getByRole("button", { name: "Import", exact: true }).click();
     const cards = page.locator("details.encounter-combatant");
     await expect(cards).toHaveCount(party.length);
     await page.getByRole("button", { name: "Add combatant", exact: true }).click();
@@ -194,6 +197,42 @@ try {
     // --- An attack, then an enemy.
     if (phone) await display.getByRole("button", { name: "Actions", exact: true }).click();
     const actions = screen.getByRole("group", { name: "Actions", exact: true });
+    // --- The character sheet's own details: who they are, saves, spells, resources, features.
+    await expect(display.locator(".turn-summary")).toHaveText(`Level ${hero.sheet.level} ${hero.sheet.species} ${hero.sheet.classes}`);
+    const facts = display.locator(".turn-sheet");
+    await expect(facts).toContainText("DEX +7");
+    await expect(facts.locator(".is-trained")).toHaveText(["STR +4", "DEX +7"]);
+    await expect(facts).toContainText("Passive Perception15");
+    await expect(facts).toContainText("+5 · save DC 13");
+    const spells = actions.getByRole("group", { name: "Spells", exact: true });
+    await expect(spells.locator(".turn-spell")).toHaveCount(hero.sheet.spells.length);
+    const sheetNow = () =>
+      page.evaluate(async (id) => {
+        const { economySnapshot } = await import("/src/lib/quire/economy.ts");
+        const sheet = (await economySnapshot()).purses.find((p) => p.id === id)?.sheet;
+        return { one: sheet?.slots.find((x) => x.level === 1)?.used, ambush: sheet?.resources[0]?.current };
+      }, hero.id);
+    const one = hero.sheet.slots.find((x) => x.level === 1);
+    const level1 = (left) => actions.getByRole("img", { name: `Level 1: ${left} of ${one.max} left` });
+    await spells.getByRole("button", { name: "Cast Hunter's Mark", exact: true }).click();
+    await expect(level1(one.max - one.used - 1)).toBeVisible({ timeout: 20000 });
+    await expect.poll(async () => (await sheetNow()).one).toBe(one.used + 1);
+    await expect(screen.locator(".turn-log li").last()).toContainText("Hunter's Mark cast with a level 1 slot. Spell attack +5, save DC 13.");
+    await tracker.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(async () => (await sheetNow()).one).toBe(one.used);
+    await expect(level1(one.max - one.used)).toBeVisible({ timeout: 20000 });
+    const resources = actions.getByRole("group", { name: "Resources", exact: true });
+    await expect(resources).toContainText("Dread Ambusher 1 / 1");
+    await resources.getByRole("button", { name: "Use Dread Ambusher", exact: true }).click();
+    await expect(resources).toContainText("Dread Ambusher 0 / 1", { timeout: 20000 });
+    await expect.poll(async () => (await sheetNow()).ambush).toBe(0);
+    await tracker.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(async () => (await sheetNow()).ambush).toBe(1);
+    await expect(resources).toContainText("Dread Ambusher 1 / 1", { timeout: 20000 });
+    await actions.locator(".turn-features summary").click();
+    await expect(actions.locator(".turn-features")).toContainText("Umbral sight");
+    assert.deepEqual((await labels())[1], "Action: not used");
+
     // --- Spell slots: the character sheet's. Using one counts an action point; Undo gives it back.
     const slots = actions.getByRole("group", { name: "Spell slots", exact: true });
     const second = hero.sheet.slots.find((x) => x.level === 2);

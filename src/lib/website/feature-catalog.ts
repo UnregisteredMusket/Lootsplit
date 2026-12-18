@@ -787,7 +787,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
           "Sort initiative keeps ties and puts blanks last",
           "Damage and healing adjustments on condensed rows",
           "A damage pad, condition choices, Undo and automatic saving while the encounter runs",
-          "Add the party, with HP from character sheets",
+          "Import party members to encounter, with HP from character sheets",
           "Private roll log with app or physical dice",
         ],
         dm: true,

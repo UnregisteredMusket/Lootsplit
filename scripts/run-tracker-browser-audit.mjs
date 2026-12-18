@@ -1,6 +1,6 @@
 // The Battle tracker while an encounter is active (owner, 2026-12-18: "difficult to use on the
 // fly vs paper"), in a disposable device campaign seeded with the synthetic "Wayfarers" fixture:
-// - setup: Add the party brings the party in as allies with their sheet HP and AC, once; Enter
+// - setup: Import party members to encounter brings the party in as allies with their sheet HP and AC, once; Enter
 //   initiative fills every score in one list; a combatant can be duplicated;
 // - running: one compact row per combatant, the order on screen at once; tapping a row opens its
 //   pad; Damage, Heal, +1/+5/+10, Apply to others too, Conditions chips, Undo; Skip defeated
@@ -87,11 +87,23 @@ try {
     await page.getByRole("button", { name: "New encounter", exact: true }).click();
 
     // --- Setup.
-    const addParty = page.getByRole("button", { name: "Add the party", exact: true });
+    // Import party members to encounter: a list to choose from; nobody is imported twice.
+    const addParty = page.getByRole("button", { name: "Import party members to encounter", exact: true });
     await addParty.click();
+    const chooser = page.getByRole("group", { name: "Import party members to encounter", exact: true });
+    await expect(chooser.getByRole("checkbox")).toHaveCount(party.length);
+    await chooser.getByRole("checkbox", { name: new RegExp(party[1].name) }).uncheck();
+    await chooser.getByRole("button", { name: "Import", exact: true }).click();
     const cards = page.locator("details.encounter-combatant");
+    await expect(cards).toHaveCount(party.length - 1);
+    await addParty.click();
+    await expect(chooser.getByRole("checkbox", { name: new RegExp(hero.name) })).toBeDisabled();
+    await expect(chooser).toContainText("Already in this encounter");
+    await chooser.getByRole("button", { name: "Import", exact: true }).click();
     await expect(cards).toHaveCount(party.length);
-    await expect(addParty).toBeDisabled(); // nobody is added twice
+    await addParty.click();
+    await expect(chooser.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
+    await addParty.click();
     const heroCard = cards.filter({ has: page.locator(".combat-identity strong", { hasText: hero.name }) });
     await expect(heroCard.locator(".combat-hp")).toContainText(`${hero.sheet.hp} / ${hero.sheet.maxHp}`);
     await expect(heroCard).toHaveClass(/side-ally/);

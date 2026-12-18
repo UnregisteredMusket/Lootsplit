@@ -508,3 +508,29 @@
 .side-neutral .combat-side { color: var(--color-muted); }
 .encounter-workspace .run-row.side-neutral, .player-encounter-row.side-neutral, .turn-display.side-neutral, .turn-rail-row.side-neutral, .concept-shell .encounter-combatant.side-neutral { border-left: 4px solid var(--color-muted); }
 .turn-tile.side-neutral { border-top: 4px solid var(--color-muted); }
+
+/* Character sheet details on the current turn screen, and Import party members (2026-12-18). */
+.turn-summary { color: var(--color-muted); }
+.turn-sheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: 0.35rem; margin: 0; }
+.turn-sheet div { padding: 0.3rem 0.45rem; border: 1px solid var(--color-border); border-radius: 0.5rem; }
+.turn-sheet div:first-child { grid-column: 1 / -1; }
+.turn-sheet dt { font-size: 0.7rem; letter-spacing: 0.04em; color: var(--color-muted); }
+.turn-sheet dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 0.15rem 0.7rem; }
+.turn-sheet dd span { font-weight: 400; white-space: nowrap; }
+.turn-sheet dd span.is-trained { font-weight: 700; color: var(--color-lead); }
+.turn-attack-notes { display: block; font-weight: 400; }
+.turn-spells { display: grid; gap: 0.35rem; }
+.turn-spells h5 { margin: 0; }
+.turn-spells h5 small { color: var(--color-muted); font-weight: 400; }
+.turn-spell { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem; align-items: start; }
+.turn-spell summary { display: grid; min-height: 44px; align-content: center; cursor: pointer; }
+.turn-spell summary small { color: var(--color-muted); }
+.turn-spell p, .turn-features p { margin: 0.3rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; }
+.encounter-workspace .turn-spell button { min-height: 44px; padding-inline: 0.9rem; }
+.turn-features summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
+.turn-resource-count { font-variant-numeric: tabular-nums; color: var(--color-lead); margin-left: 0.3rem; }
+.encounter-party-import { flex: 1 1 100%; display: grid; gap: 0.3rem; padding: 0.6rem; border: 1px solid var(--color-border); border-radius: 0.7rem; }
+.encounter-party-import label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.6rem; align-items: center; min-height: 44px; }
+.encounter-party-import label span { display: grid; }
+.encounter-party-import small { color: var(--color-muted); }
+.encounter-workspace .encounter-party-import button { min-height: 44px; justify-content: center; }

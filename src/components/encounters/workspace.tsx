@@ -73,7 +73,7 @@ import { addCreature, addParty, duplicateCombatant, rollEnemyInitiative, setSide
 import { SideSwitch } from "./side-switch";
 import { RunTracker } from "./run-tracker";
 import type { TurnStats } from "./turn-screen";
-import { attacksFromSheet, attacksFromText, scoresFromText, slotsFromText } from "@/lib/encounters/turn";
+import { attacksFromSheet, attacksFromText, scoresFromText, sheetDetails, slotsFromText } from "@/lib/encounters/turn";
 import { readEncounterView, type EnemyDetail } from "@/lib/quire/encounter-view";
 import { duplicateEncounter } from "@/lib/encounters/duplicate";
 import {
@@ -629,6 +629,8 @@ function EncounterEditor({
   const { prefs, setPrefs } = usePrefs();
   const wide = useDesktop();
   const [moreActions, setMoreActions] = useState(false);
+  const [importing, setImporting] = useState(false),
+    [chosenParty, setChosenParty] = useState<string[]>([]);
   // Opening an encounter on a phone brings it to the top of the screen, once it has loaded.
   const editorTop = useRef<HTMLDivElement>(null),
     broughtUp = useRef(false);
@@ -822,19 +824,30 @@ function EncounterEditor({
   };
   // A party character's spell slots are their sheet's too: one used or given back, through the
   // same save, in the same queue.
-  const sheetSlot = (purseId: string, level: number, delta: 1 | -1) => {
+  const sheetSlot = (purseId: string, level: number, delta: 1 | -1, resource?: string) => {
     sheetWrites.current++;
     sheetQueue.current = sheetQueue.current.then(async () => {
       try {
         const { characterRequest } = await import("@/lib/characters/campaign-client");
-        type Slots = { slots: { level: number; max: number; used: number }[] };
-        const sheet = (await characterRequest<{ body: Slots }>("sheets/detail", { id: `party:${purseId}` })).body;
-        const next = {
-          ...sheet,
-          slots: sheet.slots.map((s) =>
-            s.level === level ? { ...s, used: Math.max(0, Math.min(s.max, s.used + delta)) } : s,
-          ),
+        type Slots = {
+          slots: { level: number; max: number; used: number }[];
+          resources: { name: string; max: number; current: number }[];
         };
+        const sheet = (await characterRequest<{ body: Slots }>("sheets/detail", { id: `party:${purseId}` })).body;
+        // A resource used takes one from what is left; a slot used adds one to those used.
+        const next = resource
+          ? {
+              ...sheet,
+              resources: sheet.resources.map((r) =>
+                r.name === resource ? { ...r, current: Math.max(0, Math.min(r.max, r.current - delta)) } : r,
+              ),
+            }
+          : {
+              ...sheet,
+              slots: sheet.slots.map((s) =>
+                s.level === level ? { ...s, used: Math.max(0, Math.min(s.max, s.used + delta)) } : s,
+              ),
+            };
         await characterRequest("sheets/save", { id: `party:${purseId}`, before: sheet, sheet: next });
         await reloadEconomy();
       } catch (e) {
@@ -1451,7 +1464,7 @@ function EncounterEditor({
                   </details>
     </>
   );
-  // Party characters in this campaign: "Add the party" and the sheet-backed HP of allies.
+  // Party characters in this campaign: "Import party members to encounter" and the sheet-backed HP of allies.
   const partySheets = currentContext
     ? purses.filter((p) => p.kind === "character" && currentParty.some((m) => m.id === p.id))
     : [];
@@ -1473,6 +1486,7 @@ function EncounterEditor({
           .filter((h) => h.purseId === c.id && h.kind === "item" && !h.service)
           .map((h) => ({ name: h.name, quantity: h.quantity })),
         slots: [...(sheet.slots ?? [])].filter((s) => s.max > 0).sort((a, b) => a.level - b.level),
+        sheet: sheetDetails(sheet),
       };
     const srd = c.sourceKey ? srdStats.get(c.sourceKey) : undefined;
     return {
@@ -1481,6 +1495,7 @@ function EncounterEditor({
       attacks: attacksFromText(c.notes),
       items: null,
       slots: c.slots ?? slotsFromText(c.notes),
+      sheet: null,
     };
   };
   const recipients = (
@@ -1961,24 +1976,69 @@ function EncounterEditor({
               </button>
               {partySheets.length > 0 && (
                 <button
-                  disabled={partySheets.every((p) => linked.has(p.id))}
-                  onClick={() =>
-                    change(
-                      addParty(
-                        draft,
-                        partySheets.map((p) => ({
-                          id: p.id,
-                          name: p.name,
-                          hp: p.sheet?.hp,
-                          maxHp: p.sheet?.maxHp,
-                          ac: p.sheet?.ac,
-                        })),
-                      ),
-                    )
-                  }
+                  type="button"
+                  aria-expanded={importing}
+                  onClick={() => {
+                    setImporting((was) => !was);
+                    setChosenParty(partySheets.filter((p) => !linked.has(p.id)).map((p) => p.id));
+                  }}
                 >
-                  Add the party
+                  Import party members to encounter
                 </button>
+              )}
+              {importing && (
+                <div className="encounter-party-import" role="group" aria-label="Import party members to encounter">
+                  {partySheets.map((p) => (
+                    <label key={p.id}>
+                      <input
+                        type="checkbox"
+                        checked={linked.has(p.id) || chosenParty.includes(p.id)}
+                        disabled={linked.has(p.id) || locked}
+                        onChange={(e) =>
+                          setChosenParty((was) => (e.target.checked ? [...was, p.id] : was.filter((id) => id !== p.id)))
+                        }
+                      />
+                      <span>
+                        {p.name}
+                        <small>
+                          {linked.has(p.id)
+                            ? "Already in this encounter"
+                            : p.sheet
+                              ? `${p.sheet.hp} / ${p.sheet.maxHp} HP · AC ${p.sheet.ac}`
+                              : "No character sheet yet"}
+                        </small>
+                      </span>
+                    </label>
+                  ))}
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={locked || !partySheets.some((p) => !linked.has(p.id) && chosenParty.includes(p.id))}
+                    onClick={() => {
+                      change(
+                        addParty(
+                          draft,
+                          partySheets
+                            .filter((p) => chosenParty.includes(p.id))
+                            .map((p) => ({
+                              id: p.id,
+                              name: p.name,
+                              hp: p.sheet?.hp,
+                              maxHp: p.sheet?.maxHp,
+                              ac: p.sheet?.ac,
+                              initiativeBonus: p.sheet
+                                ? Math.floor(((p.sheet.scores?.dex ?? 10) - 10) / 2) + (p.sheet.initiative ?? 0)
+                                : undefined,
+                              conditions: p.sheet?.conditions,
+                            })),
+                        ),
+                      );
+                      setImporting(false);
+                    }}
+                  >
+                    Import
+                  </button>
+                </div>
               )}
               {!manual && (
                 <button
