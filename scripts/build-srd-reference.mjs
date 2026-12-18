@@ -35,7 +35,7 @@ export const SRD_SECTION_FIELDS = {
   },
   creatures: {
     fields:
-      "key,name,desc,type,size,armor_class,hit_points,challenge_rating,experience_points,initiative_bonus,modifiers,traits,actions,environments,document",
+      "key,name,desc,type,size,armor_class,hit_points,challenge_rating,experience_points,initiative_bonus,ability_scores,modifiers,speed,traits,actions,environments,document",
     type__fields: "name",
     size__fields: "key,name",
     traits__fields: "name,desc",

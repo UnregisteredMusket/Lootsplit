@@ -18,10 +18,12 @@ import {
 } from "@/lib/encounters/tracker";
 import { FantasyIcon } from "@/components/fantasy-icon";
 import { HpBar } from "@/components/control-panel/readouts";
+import { TurnScreen, type TurnStats } from "./turn-screen";
 
 type Combatant = z.infer<typeof combatantSchema>;
 type Encounter = z.infer<typeof encounterSchema>;
 /** One step back: the tracker as it was, and any character-sheet HP that changed with it. */
+const RUN_VIEW_KEY = "lootsplit.encounter.run-view";
 type Step = { draft: Encounter; sheets: { purseId: string; delta: number }[] };
 
 export function RunTracker({
@@ -31,6 +33,9 @@ export function RunTracker({
   linked,
   onSheetHp,
   editor,
+  virtual,
+  stats,
+  wide,
 }: {
   draft: Encounter;
   change: (next: Encounter) => void;
@@ -41,12 +46,36 @@ export function RunTracker({
   onSheetHp: (purseId: string, delta: number) => void;
   /** The full field set for one combatant (the setup card's fields). */
   editor: (c: Combatant) => ReactNode;
+  /** Virtual Mode: the current turn screen rolls attacks itself. */
+  virtual: boolean;
+  /** Scores, speed, attacks and items for the current turn screen. */
+  stats: (c: Combatant) => TurnStats;
+  /** A computer opens on the turn order (its two columns); a phone on the current turn. */
+  wide: boolean;
 }) {
   const [selected, setSelected] = useState(draft.activeId),
     [amount, setAmount] = useState(""),
     [also, setAlso] = useState<string[]>([]),
     [editing, setEditing] = useState(false),
     [history, setHistory] = useState<Step[]>([]);
+  // Both views, with a switch (owner, 2026-12-18). The choice is remembered on this device.
+  const [view, setView] = useState<"turn" | "order">(() => {
+    try {
+      const saved = localStorage.getItem(RUN_VIEW_KEY);
+      if (saved === "turn" || saved === "order") return saved;
+    } catch {
+      // Storage is unavailable: use the default below.
+    }
+    return wide ? "order" : "turn";
+  });
+  const show = (next: "turn" | "order") => {
+    setView(next);
+    try {
+      localStorage.setItem(RUN_VIEW_KEY, next);
+    } catch {
+      // Not remembered; the switch still works for this visit.
+    }
+  };
   const root = useRef<HTMLDivElement>(null);
   // Starting the encounter brings the turn order to the top of the screen, once.
   useEffect(() => {
@@ -65,7 +94,9 @@ export function RunTracker({
     setHistory((steps) => [...steps.slice(-29), { draft, sheets }]);
     change(next);
   };
-  const turn = (next: Encounter) => {
+  const turn = (moved: Encounter) => {
+    // What the last creature used belongs to its turn only.
+    const next = moved === draft ? moved : { ...moved, turn: undefined };
     apply(next);
     setSelected(next.activeId);
     setAmount("");
@@ -92,6 +123,26 @@ export function RunTracker({
   const activeName = draft.combatants.find((c) => c.id === draft.activeId)?.name ?? "";
   return (
     <div className="run-tracker" ref={root}>
+      <div className="run-view" role="tablist" aria-label="Battle tracker view">
+        <button type="button" role="tab" aria-selected={view === "turn"} onClick={() => show("turn")}>
+          Current turn
+        </button>
+        <button type="button" role="tab" aria-selected={view === "order"} onClick={() => show("order")}>
+          Turn order
+        </button>
+      </div>
+      {view === "turn" && (
+        <TurnScreen
+          draft={draft}
+          apply={apply}
+          disabled={disabled}
+          linked={linked}
+          onSheetHp={onSheetHp}
+          virtual={virtual}
+          stats={stats}
+        />
+      )}
+      {view === "order" && (
       <div className="run-order" role="list" aria-label="Turn order">
         {draft.combatants.map((c) => {
           const defeated = c.hp === 0;
@@ -136,7 +187,7 @@ export function RunTracker({
                       type="button"
                       disabled={disabled}
                       aria-pressed={draft.activeId === c.id}
-                      onClick={() => apply({ ...draft, activeId: c.id })}
+                      onClick={() => apply({ ...draft, activeId: c.id, turn: undefined })}
                     >
                       {draft.activeId === c.id ? "Current turn" : "Set active"}
                     </button>
@@ -281,6 +332,7 @@ export function RunTracker({
           );
         })}
       </div>
+      )}
       <label className="run-skip">
         <input
           type="checkbox"
@@ -307,7 +359,7 @@ export function RunTracker({
           Undo
         </button>
         <button type="button" disabled={disabled || !draft.combatants.length} onClick={() => turn(advanceTurn(draft, skip))}>
-          Next turn <span aria-hidden="true">▶</span>
+          {view === "turn" ? "End turn" : "Next turn"} <span aria-hidden="true">▶</span>
         </button>
       </div>
     </div>

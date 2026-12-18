@@ -144,6 +144,36 @@ test("a player's copy: names only, own HP only, a rough state or numbers only wh
   assert.equal(viewOf(projectRecord(t, dmSeat))!.entries[1].hp, 9);
 });
 
+test("current turn: only the player whose character has the turn reads the count; initiative is one's own", () => {
+  const bramSeat: CloudSeat = { id: "b", token: "b", name: "Bram", role: "player", purseIds: ["bram"] };
+  const withInitiative = entries().map((e, at) => ({ ...e, initiative: 18 - at * 5 }));
+  const turn = { rules: "custom", spent: ["move", "a1"], attacks: 1 };
+  const t = applyCommand(campaign(), dmSeat, share("s1", { entries: withInitiative, turn }));
+  const stored = viewOf(t)!;
+  assert.deepEqual(stored.turn, turn);
+  // Aria has the turn: she reads the count and her own initiative, nobody else's.
+  const aria = projectEncounterView(stored, ariaSeat) as EncounterView;
+  assert.deepEqual(aria.turn, turn);
+  assert.deepEqual(aria.entries.map((e) => e.initiative), [18, undefined, undefined]);
+  // Bram does not have the turn: no count, and only his own initiative.
+  const bram = projectEncounterView(stored, bramSeat) as EncounterView;
+  assert.equal(bram.turn, undefined);
+  assert.deepEqual(bram.entries.map((e) => e.initiative), [undefined, 13, undefined]);
+  // An enemy's turn is nobody's to read.
+  const ogreTurn = viewOf(applyCommand(t, dmSeat, share("s2", { entries: withInitiative, turn, activeId: "ogre" })))!;
+  assert.equal((projectEncounterView(ogreTurn, ariaSeat) as EncounterView).turn, undefined);
+  assert.ok(!JSON.stringify(projectEncounterView(ogreTurn, ariaSeat)).includes("spent"));
+  // Twice is the same as once, through the whole player projection too.
+  assert.deepEqual(projectEncounterView(aria, ariaSeat), aria);
+  assert.deepEqual(projectEncounterView(bram, bramSeat), bram);
+  assert.deepEqual(viewOf(projectRecord(t, ariaSeat))!.turn, turn);
+  assert.equal(viewOf(projectRecord(t, bramSeat))!.turn, undefined);
+  assert.deepEqual(projectEncounterView(stored, dmSeat), stored);
+  // The count is checked like the rest: unknown keys and rules are refused.
+  assert.throws(() => applyCommand(campaign(), dmSeat, share("s3", { turn: { ...turn, notes: "secret" } })));
+  assert.throws(() => applyCommand(campaign(), dmSeat, share("s3", { turn: { ...turn, rules: "homebrew" } })));
+});
+
 test("initiative call: players enter their own, only while the DM asks", () => {
   let t = applyCommand(campaign(), dmSeat, share("s1"));
   const roll = (id: string, purseId: string, initiative: number): Command => ({ id, kind: "encounter-initiative", purseId, initiative }) as Command;

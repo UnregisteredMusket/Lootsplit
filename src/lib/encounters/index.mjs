@@ -135,3 +135,33 @@ export function creatureRows(results) {
   }
   return rows;
 }
+
+/** @type {Promise<Map<string, {scores: Record<string, number>, speed: string}>> | null} */
+let statsCache = null;
+/**
+ * Ability scores and walking speed of the bundled SRD 5.1 creatures, by key (the current turn
+ * screen reads them for combatants added from the enemy index). An empty map if the file cannot
+ * be read; the next call tries again.
+ * @param {{bundled?: () => Promise<{rows: any[]}>}} [options]
+ */
+export function creatureStats(options = {}) {
+  statsCache ??= (options.bundled ?? bundledCreatures)()
+    .then((file) => {
+      /** @type {Map<string, {scores: Record<string, number>, speed: string}>} */
+      const map = new Map();
+      for (const c of file.rows) {
+        const a = c.ability_scores;
+        if (!a || typeof c.key !== "string") continue;
+        map.set(c.key, {
+          scores: { str: a.strength, dex: a.dexterity, con: a.constitution, int: a.intelligence, wis: a.wisdom, cha: a.charisma },
+          speed: Number.isFinite(c.speed?.walk) ? `${c.speed.walk} ft.` : "",
+        });
+      }
+      return map;
+    })
+    .catch(() => {
+      statsCache = null;
+      return new Map();
+    });
+  return statsCache;
+}
