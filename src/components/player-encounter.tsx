@@ -155,7 +155,7 @@ export function PlayerEncounter() {
               aria-current={active ? "true" : undefined}
             >
               <span className="combat-side" role="img" aria-label={e.side === "ally" ? "Ally" : "Enemy"}>
-                {e.side === "ally" ? "◆" : "✕"}
+                {e.side === "ally" ? "◆" : "▲"}
               </span>
               <span className="combat-portrait">
                 <FantasyIcon entry={{ name: e.name, kind: "creatures" }} size={32} />

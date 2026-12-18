@@ -97,3 +97,13 @@ Owner, 2026-12-18: "The way the accessibility works currently makes it difficult
 - Player projections may run twice; keep `projectEncounterView` idempotent.
 - Audits: `run-tracker-browser-audit.mjs` (device), `player-encounter-browser-audit.mjs` (live room, DM and player).
 
+## Quick encounter, index search on the tracker, Remove in plain sight (2026-12-18)
+
+Owner, after trying the tracker on his phone: "The X to delete an enemy is not working", "a quick start mode that does not save it, but allows you to start an encounter on the fly", and "I don't see any integration with open5e or the index".
+
+- **Enemy mark:** `SIDE_MARK` (`tracker.ts`): ◆ ally, ▲ enemy. It was ✕, which read as a delete button at the start of a row.
+- **Remove combatant** is beside Set active on a setup card and beside Edit combatant in run mode (Undo restores it). It is no longer inside Stats, notes & source.
+- **Quick encounter:** creates an encounter with `quick: true` (optional field) and starts it in the same tap. It is stored like any encounter while it runs, so automatic saving, reloads and the player view work; End and discard deletes it through the usual delete request after a confirmation; Keep as a saved encounter clears the flag.
+- **Start encounter** saves unsaved changes first.
+- **Add enemies from the index** on the Battle tracker uses the same index request as Builder & generator (the bundled SRD creature list) and `addCreature`, which numbers repeats.
+

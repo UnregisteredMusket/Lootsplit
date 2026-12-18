@@ -69,7 +69,7 @@ import {
   sortInitiative,
 } from "@/lib/encounters/model.mjs";
 import { requestConfirm } from "@/lib/quire/confirm-store";
-import { addParty, duplicateCombatant, rollEnemyInitiative } from "@/lib/encounters/tracker";
+import { addCreature, addParty, duplicateCombatant, rollEnemyInitiative, SIDE_MARK } from "@/lib/encounters/tracker";
 import { RunTracker } from "./run-tracker";
 import { readEncounterView, type EnemyDetail } from "@/lib/quire/encounter-view";
 import { duplicateEncounter } from "@/lib/encounters/duplicate";
@@ -350,7 +350,7 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
       }))
     );
   }
-  async function create(encounter = blankEncounter()) {
+  async function create(encounter = blankEncounter(), start = false) {
     if (!(await canLeave())) return;
     setBusy(true);
     setError("");
@@ -362,6 +362,11 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
         encounter,
       });
       createKey.current = "";
+      if (start) {
+        // Quick encounter: running at once, with no save or start step.
+        const made = await encounterRequest<{ revision: number }>("encounters/detail", { id: r.id });
+        await encounterRequest("encounters/start", { id: r.id, revision: made.revision });
+      }
       dirty.current = false;
       setSelected(r.id);
       setRefresh((v) => v + 1);
@@ -426,6 +431,12 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
               onClick={() => void create()}
             >
               <FantasyIcon ui="Encounters" size={22} /> New encounter
+            </button>
+            <button
+              disabled={busy || !library.campaigns.some((c) => c.code === code && !c.closed)}
+              onClick={() => void create({ ...blankEncounter(), name: "Quick encounter", quick: true }, true)}
+            >
+              Quick encounter
             </button>
             <label className="encounter-import">
               Import encounter JSON
@@ -880,8 +891,8 @@ function EncounterEditor({
     onDirty(true);
     setNotice("");
   }
-  async function action(path: string, extra: Record<string, unknown> = {}) {
-    if (!detail || !draft) return;
+  async function action(path: string, extra: Record<string, unknown> = {}): Promise<boolean> {
+    if (!detail || !draft) return false;
     setBusy(true);
     setError("");
     setNotice("");
@@ -906,6 +917,7 @@ function EncounterEditor({
       let refreshed = true;
       try {
         const saved = await encounterRequest<Detail>("encounters/detail", { id });
+        detailNow.current = saved; // a follow-up action in the same tap sends this revision
         setDetail(saved);
         setDraft(saved.body);
       } catch {
@@ -955,8 +967,10 @@ function EncounterEditor({
               ? "Encounter concluded. Review recipients and loot before transferring."
               : "Encounter saved.",
       );
+      return true;
     } catch (e) {
       setError(message(e));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -1375,17 +1389,6 @@ function EncounterEditor({
                     >
                       Duplicate combatant
                     </button>
-                    <button
-                      onClick={() =>
-                        change({
-                          ...draft,
-                          combatants: draft.combatants.filter((r) => r.id !== c.id),
-                          activeId: draft.activeId === c.id ? "" : draft.activeId,
-                        })
-                      }
-                    >
-                      Remove combatant
-                    </button>
                   </details>
     </>
   );
@@ -1493,7 +1496,14 @@ function EncounterEditor({
             </button>
           )}
           {detail.status === "draft" && (
-            <button disabled={locked || dirty} onClick={() => void action("start")}>
+            <button
+              disabled={locked}
+              onClick={async () => {
+                // One tap: unsaved changes are saved first (owner, 2026-12-18).
+                if (dirty && !(await action("save", { encounter: draft }))) return;
+                await action("start");
+              }}
+            >
               Start encounter
             </button>
           )}
@@ -1821,7 +1831,7 @@ function EncounterEditor({
                 Enter physical initiative rolls, adjust HP and conditions, and choose any active
                 combatant. Scores stay in place while you enter them. Press Sort initiative when
                 ready; ties keep their roster order and blank scores go last. Next turn follows that
-                saved order; Previous turn steps back. Each combatant shows its side: ◆ ally, ✕
+                saved order; Previous turn steps back. Each combatant shows its side: ◆ ally, ▲
                 enemy. Effects and defeated turns are handled by the DM.
               </p>
             </div>
@@ -1890,7 +1900,7 @@ function EncounterEditor({
                   {draft.combatants.map((c) => (
                     <label key={c.id}>
                       <span>
-                        {c.side === "ally" ? "◆" : "✕"} {c.name}
+                        {SIDE_MARK[c.side]} {c.name}
                       </span>
                       <input
                         type="number"
@@ -1911,6 +1921,99 @@ function EncounterEditor({
             )}
             {!draft.combatants.length && (
               <p>No combatants yet. Add a custom combatant or open Builder & generator.</p>
+            )}
+            {!readOnly && !review && (
+              <details className="encounter-index-quick">
+                <summary>Add enemies from the index</summary>
+                <div className="encounter-index-quick-search">
+                  <label>
+                    Enemy name or type
+                    <input
+                      value={filters.enemy}
+                      placeholder="goblin, undead, dragon…"
+                      onChange={(e) => setFilters({ ...filters, enemy: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void search(false);
+                      }}
+                    />
+                  </label>
+                  <button disabled={querying} onClick={() => void search(false)}>
+                    Search enemy index
+                  </button>
+                </div>
+                {index.map((c) => (
+                  <div key={c.sourceKey} className="encounter-index-row">
+                    <div>
+                      <strong>
+                        <FantasyIcon entry={{ ...c, kind: "creatures" }} className="fantasy-inline" />
+                        {c.name}
+                      </strong>
+                      <p>
+                        CR {c.cr} · {c.type} · HP {c.maxHp} · AC {c.ac}
+                      </p>
+                    </div>
+                    {/* A second one of the same kind is numbered ("Goblin 2"), to match the minis. */}
+                    <button onClick={() => change(addCreature(draft, c, crypto.randomUUID()))}>Add {c.name}</button>
+                  </div>
+                ))}
+                {indexPage > 0 && !index.length && <p>No creatures match those filters.</p>}
+                <div className="character-toolbar">
+                  {indexPage > 1 && (
+                    <button disabled={querying} onClick={() => void search(false, indexPage - 1)}>
+                      Previous enemies
+                    </button>
+                  )}
+                  {indexMore && (
+                    <button disabled={querying} onClick={() => void search(false, indexPage + 1)}>
+                      More enemies
+                    </button>
+                  )}
+                </div>
+                <p className="text-sm text-muted">
+                  SRD 5.1 creatures with their HP, AC and actions (via Open5e). Filters, the
+                  generator and stat block import are under Builder & generator.
+                </p>
+              </details>
+            )}
+            {detail.status === "active" && draft.quick && !readOnly && (
+              <div className="encounter-quick-bar">
+                <span>Quick encounter: discarded when you end it, unless you keep it.</span>
+                <button disabled={busy} onClick={() => change({ ...draft, quick: undefined })}>
+                  Keep as a saved encounter
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={async () => {
+                    if (
+                      !(await requestConfirm({
+                        title: "End and discard this quick encounter?",
+                        body: "Its combatants and roll log are removed. Character sheets keep their HP.",
+                        tone: "danger",
+                        confirmLabel: "End and discard",
+                      }))
+                    )
+                      return;
+                    setBusy(true);
+                    setError("");
+                    try {
+                      for (let wait = 0; quietSaving.current && wait < 100; wait++)
+                        await new Promise((done) => setTimeout(done, 50));
+                      await encounterRequest("encounters/delete", {
+                        id,
+                        revision: detailNow.current?.revision ?? detail.revision,
+                      });
+                      onDirty(false);
+                      onDeleted?.();
+                    } catch (e) {
+                      setError(e instanceof Error ? e.message : "Could not delete the encounter.");
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  End and discard
+                </button>
+              </div>
             )}
             {detail.status === "active" && detail.code !== "personal" && (
               <div className="encounter-player-view">
@@ -2007,7 +2110,7 @@ function EncounterEditor({
                     aria-label={c.side === "ally" ? "Ally" : "Enemy"}
                     title={c.side === "ally" ? "Ally" : "Enemy"}
                   >
-                    {c.side === "ally" ? "◆" : "✕"}
+                    {SIDE_MARK[c.side]}
                   </span>
                   <span className="initiative-number">{c.initiative ?? "—"}</span>
                   <span className="combat-portrait">
@@ -2062,6 +2165,19 @@ function EncounterEditor({
                       onClick={() => change({ ...draft, activeId: c.id })}
                     >
                       {draft.activeId === c.id ? "Current turn" : "Set active"}
+                    </button>
+                    {/* In plain sight (it used to sit inside Stats, notes & source). */}
+                    <button
+                      className="encounter-remove-combatant"
+                      onClick={() =>
+                        change({
+                          ...draft,
+                          combatants: draft.combatants.filter((r) => r.id !== c.id),
+                          activeId: draft.activeId === c.id ? "" : draft.activeId,
+                        })
+                      }
+                    >
+                      Remove combatant
                     </button>
                   </div>
                   {combatantFields(c)}

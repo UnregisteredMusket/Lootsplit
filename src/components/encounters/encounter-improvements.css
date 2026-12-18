@@ -388,3 +388,16 @@
 @media (prefers-reduced-motion: reduce) {
   .player-encounter-name strong.is-hit { animation: none; }
 }
+
+/* Enemy index search on the Battle tracker, quick encounters, and Remove in plain sight (2026-12-18). */
+.encounter-index-quick > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.encounter-index-quick > summary::before { content: "▸"; margin-right: 0.5rem; color: var(--color-lead); }
+.encounter-index-quick[open] > summary::before { content: "▾"; }
+.encounter-index-quick-search { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem; margin-block: 0.5rem; }
+.encounter-index-quick-search label { flex: 1 1 10rem; }
+.encounter-index-quick-search button { min-height: 44px; }
+.encounter-quick-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.6rem; margin-block: 0.5rem; border: 1px solid var(--color-lead); border-radius: 0.7rem; }
+.encounter-quick-bar span { flex: 1 1 12rem; }
+.encounter-quick-bar button { min-height: 44px; }
+.encounter-workspace .run-panel-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; }
+.encounter-workspace .run-remove, .encounter-remove-combatant { border-color: var(--color-negative); color: var(--color-negative); }

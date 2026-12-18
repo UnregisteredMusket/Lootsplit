@@ -1005,4 +1005,5 @@ Details and rules in `docs/ENCOUNTERS.md` (last section). Nothing removed: the s
 - A party character's tracker HP is their character sheet's HP.
 - Players: Encounter selection (Gear) and classic sidebar link, `/encounter`: turn order, round, turn, "You're next", own HP, enemies by name with a shake when hit; rough state or HP numbers only when the DM chooses; initiative call with a notice wherever the player is.
 - DM controls: What players see (show or not, how enemies appear), Hide from players per combatant, Ask players for initiative / Stop asking.
+- 2026-12-18 follow-up: Quick encounter (one tap, discarded when ended unless kept), Start encounter saves first, Add enemies from the index on the Battle tracker with numbered repeats, Remove combatant in plain sight, enemy mark ▲ instead of ✕. Nothing removed: Builder & generator keeps its own search, filters, generator and stat block import.
 

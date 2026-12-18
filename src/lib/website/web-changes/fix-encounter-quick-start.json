@@ -1,0 +1,11 @@
+{
+  "title": "Quick encounters, and enemies from the index right on the tracker",
+  "audience": "dm",
+  "summary": "Start an encounter in one tap, add SRD enemies without leaving the Battle tracker, and remove a combatant without hunting for the button.",
+  "items": [
+    "Quick encounter starts a running encounter at once; it is discarded when you end it unless you keep it.",
+    "Start encounter saves unsaved changes itself.",
+    "Add enemies from the index on the Battle tracker; repeats are numbered (Goblin 2) to match numbered rings or bases.",
+    "Remove combatant sits in plain sight, and the enemy mark is a triangle instead of an X."
+  ]
+}
