@@ -91,6 +91,11 @@ try {
     await tab("Battle tracker");
     await page.getByRole("button", { name: "Add combatant", exact: true }).click();
     await page.locator(".encounter-combatant").last().getByLabel("Name", { exact: true }).fill("Bridge troll");
+    // On a phone the less-used actions sit behind More actions.
+    {
+      const more = page.getByRole("button", { name: "More actions", exact: true });
+      if ((await more.isVisible()) && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
+    }
     const duplicate = page.getByRole("button", { name: "Duplicate", exact: true });
     await expect(duplicate).toBeDisabled(); // unsaved changes: the copy is made from the saved encounter
     await page.getByRole("button", { name: "Save encounter", exact: true }).click();

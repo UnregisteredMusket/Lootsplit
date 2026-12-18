@@ -20,7 +20,13 @@ export async function checkManualInitiative(page, firstName, output) {
       has: page.locator(".combat-identity strong").filter({ hasText: new RegExp(`^${name}$`) }),
     });
   const score = (name) => row(name).getByLabel("Initiative", { exact: true });
+  // Setup cards are one-line rows until opened (2026-12-18): open a card before using its fields.
+  const open = async (name) => {
+    if (!(await row(name).evaluate((card) => card.open))) await row(name).locator("summary").first().click();
+  };
+  await open(firstName);
   await score(firstName).fill("");
+  await open(firstName);
   await score(firstName).focus();
   for (const digit of ["1", "0"]) {
     await score(firstName).press(digit);
@@ -31,7 +37,9 @@ export async function checkManualInitiative(page, firstName, output) {
   await page.screenshot({ path: `${output}/initiative-desktop.png`, fullPage: true });
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
+  await open(names[1]);
   await score(names[1]).fill("18");
+  await open(names[2]);
   await score(names[2]).fill("18");
   await expect(score(names[2])).toBeFocused();
   await expectInitiativeOrder(page, names);
@@ -41,15 +49,19 @@ export async function checkManualInitiative(page, firstName, output) {
   await sort.press("Enter");
   const sorted = [names[1], names[2], firstName, names[3]];
   await expectInitiativeOrder(page, sorted);
+  await open(firstName);
   await row(firstName).getByRole("button", { name: "Set active", exact: true }).click();
   await sort.click();
   await expect(row(firstName)).toHaveClass(/is-active/);
   await expect(page.getByLabel("Round", { exact: true })).toHaveValue("1");
+  await open(firstName);
   await score(firstName).fill("25");
   await expect(score(firstName)).toBeFocused();
   await expectInitiativeOrder(page, sorted);
+  await open(firstName);
   await score(firstName).fill("");
   await expectInitiativeOrder(page, sorted);
+  await open(firstName);
   await score(firstName).fill("25");
   await page.getByRole("button", { name: "Next turn", exact: true }).click();
   await expect(row(names[3])).toHaveClass(/is-active/);

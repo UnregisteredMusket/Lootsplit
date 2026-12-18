@@ -1,0 +1,12 @@
+{
+  "title": "Encounters are easier to handle on a phone",
+  "audience": "dm",
+  "summary": "The Encounters screen keeps everything it had, with less scrolling and bigger targets on a phone.",
+  "items": [
+    "An encounter you open comes into view by itself.",
+    "Combatants are one-line rows that open when tapped; a new combatant opens itself.",
+    "Rarely used buttons sit behind More actions, and Save in and Import behind Save in & import.",
+    "The four tabs are larger and easier to hit.",
+    "A computer shows everything as before."
+  ]
+}
