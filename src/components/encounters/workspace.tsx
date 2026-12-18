@@ -72,7 +72,7 @@ import { requestConfirm } from "@/lib/quire/confirm-store";
 import { addCreature, addParty, duplicateCombatant, rollEnemyInitiative, SIDE_MARK } from "@/lib/encounters/tracker";
 import { RunTracker } from "./run-tracker";
 import type { TurnStats } from "./turn-screen";
-import { attacksFromSheet, attacksFromText, scoresFromText } from "@/lib/encounters/turn";
+import { attacksFromSheet, attacksFromText, scoresFromText, slotsFromText } from "@/lib/encounters/turn";
 import { readEncounterView, type EnemyDetail } from "@/lib/quire/encounter-view";
 import { duplicateEncounter } from "@/lib/encounters/duplicate";
 import {
@@ -819,6 +819,31 @@ function EncounterEditor({
       }
     });
   };
+  // A party character's spell slots are their sheet's too: one used or given back, through the
+  // same save, in the same queue.
+  const sheetSlot = (purseId: string, level: number, delta: 1 | -1) => {
+    sheetWrites.current++;
+    sheetQueue.current = sheetQueue.current.then(async () => {
+      try {
+        const { characterRequest } = await import("@/lib/characters/campaign-client");
+        type Slots = { slots: { level: number; max: number; used: number }[] };
+        const sheet = (await characterRequest<{ body: Slots }>("sheets/detail", { id: `party:${purseId}` })).body;
+        const next = {
+          ...sheet,
+          slots: sheet.slots.map((s) =>
+            s.level === level ? { ...s, used: Math.max(0, Math.min(s.max, s.used + delta)) } : s,
+          ),
+        };
+        await characterRequest("sheets/save", { id: `party:${purseId}`, before: sheet, sheet: next });
+        await reloadEconomy();
+      } catch (e) {
+        setError(message(e));
+      } finally {
+        sheetWrites.current--;
+        setSaveTick((t) => t + 1);
+      }
+    });
+  };
   useEffect(() => {
     if (!detail || !draft || detail.status !== "active" || detail.readOnly || sheetWrites.current) return;
     let changed = false;
@@ -1448,6 +1473,7 @@ function EncounterEditor({
         items: holdings
           .filter((h) => h.purseId === c.id && h.kind === "item" && !h.service)
           .map((h) => ({ name: h.name, quantity: h.quantity })),
+        slots: [...(sheet.slots ?? [])].filter((s) => s.max > 0).sort((a, b) => a.level - b.level),
       };
     const srd = c.sourceKey ? srdStats.get(c.sourceKey) : undefined;
     return {
@@ -1455,6 +1481,7 @@ function EncounterEditor({
       speed: srd?.speed ?? "",
       attacks: attacksFromText(c.notes),
       items: null,
+      slots: c.slots ?? slotsFromText(c.notes),
     };
   };
   const recipients = (
@@ -2165,6 +2192,7 @@ function EncounterEditor({
                 disabled={locked}
                 linked={linked}
                 onSheetHp={sheetHp}
+                onSheetSlot={sheetSlot}
                 editor={combatantFields}
                 virtual={prefs.rollMode === "virtual"}
                 stats={turnStats}

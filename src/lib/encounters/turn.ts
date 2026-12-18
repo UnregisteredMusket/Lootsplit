@@ -186,3 +186,25 @@ export function resolveAttack(
     }
   return { d20, total, outcome, damage: parts.reduce((sum, p) => sum + p.amount, 0), parts };
 }
+
+/** Spell slots of one level, as a character sheet keeps them. */
+export type SpellSlot = { level: number; max: number; used: number };
+/**
+ * Spell slots written in a stat block: "1st level (4 slots)" (SRD 5.1 and 5.2 Spellcasting) or
+ * "(2 5th-level slots)". None used yet. One row per level, lowest first.
+ */
+export function slotsFromText(text: string): SpellSlot[] {
+  const byLevel = new Map<number, number>();
+  for (const m of text.matchAll(/\b([1-9])(?:st|nd|rd|th)[- ]level\s*\((\d{1,2})\s+slots?\)/gi))
+    if (!byLevel.has(Number(m[1]))) byLevel.set(Number(m[1]), Number(m[2]));
+  for (const m of text.matchAll(/\((\d{1,2})\s+([1-9])(?:st|nd|rd|th)[- ]level\s+slots?\)/gi))
+    if (!byLevel.has(Number(m[2]))) byLevel.set(Number(m[2]), Number(m[1]));
+  return [...byLevel]
+    .filter(([, max]) => max >= 1 && max <= 99)
+    .sort((a, b) => a[0] - b[0])
+    .map(([level, max]) => ({ level, max, used: 0 }));
+}
+/** One slot of a level used (+1) or given back (-1), kept between none and the maximum. */
+export function changeSlot(slots: readonly SpellSlot[], level: number, delta: 1 | -1): SpellSlot[] {
+  return slots.map((s) => (s.level === level ? { ...s, used: Math.max(0, Math.min(s.max, s.used + delta)) } : s));
+}

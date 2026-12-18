@@ -9,6 +9,8 @@
 //   -0 / -5 / -10; an extra attack feature removes the following penalty);
 // - an attack, then an enemy: Pen & Paper mode asks for the damage, Virtual Mode rolls to hit
 //   and for damage and applies it; Undo takes a step back; a party character's HP is the sheet's;
+// - spell slots: a party character's are the sheet's (used and given back there, Undo included);
+//   a creature's are read from its notes and kept on the tracker;
 // - nothing refuses: a fourth attack is noted, not blocked;
 // - no control under 44px and no sideways scroll at 1366, 390 and 320 px.
 // Never targets a real campaign.
@@ -33,7 +35,7 @@ const table = buildWayfarers();
 const party = table.purses.filter((p) => p.kind === "character" && p.sheet);
 const hero = party[0];
 assert.ok(hero.sheet.attacks.length >= 1, "the fixture's first character has an attack");
-const CLAWS = "Claws: Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) slashing damage.";
+const CLAWS = "Claws: Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) slashing damage.\n\nSpellcasting: 1st level (2 slots): shield";
 
 try {
   for (const view of [
@@ -158,6 +160,25 @@ try {
     // --- An attack, then an enemy.
     await display.getByRole("button", { name: "Actions", exact: true }).click();
     const actions = display.getByRole("group", { name: "Actions", exact: true });
+    // --- Spell slots: the character sheet's. Using one counts an action point; Undo gives it back.
+    const slots = actions.getByRole("group", { name: "Spell slots", exact: true });
+    const second = hero.sheet.slots.find((x) => x.level === 2);
+    const sheetUsed = () =>
+      page.evaluate(async (id) => {
+        const { economySnapshot } = await import("/src/lib/quire/economy.ts");
+        return (await economySnapshot()).purses.find((p) => p.id === id)?.sheet?.slots.find((x) => x.level === 2)?.used;
+      }, hero.id);
+    await expect(slots).toContainText("character sheet");
+    await expect(slots.getByRole("img", { name: `Level 2: ${second.max - second.used} of ${second.max} left` })).toBeVisible();
+    await slots.getByRole("button", { name: "Use a level 2 slot", exact: true }).click();
+    await expect(slots.getByRole("img", { name: `Level 2: ${second.max - second.used - 1} of ${second.max} left` })).toBeVisible({ timeout: 20000 });
+    await expect.poll(sheetUsed).toBe(second.used + 1);
+    assert.deepEqual((await labels())[1], "Action: used");
+    await expect(display.locator(".turn-log li").last()).toContainText("Level 2 spell slot used.");
+    await tracker.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect.poll(sheetUsed).toBe(second.used);
+    await expect(slots.getByRole("img", { name: `Level 2: ${second.max - second.used} of ${second.max} left` })).toBeVisible({ timeout: 20000 });
+    assert.deepEqual((await labels())[1], "Action: not used");
     const first = hero.sheet.attacks[0];
     const attack = actions.getByRole("button", { name: new RegExp(`^${first.name}`) });
     await expect(attack).toContainText(`+${first.bonus} to hit`);
@@ -217,6 +238,14 @@ try {
     await display.getByRole("button", { name: "Actions", exact: true }).click();
     const claws = display.getByRole("group", { name: "Actions", exact: true }).getByRole("button", { name: /^Claws/ });
     await expect(claws).toContainText("+4 to hit · 2d4+2 slashing");
+    // A creature's slots come from its notes and are kept on the tracker.
+    const ghoulSlots = display.getByRole("group", { name: "Spell slots", exact: true });
+    await expect(ghoulSlots.getByRole("img", { name: "Level 1: 2 of 2 left" })).toBeVisible();
+    await ghoulSlots.getByRole("button", { name: "Use a level 1 slot", exact: true }).click();
+    await expect(ghoulSlots.getByRole("img", { name: "Level 1: 1 of 2 left" })).toBeVisible();
+    await ghoulSlots.getByRole("button", { name: "Give back a level 1 slot", exact: true }).click();
+    await expect(ghoulSlots.getByRole("img", { name: "Level 1: 2 of 2 left" })).toBeVisible();
+    await expect(ghoulSlots.getByRole("button", { name: "Give back a level 1 slot", exact: true })).toBeDisabled();
     await claws.click();
     const heroTile = tiles.filter({ hasText: hero.name });
     await heroTile.click();

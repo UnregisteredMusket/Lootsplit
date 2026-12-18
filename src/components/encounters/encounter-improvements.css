@@ -473,3 +473,11 @@
 @media (min-width: 1024px) {
   .turn-screen { grid-template-columns: minmax(0, 1fr) minmax(22rem, 1.1fr); align-items: start; }
 }
+
+/* Spell slots on the current turn screen (2026-12-18). */
+.turn-slots { display: grid; gap: 0.35rem; }
+.turn-slots h5 { margin: 0; }
+.turn-slots h5 small { color: var(--color-muted); font-weight: 400; }
+.turn-slot { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.4rem; align-items: center; }
+.encounter-workspace .turn-slot button { min-height: 44px; padding-inline: 0.7rem; }
+.turn-slot-pips { color: var(--color-lead); letter-spacing: 0.1em; margin-left: 0.35rem; }
