@@ -12,6 +12,7 @@ import { referencePolicySchema } from "./reference-access.ts";
 import { resourceLibrarySchema } from "./resource-packs.ts";
 import { worldSchema } from "./world-schema.ts";
 import { questsSchema } from "./quests-schema.ts";
+import { encounterViewSchema } from "./encounter-view.ts";
 import { validateWorld } from "./world.ts";
 import { estateSchema } from "./estate-schema.ts";
 import { validateEstate } from "./estate.ts";
@@ -77,6 +78,8 @@ const journalFields = z.object({
   lootClaims: lootClaimsSchema.optional(),
   /** Quest log (docs/QUESTS.md); changes only through quest commands. */
   quests: questsSchema.optional(),
+  /** The running encounter as shared with players (encounter-view.ts); its commands only. */
+  encounterView: encounterViewSchema.optional(),
   downtimeActivities: downtimeActivitiesSchema.optional(),
   blacksmith: blacksmithSchema.optional(),
   services: servicesSchema.optional(),
@@ -367,6 +370,7 @@ export function preserveJournalMetadata(value: unknown, current: Journal): Journ
   delete next.lootClaims;
   delete next.services;
   delete next.quests;
+  delete next.encounterView;
   delete next.blackMarketMarkup;
   delete next.marketEvents;
   delete next.marketAdjustments;
@@ -535,6 +539,8 @@ export function preserveJournalMetadata(value: unknown, current: Journal): Journ
     ...(current.lootClaims ? { lootClaims: current.lootClaims } : {}),
     // Quests change only through quest commands; a journal patch never rewrites them.
     ...(current.quests ? { quests: current.quests } : {}),
+    // The shared encounter changes only through its commands (encounter-view.ts).
+    ...(current.encounterView ? { encounterView: current.encounterView } : {}),
     // Black-market markup display changes only through its command; older clients (protocol 24
     // and earlier) drop the unknown key, so their whole-journal writes keep the stored value.
     ...(current.blackMarketMarkup ? { blackMarketMarkup: current.blackMarketMarkup } : {}),
