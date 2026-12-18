@@ -786,6 +786,8 @@ export const FEATURE_AREAS: FeatureArea[] = [
         details: [
           "Sort initiative keeps ties and puts blanks last",
           "Damage and healing adjustments on condensed rows",
+          "A damage pad, condition choices, Undo and automatic saving while the encounter runs",
+          "Add the party, with HP from character sheets",
           "Private roll log with app or physical dice",
         ],
         dm: true,
@@ -846,7 +848,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       },
       {
         title: "Player encounter view",
-        text: "Players see the round and the revealed active combatant.",
+        text: "Players get an Encounter screen with the turn order, the round, the turn and their own HP, with or without a battle map.",
       },
     ],
   },

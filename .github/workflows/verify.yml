@@ -242,6 +242,9 @@ jobs:
       - name: dev-encounter
         if: matrix.group == 'accounts'
         run: node scripts/recovery-step.mjs dev-encounter 240 node scripts/encounter-browser-audit.mjs
+      - name: dev-player-encounter
+        if: matrix.group == 'accounts'
+        run: node scripts/recovery-step.mjs dev-player-encounter 240 node scripts/player-encounter-browser-audit.mjs
       - name: dev-local-encounter
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-local-encounter 240 node scripts/local-encounter-browser-audit.mjs

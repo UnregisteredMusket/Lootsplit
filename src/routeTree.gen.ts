@@ -16,6 +16,7 @@ import { Route as CatalogRouteImport } from './routes/catalog'
 import { Route as CharactersRouteImport } from './routes/characters'
 import { Route as DonateRouteImport } from './routes/donate'
 import { Route as DownloadsRouteImport } from './routes/downloads'
+import { Route as EncounterRouteImport } from './routes/encounter'
 import { Route as EncountersRouteImport } from './routes/encounters'
 import { Route as FavoritesRouteImport } from './routes/favorites'
 import { Route as HelpRouteImport } from './routes/help'
@@ -73,6 +74,11 @@ const DonateRoute = DonateRouteImport.update({
 const DownloadsRoute = DownloadsRouteImport.update({
   id: '/downloads',
   path: '/downloads',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EncounterRoute = EncounterRouteImport.update({
+  id: '/encounter',
+  path: '/encounter',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EncountersRoute = EncountersRouteImport.update({
@@ -199,6 +205,7 @@ export interface FileRoutesByFullPath {
   '/characters': typeof CharactersRoute
   '/donate': typeof DonateRoute
   '/downloads': typeof DownloadsRoute
+  '/encounter': typeof EncounterRoute
   '/encounters': typeof EncountersRoute
   '/favorites': typeof FavoritesRoute
   '/help': typeof HelpRoute
@@ -231,6 +238,7 @@ export interface FileRoutesByTo {
   '/characters': typeof CharactersRoute
   '/donate': typeof DonateRoute
   '/downloads': typeof DownloadsRoute
+  '/encounter': typeof EncounterRoute
   '/encounters': typeof EncountersRoute
   '/favorites': typeof FavoritesRoute
   '/help': typeof HelpRoute
@@ -264,6 +272,7 @@ export interface FileRoutesById {
   '/characters': typeof CharactersRoute
   '/donate': typeof DonateRoute
   '/downloads': typeof DownloadsRoute
+  '/encounter': typeof EncounterRoute
   '/encounters': typeof EncountersRoute
   '/favorites': typeof FavoritesRoute
   '/help': typeof HelpRoute
@@ -298,6 +307,7 @@ export interface FileRouteTypes {
     | '/characters'
     | '/donate'
     | '/downloads'
+    | '/encounter'
     | '/encounters'
     | '/favorites'
     | '/help'
@@ -330,6 +340,7 @@ export interface FileRouteTypes {
     | '/characters'
     | '/donate'
     | '/downloads'
+    | '/encounter'
     | '/encounters'
     | '/favorites'
     | '/help'
@@ -362,6 +373,7 @@ export interface FileRouteTypes {
     | '/characters'
     | '/donate'
     | '/downloads'
+    | '/encounter'
     | '/encounters'
     | '/favorites'
     | '/help'
@@ -395,6 +407,7 @@ export interface RootRouteChildren {
   CharactersRoute: typeof CharactersRoute
   DonateRoute: typeof DonateRoute
   DownloadsRoute: typeof DownloadsRoute
+  EncounterRoute: typeof EncounterRoute
   EncountersRoute: typeof EncountersRoute
   FavoritesRoute: typeof FavoritesRoute
   HelpRoute: typeof HelpRoute
@@ -469,6 +482,13 @@ declare module '@tanstack/react-router' {
       path: '/downloads'
       fullPath: '/downloads'
       preLoaderRoute: typeof DownloadsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/encounter': {
+      id: '/encounter'
+      path: '/encounter'
+      fullPath: '/encounter'
+      preLoaderRoute: typeof EncounterRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/encounters': {
@@ -643,6 +663,7 @@ const rootRouteChildren: RootRouteChildren = {
   CharactersRoute: CharactersRoute,
   DonateRoute: DonateRoute,
   DownloadsRoute: DownloadsRoute,
+  EncounterRoute: EncounterRoute,
   EncountersRoute: EncountersRoute,
   FavoritesRoute: FavoritesRoute,
   HelpRoute: HelpRoute,

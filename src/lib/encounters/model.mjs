@@ -26,6 +26,11 @@ export const combatantSchema = z
      * their map tokens start at the right footprint. Absent means Medium.
      */
     size: z.enum(["tiny", "small", "medium", "large", "huge", "gargantuan"]).optional(),
+    /**
+     * Optional (player encounter view, 2026-12-18): leave this combatant out of what players are
+     * shown. Absent: shown once the encounter runs and the DM shares it.
+     */
+    hidden: z.boolean().optional(),
   })
   .refine((c) => c.hp <= c.maxHp, "HP cannot exceed maximum HP.");
 export const lootSchema = z.object({
@@ -120,6 +125,13 @@ export const encounterSchema = z
      * false: every combatant keeps its turn, as before. An older client drops it on save.
      */
     skipDefeated: z.boolean().optional(),
+    /**
+     * Optional (player encounter view, 2026-12-18): whether the running encounter is shown to
+     * players (absent: yes) and how enemies appear (absent: by name only).
+     */
+    playerView: z
+      .object({ share: z.boolean(), enemies: z.enum(["name", "state", "hp"]) })
+      .optional(),
   })
   .superRefine((e, ctx) => {
     if (e.loot.some((item) => item.pool && item.purseId))

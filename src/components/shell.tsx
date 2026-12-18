@@ -3,6 +3,7 @@ import { FeatureCards } from "./feature-navigation";
 import { WorkspaceWindows } from "./workspace-windows";
 import { CommandPaletteButton } from "./command-palette";
 import { DieButton } from "./compass/die-button";
+import { InitiativeCallNotice } from "./player-encounter";
 import { compassLayout } from "@/lib/quire/compass-prefs";
 import { useDesktopLayout } from "@/lib/quire/use-desktop";
 import { usePrefs } from "@/lib/quire/prefs";
@@ -468,6 +469,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
         dm={dm}
         campaign={campaignName}
       />
+      {!dm && <InitiativeCallNotice />}
       {compass === null ? null : compass ? (
         // Compass mode: the die button replaces the tab bar (Classic UI mode brings it back).
         // Maps fills the page with its own controls and close button, as it does without the tab bar.

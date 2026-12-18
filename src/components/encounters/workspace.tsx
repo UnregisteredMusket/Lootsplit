@@ -71,6 +71,7 @@ import {
 import { requestConfirm } from "@/lib/quire/confirm-store";
 import { addParty, duplicateCombatant, rollEnemyInitiative } from "@/lib/encounters/tracker";
 import { RunTracker } from "./run-tracker";
+import { readEncounterView, type EnemyDetail } from "@/lib/quire/encounter-view";
 import { duplicateEncounter } from "@/lib/encounters/duplicate";
 import {
   assignLoot,
@@ -795,6 +796,82 @@ function EncounterEditor({
     });
     if (changed) change({ ...draft, combatants });
   }, [purses, detail?.status, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  // What players see (encounter-view.ts; owner, 2026-12-18): while the encounter runs in a live
+  // shared campaign, the tracker shares the order, the round and the turn. Hidden combatants are
+  // left out here, so they never leave this device; the server decides which HP each seat reads.
+  const sharedView = readEncounterView((journal as { encounterView?: unknown }).encounterView);
+  const canShare =
+    !!detail &&
+    !detail.readOnly &&
+    cloud.joined &&
+    cloud.live &&
+    cloud.role === "dm" &&
+    cloud.code === detail.code &&
+    getCampaigns().activeId === loadedCampaignId.current;
+  const wantedView =
+    canShare && draft && detail?.status === "active" && draft.playerView?.share !== false
+      ? {
+          id,
+          round: draft.round,
+          activeId: draft.combatants.some((c) => c.id === draft.activeId && !c.hidden) ? draft.activeId : "",
+          enemies: (draft.playerView?.enemies ?? "name") as EnemyDetail,
+          entries: draft.combatants
+            .filter((c) => !c.hidden)
+            .map((c) => ({
+              id: c.id,
+              name: c.name,
+              side: c.side,
+              ...(purses.some((p) => p.id === c.id && p.kind === "character") ? { purseId: c.id } : {}),
+              hp: c.hp,
+              maxHp: c.maxHp,
+            })),
+        }
+      : null;
+  const wantedKey = wantedView ? JSON.stringify(wantedView) : "";
+  const sharedKey = useRef<string | null>(null);
+  useEffect(() => {
+    if (!detail || !canShare) return;
+    // Nothing to share and nothing of this encounter's shared: leave another encounter's alone.
+    if (!wantedView && sharedView?.id !== id) return;
+    if (sharedKey.current === wantedKey) return;
+    const view = wantedView;
+    const timer = setTimeout(
+      () => {
+        sharedKey.current = wantedKey;
+        commandOutcome({ id: crypto.randomUUID(), kind: "encounter-view", view }).catch((e) => {
+          sharedKey.current = null;
+          setError(message(e));
+        });
+      },
+      view ? 1200 : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [wantedKey, canShare, sharedView?.id, detail?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  const askInitiative = async (open: boolean) => {
+    try {
+      if (open && wantedView) {
+        sharedKey.current = wantedKey;
+        await commandOutcome({ id: crypto.randomUUID(), kind: "encounter-view", view: wantedView });
+      }
+      await commandOutcome({ id: crypto.randomUUID(), kind: "encounter-initiative-call", open });
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+  // Initiative totals the players entered fill their characters' scores.
+  const calling = sharedView?.id === id ? sharedView.call : undefined;
+  const rollsKey = JSON.stringify(calling?.rolls ?? {});
+  useEffect(() => {
+    if (!detail || !draft || detail.status !== "active" || !calling) return;
+    let changed = false;
+    const combatants = draft.combatants.map((c) => {
+      const total = calling.rolls[c.id];
+      if (total === undefined || c.initiative === total) return c;
+      changed = true;
+      return { ...c, initiative: total };
+    });
+    if (changed) change({ ...draft, combatants });
+  }, [rollsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useDraftGuard(dirty, "encounter");
   function change(next: Encounter) {
     editing.current = true;
@@ -1284,6 +1361,14 @@ function EncounterEditor({
                       />
                     </label>
                     <p className="text-sm text-muted">{c.source}</p>
+                    <label className="encounter-hide-combatant">
+                      <input
+                        type="checkbox"
+                        checked={c.hidden === true}
+                        onChange={(e) => updateCombatant(c.id, { hidden: e.target.checked || undefined })}
+                      />
+                      Hide from players
+                    </label>
                     <button
                       disabled={draft.combatants.length >= 100}
                       onClick={() => change(duplicateCombatant(draft, c.id, crypto.randomUUID()))}
@@ -1826,6 +1911,77 @@ function EncounterEditor({
             )}
             {!draft.combatants.length && (
               <p>No combatants yet. Add a custom combatant or open Builder & generator.</p>
+            )}
+            {detail.status === "active" && detail.code !== "personal" && (
+              <div className="encounter-player-view">
+                <details>
+                  <summary>What players see</summary>
+                  <label className="encounter-hide-combatant">
+                    <input
+                      type="checkbox"
+                      checked={draft.playerView?.share !== false}
+                      onChange={(e) =>
+                        change({
+                          ...draft,
+                          playerView: { enemies: draft.playerView?.enemies ?? "name", share: e.target.checked },
+                        })
+                      }
+                    />
+                    Show this encounter to players
+                  </label>
+                  <label>
+                    Enemies appear as
+                    <select
+                      value={draft.playerView?.enemies ?? "name"}
+                      onChange={(e) =>
+                        change({
+                          ...draft,
+                          playerView: {
+                            share: draft.playerView?.share !== false,
+                            enemies: e.target.value as EnemyDetail,
+                          },
+                        })
+                      }
+                    >
+                      <option value="name">Name only</option>
+                      <option value="state">Rough state (Healthy, Bloodied, Defeated)</option>
+                      <option value="hp">HP numbers</option>
+                    </select>
+                  </label>
+                  <p className="text-sm text-muted">
+                    Players see the turn order, the round and their own HP on their Encounter
+                    screen. An enemy's name shakes when it takes damage. Tick Hide from players
+                    under Edit combatant to leave a combatant out.
+                    {canShare ? "" : " Players see it in a live shared campaign."}
+                  </p>
+                </details>
+                {canShare && draft.playerView?.share !== false && (
+                  <div className="encounter-initiative-call">
+                    {calling ? (
+                      <>
+                        <span>
+                          Asking players for initiative.
+                          {(() => {
+                            const waiting = draft.combatants
+                              .filter((c) => purses.some((p) => p.id === c.id && p.kind === "character"))
+                              .filter((c) => calling.rolls[c.id] === undefined)
+                              .map((c) => c.name);
+                            return waiting.length ? ` Waiting for ${waiting.join(", ")}.` : " Everyone has answered.";
+                          })()}
+                        </span>
+                        <button onClick={() => void askInitiative(false)}>Stop asking</button>
+                      </>
+                    ) : (
+                      <button
+                        disabled={!draft.combatants.some((c) => purses.some((p) => p.id === c.id && p.kind === "character"))}
+                        onClick={() => void askInitiative(true)}
+                      >
+                        Ask players for initiative
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
             {detail.status === "active" && (
               <RunTracker

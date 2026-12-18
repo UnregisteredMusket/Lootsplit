@@ -1715,6 +1715,10 @@ export function tabletopResponse<T extends { table: CloudTable; draft: string }>
       if (c.kind === "quest-delete-drafts") return true;
       // Deleting journal entries (2026-12-08): no released app parses the kind.
       if (c.kind === "journal-delete") return true;
+      // The shared encounter and its initiative call (2026-12-18, encounter-view.ts). The tracker
+      // and the player's Encounter screen send these only in a live room, so they are never
+      // staged; this is a guard only: no released app parses the kinds.
+      if (typeof c.kind === "string" && c.kind.startsWith("encounter-")) return true;
       if (protocol && protocol >= NPC_NOTES_PROTOCOL) return false;
       // Protocol 37: an NPC's DM notes.
       if ((c.kind === "npc-save" || c.kind === "npc-create") && [c.npc, c.before].some((n) => hasNotes(n)))
