@@ -415,3 +415,61 @@
   .concept-shell .encounter-workspace .encounter-tabs button { min-height: 44px; white-space: normal; justify-content: center; text-align: center; }
 }
 .encounter-workspace .encounter-combatant > summary { min-height: 56px; cursor: pointer; }
+
+/* Current turn screen (turn-screen.tsx; owner's design document, 2026-12-18): the opponents as
+   tiles on top, the current turn display below. Theme colours and fonts only. */
+.run-view { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; margin-bottom: 0.6rem; }
+.run-view button { min-height: 44px; justify-content: center; border-radius: 0.6rem; }
+.run-view button[aria-selected="true"] { background: var(--color-lead); color: var(--color-bg); border-color: var(--color-lead); font-weight: 600; }
+.turn-screen { display: grid; gap: 0.75rem; }
+.turn-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.5rem; }
+.turn-screen .turn-tile, .encounter-workspace .turn-screen .turn-tile { display: grid; gap: 0.25rem; align-content: start; justify-items: stretch; text-align: left; min-height: 64px; padding: 0.5rem 0.6rem; border: 1px solid var(--color-border); border-radius: 0.7rem; background: var(--color-elevated); color: inherit; }
+.turn-screen .turn-tile > * { min-width: 0; width: 100%; }
+.turn-tile strong { overflow-wrap: anywhere; }
+.turn-tile small { color: var(--color-muted); font-size: 0.8rem; }
+.turn-tile.side-enemy { border-top: 4px solid var(--color-negative); }
+.turn-tile.side-ally { border-top: 4px solid var(--color-positive); }
+.turn-tile.is-defeated { opacity: 0.6; }
+.turn-tile[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--color-lead); }
+.turn-tile.is-aimable { border-style: dashed; border-color: var(--color-lead); }
+.turn-hint { margin: 0 0 0.4rem; font-weight: 600; }
+.turn-empty { margin: 0; color: var(--color-muted); }
+.turn-display { display: grid; gap: 0.7rem; padding: 0.75rem; border: 1px solid var(--color-lead); border-radius: 0.9rem; background: var(--color-elevated); }
+.turn-display.side-enemy { border-left: 4px solid var(--color-negative); }
+.turn-display.side-ally { border-left: 4px solid var(--color-positive); }
+.turn-head { display: flex; flex-wrap: wrap; gap: 0.7rem; align-items: center; }
+.turn-name { flex: 1 1 8rem; min-width: 0; }
+.turn-name { display: grid; gap: 0.25rem; }
+.turn-name h4 { margin: 0; font-size: 1.15rem; overflow-wrap: anywhere; }
+.turn-name small { color: var(--color-muted); }
+.turn-facts, .turn-abilities { display: grid; margin: 0; gap: 0.35rem; }
+.turn-facts { grid-auto-flow: column; }
+.turn-abilities { grid-template-columns: repeat(auto-fit, minmax(3.4rem, 1fr)); }
+.turn-facts div, .turn-abilities div { display: grid; justify-items: center; padding: 0.3rem 0.2rem; border: 1px solid var(--color-border); border-radius: 0.5rem; }
+.turn-facts dt, .turn-abilities dt { font-size: 0.7rem; letter-spacing: 0.04em; color: var(--color-muted); }
+.turn-facts dd, .turn-abilities dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.turn-abilities dd { font-size: 0.8rem; }
+.turn-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.encounter-workspace .turn-buttons button, .encounter-workspace .turn-use { min-height: 48px; justify-content: center; padding-inline: 0.3rem; font-size: 0.95rem; white-space: nowrap; }
+.turn-buttons button[aria-expanded="true"] { background: var(--color-lead); color: var(--color-bg); border-color: var(--color-lead); }
+.turn-panel { display: grid; gap: 0.5rem; padding: 0.6rem; border: 1px solid var(--color-border); border-radius: 0.7rem; }
+.turn-panel h5 { margin: 0; }
+.turn-panel h5 small { color: var(--color-muted); font-weight: 400; }
+.turn-attacks { display: grid; gap: 0.4rem; }
+.encounter-workspace .turn-attacks button { display: grid; justify-items: start; text-align: left; min-height: 48px; padding: 0.4rem 0.7rem; }
+.turn-attacks button small { color: inherit; opacity: 0.8; }
+.turn-attacks button[aria-pressed="true"] { background: var(--color-lead); color: var(--color-bg); border-color: var(--color-lead); }
+.turn-extra, .turn-rules { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; min-height: 44px; }
+.turn-extra select, .turn-rules select { width: auto; min-height: 44px; }
+.turn-items { margin: 0; padding-left: 1.1rem; max-height: 12rem; overflow-y: auto; }
+.turn-points { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.4rem; }
+.encounter-workspace .turn-points button, .turn-point { display: grid; justify-items: center; gap: 0.1rem; min-height: 52px; padding: 0.3rem 0.2rem; border: 1px solid var(--color-border); border-radius: 0.6rem; background: transparent; color: inherit; }
+.turn-pip { font-size: 1.4rem; line-height: 1; color: var(--color-lead); }
+.turn-points small { font-size: 0.7rem; color: var(--color-muted); text-align: center; }
+.turn-count { margin: 0; color: var(--color-muted); font-size: 0.85rem; }
+.turn-log { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.2rem; font-size: 0.9rem; }
+.turn-log li:last-child { font-weight: 600; }
+.turn-screen.is-readonly { margin: 0.75rem 0; }
+@media (min-width: 1024px) {
+  .turn-screen { grid-template-columns: minmax(0, 1fr) minmax(22rem, 1.1fr); align-items: start; }
+}

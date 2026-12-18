@@ -71,6 +71,8 @@ import {
 import { requestConfirm } from "@/lib/quire/confirm-store";
 import { addCreature, addParty, duplicateCombatant, rollEnemyInitiative, SIDE_MARK } from "@/lib/encounters/tracker";
 import { RunTracker } from "./run-tracker";
+import type { TurnStats } from "./turn-screen";
+import { attacksFromSheet, attacksFromText, scoresFromText } from "@/lib/encounters/turn";
 import { readEncounterView, type EnemyDetail } from "@/lib/quire/encounter-view";
 import { duplicateEncounter } from "@/lib/encounters/duplicate";
 import {
@@ -686,8 +688,17 @@ function EncounterEditor({
     journal,
     ready: economyReady,
     commandOutcome,
+    holdings,
     reload: reloadEconomy,
   } = useEconomy();
+  const [srdStats, setSrdStats] = useState<Map<string, { scores: Record<string, number>; speed: string }>>(new Map());
+  useEffect(() => {
+    let live = true;
+    void import("@/lib/encounters/index.mjs").then((m) => m.creatureStats()).then((map) => live && setSrdStats(map));
+    return () => {
+      live = false;
+    };
+  }, []);
   // Only the latest detail/log response may apply; local requests ignore the abort signal.
   const detailRequest = useRef(0),
     logRequest = useRef(0),
@@ -854,7 +865,12 @@ function EncounterEditor({
               ...(purses.some((p) => p.id === c.id && p.kind === "character") ? { purseId: c.id } : {}),
               hp: c.hp,
               maxHp: c.maxHp,
+              ...(c.initiative !== null ? { initiative: c.initiative } : {}),
             })),
+          // Only a player whose own character has the turn is sent this (encounter-view.ts).
+          ...(draft.combatants.some((c) => c.id === draft.activeId && !c.hidden)
+            ? { turn: { rules: draft.turnRules ?? "5e", spent: draft.turn?.spent ?? [], attacks: draft.turn?.attacks ?? 0 } }
+            : {}),
         }
       : null;
   const wantedKey = wantedView ? JSON.stringify(wantedView) : "";
@@ -1418,6 +1434,29 @@ function EncounterEditor({
   const linked = new Set(
     partySheets.filter((p) => draft.combatants.some((c) => c.id === p.id)).map((p) => p.id),
   );
+  // The current turn screen: a party character's scores, speed, attacks and items come from
+  // their sheet and holdings; an SRD creature's from the bundled copy; anyone else's from the
+  // notes, where a stat block was pasted or imported.
+  const turnStats = (c: Combatant): TurnStats => {
+    const purse = partySheets.find((p) => p.id === c.id);
+    const sheet = purse?.sheet;
+    if (sheet)
+      return {
+        scores: sheet.scores ?? null,
+        speed: sheet.speed ?? "",
+        attacks: attacksFromSheet(sheet.attacks ?? []),
+        items: holdings
+          .filter((h) => h.purseId === c.id && h.kind === "item" && !h.service)
+          .map((h) => ({ name: h.name, quantity: h.quantity })),
+      };
+    const srd = c.sourceKey ? srdStats.get(c.sourceKey) : undefined;
+    return {
+      scores: srd?.scores ?? scoresFromText(c.notes),
+      speed: srd?.speed ?? "",
+      attacks: attacksFromText(c.notes),
+      items: null,
+    };
+  };
   const recipients = (
     value: string,
     onChange: (v: string) => void,
@@ -2127,6 +2166,9 @@ function EncounterEditor({
                 linked={linked}
                 onSheetHp={sheetHp}
                 editor={combatantFields}
+                virtual={prefs.rollMode === "virtual"}
+                stats={turnStats}
+                wide={wide}
               />
             )}
             {detail.status !== "active" && draft.combatants.map((c) => (

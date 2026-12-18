@@ -13,6 +13,11 @@
  * for the seat's own characters. Combatants the DM hides never leave the DM's device (the
  * tracker leaves them out of what it shares). Encounter names, notes, loot, AC and conditions
  * are never part of it.
+ *
+ * Current turn (owner, 2026-12-18: "players can see the screen if it's their turn, just can't
+ * interact with it"): the record may carry what the creature whose turn it is has used (`turn`)
+ * and each combatant's initiative. A seat reads `turn` only while the turn belongs to one of its
+ * own characters, and an initiative only for its own characters.
  */
 import { z } from "zod";
 import type { CloudSeat, CloudTable } from "./cloud.ts";
@@ -31,6 +36,8 @@ const entrySchema = z.object({
   purseId: id.optional(),
   hp,
   maxHp: hp,
+  /** The initiative total; a player's copy keeps it for the seat's own characters only. */
+  initiative: z.number().int().min(-1000).max(1000).optional(),
   /** When this combatant last took damage: players see its name shake once. */
   hitAt: z.number().int().nonnegative().optional(),
   /**
@@ -40,6 +47,14 @@ const entrySchema = z.object({
    */
   shown: z.enum(["hp", "Healthy", "Bloodied", "Defeated"]).optional(),
 });
+/** What the creature whose turn it is has used: the rules that count it and the points spent. */
+const turnSchema = z
+  .object({
+    rules: z.enum(["5e", "pathfinder", "custom"]),
+    spent: z.array(z.string().min(1).max(20)).max(8),
+    attacks: z.number().int().min(0).max(99),
+  })
+  .strict();
 const callSchema = z.object({
   id,
   at: z.number().int().nonnegative(),
@@ -53,6 +68,7 @@ export const encounterViewSchema = z.object({
   activeId: z.string().max(150),
   enemies: z.enum(ENEMY_DETAILS),
   entries: z.array(entrySchema).max(100),
+  turn: turnSchema.optional(),
   /** Open while the DM asks the players for initiative. */
   call: callSchema.optional(),
   at: z.number().int().nonnegative(),
@@ -72,6 +88,7 @@ const shared = z.object({
   activeId: z.string().max(150),
   enemies: z.enum(ENEMY_DETAILS),
   entries: z.array(entrySchema.omit({ hitAt: true, shown: true }).strict()).max(100),
+  turn: turnSchema.optional(),
 });
 export const encounterViewCommands = [
   /** DM: share the running encounter (or `null` to stop sharing). */
@@ -165,8 +182,12 @@ export function projectEncounterView(
   const seatCopy = view.entries.some((e) => e.maxHp === 0);
   const state = (e: EncounterViewEntry) =>
     e.hp <= 0 ? "Defeated" : e.hp * 2 <= e.maxHp ? "Bloodied" : "Healthy";
+  // The current turn's count is for the player whose character has the turn, and nobody else.
+  const myTurn = view.entries.some((e) => e.id === view.activeId && !!e.purseId && own.has(e.purseId));
+  const { turn, ...rest } = view;
   return encounterViewSchema.parse({
-    ...view,
+    ...rest,
+    ...(turn && myTurn ? { turn } : {}),
     entries: view.entries.map((e) => {
       // Already a player's copy (projections may run twice): nothing more to take away, and
       // the rough state must not be worked out again from numbers that are no longer there.
@@ -178,6 +199,7 @@ export function projectEncounterView(
         name: e.name,
         side: e.side,
         ...(mine ? { purseId: e.purseId } : {}),
+        ...(mine && e.initiative !== undefined ? { initiative: e.initiative } : {}),
         hp: numbers ? e.hp : 0,
         maxHp: numbers ? e.maxHp : 0,
         ...(e.side === "enemy" && e.hitAt ? { hitAt: e.hitAt } : {}),

@@ -1,0 +1,188 @@
+// The "current turn" screen's rules (owner's design document, 2026-12-18): action points per
+// turn under three sets of rules, the multi-attack penalty, attacks read from a stat block or a
+// character sheet, and an attack roll against a target's AC. Pure functions; the DM stays in
+// control ("a tool, not a game"): nothing here refuses an action, it only counts and notes.
+export const TURN_RULES = ["5e", "pathfinder", "custom"] as const;
+export type TurnRules = (typeof TURN_RULES)[number];
+export const TURN_RULES_LABEL: Record<TurnRules, string> = {
+  "5e": "5e",
+  pathfinder: "Pathfinder",
+  custom: "Custom",
+};
+/** What is counted during one creature's turn. Cleared when the turn ends. */
+export type TurnState = { spent: string[]; attacks: number };
+export const EMPTY_TURN: TurnState = { spent: [], attacks: 0 };
+export type TurnPoint = { id: string; label: string };
+
+/**
+ * The action points of one turn.
+ * - 5e: an Action, a Bonus action, Movement and a Reaction.
+ * - Pathfinder: three Actions and a Reaction.
+ * - Custom (the owner's system): four in all, one of them the dedicated Movement action.
+ */
+export function turnPoints(rules: TurnRules): TurnPoint[] {
+  if (rules === "5e")
+    return [
+      { id: "action", label: "Action" },
+      { id: "bonus", label: "Bonus action" },
+      { id: "move", label: "Movement" },
+      { id: "reaction", label: "Reaction" },
+    ];
+  const actions = ["a1", "a2", "a3"].map((id) => ({ id, label: "Action" }));
+  return rules === "pathfinder"
+    ? [...actions, { id: "reaction", label: "Reaction" }]
+    : [{ id: "move", label: "Movement" }, ...actions];
+}
+
+/** Custom allows three attacks in a turn. The others set no number. */
+export const CUSTOM_MAX_ATTACKS = 3;
+const PENALTIES = [0, -5, -10];
+/**
+ * The multi-attack penalty for the next attack. 5e has none. Pathfinder: -0, -5, then -10.
+ * Custom: -0, -5, -10, and each extra attack feature removes the following penalty in order
+ * (one feature: -0, -0, -10; two: none).
+ */
+export function attackPenalty(rules: TurnRules, attacksMade: number, extraAttacks = 0): number {
+  if (rules === "5e") return 0;
+  const at = Math.min(Math.max(0, attacksMade), 2);
+  if (rules === "custom" && at >= 1 && at <= Math.max(0, extraAttacks)) return 0;
+  return PENALTIES[at];
+}
+
+export type TurnUse = "attack" | "action" | "item" | "move";
+const firstFree = (state: TurnState, ids: readonly string[]) => ids.find((id) => !state.spent.includes(id)) ?? null;
+/**
+ * Records one use. Returns the new count, the point it used (if any) and a note for the DM when
+ * the rules would not allow it. It never refuses: the DM decides.
+ */
+export function spend(rules: TurnRules, state: TurnState, use: TurnUse): { state: TurnState; point: string | null; note: string } {
+  const attacks = state.attacks + (use === "attack" ? 1 : 0);
+  let point: string | null,
+    note = "";
+  if (rules === "5e") {
+    if (use === "move") point = firstFree(state, ["move"]);
+    else point = firstFree(state, ["action"]);
+    // Further attacks in a turn are part of the same Action (Extra Attack, Multiattack).
+    if (!point && use !== "attack") note = use === "move" ? "Movement is already used this turn." : "The Action is already used this turn.";
+  } else {
+    const general = ["a1", "a2", "a3"];
+    point = rules === "custom" && use === "move" ? firstFree(state, ["move", ...general]) : firstFree(state, general);
+    if (!point) note = "No action points are left this turn.";
+    else if (rules === "custom" && use === "attack" && attacks > CUSTOM_MAX_ATTACKS)
+      note = `That is attack ${attacks} this turn; Custom allows ${CUSTOM_MAX_ATTACKS}.`;
+    if (!point && rules === "custom" && use === "attack" && attacks > CUSTOM_MAX_ATTACKS)
+      note = `No action points are left, and that is attack ${attacks} this turn; Custom allows ${CUSTOM_MAX_ATTACKS}.`;
+  }
+  return { state: { spent: point ? [...state.spent, point] : state.spent, attacks }, point, note };
+}
+/** The DM marks one point used or not used by hand. */
+export function togglePoint(state: TurnState, id: string): TurnState {
+  return { ...state, spent: state.spent.includes(id) ? state.spent.filter((p) => p !== id) : [...state.spent, id] };
+}
+
+export type TurnAttack = {
+  name: string;
+  /** The bonus to hit; null when the text gives none (the DM rolls or types the damage). */
+  toHit: number | null;
+  /** Each damage part as a dice formula ("1d6+2") or a fixed number ("1"), with its type. */
+  damage: { dice: string; type: string }[];
+};
+const DICE = /^(\d{1,2})?d(\d{1,4})([+-]\d{1,4})?$|^\d{1,4}$/i;
+const clean = (dice: string) => dice.replace(/\s/g, "").replace(/−/g, "-");
+/**
+ * Attacks in a stat block's text, as the enemy index and the stat block import write it: one
+ * "Name: description" paragraph per trait or action. Reads SRD 5.1 ("+4 to hit … Hit: 5 (1d6 + 2)
+ * slashing damage") and SRD 5.2 ("Attack Roll: +4 … Hit: 5 (1d6 + 2) Slashing damage") wording.
+ */
+export function attacksFromText(text: string): TurnAttack[] {
+  const attacks: TurnAttack[] = [];
+  for (const paragraph of text.split(/\n\s*\n|\n(?=[^\n:]{1,80}: )/)) {
+    const m = /^\s*([^:\n]{1,80}):\s*([\s\S]+)$/.exec(paragraph);
+    if (!m) continue;
+    const body = m[2];
+    const hit = /([+-−]\s?\d{1,3})\s+to hit/i.exec(body) ?? /Attack Roll:\s*([+-−]\s?\d{1,3})/i.exec(body);
+    if (!hit) continue;
+    const after = body.slice(body.search(/\bHit:/i) >= 0 ? body.search(/\bHit:/i) : body.length);
+    const damage: TurnAttack["damage"] = [];
+    for (const part of after.matchAll(/(\d{1,4})\s*(?:\(([^)]{1,30})\))?\s+([A-Za-z]{3,20})\s+damage/g)) {
+      const dice = clean(part[2] ?? part[1]);
+      if (DICE.test(dice)) damage.push({ dice, type: part[3].toLowerCase() });
+      if (damage.length >= 4) break;
+    }
+    attacks.push({ name: m[1].trim(), toHit: Number(clean(hit[1])), damage });
+    if (attacks.length >= 20) break;
+  }
+  return attacks;
+}
+/** A character sheet's attacks. Damage the sheet writes another way is left for the DM to type. */
+export function attacksFromSheet(rows: readonly { name: string; bonus: number; damage: string }[]): TurnAttack[] {
+  return rows.slice(0, 50).map((a) => {
+    const m = /^\s*((?:\d{1,2})?d\d{1,4}\s*(?:[+-−]\s*\d{1,4})?|\d{1,4})\s*([A-Za-z]{3,20})?/.exec(a.damage);
+    const dice = m ? clean(m[1]) : "";
+    return {
+      name: a.name,
+      toHit: Number.isSafeInteger(a.bonus) ? a.bonus : null,
+      damage: dice && DICE.test(dice) ? [{ dice, type: (m![2] ?? "").toLowerCase() }] : [],
+    };
+  });
+}
+
+/** The six ability scores written in a stat block ("STR 8 (-1) DEX 14 (+2) …"), when present. */
+export function scoresFromText(text: string): Record<string, number> | null {
+  const scores: Record<string, number> = {};
+  for (const key of ["str", "dex", "con", "int", "wis", "cha"]) {
+    const m = new RegExp(`\\b${key}\\w*\\s*:?\\s*(\\d{1,2})\\b`, "i").exec(text);
+    if (!m) return null;
+    scores[key] = Number(m[1]);
+  }
+  return scores;
+}
+
+export type AttackResult = {
+  d20: number;
+  total: number;
+  outcome: "miss" | "hit" | "critical";
+  damage: number;
+  parts: { amount: number; type: string }[];
+};
+/**
+ * One attack against a target's AC (Virtual Mode). `roll(sides)` returns 1 to `sides`.
+ * - 5e and Custom: a natural 1 misses, a natural 20 is a critical hit (damage dice rolled twice).
+ * - Pathfinder: 10 or more above the AC is a critical hit, a natural 20 makes the result one
+ *   step better and a natural 1 one step worse; a critical hit doubles the damage.
+ */
+export function resolveAttack(
+  rules: TurnRules,
+  attack: TurnAttack,
+  penalty: number,
+  ac: number,
+  roll: (sides: number) => number,
+): AttackResult {
+  const d20 = roll(20);
+  const total = d20 + (attack.toHit ?? 0) + penalty;
+  let outcome: AttackResult["outcome"];
+  if (rules === "pathfinder") {
+    let degree = total >= ac + 10 ? 2 : total >= ac ? 1 : 0;
+    if (d20 === 20) degree = Math.min(2, degree + 1);
+    if (d20 === 1) degree = Math.max(0, degree - 1);
+    outcome = degree === 2 ? "critical" : degree === 1 ? "hit" : "miss";
+  } else outcome = d20 === 1 ? "miss" : d20 === 20 ? "critical" : total >= ac ? "hit" : "miss";
+  const parts: AttackResult["parts"] = [];
+  if (outcome !== "miss")
+    for (const part of attack.damage) {
+      const m = /^(\d{1,2})?d(\d{1,4})([+-]\d{1,4})?$/i.exec(part.dice);
+      let amount: number;
+      if (!m) amount = Number(part.dice) * (outcome === "critical" && rules === "pathfinder" ? 2 : 1);
+      else {
+        const count = Math.min(40, Number(m[1] || 1)),
+          sides = Number(m[2]),
+          bonus = Number(m[3] || 0);
+        const dice = count * (outcome === "critical" && rules !== "pathfinder" ? 2 : 1);
+        amount = bonus;
+        for (let i = 0; i < dice; i++) amount += roll(sides);
+        if (outcome === "critical" && rules === "pathfinder") amount *= 2;
+      }
+      parts.push({ amount: Math.max(0, amount), type: part.type });
+    }
+  return { d20, total, outcome, damage: parts.reduce((sum, p) => sum + p.amount, 0), parts };
+}

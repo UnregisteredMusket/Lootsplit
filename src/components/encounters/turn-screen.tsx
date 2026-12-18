@@ -1,0 +1,421 @@
+// The current turn screen (owner's design document, 2026-12-18). Top: the opponents of the
+// creature whose turn it is, as tiles with HP bars; tap one as the target. Bottom: the current
+// turn display with the creature's name, portrait, health bar, AC, initiative, ability scores,
+// Actions / Items / Movement and the action points display. An attack, then an enemy: in Virtual
+// Mode Lootsplitter rolls to hit and for damage; in Pen & Paper mode the DM types the damage.
+// It only counts and notes: the DM can mark any point, type any number and undo any step.
+import { useEffect, useRef, useState } from "react";
+import type { z } from "zod";
+import type { combatantSchema, encounterSchema } from "@/lib/encounters/model.mjs";
+import { adjustHp } from "@/lib/encounters/tracker";
+import {
+  attackPenalty,
+  EMPTY_TURN,
+  resolveAttack,
+  spend,
+  togglePoint,
+  TURN_RULES,
+  TURN_RULES_LABEL,
+  turnPoints,
+  type TurnAttack,
+  type TurnRules,
+  type TurnUse,
+} from "@/lib/encounters/turn";
+import { FantasyIcon } from "@/components/fantasy-icon";
+import { HpBar } from "@/components/control-panel/readouts";
+
+type Combatant = z.infer<typeof combatantSchema>;
+type Encounter = z.infer<typeof encounterSchema>;
+export const ABILITIES = ["str", "dex", "con", "int", "wis", "cha"] as const;
+/** What the screen shows of one combatant beyond the tracker's own fields. */
+export type TurnStats = {
+  scores: Record<string, number> | null;
+  speed: string;
+  attacks: TurnAttack[];
+  /** A party character's items; null for anyone else. */
+  items: { name: string; quantity: number }[] | null;
+};
+const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
+const modifier = (score: number) => Math.floor((score - 10) / 2);
+const damageText = (a: TurnAttack) => a.damage.map((d) => `${d.dice}${d.type ? ` ${d.type}` : ""}`).join(" plus ");
+const die = (sides: number) => {
+  const limit = Math.floor(4294967296 / sides) * sides;
+  let value: number;
+  do value = crypto.getRandomValues(new Uint32Array(1))[0];
+  while (value >= limit);
+  return (value % sides) + 1;
+};
+
+/** The action points display: not used ○, used ●. The DM's are buttons; a player's are not. */
+export function ActionPoints({
+  rules,
+  spent,
+  onToggle,
+  disabled,
+}: {
+  rules: TurnRules;
+  spent: readonly string[];
+  onToggle?: (id: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="turn-points" role="group" aria-label="Action points">
+      {turnPoints(rules).map((p) => {
+        const used = spent.includes(p.id);
+        const label = `${p.label}: ${used ? "used" : "not used"}`;
+        const body = (
+          <>
+            <span aria-hidden="true" className="turn-pip">
+              {used ? "●" : "○"}
+            </span>
+            <small>{p.label}</small>
+          </>
+        );
+        return onToggle ? (
+          <button key={p.id} type="button" aria-pressed={used} aria-label={label} disabled={disabled} onClick={() => onToggle(p.id)}>
+            {body}
+          </button>
+        ) : (
+          <span key={p.id} role="img" aria-label={label} className="turn-point">
+            {body}
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+/** STR to CHA as "8 (−1)", or a dash where the scores are not known. */
+export function AbilityRow({ scores }: { scores: Record<string, number> | null }) {
+  return (
+    <dl className="turn-abilities" aria-label="Ability scores">
+      {ABILITIES.map((key) => (
+        <div key={key}>
+          <dt>{key.toUpperCase()}</dt>
+          <dd>{scores && Number.isFinite(scores[key]) ? `${scores[key]} (${signed(modifier(scores[key]))})` : "—"}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export function TurnScreen({
+  draft,
+  apply,
+  disabled,
+  linked,
+  onSheetHp,
+  virtual,
+  stats,
+}: {
+  draft: Encounter;
+  /** Records one step (with any character-sheet HP that changed), so Undo can take it back. */
+  apply: (next: Encounter, sheets?: { purseId: string; delta: number }[]) => void;
+  disabled: boolean;
+  linked: ReadonlySet<string>;
+  onSheetHp: (purseId: string, delta: number) => void;
+  /** Virtual Mode: Lootsplitter rolls. Otherwise the DM types what the table rolled. */
+  virtual: boolean;
+  stats: (c: Combatant) => TurnStats;
+}) {
+  const active = draft.combatants.find((c) => c.id === draft.activeId) ?? null;
+  const [target, setTarget] = useState(""),
+    [armed, setArmed] = useState(-1),
+    [panel, setPanel] = useState<"" | "actions" | "items">(""),
+    [amount, setAmount] = useState(""),
+    [log, setLog] = useState<string[]>([]);
+  const pad = useRef<HTMLInputElement>(null);
+  // A new turn starts clean: no target, no chosen attack, nothing in this turn's list.
+  useEffect(() => {
+    setTarget("");
+    setArmed(-1);
+    setPanel("");
+    setAmount("");
+    setLog([]);
+  }, [draft.activeId]);
+  const rules: TurnRules = draft.turnRules ?? "5e";
+  const rulesPicker = (
+    <label className="turn-rules">
+      Rules
+      <select
+        value={rules}
+        disabled={disabled}
+        onChange={(e) => apply({ ...draft, turnRules: e.target.value as TurnRules, turn: undefined })}
+      >
+        {TURN_RULES.map((r) => (
+          <option key={r} value={r}>
+            {TURN_RULES_LABEL[r]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  if (!active)
+    return (
+      <div className="turn-screen">
+        <p className="turn-empty">No combatant has the turn yet. End turn gives it to the first in the turn order.</p>
+        {rulesPicker}
+      </div>
+    );
+  const state = draft.turn ?? EMPTY_TURN;
+  const info = stats(active);
+  const opponents = draft.combatants.filter((c) => c.side !== active.side);
+  const aimed = draft.combatants.find((c) => c.id === target) ?? null;
+  const subject = aimed ?? active;
+  const note = (line: string) => setLog((lines) => [...lines.slice(-7), line]);
+  const use = (kind: TurnUse, line: string) => {
+    const used = spend(rules, state, kind);
+    apply({ ...draft, turn: used.state });
+    note([line, used.note].filter(Boolean).join(" "));
+  };
+  const strike = (attack: TurnAttack, foe: Combatant) => {
+    const penalty = attackPenalty(rules, state.attacks, active.extraAttacks ?? 0);
+    const used = spend(rules, state, "attack");
+    const counted = { ...draft, turn: used.state };
+    setArmed(-1);
+    setTarget(foe.id);
+    const bonus = attack.toHit === null ? "" : ` ${signed(attack.toHit)}${penalty ? ` ${signed(penalty)}` : ""}`;
+    if (!virtual || attack.toHit === null) {
+      // Pen & Paper mode: the table rolls; the DM types the damage into the pad below.
+      apply(counted);
+      note(
+        [
+          `${attack.name} against ${foe.name} (AC ${foe.ac}):${bonus ? `${bonus} to hit` : ""}${attack.damage.length ? `${bonus ? "," : ""} ${damageText(attack)} damage` : ""}.`,
+          "Enter the damage.",
+          used.note,
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+      pad.current?.focus();
+      return;
+    }
+    const result = resolveAttack(rules, attack, penalty, foe.ac, die);
+    const sheets = result.damage && linked.has(foe.id) ? [{ purseId: foe.id, delta: -result.damage }] : [];
+    for (const s of sheets) onSheetHp(s.purseId, s.delta);
+    apply(result.damage ? adjustHp(counted, [foe.id], -result.damage) : counted, sheets);
+    const outcome = result.outcome === "critical" ? "Critical hit." : result.outcome === "hit" ? "Hit." : "Miss.";
+    const dealt =
+      result.outcome === "miss"
+        ? ""
+        : attack.damage.length
+          ? `${result.damage} damage${result.parts.length > 1 ? ` (${result.parts.map((p) => `${p.amount} ${p.type}`.trim()).join(", ")})` : result.parts[0]?.type ? ` (${result.parts[0].type})` : ""}.`
+          : "Enter the damage.";
+    note(
+      [`${attack.name} against ${foe.name}: ${result.d20}${bonus} = ${result.total} against AC ${foe.ac}.`, outcome, dealt, used.note]
+        .filter(Boolean)
+        .join(" "),
+    );
+    if (result.outcome !== "miss" && !attack.damage.length) pad.current?.focus();
+  };
+  const value = Math.max(0, Math.min(1000000, Math.floor(Number(amount) || 0)));
+  const hit = (sign: 1 | -1) => {
+    if (!value) return;
+    const sheets = linked.has(subject.id) ? [{ purseId: subject.id, delta: sign * value }] : [];
+    for (const s of sheets) onSheetHp(s.purseId, s.delta);
+    apply(adjustHp(draft, [subject.id], sign * value), sheets);
+    note(`${subject.name}: ${value} ${sign < 0 ? "damage" : "healed"}.`);
+    setAmount("");
+  };
+  const nextPenalty = attackPenalty(rules, state.attacks, active.extraAttacks ?? 0);
+  const chosen = armed >= 0 ? info.attacks[armed] : null;
+  return (
+    <div className="turn-screen">
+      <section className="turn-targets" aria-label={active.side === "ally" ? "Enemies" : "Allies"}>
+        {chosen && <p className="turn-hint" role="status">{chosen.name}: choose a target.</p>}
+        {opponents.length === 0 && <p className="turn-empty">Nobody on the other side.</p>}
+        <div className="turn-tiles">
+          {opponents.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`turn-tile side-${c.side === "ally" ? "ally" : "enemy"}${c.hp === 0 ? " is-defeated" : ""}${chosen ? " is-aimable" : ""}`}
+              aria-pressed={target === c.id}
+              disabled={disabled && !!chosen}
+              onClick={() => {
+                if (chosen) strike(chosen, c);
+                else setTarget((was) => (was === c.id ? "" : c.id));
+              }}
+            >
+              <strong>{c.name}</strong>
+              <HpBar hp={c.hp} max={c.maxHp} />
+              <small>
+                {c.hp} / {c.maxHp} · {c.hp === 0 ? "Defeated" : `AC ${c.ac}`}
+              </small>
+              {c.conditions && <small className="run-conditions">{c.conditions}</small>}
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className={`turn-display side-${active.side === "ally" ? "ally" : "enemy"}`} aria-label="Current turn">
+        <div className="turn-head">
+          <span className="combat-portrait turn-portrait">
+            <FantasyIcon entry={{ ...active, kind: "creatures" }} size={56} />
+          </span>
+          <div className="turn-name">
+            <h4>{active.name}</h4>
+            <HpBar hp={active.hp} max={active.maxHp} />
+            <small>
+              {active.hp} / {active.maxHp} HP{linked.has(active.id) ? " · character sheet" : ""}
+            </small>
+          </div>
+          <dl className="turn-facts">
+            <div>
+              <dt>AC</dt>
+              <dd>{active.ac}</dd>
+            </div>
+            <div>
+              <dt>Initiative</dt>
+              <dd>{active.initiative ?? "—"}</dd>
+            </div>
+          </dl>
+        </div>
+        {active.conditions && <p className="run-conditions">{active.conditions}</p>}
+        <AbilityRow scores={info.scores} />
+        <div className="turn-buttons" role="group" aria-label="This turn">
+          <button type="button" aria-expanded={panel === "actions"} onClick={() => setPanel((was) => (was === "actions" ? "" : "actions"))}>
+            Actions
+          </button>
+          <button type="button" aria-expanded={panel === "items"} onClick={() => setPanel((was) => (was === "items" ? "" : "items"))}>
+            Items
+          </button>
+          <button type="button" disabled={disabled} onClick={() => use("move", `Movement${info.speed ? ` (${info.speed})` : ""}.`)}>
+            Movement
+          </button>
+        </div>
+        {panel === "actions" && (
+          <div className="turn-panel" role="group" aria-label="Actions">
+            {info.attacks.length > 0 && (
+              <>
+                <h5>
+                  Attacks
+                  {rules !== "5e" && <small> · next attack {signed(nextPenalty)}</small>}
+                </h5>
+                <div className="turn-attacks">
+                  {info.attacks.map((a, index) => (
+                    <button
+                      key={`${a.name}-${index}`}
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={armed === index}
+                      onClick={() => {
+                        if (armed === index) setArmed(-1);
+                        else if (aimed && aimed.side !== active.side) strike(a, aimed);
+                        else setArmed(index);
+                      }}
+                    >
+                      <strong>{a.name}</strong>
+                      <small>
+                        {a.toHit === null ? "" : `${signed(a.toHit + nextPenalty)} to hit`}
+                        {a.toHit !== null && a.damage.length ? " · " : ""}
+                        {damageText(a)}
+                      </small>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {rules === "custom" && (
+              <label className="turn-extra">
+                Extra attack features
+                <select
+                  value={active.extraAttacks ?? 0}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    apply({
+                      ...draft,
+                      combatants: draft.combatants.map((c) =>
+                        c.id === active.id ? { ...c, extraAttacks: Number(e.target.value) || undefined } : c,
+                      ),
+                    })
+                  }
+                >
+                  {[0, 1, 2].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button type="button" className="turn-use" disabled={disabled} onClick={() => use("action", "Action used.")}>
+              Use an action
+            </button>
+            {info.attacks.length === 0 && (
+              <button type="button" className="turn-use" disabled={disabled} onClick={() => use("attack", "Attack.")}>
+                Record an attack
+              </button>
+            )}
+            {active.notes.trim() && (
+              <div className="run-actions">
+                <h5>Actions & notes</h5>
+                <p>{active.notes}</p>
+              </div>
+            )}
+          </div>
+        )}
+        {panel === "items" && (
+          <div className="turn-panel" role="group" aria-label="Items">
+            {info.items && info.items.length > 0 ? (
+              <ul className="turn-items">
+                {info.items.map((item, index) => (
+                  <li key={`${item.name}-${index}`}>
+                    {item.name}
+                    {item.quantity > 1 ? ` × ${item.quantity}` : ""}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="turn-empty">{info.items ? "This character carries no items." : "Items are listed for party characters."}</p>
+            )}
+            <button type="button" className="turn-use" disabled={disabled} onClick={() => use("item", "Item used.")}>
+              Use an item
+            </button>
+          </div>
+        )}
+        <ActionPoints
+          rules={rules}
+          spent={state.spent}
+          disabled={disabled}
+          onToggle={(id) => apply({ ...draft, turn: togglePoint(state, id) })}
+        />
+        {rules !== "5e" && state.attacks > 0 && (
+          <p className="turn-count">
+            Attacks this turn: {state.attacks}
+          </p>
+        )}
+        <div className="run-pad turn-pad">
+          <label>
+            HP adjustment for {subject.name}
+            <input
+              ref={pad}
+              inputMode="numeric"
+              pattern="[0-9]*"
+              placeholder="0"
+              value={amount}
+              disabled={disabled}
+              onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 7))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") hit(-1);
+              }}
+            />
+          </label>
+          <button type="button" className="run-damage" disabled={disabled || !value} onClick={() => hit(-1)}>
+            Damage
+          </button>
+          <button type="button" className="run-heal" disabled={disabled || !value} onClick={() => hit(1)}>
+            Heal
+          </button>
+        </div>
+        {log.length > 0 && (
+          <ol className="turn-log" aria-label="This turn" aria-live="polite">
+            {log.map((line, index) => (
+              <li key={index}>{line}</li>
+            ))}
+          </ol>
+        )}
+        {rulesPicker}
+      </section>
+    </div>
+  );
+}

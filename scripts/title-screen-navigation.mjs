@@ -48,6 +48,14 @@ export async function classicUiUnlessChosen(context) {
   classicContexts.add(context);
   await context.addInitScript(() => {
     try {
+      // The older encounter audits were written for the turn order rows: a running encounter
+      // opens on them unless an audit asks for the untouched default (current turn on a phone).
+      if (!localStorage.getItem("lootsplit.audit.run-view-default") && !localStorage.getItem("lootsplit.encounter.run-view"))
+        localStorage.setItem("lootsplit.encounter.run-view", "order");
+    } catch {
+      /* Storage is blocked on this page. */
+    }
+    try {
       // An audit of the untouched default sets this marker itself, before opening the app.
       if (localStorage.getItem("lootsplit.audit.untouched-layout")) return;
       const prefs = JSON.parse(localStorage.getItem("quire.prefs.v1") || "{}");
