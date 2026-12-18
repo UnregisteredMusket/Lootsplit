@@ -408,7 +408,7 @@
 .encounter-library-bar.is-folded + p { display: none; }
 .encounter-more-toggle { display: none; }
 @media (max-width: 1023px) {
-  .encounter-savebar .encounter-more-toggle { display: inline-flex; }
+
   .encounter-savebar.more-closed .is-secondary { display: none; }
   /* All four sections in view, each a full touch target. */
   .concept-shell .encounter-workspace .encounter-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; overflow: visible; }
@@ -444,7 +444,7 @@
 .turn-name small { color: var(--color-muted); }
 .turn-facts, .turn-abilities { display: grid; margin: 0; gap: 0.35rem; }
 .turn-facts { grid-auto-flow: column; }
-.turn-abilities { grid-template-columns: repeat(auto-fit, minmax(3.4rem, 1fr)); }
+.turn-abilities { grid-template-columns: repeat(auto-fit, minmax(3rem, 1fr)); }
 .turn-facts div, .turn-abilities div { display: grid; justify-items: center; padding: 0.3rem 0.2rem; border: 1px solid var(--color-border); border-radius: 0.5rem; }
 .turn-facts dt, .turn-abilities dt { font-size: 0.7rem; letter-spacing: 0.04em; color: var(--color-muted); }
 .turn-facts dd, .turn-abilities dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -470,9 +470,6 @@
 .turn-log { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.2rem; font-size: 0.9rem; }
 .turn-log li:last-child { font-weight: 600; }
 .turn-screen.is-readonly { margin: 0.75rem 0; }
-@media (min-width: 1024px) {
-  .turn-screen { grid-template-columns: minmax(0, 1fr) minmax(22rem, 1.1fr); align-items: start; }
-}
 
 /* Spell slots on the current turn screen (2026-12-18). */
 .turn-slots { display: grid; gap: 0.35rem; }
@@ -481,3 +478,25 @@
 .turn-slot { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.4rem; align-items: center; }
 .encounter-workspace .turn-slot button { min-height: 44px; padding-inline: 0.7rem; }
 .turn-slot-pips { color: var(--color-lead); letter-spacing: 0.1em; margin-left: 0.35rem; }
+
+/* The current turn screen on a computer (owner, 2026-12-18): columns side by side, as many as
+   fit: the opponents, turn order and HP pad; the current turn; Actions and Items both open. */
+.turn-screen.is-wide { grid-template-columns: minmax(16rem, 0.8fr) minmax(0, 1.2fr); align-items: start; }
+.turn-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 0.75rem; align-items: start; }
+.turn-column { display: grid; gap: 0.75rem; align-content: start; min-width: 0; }
+.turn-rail { display: grid; gap: 0.25rem; }
+.turn-rail h5 { margin: 0 0 0.15rem; }
+.encounter-workspace .turn-rail-row { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr) auto; gap: 0.5rem; align-items: center; justify-items: start; text-align: left; min-height: 44px; padding: 0.25rem 0.6rem; border-radius: 0.6rem; }
+.turn-rail-row strong { overflow-wrap: anywhere; font-weight: 500; }
+.turn-rail-row.side-ally { border-left: 4px solid var(--color-positive); }
+.turn-rail-row.side-enemy { border-left: 4px solid var(--color-negative); }
+.turn-rail-row.is-active { background: color-mix(in srgb, var(--color-lead) 18%, transparent); border-color: var(--color-lead); }
+.turn-rail-row.is-active strong { font-weight: 700; }
+.turn-rail-row.is-defeated { opacity: 0.6; }
+.turn-rail-row[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--color-lead); }
+.turn-side { display: grid; gap: 0.6rem; padding: 0.6rem; border: 1px solid var(--color-border); border-radius: 0.7rem; }
+.turn-buttons.is-single { grid-template-columns: 1fr; }
+.encounter-workspace .encounter-savebar .encounter-more-toggle { display: none; }
+@media (max-width: 1023px) {
+  .encounter-workspace .encounter-savebar .encounter-more-toggle { display: inline-flex; }
+}

@@ -11,6 +11,7 @@
 //   and for damage and applies it; Undo takes a step back; a party character's HP is the sheet's;
 // - spell slots: a party character's are the sheet's (used and given back there, Undo included);
 //   a creature's are read from its notes and kept on the tracker;
+// - a computer: the turn order, the current turn and Actions with Items side by side;
 // - nothing refuses: a fourth attack is noted, not blocked;
 // - no control under 44px and no sideways scroll at 1366, 390 and 320 px.
 // Never targets a real campaign.
@@ -128,6 +129,24 @@ try {
     await expect(tiles.first()).toContainText("Audit ghoul");
     await expect(tiles.first()).toContainText("10 / 10");
 
+    // --- A computer shows more at once: the turn order beside the current turn, Actions and
+    // Items both open, and a tap on anyone in the order aims the HP pad at them.
+    if (!phone) {
+      await expect(page.getByRole("button", { name: "More actions", exact: true })).toBeHidden();
+      await expect(screen).toHaveClass(/is-wide/);
+      const rail = screen.getByRole("group", { name: "Turn order", exact: true });
+      await expect(rail.getByRole("button")).toHaveCount(names.length);
+      await expect(rail.locator(".is-active strong")).toHaveText(hero.name);
+      await expect(screen.getByRole("group", { name: "Actions", exact: true })).toBeVisible();
+      await expect(screen.getByRole("group", { name: "Items", exact: true })).toBeVisible();
+      await expect(display.getByRole("button", { name: "Actions", exact: true })).toHaveCount(0);
+      const friend = rail.getByRole("button", { name: new RegExp(party[1].name) });
+      await friend.click();
+      await expect(screen.getByLabel(`HP adjustment for ${party[1].name}`, { exact: true })).toBeVisible();
+      await friend.click();
+      await expect(screen.getByLabel(`HP adjustment for ${hero.name}`, { exact: true })).toBeVisible();
+    } else await expect(screen).not.toHaveClass(/is-wide/);
+
     // --- Rules: 5e by default; Pathfinder; Custom.
     const points = display.getByRole("group", { name: "Action points", exact: true });
     const labels = () => points.getByRole("button").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
@@ -141,15 +160,15 @@ try {
     const move = display.getByRole("button", { name: "Movement", exact: true });
     await move.click();
     assert.deepEqual((await labels()).slice(0, 2), ["Movement: used", "Action: not used"]);
-    await expect(display.locator(".turn-log li").last()).toContainText(`Movement (${hero.sheet.speed}).`);
+    await expect(screen.locator(".turn-log li").last()).toContainText(`Movement (${hero.sheet.speed}).`);
     await move.click();
     assert.deepEqual(await labels(), ["Movement: used", "Action: used", "Action: not used", "Action: not used"]);
     await points.getByRole("button").nth(1).click();
     assert.deepEqual((await labels())[1], "Action: not used");
 
     // --- Items: the character's own; using one takes an action point.
-    await display.getByRole("button", { name: "Items", exact: true }).click();
-    const items = display.getByRole("group", { name: "Items", exact: true });
+    if (phone) await display.getByRole("button", { name: "Items", exact: true }).click();
+    const items = screen.getByRole("group", { name: "Items", exact: true });
     const carried = table.holdings.filter((h) => h.purseId === hero.id && h.kind === "item" && !h.service);
     await expect(items.locator(".turn-items li")).toHaveCount(carried.length);
     await items.getByRole("button", { name: "Use an item", exact: true }).click();
@@ -158,8 +177,8 @@ try {
     assert.deepEqual((await labels())[1], "Action: not used");
 
     // --- An attack, then an enemy.
-    await display.getByRole("button", { name: "Actions", exact: true }).click();
-    const actions = display.getByRole("group", { name: "Actions", exact: true });
+    if (phone) await display.getByRole("button", { name: "Actions", exact: true }).click();
+    const actions = screen.getByRole("group", { name: "Actions", exact: true });
     // --- Spell slots: the character sheet's. Using one counts an action point; Undo gives it back.
     const slots = actions.getByRole("group", { name: "Spell slots", exact: true });
     const second = hero.sheet.slots.find((x) => x.level === 2);
@@ -174,7 +193,7 @@ try {
     await expect(slots.getByRole("img", { name: `Level 2: ${second.max - second.used - 1} of ${second.max} left` })).toBeVisible({ timeout: 20000 });
     await expect.poll(sheetUsed).toBe(second.used + 1);
     assert.deepEqual((await labels())[1], "Action: used");
-    await expect(display.locator(".turn-log li").last()).toContainText("Level 2 spell slot used.");
+    await expect(screen.locator(".turn-log li").last()).toContainText("Level 2 spell slot used.");
     await tracker.getByRole("button", { name: "Undo", exact: true }).click();
     await expect.poll(sheetUsed).toBe(second.used);
     await expect(slots.getByRole("img", { name: `Level 2: ${second.max - second.used} of ${second.max} left` })).toBeVisible({ timeout: 20000 });
@@ -185,16 +204,16 @@ try {
     await attack.click();
     await expect(screen.getByRole("status")).toHaveText(`${first.name}: choose a target.`);
     await tiles.first().click();
-    const last = display.locator(".turn-log li").last();
+    const last = screen.locator(".turn-log li").last();
     const ghoulHp = async () => Number((await tiles.first().locator("small").first().innerText()).split("/")[0].trim());
     if (!view.virtual) {
       // Pen & Paper mode: the table rolls; the DM types the damage.
       await expect(last).toContainText(`${first.name} against Audit ghoul (AC 10): +${first.bonus} to hit`);
       await expect(last).toContainText("Enter the damage.");
       assert.equal(await ghoulHp(), 10);
-      const pad = display.getByLabel("HP adjustment for Audit ghoul", { exact: true });
+      const pad = screen.getByLabel("HP adjustment for Audit ghoul", { exact: true });
       await pad.fill("4");
-      await display.getByRole("button", { name: "Damage", exact: true }).click();
+      await screen.getByRole("button", { name: "Damage", exact: true }).click();
       assert.equal(await ghoulHp(), 6);
     } else {
       // Virtual Mode: rolled to hit and for damage, and applied.
@@ -206,16 +225,16 @@ try {
     }
     // One attack made: an action point used, and the next attack is at -5 under Custom.
     assert.deepEqual((await labels()).filter((l) => l.endsWith(": used")).length, 2);
-    await expect(actions.locator("h5").first()).toContainText("next attack −5");
+    await expect(actions.locator("h5", { hasText: "Attacks" })).toContainText("next attack −5");
     await expect(attack).toContainText(`+${first.bonus - 5} to hit`);
     // An extra attack feature removes the following penalty.
     await actions.locator("label.turn-extra select").selectOption("1");
-    await expect(actions.locator("h5").first()).toContainText("next attack +0");
+    await expect(actions.locator("h5", { hasText: "Attacks" })).toContainText("next attack +0");
     await actions.locator("label.turn-extra select").selectOption("0");
-    await expect(actions.locator("h5").first()).toContainText("next attack −5");
+    await expect(actions.locator("h5", { hasText: "Attacks" })).toContainText("next attack −5");
     // With the enemy already chosen, a tap on the attack is enough. Nothing refuses a fourth.
     for (let i = 0; i < 3; i++) await attack.click();
-    await expect(display.locator(".turn-count")).toHaveText("Attacks this turn: 4");
+    await expect(screen.locator(".turn-count")).toHaveText("Attacks this turn: 4");
     await expect(last).toContainText("Custom allows 3");
     assert.ok((await labels()).every((l) => l.endsWith(": used")));
 
@@ -229,17 +248,17 @@ try {
     for (let i = 1; i < party.length; i++) await end.click();
     await expect(display.locator("h4")).toHaveText(party[party.length - 1].name);
     assert.ok((await labels()).every((l) => l.endsWith(": not used")), `${label}: a new turn starts clean`);
-    await expect(display.locator(".turn-log")).toHaveCount(0);
+    await expect(screen.locator(".turn-log")).toHaveCount(0);
     await end.click();
 
     // --- The ghoul's turn: its attack from the notes, its opponents the party.
     await expect(display.locator("h4")).toHaveText("Audit ghoul");
     await expect(tiles).toHaveCount(party.length);
-    await display.getByRole("button", { name: "Actions", exact: true }).click();
-    const claws = display.getByRole("group", { name: "Actions", exact: true }).getByRole("button", { name: /^Claws/ });
+    if (phone) await display.getByRole("button", { name: "Actions", exact: true }).click();
+    const claws = screen.getByRole("group", { name: "Actions", exact: true }).getByRole("button", { name: /^Claws/ });
     await expect(claws).toContainText("+4 to hit · 2d4+2 slashing");
     // A creature's slots come from its notes and are kept on the tracker.
-    const ghoulSlots = display.getByRole("group", { name: "Spell slots", exact: true });
+    const ghoulSlots = screen.getByRole("group", { name: "Spell slots", exact: true });
     await expect(ghoulSlots.getByRole("img", { name: "Level 1: 2 of 2 left" })).toBeVisible();
     await ghoulSlots.getByRole("button", { name: "Use a level 1 slot", exact: true }).click();
     await expect(ghoulSlots.getByRole("img", { name: "Level 1: 1 of 2 left" })).toBeVisible();
@@ -250,8 +269,8 @@ try {
     const heroTile = tiles.filter({ hasText: hero.name });
     await heroTile.click();
     if (!view.virtual) {
-      await display.getByLabel(`HP adjustment for ${hero.name}`, { exact: true }).fill("5");
-      await display.getByRole("button", { name: "Damage", exact: true }).click();
+      await screen.getByLabel(`HP adjustment for ${hero.name}`, { exact: true }).fill("5");
+      await screen.getByRole("button", { name: "Damage", exact: true }).click();
       // A party character's HP is their sheet's (temporary HP first).
       const expected = hero.sheet.hp - Math.max(0, 5 - (hero.sheet.tempHp || 0));
       await expect(heroTile).toContainText(`${expected} / ${hero.sheet.maxHp}`);
@@ -263,7 +282,7 @@ try {
           }, hero.id),
         )
         .toBe(expected);
-    } else await expect(display.locator(".turn-log li").last()).toContainText(/Claws against .+: \d+ \+4 = \d+ against AC \d+\. (Miss|Hit|Critical hit)\./);
+    } else await expect(screen.locator(".turn-log li").last()).toContainText(/Claws against .+: \d+ \+4 = \d+ against AC \d+\. (Miss|Hit|Critical hit)\./);
 
     // --- The choice of view is remembered, and the count survives a reload once saved.
     await expect(page.getByText("All changes saved", { exact: false }).first()).toBeVisible({ timeout: 20000 }).catch(() => {});

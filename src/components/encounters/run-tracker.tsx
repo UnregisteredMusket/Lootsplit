@@ -144,6 +144,7 @@ export function RunTracker({
           onSheetHp={onSheetHp}
           onSheetSlot={onSheetSlot}
           virtual={virtual}
+          wide={wide}
           stats={stats}
         />
       )}

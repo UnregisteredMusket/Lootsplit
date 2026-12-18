@@ -1,0 +1,11 @@
+{
+  "title": "The current turn screen makes use of a computer screen",
+  "audience": "dm",
+  "summary": "On a computer the Current turn view shows the turn order, the current turn, Actions and Items side by side.",
+  "items": [
+    "The whole turn order stays in sight beside the current turn.",
+    "Actions and Items are both open, with no extra tap.",
+    "Click anyone in the turn order to aim the HP pad at them.",
+    "The More actions button no longer appears on a computer, where every button already shows."
+  ]
+}
