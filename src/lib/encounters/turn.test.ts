@@ -9,6 +9,7 @@ import {
   resolveAttack,
   slotsFromText,
   scoresFromText,
+  sheetDetails,
   spend,
   togglePoint,
   turnPoints,
@@ -160,4 +161,42 @@ test("spell slots are read from a stat block and kept within their maximum", () 
   assert.equal(changeSlot(slots, 5, 1)[2].used, 1); // never past the maximum
   assert.equal(changeSlot(changeSlot(slots, 5, -1), 5, -1)[2].used, 0); // never below none
   assert.deepEqual(changeSlot(slots, 3, 1), slots);
+});
+
+test("a character sheet's details for the current turn screen", () => {
+  const d = sheetDetails({
+    species: "Wood Elf",
+    classes: "Ranger",
+    level: 5,
+    scores: { str: 12, dex: 18, con: 14, int: 10, wis: 15, cha: 8 },
+    proficiency: 3,
+    saves: { str: { rank: 1, extra: 0 }, dex: { rank: 1, extra: 1 }, con: { rank: 0, extra: 0 }, int: { rank: 0, extra: 0 }, wis: { rank: 0, extra: 0 }, cha: { rank: 0, extra: 0 } },
+    skills: { Perception: { rank: 2, extra: 0 } },
+    tempHp: 4,
+    inspiration: true,
+    spellAbility: "wis",
+    spellAttackExtra: 1,
+    spellDcExtra: 0,
+    attacks: [{ name: "Longbow", notes: "Range 150/600" }, { name: "Shortsword", notes: "" }],
+    spells: [
+      { name: "Spike Growth", level: 2, prepared: false, formula: "2d4", description: "" },
+      { name: "Hunter's Mark", level: 1, prepared: true, formula: "1d6", description: "Bonus action." },
+      { name: "Guidance", level: 0, prepared: false, formula: "", description: "" },
+    ],
+    resources: [{ name: "Favored Foe", max: 3, current: 2 }, { name: "Unused", max: 0, current: 0 }],
+    features: "Extra Attack.",
+  });
+  assert.equal(d.summary, "Level 5 Wood Elf Ranger");
+  assert.deepEqual(d.saves.slice(0, 3), [
+    { key: "str", bonus: 4, trained: true },
+    { key: "dex", bonus: 8, trained: true },
+    { key: "con", bonus: 2, trained: false },
+  ]);
+  assert.deepEqual([d.spellAttack, d.spellDc, d.passivePerception], [6, 13, 18]);
+  // Cantrips and prepared spells first; the unprepared one is still listed.
+  assert.deepEqual(d.spells.map((x) => x.name), ["Guidance", "Hunter's Mark", "Spike Growth"]);
+  assert.deepEqual(d.resources, [{ name: "Favored Foe", max: 3, current: 2 }]);
+  assert.deepEqual(d.attackNotes, { Longbow: "Range 150/600" });
+  // No spells: no spell attack or save DC to show.
+  assert.equal(sheetDetails({ species: "", classes: "Fighter", level: 1, scores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, proficiency: 2, saves: {}, skills: {}, tempHp: 0, inspiration: false, spellAbility: "int", spellAttackExtra: 0, spellDcExtra: 0, attacks: [], spells: [], resources: [], features: "" }).spellDc, null);
 });

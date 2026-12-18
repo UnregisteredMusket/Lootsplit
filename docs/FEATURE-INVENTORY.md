@@ -1001,7 +1001,7 @@ Owner, 2026-12-17: an offline copy of the Open5e data, loaded when the app start
 Details and rules in `docs/ENCOUNTERS.md` (last section). Nothing removed: the setup cards, every combatant field, the sticky turn bar, Sort initiative, exports and old encounters are unchanged, and the map's combat HUD and initiative panel still work.
 
 - DM: compact run mode with a damage pad, Apply to others too, condition choices, Undo, Skip defeated enemies (off by default), automatic saving while active, the current creature's Actions & notes, order beside detail on a computer.
-- DM setup: Add the party, Enter initiative, Roll enemy initiative (Virtual Mode), Duplicate combatant.
+- DM setup: Import party members to encounter (a chooser; named "Add the party" until 2026-12-18, when the owner gave it this name), Enter initiative, Roll enemy initiative (Virtual Mode), Duplicate combatant.
 - A party character's tracker HP is their character sheet's HP.
 - Players: Encounter selection (Gear) and classic sidebar link, `/encounter`: turn order, round, turn, "You're next", own HP, enemies by name with a shake when hit; rough state or HP numbers only when the DM chooses; initiative call with a notice wherever the player is.
 - DM controls: What players see (show or not, how enemies appear), Hide from players per combatant, Ask players for initiative / Stop asking.
@@ -1011,4 +1011,5 @@ Details and rules in `docs/ENCOUNTERS.md` (last section). Nothing removed: the s
 - 2026-12-18 spell slots on the current turn screen: Use / Give back per level under Actions; a party character's are the sheet's, a creature's are read from its notes; players see their own on their turn.
 - 2026-12-18 current turn screen on a computer: opponents, turn order rail and HP pad beside the current turn with Actions and Items both open. Phone layout unchanged.
 - 2026-12-18 sides: Ally / Neutral / Enemy with a one-tap switch before and during an encounter (neutral is new); a blank creature added during an encounter is picked out and opened for editing.
+- 2026-12-18 character sheet details on the current turn screen (summary, saving throws, passive Perception, spell attack and DC, spells with Cast, resources with Use / Give back, features, attack notes); Import party members to encounter chooser.
 

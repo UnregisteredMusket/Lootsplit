@@ -159,7 +159,17 @@ export function duplicateCombatant(e: Encounter, id: string, newId: string): Enc
   return { ...e, combatants: [...e.combatants.slice(0, at + 1), copy, ...e.combatants.slice(at + 1)] };
 }
 
-export type PartyMember = { id: string; name: string; hp?: number; maxHp?: number; ac?: number };
+export type PartyMember = {
+  id: string;
+  name: string;
+  hp?: number;
+  maxHp?: number;
+  ac?: number;
+  /** From the sheet: Dexterity modifier plus the sheet's initiative bonus. */
+  initiativeBonus?: number;
+  /** The conditions written on the sheet. */
+  conditions?: string;
+};
 /**
  * Adds the party's characters as allies. A character already in the tracker (same id) is left
  * alone, so pressing it twice adds nobody twice. HP and AC come from the sheet when it has them.
@@ -179,8 +189,9 @@ export function addParty(e: Encounter, members: readonly PartyMember[]): Encount
       maxHp,
       ac: Number.isSafeInteger(m.ac) && m.ac! >= 0 && m.ac! <= 100 ? m.ac! : 10,
       initiative: null,
-      initiativeBonus: 0,
-      conditions: "",
+      initiativeBonus:
+        Number.isSafeInteger(m.initiativeBonus) && Math.abs(m.initiativeBonus!) <= 100 ? m.initiativeBonus! : 0,
+      conditions: (m.conditions ?? "").slice(0, 500),
       notes: "",
       cr: 0,
       xp: 0,

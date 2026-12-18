@@ -19,6 +19,7 @@ import {
   TURN_RULES,
   TURN_RULES_LABEL,
   turnPoints,
+  type SheetDetails,
   type SpellSlot,
   type TurnAttack,
   type TurnRules,
@@ -39,9 +40,17 @@ export type TurnStats = {
   items: { name: string; quantity: number }[] | null;
   /** Spell slots: a party character's are the sheet's, anyone else's the tracker's own. */
   slots: SpellSlot[];
+  /** A party character's sheet: who they are, saves, spells, resources and features. */
+  sheet: SheetDetails | null;
 };
 /** A spell slot used (+1) or given back (-1) on a party character's sheet. */
-export type SheetSlot = { purseId: string; level: number; delta: 1 | -1 };
+export type SheetSlot = {
+  purseId: string;
+  level: number;
+  delta: 1 | -1;
+  /** Set for one of the sheet's resources (Ki, Rage…) instead of a spell slot. */
+  resource?: string;
+};
 
 /** Spell slots by level: used ●, not used ○. */
 export function SlotPips({ slot }: { slot: SpellSlot }) {
@@ -132,7 +141,7 @@ export function TurnScreen({
   /** Records one step (with any character-sheet HP that changed), so Undo can take it back. */
   apply: (next: Encounter, sheets?: { purseId: string; delta: number }[], slots?: SheetSlot[]) => void;
   /** Uses or gives back one spell slot on a party character's sheet. */
-  onSheetSlot: (purseId: string, level: number, delta: 1 | -1) => void;
+  onSheetSlot: (purseId: string, level: number, delta: 1 | -1, resource?: string) => void;
   disabled: boolean;
   linked: ReadonlySet<string>;
   onSheetHp: (purseId: string, delta: number) => void;
@@ -250,6 +259,49 @@ export function TurnScreen({
       });
     note([delta > 0 ? `Level ${level} spell slot used.` : `Level ${level} spell slot given back.`, used.note].filter(Boolean).join(" "));
   };
+  // A spell from the sheet: a cantrip counts an action point; a levelled spell also uses one
+  // slot of its level. In Virtual Mode its formula is rolled into the HP pad for the DM to apply.
+  const cast = (spell: SheetDetails["spells"][number]) => {
+    const row = info.slots.find((s) => s.level === spell.level);
+    if (spell.level > 0 && (!row || row.used >= row.max))
+      return note(`No level ${spell.level} slots are left for ${spell.name}. A higher slot can be used under Spell slots.`);
+    const used = spend(rules, state, "action");
+    const counted = { ...draft, turn: used.state };
+    if (spell.level > 0) {
+      onSheetSlot(active.id, spell.level, 1);
+      apply(counted, [], [{ purseId: active.id, level: spell.level, delta: 1 }]);
+    } else apply(counted);
+    const formula = spell.formula.replace(/\s/g, "");
+    const dice = /^(\d{1,2})?d(\d{1,4})([+-]\d{1,4})?$/i.exec(formula);
+    let rolled = formula ? `${spell.formula}.` : "";
+    if (virtual && dice) {
+      let total = Number(dice[3] || 0);
+      for (let i = 0; i < Math.min(40, Number(dice[1] || 1)); i++) total += die(Number(dice[2]));
+      total = Math.max(0, total);
+      setAmount(String(total));
+      rolled = `Rolled ${spell.formula}: ${total}. It is in the HP adjustment; choose who it is for.`;
+    }
+    const sheet = info.sheet;
+    note(
+      [
+        `${spell.name} cast${spell.level > 0 ? ` with a level ${spell.level} slot` : ""}.`,
+        sheet && sheet.spellAttack !== null ? `Spell attack ${signed(sheet.spellAttack)}, save DC ${sheet.spellDc}.` : "",
+        rolled,
+        used.note,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
+  };
+  // One of the sheet's resources used (counts an action point) or given back.
+  const resource = (name: string, delta: 1 | -1) => {
+    const row = info.sheet?.resources.find((r) => r.name === name);
+    if (!row || (delta > 0 ? row.current <= 0 : row.current >= row.max)) return;
+    const used = delta > 0 ? spend(rules, state, "action") : { state, note: "" };
+    onSheetSlot(active.id, 0, delta, name);
+    apply({ ...draft, turn: used.state }, [], [{ purseId: active.id, level: 0, delta, resource: name }]);
+    note([`${name} ${delta > 0 ? "used" : "given back"}.`, used.note].filter(Boolean).join(" "));
+  };
   const value = Math.max(0, Math.min(1000000, Math.floor(Number(amount) || 0)));
   const hit = (sign: 1 | -1) => {
     if (!value) return;
@@ -297,9 +349,12 @@ export function TurnScreen({
           </span>
           <div className="turn-name">
             <h4>{active.name}</h4>
+            {info.sheet?.summary && <small className="turn-summary">{info.sheet.summary}</small>}
             <HpBar hp={active.hp} max={active.maxHp} />
             <small>
-              {active.hp} / {active.maxHp} HP{linked.has(active.id) ? " · character sheet" : ""}
+              {active.hp} / {active.maxHp} HP
+              {info.sheet && info.sheet.tempHp > 0 ? ` · ${info.sheet.tempHp} temporary` : ""}
+              {linked.has(active.id) ? " · character sheet" : ""}
             </small>
           </div>
           <dl className="turn-facts">
@@ -315,6 +370,48 @@ export function TurnScreen({
         </div>
         {active.conditions && <p className="run-conditions">{active.conditions}</p>}
         <AbilityRow scores={info.scores} />
+        {info.sheet && (
+          <dl className="turn-sheet" aria-label="From the character sheet">
+            <div>
+              <dt>Saving throws</dt>
+              <dd>
+                {info.sheet.saves.map((save) => (
+                  <span key={save.key} className={save.trained ? "is-trained" : undefined}>
+                    {save.key.toUpperCase()} {signed(save.bonus)}
+                  </span>
+                ))}
+              </dd>
+            </div>
+            <div>
+              <dt>Proficiency</dt>
+              <dd>{signed(info.sheet.proficiency)}</dd>
+            </div>
+            <div>
+              <dt>Passive Perception</dt>
+              <dd>{info.sheet.passivePerception}</dd>
+            </div>
+            {info.speed && (
+              <div>
+                <dt>Speed</dt>
+                <dd>{info.speed}</dd>
+              </div>
+            )}
+            {info.sheet.spellAttack !== null && (
+              <div>
+                <dt>Spell attack</dt>
+                <dd>
+                  {signed(info.sheet.spellAttack)} · save DC {info.sheet.spellDc}
+                </dd>
+              </div>
+            )}
+            {info.sheet.inspiration && (
+              <div>
+                <dt>Inspiration</dt>
+                <dd>Yes</dd>
+              </div>
+            )}
+          </dl>
+        )}
     </>
   );
   const actionsEl = (
@@ -345,6 +442,7 @@ export function TurnScreen({
                         {a.toHit !== null && a.damage.length ? " · " : ""}
                         {damageText(a)}
                       </small>
+                      {info.sheet?.attackNotes[a.name] && <small className="turn-attack-notes">{info.sheet.attackNotes[a.name]}</small>}
                     </button>
                   ))}
                 </div>
@@ -372,6 +470,37 @@ export function TurnScreen({
                   ))}
                 </select>
               </label>
+            )}
+            {info.sheet && info.sheet.spells.length > 0 && (
+              <div className="turn-spells" role="group" aria-label="Spells">
+                <h5>
+                  Spells
+                  {info.sheet.spellAttack !== null && (
+                    <small>
+                      {" "}
+                      · spell attack {signed(info.sheet.spellAttack)} · save DC {info.sheet.spellDc}
+                    </small>
+                  )}
+                </h5>
+                {info.sheet.spells.map((spell, index) => (
+                  <div key={`${spell.name}-${index}`} className="turn-spell">
+                    <details>
+                      <summary>
+                        <strong>{spell.name}</strong>
+                        <small>
+                          {spell.level === 0 ? "Cantrip" : `Level ${spell.level}`}
+                          {spell.formula ? ` · ${spell.formula}` : ""}
+                          {spell.level > 0 && !spell.prepared ? " · not prepared" : ""}
+                        </small>
+                      </summary>
+                      <p>{spell.description || "The sheet has no description for this spell."}</p>
+                    </details>
+                    <button type="button" disabled={disabled} aria-label={`Cast ${spell.name}`} onClick={() => cast(spell)}>
+                      Cast
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
             {info.slots.length > 0 && (
               <div className="turn-slots" role="group" aria-label="Spell slots">
@@ -402,6 +531,40 @@ export function TurnScreen({
                   </div>
                 ))}
               </div>
+            )}
+            {info.sheet && info.sheet.resources.length > 0 && (
+              <div className="turn-slots" role="group" aria-label="Resources">
+                <h5>
+                  Resources<small> · character sheet</small>
+                </h5>
+                {info.sheet.resources.map((r) => (
+                  <div key={r.name} className="turn-slot">
+                    <span>
+                      {r.name}{" "}
+                      <span className="turn-resource-count">
+                        {r.current} / {r.max}
+                      </span>
+                    </span>
+                    <button type="button" disabled={disabled || r.current <= 0} aria-label={`Use ${r.name}`} onClick={() => resource(r.name, 1)}>
+                      Use
+                    </button>
+                    <button
+                      type="button"
+                      disabled={disabled || r.current >= r.max}
+                      aria-label={`Give back ${r.name}`}
+                      onClick={() => resource(r.name, -1)}
+                    >
+                      Give back
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {info.sheet?.features.trim() && (
+              <details className="turn-features">
+                <summary>Features</summary>
+                <p>{info.sheet.features}</p>
+              </details>
             )}
             <button type="button" className="turn-use" disabled={disabled} onClick={() => use("action", "Action used.")}>
               Use an action

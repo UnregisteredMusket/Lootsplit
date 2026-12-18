@@ -135,3 +135,12 @@ test("allied, neutral or enemy: neutral is a flag an older app can ignore", asyn
   assert.deepEqual([sideOf(e.combatants[1]), e.combatants[1].side], ["ally", "ally"]);
   assert.equal(setSide(e, "nobody", "enemy").combatants.length, e.combatants.length);
 });
+
+test("importing party members brings their initiative bonus and conditions, the chosen ones only", () => {
+  const e = addParty(blankEncounter(), [{ id: "a", name: "Ilsa", hp: 20, maxHp: 24, ac: 15, initiativeBonus: 4, conditions: "Blessed" }]);
+  const ilsa = e.combatants.find((c) => c.id === "a")!;
+  assert.deepEqual([ilsa.initiativeBonus, ilsa.conditions, ilsa.hp, ilsa.ac, ilsa.side], [4, "Blessed", 20, 15, "ally"]);
+  assert.ok(encounterSchema.safeParse(e).success);
+  // A value the sheet could not hold is left at none.
+  assert.equal(addParty(blankEncounter(), [{ id: "b", name: "Tor", initiativeBonus: 4000 }]).combatants.find((c) => c.id === "b")!.initiativeBonus, 0);
+});

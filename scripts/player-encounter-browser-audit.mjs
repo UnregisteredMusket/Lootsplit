@@ -111,7 +111,8 @@ try {
   await openApplication(p, origin + "/encounters");
   await chooseOption(p.getByLabel("Save in", { exact: true }), code);
   await p.getByRole("button", { name: "New encounter", exact: true }).click();
-  await p.getByRole("button", { name: "Add the party", exact: true }).click();
+  await p.getByRole("button", { name: "Import party members to encounter", exact: true }).click();
+    await p.getByRole("group", { name: "Import party members to encounter", exact: true }).getByRole("button", { name: "Import", exact: true }).click();
   const cards = p.locator("details.encounter-combatant");
   await expect(cards).toHaveCount(2);
   for (const name of ["Ogre", "Lurker"]) {

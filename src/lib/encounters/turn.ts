@@ -208,3 +208,68 @@ export function slotsFromText(text: string): SpellSlot[] {
 export function changeSlot(slots: readonly SpellSlot[], level: number, delta: 1 | -1): SpellSlot[] {
   return slots.map((s) => (s.level === level ? { ...s, used: Math.max(0, Math.min(s.max, s.used + delta)) } : s));
 }
+
+/** What the current turn screen reads from a party character's sheet beyond scores and attacks. */
+export type SheetDetails = {
+  /** "Level 5 Wood Elf Ranger". */
+  summary: string;
+  proficiency: number;
+  tempHp: number;
+  inspiration: boolean;
+  /** Saving throw bonuses, STR to CHA; `trained` marks the proficient ones. */
+  saves: { key: string; bonus: number; trained: boolean }[];
+  /** Spell attack bonus and save DC; null when the sheet has no spells. */
+  spellAttack: number | null;
+  spellDc: number | null;
+  passivePerception: number;
+  spells: { name: string; level: number; prepared: boolean; formula: string; description: string }[];
+  resources: { name: string; max: number; current: number }[];
+  features: string;
+  /** Each attack's notes, by attack name. */
+  attackNotes: Record<string, string>;
+};
+type SheetLike = {
+  species: string;
+  classes: string;
+  level: number;
+  scores: Record<string, number>;
+  proficiency: number;
+  saves: Record<string, { rank: number; extra: number }>;
+  skills: Record<string, { rank: number; extra: number }>;
+  tempHp: number;
+  inspiration: boolean;
+  spellAbility: string;
+  spellAttackExtra: number;
+  spellDcExtra: number;
+  attacks: readonly { name: string; notes: string }[];
+  spells: readonly { name: string; level: number; prepared: boolean; formula: string; description: string }[];
+  resources: readonly { name: string; max: number; current: number }[];
+  features: string;
+};
+const mod = (score: number) => Math.floor(((score ?? 10) - 10) / 2);
+/** A party character's sheet as the current turn screen shows it. The sheet is the source. */
+export function sheetDetails(s: SheetLike): SheetDetails {
+  const casting = mod(s.scores[s.spellAbility]) + s.proficiency;
+  const perception = s.skills.Perception ?? s.skills.perception ?? { rank: 0, extra: 0 };
+  // Cantrips and prepared spells first, by level then name; unprepared ones stay listed after.
+  const spells = [...s.spells].sort(
+    (a, b) => Number(b.prepared || b.level === 0) - Number(a.prepared || a.level === 0) || a.level - b.level || a.name.localeCompare(b.name),
+  );
+  return {
+    summary: [`Level ${s.level}`, s.species, s.classes].filter((part) => String(part).trim()).join(" "),
+    proficiency: s.proficiency,
+    tempHp: s.tempHp,
+    inspiration: s.inspiration,
+    saves: ["str", "dex", "con", "int", "wis", "cha"].map((key) => {
+      const t = s.saves[key] ?? { rank: 0, extra: 0 };
+      return { key, bonus: mod(s.scores[key]) + t.rank * s.proficiency + t.extra, trained: t.rank > 0 };
+    }),
+    spellAttack: s.spells.length ? casting + s.spellAttackExtra : null,
+    spellDc: s.spells.length ? 8 + casting + s.spellDcExtra : null,
+    passivePerception: 10 + mod(s.scores.wis) + perception.rank * s.proficiency + perception.extra,
+    spells,
+    resources: s.resources.filter((r) => r.max > 0),
+    features: s.features,
+    attackNotes: Object.fromEntries(s.attacks.filter((a) => a.notes.trim()).map((a) => [a.name, a.notes])),
+  };
+}

@@ -52,7 +52,7 @@ export function RunTracker({
   /** The full field set for one combatant (the setup card's fields). */
   editor: (c: Combatant) => ReactNode;
   /** Uses or gives back one spell slot on a party character's sheet. */
-  onSheetSlot: (purseId: string, level: number, delta: 1 | -1) => void;
+  onSheetSlot: (purseId: string, level: number, delta: 1 | -1, resource?: string) => void;
   /** Virtual Mode: the current turn screen rolls attacks itself. */
   virtual: boolean;
   /** Scores, speed, attacks and items for the current turn screen. */
@@ -144,7 +144,7 @@ export function RunTracker({
     if (!step) return;
     setHistory((steps) => steps.slice(0, -1));
     for (const s of step.sheets) onSheetHp(s.purseId, -s.delta);
-    for (const s of step.slots) onSheetSlot(s.purseId, s.level, s.delta > 0 ? -1 : 1);
+    for (const s of step.slots) onSheetSlot(s.purseId, s.level, s.delta > 0 ? -1 : 1, s.resource);
     change(step.draft);
   };
   const activeName = draft.combatants.find((c) => c.id === draft.activeId)?.name ?? "";

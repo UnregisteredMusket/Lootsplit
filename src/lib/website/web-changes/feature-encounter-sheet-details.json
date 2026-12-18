@@ -1,0 +1,11 @@
+{
+  "title": "Character sheets show through on the current turn screen",
+  "audience": "dm",
+  "summary": "A party character's turn now reads much more from their character sheet, and party members are imported from a list.",
+  "items": [
+    "Level, species and class, saving throws, passive Perception, speed, spell attack and save DC on the current turn.",
+    "Spells with Cast: a slot of the spell's level is used on the sheet, and Virtual Mode rolls the spell's dice into the HP adjustment.",
+    "Resources such as Ki or Rage with Use and Give back, features, and each attack's notes.",
+    "Import party members to encounter: choose who joins; initiative bonus and conditions come from the sheet."
+  ]
+}
