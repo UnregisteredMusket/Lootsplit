@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { blankCombatant, blankEncounter, encounterSchema } from "./model.mjs";
 import {
+  addCreature,
+  numberedName,
+  SIDE_MARK,
   addParty,
   adjustHp,
   advanceTurn,
@@ -94,4 +97,19 @@ test("rough state", () => {
   assert.equal(roughState(10, 10), "Healthy");
   assert.equal(roughState(5, 10), "Bloodied");
   assert.equal(roughState(0, 10), "Defeated");
+});
+
+test("enemies added from the index are numbered to match the minis", () => {
+  let e = { ...blankEncounter() };
+  const goblin = { ...blankCombatant(), name: "Goblin" };
+  e = addCreature(e, goblin, "g1");
+  e = addCreature(e, goblin, "g2");
+  e = addCreature(e, goblin, "g3");
+  assert.deepEqual(e.combatants.map((c) => c.name), ["Goblin", "Goblin 2", "Goblin 3"]);
+  assert.equal(numberedName(e, "Goblin 2"), "Goblin 4");
+  assert.equal(numberedName(e, "Wolf"), "Wolf");
+  assert.ok(encounterSchema.safeParse(e).success);
+  // The enemy mark is not an X: at the start of a row it read as a delete button.
+  assert.notEqual(SIDE_MARK.enemy, "✕");
+  assert.equal(encounterSchema.parse({ ...e, quick: true }).quick, true);
 });

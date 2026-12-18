@@ -58,6 +58,32 @@ try {
     }, table);
     await page.goto(origin + "/encounters");
     await continueIntoApp(page);
+
+    // --- Quick encounter (owner, 2026-12-18): running at once, no save or start step; enemies
+    // from the index right on the tracker, numbered to match the minis; Remove in plain sight;
+    // discarded when ended.
+    await page.getByRole("button", { name: "Quick encounter", exact: true }).click();
+    const quick = page.locator(".run-tracker");
+    await quick.waitFor();
+    await expect(page.locator(".encounter-quick-bar")).toContainText("Quick encounter");
+    await page.locator(".encounter-index-quick > summary").click();
+    await page.locator(".encounter-index-quick").getByLabel("Enemy name or type", { exact: true }).fill("goblin");
+    await page.locator(".encounter-index-quick").getByRole("button", { name: "Search enemy index", exact: true }).click();
+    const addGoblin = page.locator(".encounter-index-quick").getByRole("button", { name: "Add Goblin", exact: true });
+    await addGoblin.click();
+    await addGoblin.click();
+    await page.locator(".encounter-index-quick > summary").click();
+    await expect(quick.locator(".run-row strong")).toHaveText(["Goblin", "Goblin 2"]);
+    await expect(quick.locator(".run-row .combat-side").first()).toHaveText("▲"); // not an "✕"
+    await quick.locator(".run-row").nth(1).click();
+    await quick.locator(".run-panel").getByRole("button", { name: "Remove combatant", exact: true }).click();
+    await expect(quick.locator(".run-row")).toHaveCount(1);
+    await quick.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(quick.locator(".run-row")).toHaveCount(2);
+    await page.locator(".encounter-quick-bar").getByRole("button", { name: "End and discard", exact: true }).click();
+    await expect(page.locator(".run-tracker")).toHaveCount(0);
+    await expect(page.locator(".encounter-library-row", { hasText: "Quick encounter" })).toHaveCount(0);
+
     await page.getByRole("button", { name: "New encounter", exact: true }).click();
 
     // --- Setup.
@@ -82,8 +108,9 @@ try {
       await page.getByLabel(`Initiative for ${name}`, { exact: true }).fill(String(30 - i * 2));
     await page.locator(".encounter-initiative-list > summary").click();
     await page.getByRole("button", { name: "Sort initiative", exact: true }).click();
-    await page.getByRole("button", { name: "Save encounter", exact: true }).click();
-    await page.getByText("Encounter saved.", { exact: true }).waitFor();
+    // Remove sits beside Set active on the setup card, in plain sight.
+    await expect(cards.last().getByRole("button", { name: "Remove combatant", exact: true })).toBeVisible();
+    // Start encounter saves unsaved changes itself: one tap.
     await page.getByRole("button", { name: "Start encounter", exact: true }).click();
 
     // --- Running: compact rows, all on screen.
@@ -156,7 +183,7 @@ try {
     const editor = tracker.locator(".run-editor");
     for (const field of ["Name", "Side", "Initiative", "HP", "Max HP", "AC", "Conditions"])
       await expect(editor.locator("label").filter({ hasText: new RegExp(`^${field}`) }).first()).toBeVisible();
-    await expect(editor.locator("button", { hasText: "Remove combatant" })).toHaveCount(1); // inside its fold
+    await expect(tracker.locator(".run-panel").getByRole("button", { name: "Remove combatant", exact: true })).toBeVisible();
 
     // A party character's HP is their sheet's: damage here reaches the sheet (temporary HP first).
     await row(hero.name).click();

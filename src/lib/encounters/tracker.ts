@@ -27,6 +27,27 @@ export const CONDITION_CHOICES = [
   "Concentration",
 ] as const;
 
+/**
+ * The mark beside each combatant. The enemy mark was "✕" until 2026-12-18: at the start of a row
+ * it read as a delete button (owner: "The X to delete an enemy is not working").
+ */
+export const SIDE_MARK = { ally: "◆", enemy: "▲" } as const;
+
+/** The next free numbered name: "Goblin" first, then "Goblin 2", "Goblin 3". */
+export function numberedName(e: Encounter, name: string): string {
+  const base = name.replace(/\s+\d+$/, "").trim() || name;
+  const taken = new Set(e.combatants.map((c) => c.name.toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  let number = 2;
+  while (taken.has(`${base} ${number}`.toLowerCase())) number++;
+  return `${base} ${number}`.slice(0, 120);
+}
+/** Adds one creature (from the enemy index) under the next free numbered name. */
+export function addCreature(e: Encounter, creature: Combatant, id: string): Encounter {
+  if (e.combatants.length >= 100) return e;
+  return { ...e, combatants: [...e.combatants, { ...creature, id, name: numberedName(e, creature.name) }] };
+}
+
 /** The conditions text ("Prone, frightened") as a list, in the DM's own words and order. */
 export function conditionList(text: string): string[] {
   return text

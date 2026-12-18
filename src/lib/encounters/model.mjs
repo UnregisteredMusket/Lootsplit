@@ -126,6 +126,12 @@ export const encounterSchema = z
      */
     skipDefeated: z.boolean().optional(),
     /**
+     * Optional (quick encounter, 2026-12-18): started on the fly from "Quick encounter". It is
+     * kept only while it runs (so a reload or a lost connection loses nothing) and is discarded
+     * when the DM ends it, unless the DM chooses to keep it. Absent: an ordinary saved encounter.
+     */
+    quick: z.boolean().optional(),
+    /**
      * Optional (player encounter view, 2026-12-18): whether the running encounter is shown to
      * players (absent: yes) and how enemies appear (absent: by name only).
      */

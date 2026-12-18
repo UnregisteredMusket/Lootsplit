@@ -13,6 +13,7 @@ import {
   conditionList,
   hasCondition,
   retreatTurn,
+  SIDE_MARK,
   toggleCondition,
 } from "@/lib/encounters/tracker";
 import { FantasyIcon } from "@/components/fantasy-icon";
@@ -105,7 +106,7 @@ export function RunTracker({
                 onClick={() => select(c.id)}
               >
                 <span className="combat-side" role="img" aria-label={c.side === "ally" ? "Ally" : "Enemy"}>
-                  {c.side === "ally" ? "◆" : "✕"}
+                  {SIDE_MARK[c.side]}
                 </span>
                 <span className="initiative-number">{c.initiative ?? "—"}</span>
                 <span className="run-name">
@@ -252,9 +253,27 @@ export function RunTracker({
                       <p>{c.notes}</p>
                     </div>
                   )}
-                  <button type="button" className="run-edit" aria-expanded={editing} onClick={() => setEditing((on) => !on)}>
-                    Edit combatant
-                  </button>
+                  <div className="run-panel-foot">
+                    <button type="button" className="run-edit" aria-expanded={editing} onClick={() => setEditing((on) => !on)}>
+                      Edit combatant
+                    </button>
+                    {/* Undo brings a removed combatant back. */}
+                    <button
+                      type="button"
+                      className="run-remove"
+                      disabled={disabled}
+                      onClick={() => {
+                        apply({
+                          ...draft,
+                          combatants: draft.combatants.filter((row) => row.id !== c.id),
+                          activeId: draft.activeId === c.id ? "" : draft.activeId,
+                        });
+                        setSelected("");
+                      }}
+                    >
+                      Remove combatant
+                    </button>
+                  </div>
                   {editing && <div className="run-editor">{editor(c)}</div>}
                 </section>
               )}

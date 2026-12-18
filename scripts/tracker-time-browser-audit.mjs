@@ -1,7 +1,7 @@
 // Encounter tracker on phones and Session Time quick chips (design plan D10 / dm #21, Q6) in a
 // disposable device campaign seeded with the synthetic "Wayfarers" fixture:
 // - the tracker's instructions sit behind "?" (still there, collapsed);
-// - each combatant shows its side with a stripe and a glyph (◆ ally, ✕ enemy) and an accessible
+// - each combatant shows its side with a stripe and a glyph (◆ ally, ▲ enemy; ✕ read as a delete button) and an accessible
 //   name, so sides differ without colour;
 // - a sticky bar "◀ Previous turn · Round N · Next turn ▶" stays on screen above the phone tab
 //   bar and steps the turn order both ways (the same model as the map's initiative panel);
@@ -95,7 +95,7 @@ try {
     await expect(side("Audit warden")).toHaveAccessibleName("Ally");
     await expect(side("Audit warden")).toHaveText("◆");
     await expect(side("Audit ghoul")).toHaveAccessibleName("Enemy");
-    await expect(side("Audit ghoul")).toHaveText("✕");
+    await expect(side("Audit ghoul")).toHaveText("▲");
     const stripe = await page
       .locator(".encounter-combatant.side-ally")
       .first()
