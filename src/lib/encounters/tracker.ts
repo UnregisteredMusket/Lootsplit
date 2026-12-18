@@ -31,7 +31,19 @@ export const CONDITION_CHOICES = [
  * The mark beside each combatant. The enemy mark was "✕" until 2026-12-18: at the start of a row
  * it read as a delete button (owner: "The X to delete an enemy is not working").
  */
-export const SIDE_MARK = { ally: "◆", enemy: "▲" } as const;
+export const SIDE_MARK = { ally: "◆", neutral: "■", enemy: "▲" } as const;
+export const SIDES = ["ally", "neutral", "enemy"] as const;
+export type Side = (typeof SIDES)[number];
+export const SIDE_LABEL: Record<Side, string> = { ally: "Ally", neutral: "Neutral", enemy: "Enemy" };
+/** Allied, neutral or enemy. Neutral is a flag beside the stored side (see model.mjs). */
+export const sideOf = (c: { side: "ally" | "enemy"; neutral?: boolean }): Side => (c.neutral ? "neutral" : c.side);
+/** The stored fields for a side: a neutral creature is stored as an ally with the flag. */
+export const sideFields = (side: Side): { side: "ally" | "enemy"; neutral: true | undefined } =>
+  side === "neutral" ? { side: "ally", neutral: true } : { side, neutral: undefined };
+/** Changes one combatant's side, before or during the encounter. */
+export function setSide(e: Encounter, id: string, side: Side): Encounter {
+  return { ...e, combatants: e.combatants.map((c) => (c.id === id ? { ...c, ...sideFields(side) } : c)) };
+}
 
 /** The next free numbered name: "Goblin" first, then "Goblin 2", "Goblin 3". */
 export function numberedName(e: Encounter, name: string): string {
@@ -83,7 +95,7 @@ export function adjustHp(e: Encounter, ids: readonly string[], delta: number): E
   };
 }
 
-const defeatedEnemy = (c: Combatant) => c.side === "enemy" && c.hp === 0;
+const defeatedEnemy = (c: Combatant) => sideOf(c) === "enemy" && c.hp === 0;
 /**
  * Next turn. With "skip defeated enemies" ticked, enemies at 0 HP are passed over (they stay in
  * the order and rejoin when healed); allies and player characters at 0 HP keep their turn. The
@@ -120,14 +132,14 @@ export function retreatTurn(e: Encounter, skipDefeated: boolean): Encounter {
 }
 
 /**
- * Initiative for enemies that have none yet: a d20 plus each one's initiative modifier
+ * Initiative for enemies and neutral creatures that have none yet: a d20 plus each one's initiative modifier
  * (Virtual Mode). Scores already entered are kept. `d20` returns 1 to 20.
  */
 export function rollEnemyInitiative(e: Encounter, d20: () => number): Encounter {
   return {
     ...e,
     combatants: e.combatants.map((c) =>
-      c.side === "enemy" && c.initiative === null
+      sideOf(c) !== "ally" && c.initiative === null
         ? { ...c, initiative: d20() + c.initiativeBonus }
         : c,
     ),

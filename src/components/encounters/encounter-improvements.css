@@ -500,3 +500,11 @@
 @media (max-width: 1023px) {
   .encounter-workspace .encounter-savebar .encounter-more-toggle { display: inline-flex; }
 }
+
+/* Allied, neutral or enemy (owner, 2026-12-18). */
+.side-switch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; }
+.encounter-workspace .side-switch button { min-height: 44px; justify-content: center; padding-inline: 0.3rem; }
+.encounter-workspace .side-switch button[aria-pressed="true"] { background: var(--color-lead); color: var(--color-bg); border-color: var(--color-lead); font-weight: 600; }
+.side-neutral .combat-side { color: var(--color-muted); }
+.encounter-workspace .run-row.side-neutral, .player-encounter-row.side-neutral, .turn-display.side-neutral, .turn-rail-row.side-neutral, .concept-shell .encounter-combatant.side-neutral { border-left: 4px solid var(--color-muted); }
+.turn-tile.side-neutral { border-top: 4px solid var(--color-muted); }

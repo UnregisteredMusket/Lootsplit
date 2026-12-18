@@ -12,6 +12,8 @@
 // - spell slots: a party character's are the sheet's (used and given back there, Undo included);
 //   a creature's are read from its notes and kept on the tracker;
 // - a computer: the turn order, the current turn and Actions with Items side by side;
+// - a side is changed with one tap (Ally, Neutral, Enemy), and a creature added during the
+//   encounter joins the order at once;
 // - nothing refuses: a fourth attack is noted, not blocked;
 // - no control under 44px and no sideways scroll at 1366, 390 and 320 px.
 // Never targets a real campaign.
@@ -128,6 +130,19 @@ try {
     await expect(tiles).toHaveCount(1);
     await expect(tiles.first()).toContainText("Audit ghoul");
     await expect(tiles.first()).toContainText("10 / 10");
+    // --- Allied, neutral or enemy, one tap, during the encounter; Undo takes it back.
+    await tiles.first().click();
+    const side = screen.getByRole("group", { name: "Side of Audit ghoul", exact: true });
+    await expect(side.getByRole("button", { name: /Enemy/ })).toHaveAttribute("aria-pressed", "true");
+    await side.getByRole("button", { name: /Neutral/ }).click();
+    await expect(tiles.first()).toHaveClass(/side-neutral/);
+    await side.getByRole("button", { name: /Ally/ }).click();
+    await expect(tiles).toHaveCount(0); // an ally is no longer among the hero's opponents
+    await tracker.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(tiles.first()).toHaveClass(/side-neutral/);
+    await tracker.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(tiles.first()).toHaveClass(/side-enemy/);
+    await tiles.first().click(); // no target again
 
     // --- A computer shows more at once: the turn order beside the current turn, Actions and
     // Items both open, and a tap on anyone in the order aims the HP pad at them.
@@ -283,6 +298,18 @@ try {
         )
         .toBe(expected);
     } else await expect(screen.locator(".turn-log li").last()).toContainText(/Claws against .+: \d+ \+4 = \d+ against AC \d+\. (Miss|Hit|Critical hit)\./);
+
+    // --- A creature added while the encounter runs joins at once and opens for its fields.
+    await page.getByRole("button", { name: "Add combatant", exact: true }).click();
+    await expect(orderTab).toHaveAttribute("aria-selected", "true");
+    await expect(tracker.locator(".run-row")).toHaveCount(names.length + 1);
+    await expect(tracker.locator(".run-editor")).toBeVisible();
+    const joined = tracker.locator(".run-panel");
+    await joined.getByRole("group", { name: /^Side of/ }).getByRole("button", { name: /Neutral/ }).click();
+    await expect(tracker.locator(".run-row.side-neutral")).toHaveCount(1);
+    await joined.getByRole("button", { name: "Remove combatant", exact: true }).click();
+    await expect(tracker.locator(".run-row")).toHaveCount(names.length);
+    await turnTab.click();
 
     // --- The choice of view is remembered, and the count survives a reload once saved.
     await expect(page.getByText("All changes saved", { exact: false }).first()).toBeVisible({ timeout: 20000 }).catch(() => {});

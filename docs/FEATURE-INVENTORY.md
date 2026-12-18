@@ -1010,4 +1010,5 @@ Details and rules in `docs/ENCOUNTERS.md` (last section). Nothing removed: the s
 - 2026-12-18 current turn screen (owner's design document): Current turn / Turn order switch on a running encounter; opponents as tiles, current turn display (name, health bar, AC, initiative, ability scores, Actions, Items, Movement, action points, End turn); rules 5e, Pathfinder, Custom; attack then enemy rolls to hit and damage in Virtual Mode or asks for the damage in Pen & Paper mode; a player sees their own turn read-only. Nothing removed: the Turn order rows and every control stay.
 - 2026-12-18 spell slots on the current turn screen: Use / Give back per level under Actions; a party character's are the sheet's, a creature's are read from its notes; players see their own on their turn.
 - 2026-12-18 current turn screen on a computer: opponents, turn order rail and HP pad beside the current turn with Actions and Items both open. Phone layout unchanged.
+- 2026-12-18 sides: Ally / Neutral / Enemy with a one-tap switch before and during an encounter (neutral is new); a blank creature added during an encounter is picked out and opened for editing.
 

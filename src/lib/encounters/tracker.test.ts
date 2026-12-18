@@ -113,3 +113,25 @@ test("enemies added from the index are numbered to match the minis", () => {
   assert.notEqual(SIDE_MARK.enemy, "✕");
   assert.equal(encounterSchema.parse({ ...e, quick: true }).quick, true);
 });
+
+test("allied, neutral or enemy: neutral is a flag an older app can ignore", async () => {
+  const { setSide, sideOf, SIDES } = await import("./tracker.ts");
+  assert.deepEqual([...SIDES], ["ally", "neutral", "enemy"]);
+  let e = setSide(fight(), "g1", "neutral");
+  assert.equal(sideOf(e.combatants[1]), "neutral");
+  // Stored as an ally with the flag: the side enum is unchanged, so an older app still opens it.
+  assert.deepEqual([e.combatants[1].side, e.combatants[1].neutral], ["ally", true]);
+  assert.ok(encounterSchema.safeParse(e).success);
+  // Neutral creatures are the DM's: Roll enemy initiative rolls for them too; party allies are left.
+  e = rollEnemyInitiative(e, () => 10);
+  assert.deepEqual(e.combatants.map((c) => c.initiative), [null, 10, 10, null]);
+  // A defeated neutral creature keeps its turn: only enemies are skipped.
+  e = adjustHp(e, ["g1"], -10);
+  assert.equal(advanceTurn({ ...e, activeId: "a" }, true).activeId, "g1");
+  // Back to an enemy or an ally: the flag goes.
+  e = setSide(e, "g1", "enemy");
+  assert.deepEqual([sideOf(e.combatants[1]), e.combatants[1].neutral], ["enemy", undefined]);
+  e = setSide(e, "g1", "ally");
+  assert.deepEqual([sideOf(e.combatants[1]), e.combatants[1].side], ["ally", "ally"]);
+  assert.equal(setSide(e, "nobody", "enemy").combatants.length, e.combatants.length);
+});

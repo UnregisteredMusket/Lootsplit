@@ -7,7 +7,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import type { combatantSchema, encounterSchema } from "@/lib/encounters/model.mjs";
-import { adjustHp } from "@/lib/encounters/tracker";
+import { adjustHp, setSide, SIDE_LABEL, sideOf } from "@/lib/encounters/tracker";
+import { SideSwitch } from "./side-switch";
 import {
   attackPenalty,
   changeSlot,
@@ -182,7 +183,7 @@ export function TurnScreen({
     );
   const state = draft.turn ?? EMPTY_TURN;
   const info = stats(active);
-  const opponents = draft.combatants.filter((c) => c.side !== active.side);
+  const opponents = draft.combatants.filter((c) => sideOf(c) !== sideOf(active));
   const aimed = draft.combatants.find((c) => c.id === target) ?? null;
   const subject = aimed ?? active;
   const note = (line: string) => setLog((lines) => [...lines.slice(-7), line]);
@@ -261,7 +262,7 @@ export function TurnScreen({
   const nextPenalty = attackPenalty(rules, state.attacks, active.extraAttacks ?? 0);
   const chosen = armed >= 0 ? info.attacks[armed] : null;
   const targetsEl = (
-      <section className="turn-targets" aria-label={active.side === "ally" ? "Enemies" : "Allies"}>
+      <section className="turn-targets" aria-label={sideOf(active) === "ally" ? "Enemies" : sideOf(active) === "enemy" ? "Allies" : "Others"}>
         {chosen && <p className="turn-hint" role="status">{chosen.name}: choose a target.</p>}
         {opponents.length === 0 && <p className="turn-empty">Nobody on the other side.</p>}
         <div className="turn-tiles">
@@ -269,7 +270,7 @@ export function TurnScreen({
             <button
               key={c.id}
               type="button"
-              className={`turn-tile side-${c.side === "ally" ? "ally" : "enemy"}${c.hp === 0 ? " is-defeated" : ""}${chosen ? " is-aimable" : ""}`}
+              className={`turn-tile side-${sideOf(c)}${c.hp === 0 ? " is-defeated" : ""}${chosen ? " is-aimable" : ""}`}
               aria-pressed={target === c.id}
               disabled={disabled && !!chosen}
               onClick={() => {
@@ -334,7 +335,7 @@ export function TurnScreen({
                       aria-pressed={armed === index}
                       onClick={() => {
                         if (armed === index) setArmed(-1);
-                        else if (aimed && aimed.side !== active.side) strike(a, aimed);
+                        else if (aimed && sideOf(aimed) !== sideOf(active)) strike(a, aimed);
                         else setArmed(index);
                       }}
                     >
@@ -455,6 +456,15 @@ export function TurnScreen({
   );
   const padEl = (
     <>
+        <SideSwitch
+          name={subject.name}
+          value={sideOf(subject)}
+          disabled={disabled}
+          onChange={(side) => {
+            apply(setSide(draft, subject.id, side));
+            note(`${subject.name}: ${SIDE_LABEL[side]}.`);
+          }}
+        />
         <div className="run-pad turn-pad">
           <label>
             HP adjustment for {subject.name}
@@ -492,7 +502,7 @@ export function TurnScreen({
       Movement
     </button>
   );
-  const sideClass = `turn-display side-${active.side === "ally" ? "ally" : "enemy"}`;
+  const sideClass = `turn-display side-${sideOf(active)}`;
   // A computer has the room (owner, 2026-12-18: "create a version of this for desktop to better
   // utilize the format"): the turn order stays in sight beside the current turn, Actions and Items
   // are open at once, and a tap on anyone in the order aims the HP pad at them.
@@ -507,11 +517,11 @@ export function TurnScreen({
               <button
                 key={c.id}
                 type="button"
-                className={`turn-rail-row side-${c.side === "ally" ? "ally" : "enemy"}${c.id === active.id ? " is-active" : ""}${c.hp === 0 ? " is-defeated" : ""}`}
+                className={`turn-rail-row side-${sideOf(c)}${c.id === active.id ? " is-active" : ""}${c.hp === 0 ? " is-defeated" : ""}`}
                 aria-pressed={target === c.id}
                 aria-current={c.id === active.id ? "true" : undefined}
                 onClick={() => {
-                  if (chosen && c.side !== active.side) strike(chosen, c);
+                  if (chosen && sideOf(c) !== sideOf(active)) strike(chosen, c);
                   else setTarget((was) => (was === c.id ? "" : c.id));
                 }}
               >

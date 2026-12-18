@@ -32,6 +32,8 @@ const entrySchema = z.object({
   id,
   name: z.string().min(1).max(120),
   side: z.enum(["ally", "enemy"]),
+  /** Neutral: neither the party's ally nor an enemy (stored beside `side`, as in the encounter). */
+  neutral: z.boolean().optional(),
   /** The party character this combatant is, when it is one. */
   purseId: id.optional(),
   hp,
@@ -198,6 +200,7 @@ export function projectEncounterView(
         id: e.id,
         name: e.name,
         side: e.side,
+        ...(e.neutral ? { neutral: true } : {}),
         ...(mine ? { purseId: e.purseId } : {}),
         ...(mine && e.initiative !== undefined ? { initiative: e.initiative } : {}),
         hp: numbers ? e.hp : 0,

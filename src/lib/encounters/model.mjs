@@ -37,6 +37,13 @@ export const combatantSchema = z
      */
     extraAttacks: z.number().int().min(0).max(2).optional(),
     /**
+     * Optional (owner, 2026-12-18: allied, neutral or enemy): this creature is neutral. It is
+     * kept beside `side` instead of as a third value there, so an app that does not know it
+     * still opens the encounter; such an app shows the creature as an ally and drops the flag
+     * when it saves. Neutral creatures count for no enemy XP.
+     */
+    neutral: z.boolean().optional(),
+    /**
      * Optional (current turn screen, 2026-12-18): this creature's spell slots, once one has been
      * used or given back. Absent: read from its notes. A party character's are its sheet's.
      */

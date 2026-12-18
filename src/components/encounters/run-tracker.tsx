@@ -13,11 +13,15 @@ import {
   conditionList,
   hasCondition,
   retreatTurn,
+  setSide,
+  SIDE_LABEL,
   SIDE_MARK,
+  sideOf,
   toggleCondition,
 } from "@/lib/encounters/tracker";
 import { FantasyIcon } from "@/components/fantasy-icon";
 import { HpBar } from "@/components/control-panel/readouts";
+import { SideSwitch } from "./side-switch";
 import { TurnScreen, type SheetSlot, type TurnStats } from "./turn-screen";
 
 type Combatant = z.infer<typeof combatantSchema>;
@@ -84,6 +88,25 @@ export function RunTracker({
   useEffect(() => {
     root.current?.scrollIntoView?.({ block: "start", behavior: "auto" });
   }, []);
+  // A creature added while the encounter runs joins the order at once; a blank one (Add
+  // combatant) still needs its fields, so it is picked out and opened for editing.
+  const known = useRef<Set<string> | null>(null);
+  const ids = draft.combatants.map((c) => c.id).join("|");
+  useEffect(() => {
+    const before = known.current;
+    known.current = new Set(draft.combatants.map((c) => c.id));
+    if (!before) return;
+    const added = draft.combatants.filter((c) => !before.has(c.id));
+    if (added.length !== 1) return;
+    const fresh = added[0];
+    // One from the index or the party is complete as it comes; a blank one needs its fields.
+    if (fresh.sourceKey || linked.has(fresh.id) || fresh.notes.trim()) return;
+    setSelected(fresh.id);
+    setAmount("");
+    setAlso([]);
+    setEditing(true);
+    show("order");
+  }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = draft.combatants.find((c) => c.id === selected) ?? null;
   const skip = draft.skipDefeated === true;
   const select = (id: string) => {
@@ -157,13 +180,13 @@ export function RunTracker({
             <div key={c.id} role="listitem" className="run-item">
               <button
                 type="button"
-                className={`run-row side-${c.side === "ally" ? "ally" : "enemy"}${draft.activeId === c.id ? " is-active" : ""}${defeated ? " is-defeated" : ""}`}
+                className={`run-row side-${sideOf(c)}${draft.activeId === c.id ? " is-active" : ""}${defeated ? " is-defeated" : ""}`}
                 aria-expanded={open}
                 aria-current={draft.activeId === c.id ? "true" : undefined}
                 onClick={() => select(c.id)}
               >
-                <span className="combat-side" role="img" aria-label={c.side === "ally" ? "Ally" : "Enemy"}>
-                  {SIDE_MARK[c.side]}
+                <span className="combat-side" role="img" aria-label={SIDE_LABEL[sideOf(c)]}>
+                  {SIDE_MARK[sideOf(c)]}
                 </span>
                 <span className="initiative-number">{c.initiative ?? "—"}</span>
                 <span className="run-name">
@@ -198,6 +221,7 @@ export function RunTracker({
                       {draft.activeId === c.id ? "Current turn" : "Set active"}
                     </button>
                   </div>
+                  <SideSwitch name={c.name} value={sideOf(c)} disabled={disabled} onChange={(side) => apply(setSide(draft, c.id, side))} />
                   <div className="run-pad">
                     <label>
                       HP adjustment

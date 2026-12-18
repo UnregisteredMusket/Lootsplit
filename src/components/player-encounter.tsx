@@ -16,6 +16,7 @@ import { HpBar } from "@/components/control-panel/readouts";
 import { AppLink } from "@/components/app-link";
 import { FantasyIcon } from "@/components/fantasy-icon";
 import { AbilityRow, ActionPoints, SlotPips } from "@/components/encounters/turn-screen";
+import { SIDE_LABEL, SIDE_MARK, sideOf } from "@/lib/encounters/tracker";
 import "./encounters/encounter-improvements.css";
 
 /** The entries a seat answers an initiative call for: its own characters without a total yet. */
@@ -149,7 +150,7 @@ export function PlayerEncounter() {
       {view.turn && activeAt >= 0 && mine(order[activeAt]) && (() => {
         const me = order[activeAt];
         const sheet = purses.find((p) => p.id === me.purseId)?.sheet;
-        const foes = order.filter((e) => e.side !== me.side);
+        const foes = order.filter((e) => sideOf(e) !== sideOf(me));
         return (
           <div className="turn-screen is-readonly">
             <section className="turn-targets" aria-label="Enemies">
@@ -157,7 +158,7 @@ export function PlayerEncounter() {
                 {foes.map((e) => (
                   <div
                     key={e.id}
-                    className={`turn-tile side-${e.side}${e.shown === "Defeated" || (e.shown === "hp" && e.hp === 0) ? " is-defeated" : ""}`}
+                    className={`turn-tile side-${sideOf(e)}${e.shown === "Defeated" || (e.shown === "hp" && e.hp === 0) ? " is-defeated" : ""}`}
                   >
                     <strong className={shaking.includes(e.id) ? "is-hit" : undefined}>{e.name}</strong>
                     {e.shown === "hp" && <HpBar hp={e.hp} max={e.maxHp} />}
@@ -221,11 +222,11 @@ export function PlayerEncounter() {
           return (
             <li
               key={e.id}
-              className={`player-encounter-row side-${e.side}${active ? " is-active" : ""}${own ? " is-own" : ""}${defeated ? " is-defeated" : ""}`}
+              className={`player-encounter-row side-${sideOf(e)}${active ? " is-active" : ""}${own ? " is-own" : ""}${defeated ? " is-defeated" : ""}`}
               aria-current={active ? "true" : undefined}
             >
-              <span className="combat-side" role="img" aria-label={e.side === "ally" ? "Ally" : "Enemy"}>
-                {e.side === "ally" ? "◆" : "▲"}
+              <span className="combat-side" role="img" aria-label={SIDE_LABEL[sideOf(e)]}>
+                {SIDE_MARK[sideOf(e)]}
               </span>
               <span className="combat-portrait">
                 <FantasyIcon entry={{ name: e.name, kind: "creatures" }} size={32} />

@@ -69,7 +69,8 @@ import {
   sortInitiative,
 } from "@/lib/encounters/model.mjs";
 import { requestConfirm } from "@/lib/quire/confirm-store";
-import { addCreature, addParty, duplicateCombatant, rollEnemyInitiative, SIDE_MARK } from "@/lib/encounters/tracker";
+import { addCreature, addParty, duplicateCombatant, rollEnemyInitiative, setSide, SIDE_LABEL, SIDE_MARK, sideFields, sideOf, type Side } from "@/lib/encounters/tracker";
+import { SideSwitch } from "./side-switch";
 import { RunTracker } from "./run-tracker";
 import type { TurnStats } from "./turn-screen";
 import { attacksFromSheet, attacksFromText, scoresFromText, slotsFromText } from "@/lib/encounters/turn";
@@ -890,6 +891,7 @@ function EncounterEditor({
               ...(purses.some((p) => p.id === c.id && p.kind === "character") ? { purseId: c.id } : {}),
               hp: c.hp,
               maxHp: c.maxHp,
+              ...(c.neutral ? { neutral: true } : {}),
               ...(c.initiative !== null ? { initiative: c.initiative } : {}),
             })),
           // Only a player whose own character has the turn is sent this (encounter-view.ts).
@@ -1331,14 +1333,11 @@ function EncounterEditor({
                     <label>
                       Side
                       <select
-                        value={c.side}
-                        onChange={(e) =>
-                          updateCombatant(c.id, {
-                            side: e.target.value as Combatant["side"],
-                          })
-                        }
+                        value={sideOf(c)}
+                        onChange={(e) => updateCombatant(c.id, sideFields(e.target.value as Side))}
                       >
                         <option value="enemy">Enemy</option>
+                        <option value="neutral">Neutral</option>
                         <option value="ally">Ally / player</option>
                       </select>
                     </label>
@@ -1930,7 +1929,7 @@ function EncounterEditor({
                 Enter physical initiative rolls, adjust HP and conditions, and choose any active
                 combatant. Scores stay in place while you enter them. Press Sort initiative when
                 ready; ties keep their roster order and blank scores go last. Next turn follows that
-                saved order; Previous turn steps back. Each combatant shows its side: ◆ ally, ▲
+                saved order; Previous turn steps back. Each combatant shows its side: ◆ ally, ■ neutral, ▲
                 enemy. Effects and defeated turns are handled by the DM.
               </p>
             </div>
@@ -1983,7 +1982,7 @@ function EncounterEditor({
               )}
               {!manual && (
                 <button
-                  disabled={!draft.combatants.some((c) => c.side === "enemy" && c.initiative === null)}
+                  disabled={!draft.combatants.some((c) => sideOf(c) !== "ally" && c.initiative === null)}
                   onClick={() =>
                     change(rollEnemyInitiative(draft, () => 1 + Math.floor(Math.random() * 20)))
                   }
@@ -1999,7 +1998,7 @@ function EncounterEditor({
                   {draft.combatants.map((c) => (
                     <label key={c.id}>
                       <span>
-                        {SIDE_MARK[c.side]} {c.name}
+                        {SIDE_MARK[sideOf(c)]} {c.name}
                       </span>
                       <input
                         type="number"
@@ -2203,7 +2202,7 @@ function EncounterEditor({
               <details
                 key={c.id}
                 open={draft.activeId === c.id || expanded === c.id}
-                className={`encounter-combatant side-${c.side === "ally" ? "ally" : "enemy"} ${draft.activeId === c.id ? "is-active" : ""}`}
+                className={`encounter-combatant side-${sideOf(c)} ${draft.activeId === c.id ? "is-active" : ""}`}
               >
                 <summary
                   className="combat-summary"
@@ -2218,10 +2217,10 @@ function EncounterEditor({
                   <span
                     className="combat-side"
                     role="img"
-                    aria-label={c.side === "ally" ? "Ally" : "Enemy"}
-                    title={c.side === "ally" ? "Ally" : "Enemy"}
+                    aria-label={SIDE_LABEL[sideOf(c)]}
+                    title={SIDE_LABEL[sideOf(c)]}
                   >
-                    {SIDE_MARK[c.side]}
+                    {SIDE_MARK[sideOf(c)]}
                   </span>
                   <span className="initiative-number">{c.initiative ?? "—"}</span>
                   <span className="combat-portrait">
@@ -2237,6 +2236,7 @@ function EncounterEditor({
                   </span>
                 </summary>
                 <div className="combat-expanded">
+                  <SideSwitch name={c.name} value={sideOf(c)} disabled={locked} onChange={(side) => change(setSide(draft, c.id, side))} />
                   <div className="combat-quick-adjust">
                     <label>
                       HP adjustment
