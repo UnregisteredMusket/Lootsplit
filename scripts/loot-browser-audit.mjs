@@ -81,7 +81,12 @@ try {
     await page.getByText("Longsword", { exact: true }).click();
     await page.getByRole("button", { name: "Use this loot", exact: true }).click();
     assert.equal(await name.inputValue(), "Longsword (2014)");
-    assert.match(await page.getByLabel("Holding notes", { exact: true }).inputValue(), /CC BY 4.0/);
+    // The bundled SRD copy answers before the saved search is needed (owner, 2026-12-17), so
+    // the notes carry the SRD's full licence line; the saved copy's short form is still accepted.
+    assert.match(
+      await page.getByLabel("Holding notes", { exact: true }).inputValue(),
+      /Creative Commons Attribution 4\.0|CC BY 4\.0/,
+    );
     await page.getByLabel("Holding quantity", { exact: true }).fill("3");
     await page.screenshot({ path: `test-results/loot/review-${width}.png` });
     await page.getByRole("button", { name: "Add loot", exact: true }).click();
@@ -116,7 +121,7 @@ try {
     assert.equal(imported[0].unitCopper, 1500);
     assert.equal(imported[0].purseId, owner);
     assert.equal(imported[0].category, "smith");
-    assert.match(imported[0].notes, /CC BY 4.0/);
+    assert.match(imported[0].notes, /Creative Commons Attribution 4\.0|CC BY 4\.0/);
     assert.equal(
       await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
       false,
