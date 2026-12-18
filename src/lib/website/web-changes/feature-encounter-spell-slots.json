@@ -1,0 +1,11 @@
+{
+  "title": "Spell slots on the current turn screen",
+  "audience": "everyone",
+  "summary": "Spell slots can be used and given back while running a turn.",
+  "items": [
+    "Under Actions, each spell level shows its slots with Use and Give back.",
+    "A party character's slots are their character sheet's, so the sheet stays right.",
+    "A creature's slots are read from its stat block notes.",
+    "Players see their own slots on their turn."
+  ]
+}
