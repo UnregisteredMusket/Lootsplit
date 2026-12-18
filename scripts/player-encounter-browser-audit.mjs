@@ -152,6 +152,15 @@ try {
   await expect(order.locator("li strong")).toHaveText(["Hero", "Ogre", "Scout", "Lurker"], { timeout: 20000 });
   await expect(row("Hero")).toHaveClass(/is-active/, { timeout: 20000 });
   await expect(q.getByText("It is your turn.", { exact: true })).toBeVisible();
+  // Their own turn, to look at only (owner, 2026-12-18): the character, the action points
+  // display and the enemies as tiles; nothing to press.
+  const mine = q.locator(".turn-screen.is-readonly");
+  await expect(mine.locator("h4")).toHaveText("Hero", { timeout: 20000 });
+  await expect(mine.locator(".turn-facts")).toContainText("Initiative18");
+  await expect(mine.getByRole("group", { name: "Action points", exact: true }).getByRole("img")).toHaveCount(4);
+  await expect(mine.locator(".turn-tile", { hasText: "Ogre" })).toHaveCount(1);
+  await expect(mine.locator(".turn-tile", { hasText: "Ogre" })).not.toContainText("59");
+  await expect(mine.getByRole("button")).toHaveCount(0);
   await expect(row("Hero").locator(".combat-hp")).toContainText("21 / 27");
   await expect(row("Ogre").locator(".combat-hp")).toHaveText("");
   await expect(row("Scout").locator(".combat-hp")).toHaveText("");
@@ -197,6 +206,9 @@ try {
   await tracker.getByRole("button", { name: "Previous turn", exact: true }).click();
   await tracker.getByRole("button", { name: "Previous turn", exact: true }).click(); // Scout
   await expect(q.getByText("You're next.", { exact: true })).toHaveCount(0); // Lurker is next for the DM
+  // Another character's turn: no turn display, and its count is not on this player's device.
+  await expect(q.locator(".turn-screen.is-readonly")).toHaveCount(0, { timeout: 20000 });
+  await expect.poll(async () => (await received()).includes('"spent"'), { timeout: 20000 }).toBe(false);
   assert.equal(await q.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
 
   // (The compass selection and sidebar link are covered by compass.test.ts.) The DM's tracker

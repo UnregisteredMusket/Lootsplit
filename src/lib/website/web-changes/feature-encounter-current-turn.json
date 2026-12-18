@@ -1,0 +1,12 @@
+{
+  "title": "A current turn screen for running encounters",
+  "audience": "everyone",
+  "summary": "A running encounter now has a Current turn view beside the Turn order: the enemies on top, the creature whose turn it is below, with its actions and action points.",
+  "items": [
+    "Switch between Current turn and Turn order at any time; your choice is remembered.",
+    "Tap Actions, an attack, then an enemy: Virtual Mode rolls to hit and for damage and applies it; Pen & Paper mode asks for the damage.",
+    "Action points are counted under 5e, Pathfinder or Custom rules, and the DM can change any of them by hand.",
+    "Ability scores, attacks and speed come from character sheets and the SRD.",
+    "Players see their own turn on their Encounter screen, to look at only."
+  ]
+}
