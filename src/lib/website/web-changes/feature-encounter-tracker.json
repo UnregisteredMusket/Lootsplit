@@ -1,0 +1,12 @@
+{
+  "title": "A faster Battle tracker, and an Encounter screen for players",
+  "audience": "everyone",
+  "summary": "Running an encounter now takes a tap and a number, and players can follow the turn order on their own screen, with or without a battle map.",
+  "items": [
+    "While an encounter runs, the Battle tracker shows one compact row per combatant; tap one for a damage pad, condition choices and its actions.",
+    "Undo, automatic saving, and an optional Skip defeated enemies on Next turn.",
+    "Add the party in one tap; a party character's HP in the tracker is their character sheet's HP.",
+    "Players have an Encounter screen: the turn order, the round, whose turn it is and their own HP. Enemies appear by name, and the name shakes when that enemy is hit.",
+    "The DM chooses whether players also see a rough state or HP numbers, can hide a combatant, and can ask every player for initiative."
+  ]
+}

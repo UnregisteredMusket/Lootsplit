@@ -78,3 +78,22 @@ Moved verbatim from `docs/CODING-MANUAL.md` on 2026-10-21 so each feature's rule
 ### Encounter initiative ordering
 
 The combatant array is the persisted display/turn order for device, account and shared campaign encounters. Initiative entry, draft saves, start and reload never sort it implicitly. Only the DM's **Sort initiative** action calls `sortInitiative`; it keeps the active ID and round, retains tied roster order and puts blanks last. `nextTurn` follows the stored array. Preserve schema/version, IDs, revision checks, read-only/role locks and map roster references. Run encounter model/permission tests and the existing device/account browser audits, including stable multi-digit focus, desktop/mobile explicit sorting, clearing scores, turn traversal and reopened order, plus full release gates.
+
+## Battle tracker run mode and the player Encounter screen (2026-12-18)
+
+Owner, 2026-12-18: "The way the accessibility works currently makes it difficult to use on the fly vs paper", and a screen for players. Review: project doc `audit/2026-12-18-encounter-tracker-review.md`.
+
+- **Run mode** (`run-tracker.tsx`, logic in `src/lib/encounters/tracker.ts`): shown while the encounter's status is `active`. Draft, review and awarded encounters keep the setup cards. Compact rows, a panel per combatant (HP adjustment pad, Apply to others too, Conditions choices over the same free-text field, Actions & notes, Edit combatant with every field), Undo (30 steps, this visit only), Skip defeated enemies on Next turn (`skipDefeated`, optional, off; allies at 0 HP keep their turn).
+- **Automatic save:** while active, a quiet save runs 3 s after the last change with the usual revision check, without locking the form. A failure stops it and says so; Save encounter starts it again.
+- **Setup:** Add the party, Enter initiative, Roll enemy initiative (Virtual Mode only), Duplicate combatant.
+- **Sheet HP:** a combatant whose ID is a party character's purse ID is that character. Damage and Heal call the character sheet's own save (`sheets/detail` then `sheets/save`, temporary HP first, one at a time) and the tracker follows the sheet. Nothing else writes a sheet.
+- **Player view** (`src/lib/quire/encounter-view.ts`, `player-encounter.tsx`, route `/encounter`): the tracker shares a small record in `journal.encounterView` through the `encounter-view` command while the encounter is active in a live room where this device is the DM. Combatants ticked Hide from players are left out before sending. The server's player projection (`projectEncounterView`, called from `projectRecord`) removes every HP except the seat's own characters', and enemies' unless the DM chose Rough state or HP numbers (`playerView.enemies`). Names of listed combatants, the round and the active combatant are shared; encounter name, notes, AC, conditions and loot never are.
+- **Initiative call:** `encounter-initiative-call` (DM) opens or closes it; `encounter-initiative` lets a seat set a total for a character it controls while it is open. Totals fill the tracker; a player's copy holds only their own.
+- **Compatibility:** all new encounter fields are optional; older apps drop them on save. `journal.encounterView` sits outside the strict room schemas like quests (no protocol bump; `preserveJournalMetadata` keeps it).
+
+### Development rules
+
+- A new field shared with players goes through `encounterViewCommands` (strict) and `projectEncounterView`; add it to `encounter-view-room.test.ts` first. Never send HP, notes or hidden combatants another way.
+- Player projections may run twice; keep `projectEncounterView` idempotent.
+- Audits: `run-tracker-browser-audit.mjs` (device), `player-encounter-browser-audit.mjs` (live room, DM and player).
+

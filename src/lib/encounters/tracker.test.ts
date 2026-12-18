@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { blankCombatant, blankEncounter, encounterSchema } from "./model.mjs";
+import {
+  addParty,
+  adjustHp,
+  advanceTurn,
+  conditionList,
+  duplicateCombatant,
+  hasCondition,
+  retreatTurn,
+  rollEnemyInitiative,
+  roughState,
+  toggleCondition,
+} from "./tracker.ts";
+
+const fight = () => {
+  const mk = (id: string, name: string, side: "enemy" | "ally", hp = 10) => ({ ...blankCombatant(), id, name, side, hp });
+  return { ...blankEncounter(), combatants: [mk("a", "Ilsa", "ally"), mk("g1", "Goblin", "enemy"), mk("g2", "Goblin 2", "enemy"), mk("t", "Tor", "ally")], activeId: "a" };
+};
+
+test("damage and healing stay within 0 and the maximum, for one or several", () => {
+  let e = adjustHp(fight(), ["g1"], -4);
+  assert.equal(e.combatants[1].hp, 6);
+  e = adjustHp(e, ["g1", "g2", "nobody"], -8);
+  assert.deepEqual(e.combatants.map((c) => c.hp), [10, 0, 2, 10]);
+  e = adjustHp(e, ["g1"], 50);
+  assert.equal(e.combatants[1].hp, 10);
+  assert.equal(adjustHp(e, ["g1"], 0), e);
+  assert.equal(adjustHp(e, ["g1"], 1.5), e);
+  assert.ok(encounterSchema.safeParse(e).success);
+});
+
+test("next and previous turn pass over defeated enemies only when ticked", () => {
+  const e = adjustHp(fight(), ["g1"], -10);
+  assert.equal(advanceTurn(e, false).activeId, "g1");
+  assert.equal(advanceTurn(e, true).activeId, "g2");
+  // A player character at 0 HP keeps their turn (death saves are the table's business).
+  const down = adjustHp(adjustHp({ ...e, activeId: "g2" }, ["t"], -10), ["g2"], 0);
+  assert.equal(advanceTurn(down, true).activeId, "t");
+  // Wrapping raises the round once, even when the skip crosses the top of the order.
+  const wrap = advanceTurn({ ...e, activeId: "t" }, true);
+  assert.deepEqual([wrap.activeId, wrap.round], ["a", 2]);
+  const allGone = adjustHp(adjustHp(e, ["g2"], -10), [], 0);
+  assert.equal(advanceTurn({ ...allGone, activeId: "a" }, true).activeId, "t");
+  assert.equal(retreatTurn({ ...e, activeId: "g2" }, true).activeId, "a");
+  assert.equal(retreatTurn({ ...e, activeId: "g2" }, false).activeId, "g1");
+  const back = retreatTurn({ ...e, activeId: "a", round: 3 }, true);
+  assert.deepEqual([back.activeId, back.round], ["t", 2]);
+  assert.equal(retreatTurn({ ...e, activeId: "a", round: 1 }, true).round, 1);
+  assert.equal(advanceTurn({ ...blankEncounter() }, true).activeId, "");
+});
+
+test("conditions toggle without losing what the DM typed", () => {
+  assert.deepEqual(conditionList("Prone,  frightened; on fire\n"), ["Prone", "frightened", "on fire"]);
+  assert.equal(toggleCondition("on fire", "Prone"), "on fire, Prone");
+  assert.equal(toggleCondition("on fire, prone", "Prone"), "on fire");
+  assert.ok(hasCondition("on fire, PRONE", "Prone"));
+  const full = "x".repeat(498);
+  assert.equal(toggleCondition(full, "Prone"), full);
+});
+
+test("enemy initiative is rolled only where it is blank; players' is left to them", () => {
+  const e = fight();
+  e.combatants[1] = { ...e.combatants[1], initiativeBonus: 2 };
+  e.combatants[2] = { ...e.combatants[2], initiative: 7 };
+  const rolled = rollEnemyInitiative(e, () => 11);
+  assert.deepEqual(rolled.combatants.map((c) => c.initiative), [null, 13, 7, null]);
+});
+
+test("duplicate numbers the copy and clears its initiative", () => {
+  const e = duplicateCombatant(fight(), "g1", "g3");
+  assert.deepEqual(e.combatants.map((c) => c.name), ["Ilsa", "Goblin", "Goblin 3", "Goblin 2", "Tor"]);
+  assert.equal(e.combatants[2].initiative, null);
+  assert.equal(duplicateCombatant(fight(), "missing", "x").combatants.length, 4);
+  assert.ok(encounterSchema.safeParse(e).success);
+});
+
+test("add the party adds each character once, with sheet HP and AC where known", () => {
+  const e = addParty(fight(), [
+    { id: "a", name: "Ilsa" },
+    { id: "p3", name: "Wren", hp: 7, maxHp: 22, ac: 15 },
+    { id: "p4", name: "Odd", hp: 99, maxHp: 0 },
+  ]);
+  assert.deepEqual(e.combatants.map((c) => c.id), ["a", "g1", "g2", "t", "p3", "p4"]);
+  const wren = e.combatants[4];
+  assert.deepEqual([wren.side, wren.hp, wren.maxHp, wren.ac], ["ally", 7, 22, 15]);
+  assert.deepEqual([e.combatants[5].hp, e.combatants[5].maxHp], [10, 10]);
+  assert.equal(addParty(e, [{ id: "p3", name: "Wren" }]), e);
+  assert.ok(encounterSchema.safeParse(e).success);
+});
+
+test("rough state", () => {
+  assert.equal(roughState(10, 10), "Healthy");
+  assert.equal(roughState(5, 10), "Bloodied");
+  assert.equal(roughState(0, 10), "Defeated");
+});

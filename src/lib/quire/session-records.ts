@@ -37,6 +37,7 @@ import { canAccessEstate } from "./estate.ts";
 import { readEstate } from "./estate-schema.ts";
 import { mapAccessible, projectTabletopMap } from "./tabletop.ts";
 import { projectJourneys } from "./journey-engine.ts";
+import { projectEncounterView } from "./encounter-view.ts";
 import { projectQuestMapLinks, projectQuests, questNamedPurses, type QuestProjectionContext } from "./quests.ts";
 import { isDeferredSnapshot } from "./history-pages.ts";
 import { isUnidentified, projectIdentities, redactIdentity, tableSecrets } from "./item-identity.ts";
@@ -235,6 +236,12 @@ export function projectRecord(
           visibleSites.has(r.propertyId),
         );
       t.journal.propertyOperations = estate;
+    }
+    // The shared encounter: names, and HP only where this seat may see it (encounter-view.ts).
+    {
+      const projected = projectEncounterView((t.journal as { encounterView?: unknown }).encounterView, seat);
+      if (projected) (t.journal as { encounterView?: unknown }).encounterView = projected;
+      else delete (t.journal as { encounterView?: unknown }).encounterView;
     }
     // Quest log: only quests revealed to this seat, without DM-only parts (quests.ts).
     const hiddenGroups = new Set(

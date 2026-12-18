@@ -118,8 +118,8 @@ export const FEATURE_ACCESS: [title: string, dm: Way, player: Way][] = [
   ["Offline encounters", "in:encounters", "none"],
   ["Account drafts", "in:encounters", "none"],
   ["Reference lookup pause", "in:encounters", "none"],
-  // On a battle map only: an encounter run without a map has no player view (audit A1, open).
-  ["Player encounter view", "none", "in:maps"],
+  // Players' own Encounter screen, with or without a battle map (owner, 2026-12-18).
+  ["Player encounter view", "none", "ring:encounter"],
   // Sessions & downtime
   ["Downtime preview", "ring:downtime", "none"],
   ["Hourly downtime and training", "ring:downtime", "ring:downtime"],

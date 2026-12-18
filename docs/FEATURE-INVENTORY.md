@@ -996,3 +996,13 @@ Owner, 2026-12-17: an offline copy of the Open5e data, loaded when the app start
 - Open5e is asked only if a bundled file cannot be read (the old cached, retried path is kept), and when the copy is rebuilt during development.
 - Nothing removed: same screens, same wording, same results; older Android apps keep working through the same server functions.
 
+## Encounter tracker: run mode and the player Encounter screen (2026-12-18)
+
+Details and rules in `docs/ENCOUNTERS.md` (last section). Nothing removed: the setup cards, every combatant field, the sticky turn bar, Sort initiative, exports and old encounters are unchanged, and the map's combat HUD and initiative panel still work.
+
+- DM: compact run mode with a damage pad, Apply to others too, condition choices, Undo, Skip defeated enemies (off by default), automatic saving while active, the current creature's Actions & notes, order beside detail on a computer.
+- DM setup: Add the party, Enter initiative, Roll enemy initiative (Virtual Mode), Duplicate combatant.
+- A party character's tracker HP is their character sheet's HP.
+- Players: Encounter selection (Gear) and classic sidebar link, `/encounter`: turn order, round, turn, "You're next", own HP, enemies by name with a shake when hit; rough state or HP numbers only when the DM chooses; initiative call with a notice wherever the player is.
+- DM controls: What players see (show or not, how enemies appear), Hide from players per combatant, Ask players for initiative / Stop asking.
+

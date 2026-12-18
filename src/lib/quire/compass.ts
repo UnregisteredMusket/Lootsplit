@@ -47,6 +47,8 @@ export const SHIPS_HREF = "/features/properties#ships";
 export const PLACES_HREF = "/market?view=settings#market-locations";
 export const SERVICES_HREF = "/maps?here=services";
 /** The same ways in for the classic sidebar, by role (Favorites: owner, 2026-12-17). */
+/** A player's Encounter screen (player-encounter.tsx). */
+export const ENCOUNTER_HREF = "/encounter";
 export function extraSidebarLinks(dm: boolean): { id: string; label: string; href: string }[] {
   return dm
     ? [
@@ -54,6 +56,7 @@ export function extraSidebarLinks(dm: boolean): { id: string; label: string; hre
         { id: "places", label: "Places", href: PLACES_HREF },
       ]
     : [
+        { id: "encounter", label: "Encounter", href: ENCOUNTER_HREF },
         { id: "ships", label: "Ships", href: SHIPS_HREF },
         { id: "services", label: "Services", href: SERVICES_HREF },
         { id: "favorites", label: "Favorites", href: "/favorites" },
@@ -149,6 +152,8 @@ export function compassAreas(dm: boolean): CompassArea[] {
       screens: [
         screen("inventory", "Party & inventory", "/party", "Inventory"),
         screen("party", "Party", "/party?section=characters"),
+        // The running encounter as players see it (owner, 2026-12-18); the DM's is /encounters.
+        screen("encounter", "Encounter", ENCOUNTER_HREF),
       ],
     },
     {

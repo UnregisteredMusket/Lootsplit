@@ -1,0 +1,165 @@
+// Battle tracker logic for running an encounter (owner, 2026-12-18: faster than paper on the
+// fly). Pure functions over the saved encounter body; the DM stays in control of every value
+// ("a tool, not a game": nothing here applies a game consequence by itself).
+import type { z } from "zod";
+import type { combatantSchema, encounterSchema } from "./model.mjs";
+
+type Combatant = z.infer<typeof combatantSchema>;
+type Encounter = z.infer<typeof encounterSchema>;
+
+/** The SRD conditions, plus Concentration, offered as tap choices. The stored text stays free. */
+export const CONDITION_CHOICES = [
+  "Blinded",
+  "Charmed",
+  "Deafened",
+  "Exhaustion",
+  "Frightened",
+  "Grappled",
+  "Incapacitated",
+  "Invisible",
+  "Paralyzed",
+  "Petrified",
+  "Poisoned",
+  "Prone",
+  "Restrained",
+  "Stunned",
+  "Unconscious",
+  "Concentration",
+] as const;
+
+/** The conditions text ("Prone, frightened") as a list, in the DM's own words and order. */
+export function conditionList(text: string): string[] {
+  return text
+    .split(/[,;\n]/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+export const hasCondition = (text: string, name: string) =>
+  conditionList(text).some((part) => same(part, name));
+/** Adds or removes one condition, keeping anything else the DM typed. Never above 500 characters. */
+export function toggleCondition(text: string, name: string): string {
+  const list = conditionList(text);
+  const next = list.some((part) => same(part, name))
+    ? list.filter((part) => !same(part, name))
+    : [...list, name];
+  const joined = next.join(", ");
+  return joined.length > 500 ? text : joined;
+}
+
+/**
+ * Damage (negative) or healing (positive) for one or more combatants, kept within 0 and each
+ * one's maximum. Unknown ids are ignored.
+ */
+export function adjustHp(e: Encounter, ids: readonly string[], delta: number): Encounter {
+  if (!Number.isSafeInteger(delta) || !delta) return e;
+  const chosen = new Set(ids);
+  return {
+    ...e,
+    combatants: e.combatants.map((c) =>
+      chosen.has(c.id) ? { ...c, hp: Math.max(0, Math.min(c.maxHp, c.hp + delta)) } : c,
+    ),
+  };
+}
+
+const defeatedEnemy = (c: Combatant) => c.side === "enemy" && c.hp === 0;
+/**
+ * Next turn. With "skip defeated enemies" ticked, enemies at 0 HP are passed over (they stay in
+ * the order and rejoin when healed); allies and player characters at 0 HP keep their turn. The
+ * round goes up whenever the order wraps, as in `nextTurn`.
+ */
+export function advanceTurn(e: Encounter, skipDefeated: boolean): Encounter {
+  const order = e.combatants;
+  if (!order.length) return e;
+  const current = order.findIndex((c) => c.id === e.activeId);
+  let index = current,
+    round = e.round;
+  for (let step = 0; step < order.length; step++) {
+    const next = (index + 1) % order.length;
+    if (index >= 0 && next === 0) round++;
+    index = next;
+    if (!skipDefeated || !defeatedEnemy(order[index])) break;
+  }
+  return { ...e, activeId: order[index].id, round };
+}
+/** Previous turn, passing over defeated enemies the same way. Never below round 1. */
+export function retreatTurn(e: Encounter, skipDefeated: boolean): Encounter {
+  const order = e.combatants;
+  if (!order.length) return e;
+  let index = order.findIndex((c) => c.id === e.activeId),
+    round = e.round;
+  if (index < 0) index = 0;
+  for (let step = 0; step < order.length; step++) {
+    const previous = (index - 1 + order.length) % order.length;
+    if (index === 0) round = Math.max(1, round - 1);
+    index = previous;
+    if (!skipDefeated || !defeatedEnemy(order[index])) break;
+  }
+  return { ...e, activeId: order[index].id, round };
+}
+
+/**
+ * Initiative for enemies that have none yet: a d20 plus each one's initiative modifier
+ * (Virtual Mode). Scores already entered are kept. `d20` returns 1 to 20.
+ */
+export function rollEnemyInitiative(e: Encounter, d20: () => number): Encounter {
+  return {
+    ...e,
+    combatants: e.combatants.map((c) =>
+      c.side === "enemy" && c.initiative === null
+        ? { ...c, initiative: d20() + c.initiativeBonus }
+        : c,
+    ),
+  };
+}
+
+/** A copy of one combatant placed after it, named with the next free number ("Goblin 2"). */
+export function duplicateCombatant(e: Encounter, id: string, newId: string): Encounter {
+  const at = e.combatants.findIndex((c) => c.id === id);
+  if (at < 0 || e.combatants.length >= 100) return e;
+  const source = e.combatants[at];
+  const base = source.name.replace(/\s+\d+$/, "").trim() || source.name;
+  const taken = new Set(e.combatants.map((c) => c.name.toLowerCase()));
+  let number = 2;
+  while (taken.has(`${base} ${number}`.toLowerCase())) number++;
+  const copy = { ...source, id: newId, name: `${base} ${number}`.slice(0, 120), initiative: null };
+  return { ...e, combatants: [...e.combatants.slice(0, at + 1), copy, ...e.combatants.slice(at + 1)] };
+}
+
+export type PartyMember = { id: string; name: string; hp?: number; maxHp?: number; ac?: number };
+/**
+ * Adds the party's characters as allies. A character already in the tracker (same id) is left
+ * alone, so pressing it twice adds nobody twice. HP and AC come from the sheet when it has them.
+ */
+export function addParty(e: Encounter, members: readonly PartyMember[]): Encounter {
+  const present = new Set(e.combatants.map((c) => c.id));
+  const added: Combatant[] = [];
+  for (const m of members) {
+    if (present.has(m.id) || e.combatants.length + added.length >= 100) continue;
+    const maxHp = Number.isSafeInteger(m.maxHp) && m.maxHp! > 0 ? m.maxHp! : 10;
+    const hp = Number.isSafeInteger(m.hp) ? Math.max(0, Math.min(maxHp, m.hp!)) : maxHp;
+    added.push({
+      id: m.id,
+      name: m.name.slice(0, 120) || "Character",
+      side: "ally",
+      hp,
+      maxHp,
+      ac: Number.isSafeInteger(m.ac) && m.ac! >= 0 && m.ac! <= 100 ? m.ac! : 10,
+      initiative: null,
+      initiativeBonus: 0,
+      conditions: "",
+      notes: "",
+      cr: 0,
+      xp: 0,
+      source: "Party character",
+      sourceKey: "",
+    });
+  }
+  return added.length ? { ...e, combatants: [...e.combatants, ...added] } : e;
+}
+
+/** How a combatant is doing, for a rough state shown instead of numbers. */
+export function roughState(hp: number, maxHp: number): "Healthy" | "Bloodied" | "Defeated" {
+  if (hp <= 0) return "Defeated";
+  return hp * 2 <= maxHp ? "Bloodied" : "Healthy";
+}

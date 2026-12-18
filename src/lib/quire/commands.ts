@@ -47,6 +47,12 @@ import { applyLootReturn, lootReturnCommand } from "./loot-return.ts";
 import { questCommands, questKinds, type QuestCommand } from "./quests-schema.ts";
 import { applyXpAward, keepPurseAdvancement, xpAwardCommand, xpAwardSummary } from "./xp.ts";
 import { applyQuestCommand, questReadable, questsOf } from "./quests.ts";
+import {
+  applyEncounterViewCommand,
+  encounterViewCommands,
+  encounterViewKinds,
+  type EncounterViewCommand,
+} from "./encounter-view.ts";
 import { POOL_GUARD } from "./custody.ts";
 import { applyAttunementCommand, attunedBefore, attunementFromNotes, attunementCommands, attunementKinds, settleAttunement, type AttunementCommand } from "./attunement.ts";
 import { applyItemUseCommand, itemUseCommands, movedUses } from "./item-uses.ts";
@@ -386,6 +392,8 @@ export const commandSchema = z.discriminatedUnion("kind", [
   // Return to party (loot-return.ts): a departed character's items and coins back to the party.
   lootReturnCommand,
   ...questCommands,
+  // The running encounter as shared with players, and their initiative (encounter-view.ts).
+  ...encounterViewCommands,
   // Attunement (loot phase 5, attunement.ts): attune or end it, and the DM's per-character limit.
   ...attunementCommands,
   // Charges and consumables (loot phase 5, item-uses.ts): Use and the DM's Recharge.
@@ -573,6 +581,8 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     applyLootReturn(t, seat, cmd, at, event);
   } else if (questKinds.has(cmd.kind)) {
     applyQuestCommand(t, seat, cmd as QuestCommand, at);
+  } else if (encounterViewKinds.has(cmd.kind)) {
+    applyEncounterViewCommand(t, seat, cmd as EncounterViewCommand, at);
   } else if (journeyKinds.has(cmd.kind)) {
     journal.world = readWorld(journal.world);
     applyJourneyCommand(t, seat, cmd as JourneyCommand, at, (summary, purseId, subject) =>

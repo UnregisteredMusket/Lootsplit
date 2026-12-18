@@ -210,7 +210,10 @@ test("ships, places and services are named on the compass, with classic sidebar 
   }
   // Every added way in is also in the classic sidebar for the same seat, and nothing else is.
   assert.deepEqual(extraSidebarLinks(true).map((l) => l.id), ["ships", "places"]);
-  assert.deepEqual(extraSidebarLinks(false).map((l) => l.id), ["ships", "services", "favorites"]);
+  assert.deepEqual(extraSidebarLinks(false).map((l) => l.id), ["encounter", "ships", "services", "favorites"]);
+  // Players have their own Encounter screen (owner, 2026-12-18); the DM's tracker is not theirs.
+  assert.equal(compassScreens(false).find((s) => s.id === "encounter")?.href, "/encounter");
+  assert.equal(compassScreens(true).some((s) => s.href === "/encounter"), false);
   for (const dmSeat of [true, false])
     for (const link of extraSidebarLinks(dmSeat))
       assert.equal(compassScreens(dmSeat).find((s) => s.id === link.id)?.href, link.href, link.id);
