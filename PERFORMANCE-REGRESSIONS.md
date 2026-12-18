@@ -56,7 +56,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Packaged Worker / accounts / Run actions/download-artifact@v4 | open | 3 | 1s → 10s | +9s | +900% |
 | Development / governance / dev-help | open | 7 | 6s → 102s | +96s | +1600% |
 | Packaged Worker / interface / worker-help | open | 5 | 6s → 90s | +84s | +1400% |
-| Packaged standby / standby-audit | open | 6 | 20s → 121s | +101s | +505% |
+| Packaged standby / standby-audit | open | 7 | 20s → 140s | +120s | +600% |
 | Packaged standby | open | 7 | 62s → 551s | +489s | +788.71% |
 | Development / governance / dev-release | open | 3 | 31s → 51s | +20s | +64.52% |
 | Development / governance / dev-backup | open | 4 | 6s → 21s | +15s | +250% |
@@ -523,7 +523,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / desktop / dev-ships | open | 2 | 55s → 80s | +25s | +45.45% |
 | Development / accounts-2 / dev-bug | open | 3 | 5s → 9s | +4s | +80% |
 | Code checks and immutable builds / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 3 | 3s → 7s | +4s | +133.33% |
-| Packaged standby / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 5 | 4s → 23s | +19s | +475% |
+| Packaged standby / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 6 | 4s → 32s | +28s | +700% |
 | Development / accounts-2 / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 2 | 2s → 5s | +3s | +150% |
 | Packaged standby / Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 | open | 3 | 2s → 186s | +184s | +9200% |
 | Development / gameplay / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 5 | 2s → 8s | +6s | +300% |
@@ -947,6 +947,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / world / dev-journey-planner | open | 3 | 25s → 50s | +25s | +100% |
 | Development / world / dev-world-features | open | 2 | 139s → 189s | +50s | +35.97% |
 | Development / world / dev-npc-barter | open | 3 | 49s → 95s | +46s | +93.88% |
+| Player references / development / account shard 2 / Verify complete account fixtures | open | 2 | 99s → 137s | +38s | +38.38% |
 | Development / world / dev-world-features | open | 2 | 143s → 199s | +56s | +39.16% |
 | Development / desktop / dev-blacksmith | open | 2 | 72s → 96s | +24s | +33.33% |
 | Development / accounts-2 / dev-release | open | 2 | 47s → 65s | +18s | +38.3% |
@@ -1052,6 +1053,9 @@ Open trends require investigation. Resolved trends retain their history; each ve
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-18T06:08:39Z | step: Packaged standby / standby-audit | 121s → 140s | +19s | +15.7% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40196119560/job/121177947431) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50236309865/job/154940521950) |
+| 2026-12-18T06:05:31Z | step: Packaged standby / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | 23s → 32s | +9s | +39.13% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48620811031/job/149423153436) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50236309865/job/154940521950) |
+| 2026-12-18T05:33:24Z | step: Player references / development / account shard 2 / Verify complete account fixtures | 117s → 137s | +20s | +17.09% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40086554943/job/120850574472) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50232701314/job/154926300664) |
 | 2026-12-17T21:02:24Z | step: verify / Set up job | 2s → 3s | +1s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/38069064641/job/114264325029) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50153093084/job/154668909082) |
 | 2026-12-17T20:19:20Z | step: Development / world / dev-import-files | 12s → 14s | +2s | +16.67% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48950296873/job/150555702658) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50144941576/job/154627078504) |
 | 2026-12-17T20:13:22Z | step: Development / governance / dev-finance | 75s → 87s | +12s | +16% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50074084800/job/154377102895) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50144941576/job/154627078459) |
