@@ -125,6 +125,7 @@ export function TurnScreen({
   onSheetSlot,
   virtual,
   stats,
+  wide,
 }: {
   draft: Encounter;
   /** Records one step (with any character-sheet HP that changed), so Undo can take it back. */
@@ -137,6 +138,8 @@ export function TurnScreen({
   /** Virtual Mode: Lootsplitter rolls. Otherwise the DM types what the table rolled. */
   virtual: boolean;
   stats: (c: Combatant) => TurnStats;
+  /** A computer: the wide arrangement. */
+  wide: boolean;
 }) {
   const active = draft.combatants.find((c) => c.id === draft.activeId) ?? null;
   const [target, setTarget] = useState(""),
@@ -257,8 +260,7 @@ export function TurnScreen({
   };
   const nextPenalty = attackPenalty(rules, state.attacks, active.extraAttacks ?? 0);
   const chosen = armed >= 0 ? info.attacks[armed] : null;
-  return (
-    <div className="turn-screen">
+  const targetsEl = (
       <section className="turn-targets" aria-label={active.side === "ally" ? "Enemies" : "Allies"}>
         {chosen && <p className="turn-hint" role="status">{chosen.name}: choose a target.</p>}
         {opponents.length === 0 && <p className="turn-empty">Nobody on the other side.</p>}
@@ -285,7 +287,9 @@ export function TurnScreen({
           ))}
         </div>
       </section>
-      <section className={`turn-display side-${active.side === "ally" ? "ally" : "enemy"}`} aria-label="Current turn">
+  );
+  const headEl = (
+    <>
         <div className="turn-head">
           <span className="combat-portrait turn-portrait">
             <FantasyIcon entry={{ ...active, kind: "creatures" }} size={56} />
@@ -310,19 +314,11 @@ export function TurnScreen({
         </div>
         {active.conditions && <p className="run-conditions">{active.conditions}</p>}
         <AbilityRow scores={info.scores} />
-        <div className="turn-buttons" role="group" aria-label="This turn">
-          <button type="button" aria-expanded={panel === "actions"} onClick={() => setPanel((was) => (was === "actions" ? "" : "actions"))}>
-            Actions
-          </button>
-          <button type="button" aria-expanded={panel === "items"} onClick={() => setPanel((was) => (was === "items" ? "" : "items"))}>
-            Items
-          </button>
-          <button type="button" disabled={disabled} onClick={() => use("move", `Movement${info.speed ? ` (${info.speed})` : ""}.`)}>
-            Movement
-          </button>
-        </div>
-        {panel === "actions" && (
+    </>
+  );
+  const actionsEl = (
           <div className="turn-panel" role="group" aria-label="Actions">
+            {wide && <h5>Actions</h5>}
             {info.attacks.length > 0 && (
               <>
                 <h5>
@@ -421,9 +417,10 @@ export function TurnScreen({
               </div>
             )}
           </div>
-        )}
-        {panel === "items" && (
+  );
+  const itemsEl = (
           <div className="turn-panel" role="group" aria-label="Items">
+            {wide && <h5>Items</h5>}
             {info.items && info.items.length > 0 ? (
               <ul className="turn-items">
                 {info.items.map((item, index) => (
@@ -440,7 +437,9 @@ export function TurnScreen({
               Use an item
             </button>
           </div>
-        )}
+  );
+  const pointsEl = (
+    <>
         <ActionPoints
           rules={rules}
           spent={state.spent}
@@ -452,6 +451,10 @@ export function TurnScreen({
             Attacks this turn: {state.attacks}
           </p>
         )}
+    </>
+  );
+  const padEl = (
+    <>
         <div className="run-pad turn-pad">
           <label>
             HP adjustment for {subject.name}
@@ -482,6 +485,82 @@ export function TurnScreen({
             ))}
           </ol>
         )}
+    </>
+  );
+  const moveEl = (
+    <button type="button" disabled={disabled} onClick={() => use("move", `Movement${info.speed ? ` (${info.speed})` : ""}.`)}>
+      Movement
+    </button>
+  );
+  const sideClass = `turn-display side-${active.side === "ally" ? "ally" : "enemy"}`;
+  // A computer has the room (owner, 2026-12-18: "create a version of this for desktop to better
+  // utilize the format"): the turn order stays in sight beside the current turn, Actions and Items
+  // are open at once, and a tap on anyone in the order aims the HP pad at them.
+  if (wide)
+    return (
+      <div className="turn-screen is-wide">
+        <div className="turn-column">
+          {targetsEl}
+          <div className="turn-rail" role="group" aria-label="Turn order">
+            <h5>Turn order · Round {draft.round}</h5>
+            {draft.combatants.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`turn-rail-row side-${c.side === "ally" ? "ally" : "enemy"}${c.id === active.id ? " is-active" : ""}${c.hp === 0 ? " is-defeated" : ""}`}
+                aria-pressed={target === c.id}
+                aria-current={c.id === active.id ? "true" : undefined}
+                onClick={() => {
+                  if (chosen && c.side !== active.side) strike(chosen, c);
+                  else setTarget((was) => (was === c.id ? "" : c.id));
+                }}
+              >
+                <span className="initiative-number">{c.initiative ?? "—"}</span>
+                <strong>{c.name}</strong>
+                <span className="combat-hp">
+                  {c.hp} / {c.maxHp}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="turn-side">{padEl}</div>
+        </div>
+        <div className="turn-column">
+          <section className={sideClass} aria-label="Current turn">
+            {headEl}
+            {pointsEl}
+            <div className="turn-buttons is-single" role="group" aria-label="This turn">
+              {moveEl}
+            </div>
+            {rulesPicker}
+          </section>
+          <div className="turn-panels">
+            {actionsEl}
+            {itemsEl}
+          </div>
+        </div>
+      </div>
+    );
+  return (
+    <div className="turn-screen">
+      {targetsEl}
+      <section className={sideClass} aria-label="Current turn">
+        {headEl}
+        <div className="turn-buttons" role="group" aria-label="This turn">
+          <button type="button" aria-expanded={panel === "actions"} onClick={() => setPanel((was) => (was === "actions" ? "" : "actions"))}>
+            Actions
+          </button>
+          <button type="button" aria-expanded={panel === "items"} onClick={() => setPanel((was) => (was === "items" ? "" : "items"))}>
+            Items
+          </button>
+          <button type="button" disabled={disabled} onClick={() => use("move", `Movement${info.speed ? ` (${info.speed})` : ""}.`)}>
+            Movement
+          </button>
+        </div>
+        {panel === "actions" && actionsEl}
+        {panel === "items" && itemsEl}
+        {pointsEl}
+        {padEl}
         {rulesPicker}
       </section>
     </div>
