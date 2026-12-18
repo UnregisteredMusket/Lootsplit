@@ -217,6 +217,10 @@ try {
     await page.waitForTimeout(250);
   }
   await imported.click();
+  // Setup cards are one-line rows until tapped; open the saved combatant to read its name.
+  const offlineCard = page.locator("details.encounter-combatant", { hasText: "Offline enemy" }).first();
+  await offlineCard.waitFor();
+  if ((await offlineCard.getAttribute("open")) === null) await offlineCard.locator("summary.combat-summary").click();
   await page.getByLabel("Name", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Name", { exact: true }).inputValue(), "Offline enemy");
   assert.deepEqual(errors, []);

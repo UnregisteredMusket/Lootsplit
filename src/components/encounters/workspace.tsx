@@ -183,6 +183,8 @@ export function EncounterWorkspace() {
 }
 function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
   const desktop = useDesktop();
+  // With an encounter open on a phone, Save in and Import fold behind one button.
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const router = useRouter();
   const [library, setLibrary] = useState<{
       campaigns: Campaign[];
@@ -402,7 +404,14 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
         <p>Loading encounters…</p>
       ) : (
         <>
-          <div className="character-toolbar">
+          <div
+            className={`character-toolbar encounter-library-bar${selected && !desktop && !libraryOpen ? " is-folded" : ""}`}
+          >
+            {selected && !desktop && (
+              <button type="button" aria-expanded={libraryOpen} onClick={() => setLibraryOpen((open) => !open)}>
+                Save in &amp; import
+              </button>
+            )}
             <label>
               Save in
               <SearchSelect
@@ -615,6 +624,11 @@ function EncounterEditor({
   const cloud = useSyncExternalStore(subscribeCloudTable, getCloudTable, getServerCloudTable);
   const loadedCampaignId = useRef(getCampaigns().activeId);
   const { prefs, setPrefs } = usePrefs();
+  const wide = useDesktop();
+  const [moreActions, setMoreActions] = useState(false);
+  // Opening an encounter on a phone brings it to the top of the screen, once it has loaded.
+  const editorTop = useRef<HTMLDivElement>(null),
+    broughtUp = useRef(false);
   const manual = prefs.rollMode === "manual";
   const setManual = (value: boolean) => setPrefs({ rollMode: value ? "manual" : "virtual" });
   const [tableTotals, setTableTotals] = useState<Record<string, string>>({});
@@ -807,6 +821,11 @@ function EncounterEditor({
     });
     if (changed) change({ ...draft, combatants });
   }, [purses, detail?.status, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!detail || wide || broughtUp.current) return;
+    broughtUp.current = true;
+    editorTop.current?.scrollIntoView?.({ block: "start" });
+  }, [detail, wide]);
   // What players see (encounter-view.ts; owner, 2026-12-18): while the encounter runs in a live
   // shared campaign, the tracker shares the order, the round and the turn. Hidden combatants are
   // left out here, so they never leave this device; the server decides which HP each seat reads.
@@ -1430,7 +1449,7 @@ function EncounterEditor({
     </label>
   );
   return (
-    <div className={`encounter-editor${tab === "loot" && review ? " has-loot-footer" : ""}`}>
+    <div ref={editorTop} className={`encounter-editor${tab === "loot" && review ? " has-loot-footer" : ""}`}>
       <div className="encounter-panel">
         <div className="encounter-heading">
           <div>
@@ -1451,14 +1470,25 @@ function EncounterEditor({
                 : "Saved to your profile"}
           </span>
         </div>
-        <div className="character-savebar">
+        <div className={`character-savebar encounter-savebar${moreActions ? "" : " more-closed"}`}>
           <button
             disabled={locked || !dirty}
             onClick={() => void action("save", { encounter: draft })}
           >
             Save encounter
           </button>
+          {/* On a phone the less-used actions fold away so the fight is nearer the top
+              (owner, 2026-12-18: improve the controls, keep the screen). Always shown on a computer. */}
           <button
+            type="button"
+            className="encounter-more-toggle"
+            aria-expanded={moreActions}
+            onClick={() => setMoreActions((open) => !open)}
+          >
+            More actions
+          </button>
+          <button
+            className="is-secondary"
             disabled={busy}
             onClick={async () => {
               if (
@@ -1476,6 +1506,7 @@ function EncounterEditor({
             Reload
           </button>
           <button
+            className="is-secondary"
             onClick={() =>
               void downloadJson(`${draft.name.replace(/[^a-z0-9-]/gi, "_")}.json`, {
                 body: draft,
@@ -1488,6 +1519,7 @@ function EncounterEditor({
           </button>
           {onDuplicate && detail.readOnly !== true && (
             <button
+              className="is-secondary"
               disabled={busy || dirty}
               title={dirty ? "Save or reload first: the copy is made from the saved encounter." : undefined}
               onClick={() => onDuplicate(detail.body as Encounter)}
@@ -1509,6 +1541,7 @@ function EncounterEditor({
           )}
           {(detail.status === "active" || review) && !readOnly && (
             <button
+              className="is-secondary"
               disabled={busy || dirty}
               onClick={async () => {
                 if (
@@ -1528,7 +1561,7 @@ function EncounterEditor({
           )}
           {!readOnly && (
             <button
-              className="encounter-delete"
+              className="encounter-delete is-secondary"
               disabled={busy}
               onClick={async () => {
                 if (
@@ -1852,12 +1885,12 @@ function EncounterEditor({
                 Sort initiative
               </button>
               <button
-                onClick={() =>
-                  change({
-                    ...draft,
-                    combatants: [...draft.combatants, blankCombatant()],
-                  })
-                }
+                onClick={() => {
+                  // The new one opens for editing; the others stay as one-line rows.
+                  const added = blankCombatant();
+                  change({ ...draft, combatants: [...draft.combatants, added] });
+                  setExpanded(added.id);
+                }}
               >
                 Add combatant
               </button>
@@ -2099,10 +2132,18 @@ function EncounterEditor({
             {detail.status !== "active" && draft.combatants.map((c) => (
               <details
                 key={c.id}
-                open={draft.activeId === c.id || expanded === c.id || !draft.activeId}
+                open={draft.activeId === c.id || expanded === c.id}
                 className={`encounter-combatant side-${c.side === "ally" ? "ally" : "enemy"} ${draft.activeId === c.id ? "is-active" : ""}`}
               >
-                <summary className="combat-summary" onClick={() => setExpanded(c.id)}>
+                <summary
+                  className="combat-summary"
+                  onClick={(e) => {
+                    // React owns `open`: without this the browser toggles it back after the
+                    // re-render, so the first tap did nothing.
+                    e.preventDefault();
+                    setExpanded((was) => (was === c.id ? "" : c.id));
+                  }}
+                >
                   {/* Side stripe (CSS) plus a glyph, so allies and enemies differ without colour. */}
                   <span
                     className="combat-side"
@@ -2487,10 +2528,9 @@ function EncounterEditor({
               <button
                 disabled={review}
                 onClick={() => {
-                  change({
-                    ...draft,
-                    combatants: [...draft.combatants, blankCombatant()],
-                  });
+                  const added = blankCombatant();
+                  change({ ...draft, combatants: [...draft.combatants, added] });
+                  setExpanded(added.id);
                   setTab("battle");
                 }}
               >

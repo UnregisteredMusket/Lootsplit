@@ -60,12 +60,22 @@ try {
     await page.getByRole("heading", { name: "Ferry Ambush" }).waitFor({ timeout: 60_000 });
 
     // A started encounter goes back to draft.
+    // On a phone the less-used actions sit behind More actions.
+    {
+      const more = page.getByRole("button", { name: "More actions", exact: true });
+      if ((await more.isVisible()) && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
+    }
     await page.getByRole("button", { name: "Back to draft", exact: true }).click();
     await page.getByRole("alertdialog", { name: "Back to draft?" }).getByRole("button", { name: "Back to draft" }).click();
     await page.getByRole("button", { name: "Start encounter", exact: true }).waitFor();
     assert.deepEqual((await encounters(page)).find((e) => e[0] === "Ferry Ambush"), ["Ferry Ambush", "draft"]);
 
     // Deleted from its editor.
+    // On a phone the less-used actions sit behind More actions.
+    {
+      const more = page.getByRole("button", { name: "More actions", exact: true });
+      if ((await more.isVisible()) && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
+    }
     await page.getByRole("button", { name: "Delete encounter", exact: true }).click();
     await page.getByRole("alertdialog", { name: "Delete Ferry Ambush?" }).getByRole("button", { name: "Delete encounter" }).click();
     await page.getByText("Encounter deleted.").first().waitFor();
@@ -85,6 +95,11 @@ try {
 
     // The awarded encounter has no Delete in its editor.
     await library.getByRole("button", { name: /Old Victory/ }).click();
+    await page.getByRole("heading", { name: "Old Victory" }).waitFor();
+    {
+      const more = page.getByRole("button", { name: "More actions", exact: true });
+      if ((await more.isVisible()) && (await more.getAttribute("aria-expanded")) !== "true") await more.click();
+    }
     await page.getByText("Export draft").first().waitFor();
     assert.equal(await page.getByRole("button", { name: "Delete encounter", exact: true }).count(), 0);
     assert.deepEqual(errors, [], `page errors at ${width}`);

@@ -109,6 +109,8 @@ try {
     await page.locator(".encounter-initiative-list > summary").click();
     await page.getByRole("button", { name: "Sort initiative", exact: true }).click();
     // Remove sits beside Set active on the setup card, in plain sight.
+    await expect(cards.last().locator(".combat-expanded")).toBeHidden(); // one-line rows until opened
+    await cards.last().locator("summary").first().click();
     await expect(cards.last().getByRole("button", { name: "Remove combatant", exact: true })).toBeVisible();
     // Start encounter saves unsaved changes itself: one tap.
     await page.getByRole("button", { name: "Start encounter", exact: true }).click();

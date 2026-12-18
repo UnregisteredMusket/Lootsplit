@@ -401,3 +401,17 @@
 .encounter-quick-bar button { min-height: 44px; }
 .encounter-workspace .run-panel-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; }
 .encounter-workspace .run-remove, .encounter-remove-combatant { border-color: var(--color-negative); color: var(--color-negative); }
+
+/* Ease of use on phones (owner, 2026-12-18: improve the controls, keep the screen). */
+.encounter-editor { scroll-margin-top: 5rem; }
+.encounter-library-bar.is-folded > label,
+.encounter-library-bar.is-folded + p { display: none; }
+.encounter-more-toggle { display: none; }
+@media (max-width: 1023px) {
+  .encounter-savebar .encounter-more-toggle { display: inline-flex; }
+  .encounter-savebar.more-closed .is-secondary { display: none; }
+  /* All four sections in view, each a full touch target. */
+  .concept-shell .encounter-workspace .encounter-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; overflow: visible; }
+  .concept-shell .encounter-workspace .encounter-tabs button { min-height: 44px; white-space: normal; justify-content: center; text-align: center; }
+}
+.encounter-workspace .encounter-combatant > summary { min-height: 56px; cursor: pointer; }

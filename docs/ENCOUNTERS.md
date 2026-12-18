@@ -107,3 +107,14 @@ Owner, after trying the tracker on his phone: "The X to delete an enemy is not w
 - **Start encounter** saves unsaved changes first.
 - **Add enemies from the index** on the Battle tracker uses the same index request as Builder & generator (the bundled SRD creature list) and `addCreature`, which numbers repeats.
 
+
+## Phone ease of use on the setup screen (2026-12-18)
+
+Owner, 06:06 ET: keep the live Encounters screen, improve the controls. Below 1024 px only; a computer is unchanged.
+
+- An opened encounter scrolls into view once (the saved list no longer has to be scrolled past).
+- **Save in & import** folds Save in, Import and their note while an encounter is open.
+- **More actions** folds Reload, Export draft, Duplicate, Back to draft and Delete encounter. Save encounter, Start encounter, Conclude and the award actions stay in view.
+- Setup combatants are one-line rows (side mark, initiative, name, HP, AC); a tap opens one, and a new combatant opens itself. The active combatant stays open. This also fixes the first tap on a closed card doing nothing.
+- The four tabs are a 2 x 2 grid with 44 px targets.
+- Nothing is removed; every control is at most one tap further than before.
