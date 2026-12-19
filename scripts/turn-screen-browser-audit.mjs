@@ -49,6 +49,9 @@ try {
     { width: 320, height: 700, virtual: true },
   ]) {
     const label = `${view.width}px`;
+    // Virtual Mode is off for encounters (owner, 2026-12-18): whatever the person's roll mode,
+    // combat never rolls. `view.virtual` still sets that roll mode, to prove it changes nothing.
+    const rolls = false;
     const phone = view.width < 1000;
     const context = await browser.newContext({
       viewport: view,
@@ -96,6 +99,7 @@ try {
       await page.getByLabel(`Initiative for ${name}`, { exact: true }).fill(String(30 - i * 2));
     await page.locator(".encounter-initiative-list > summary").click();
     await page.getByRole("button", { name: "Sort initiative", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Roll enemy initiative", exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Start encounter", exact: true }).click();
 
     const tracker = page.locator(".run-tracker");
@@ -260,7 +264,7 @@ try {
     await tiles.first().click();
     const last = screen.locator(".turn-log li").last();
     const ghoulHp = async () => Number((await tiles.first().locator("small").first().innerText()).split("/")[0].trim());
-    if (!view.virtual) {
+    if (!rolls) {
       // Pen & Paper mode: the table rolls; the DM types the damage.
       await expect(last).toContainText(`${first.name} against Audit ghoul (AC 10): +${first.bonus} to hit`);
       await expect(last).toContainText("Enter the damage.");
@@ -322,7 +326,7 @@ try {
     await claws.click();
     const heroTile = tiles.filter({ hasText: hero.name });
     await heroTile.click();
-    if (!view.virtual) {
+    if (!rolls) {
       await screen.getByLabel(`HP adjustment for ${hero.name}`, { exact: true }).fill("5");
       await screen.getByRole("button", { name: "Damage", exact: true }).click();
       // A party character's HP is their sheet's (temporary HP first).
