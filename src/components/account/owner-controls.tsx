@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { accountRequest } from "@/lib/account/client";
 import { useDraftGuard } from "@/lib/quire/use-draft-guard";
 import { OwnerAnalytics } from "./owner-analytics";
+import { OwnerLinkKey } from "./owner-link-key";
 import { requestConfirm } from "@/lib/quire/confirm-store";
 
 type OwnerData = {
@@ -258,6 +259,7 @@ export function OwnerControls() {
               </button>
             </div>
           </form>
+          <OwnerLinkKey />
         </>
       )}
     </section>

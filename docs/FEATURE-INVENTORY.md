@@ -1,3 +1,10 @@
+# Owner link key — December 19, 2026 (owner: "Build a key into Lootsplitter. This should only be used for my account and not available for public use.")
+
+- My account › Site owner › Link key (`src/components/account/owner-link-key.tsx`, site owner only): Make a key, Replace the key, Revoke the key. The key is shown once; only its SHA-256 hash is stored (`owner_link_key`, one row at most, migration 0035).
+- `GET /api/account/owner-link` with `Authorization: Bearer <key>` (`cloudflare/owner-link.mjs`): without `campaign`, the codes and names of the campaigns saved to the owner's account; with `campaign=<code>`, that campaign's NPCs (name, place, whether players see them, deceased, tags, the first 600 characters of the description) and only where the owner's account holds the DM seat. Read-only. The key stops working when replaced or revoked, or when the account is no longer the active site owner. Device-only campaigns are not on the server and cannot be read.
+- It exists for the owner's separate, private tool (MCOR Filer). **No other account can make or use a key; do not open it to other roles or add writes without the owner's say-so.**
+- Test: `scripts/owner-link.test.mjs`.
+
 # Change sign-in email — December 17, 2026 (owner: the mailbox behind his sign-in address was deleted; "Yes" to a change sign-in email option)
 
 - My account › Profile › Sign-in email (`src/components/account/sign-in-email.tsx`): New sign-in email and Current password. `POST /api/account/email` (`cloudflare/account-email.mjs`): signed-in session and the current password required; the address is stored lower case and must not belong to another account; five attempts per account per UTC day; sessions, password, recovery key and everything else on the account are kept. No migration, no email sent.

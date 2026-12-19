@@ -19,6 +19,7 @@ import {
 import { campaignBackupKey } from "../src/lib/account/campaign-backups.ts";
 import { accountShortcuts } from "./account-shortcuts.mjs";
 import { accountCompassDial } from "./account-compass-dial.mjs";
+import { ownerLinkChange, ownerLinkRead, ownerLinkStatus } from "./owner-link.mjs";
 import { accountRequestOrigin } from "../src/lib/deployment/origins.mjs";
 import { ownerTestMode } from "./test-mode.mjs";
 import { campaignRecordsStream } from "./campaign-records.mjs";
@@ -538,6 +539,9 @@ export async function handleAccounts(request, env, context = null) {
       if (rest.startsWith("portrait/"))
         return cors(await communityPortrait(db, viewer, rest.slice(9)));
     }
+    // The site owner's link key (cloudflare/owner-link.mjs): read-only, no session, owner's own campaigns only.
+    if (path === "/api/account/owner-link" && request.method === "GET")
+      return cors(json(await ownerLinkRead(db, request.headers.get("authorization"), new URL(request.url))));
     const session = await getSession();
     if (!session) fail("Sign in to open your account library.", 401);
     const userId = session.user.id;
@@ -653,6 +657,10 @@ export async function handleAccounts(request, env, context = null) {
       return cors(json(await ownerOverview(db, userId)));
     if (path === "/api/account/owner/announcement" && request.method === "POST")
       return cors(json(await saveAnnouncement(db, userId, body, session.session.id)));
+    if (path === "/api/account/owner/link-key" && request.method === "GET")
+      return cors(json(await ownerLinkStatus(db, userId)));
+    if (path === "/api/account/owner/link-key" && request.method === "POST")
+      return cors(json(await ownerLinkChange(db, userId, body, session.session.id)));
     if (path === "/api/account/owner/test-mode" && request.method === "POST")
       return cors(json(await ownerTestMode(db, userId, body, session.session.id)));
     if (path === "/api/account/map-assets" && request.method === "POST") {
