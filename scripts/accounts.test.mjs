@@ -1297,6 +1297,36 @@ test("account shortcuts persist by owner and role and reject stale writes", asyn
   assert.notEqual(restricted.data.items[0].destination, "financial");
 });
 
+test("the owner link key: only the site owner makes it, and it reads without a session and without an origin", async () => {
+  const { DB, env, call, signup } = setup();
+  const a = await signup("link-owner@example.test"),
+    b = await signup("link-member@example.test");
+  assert.equal((await call("owner/link-key")).response.status, 401);
+  assert.equal((await call("owner/link-key", undefined, b.cookie)).response.status, 403);
+  assert.equal((await call("owner/link-key", { action: "create" }, b.cookie)).response.status, 403);
+  await DB.prepare("INSERT INTO site_roles VALUES (?,'owner',?)").bind(a.data.user.id, Date.now()).run();
+  assert.equal((await call("owner/link-key", { action: "create" }, b.cookie)).response.status, 403);
+  assert.deepEqual((await call("owner/link-key", undefined, a.cookie)).data, { exists: false, createdAt: null, lastUsedAt: null });
+  const made = await call("owner/link-key", { action: "create" }, a.cookie);
+  assert.equal(made.response.status, 200);
+  assert.match(made.data.key, /^lsk_[0-9a-f]{64}$/);
+  assert.equal((await call("owner/link-key", undefined, a.cookie)).data.key, undefined, "the key is never shown again");
+  // A server-to-server read: no cookie, no Origin header, only the key.
+  const read = (key, query = "") =>
+    handleAccounts(new Request(`${origin}/api/account/owner-link${query}`, { headers: key ? { authorization: `Bearer ${key}` } : {} }), env);
+  const ok = await read(made.data.key);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { campaigns: [] });
+  assert.equal(ok.headers.get("cache-control"), "no-store");
+  assert.equal(ok.headers.get("access-control-allow-origin"), null, "no browser on another site can read it");
+  assert.equal((await read(null)).status, 401);
+  assert.equal((await read(`lsk_${"1".repeat(64)}`)).status, 401);
+  // A member's session cookie is no substitute for the key.
+  assert.equal((await call("owner-link", undefined, b.cookie)).response.status, 401);
+  assert.equal((await call("owner/link-key", { action: "revoke" }, a.cookie)).data.exists, false);
+  assert.equal((await read(made.data.key)).status, 401);
+});
+
 test("the compass dial is saved per account and role, never names a screen that role cannot open, and rejects stale writes", async () => {
   const { call, signup } = setup();
   const a = await signup("dial-a@example.test"),
