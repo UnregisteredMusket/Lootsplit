@@ -138,3 +138,12 @@ From the owner's hand-drawn design document (06:20 ET) and his answers: "Have a 
 - **Import party members to encounter** (same message; the owner's wording, replacing the "Add the party" button): a chooser with a tick box per present party member; Import adds the chosen ones with HP, AC, initiative bonus (Dexterity modifier plus the sheet's bonus) and conditions. Works before and during an encounter.
 - **Spell slots** (owner, 09:00 ET: "Rig up spell slots as well"): under Actions. A party character's are the sheet's `slots` (used and given back through `sheets/save` in the same queue as HP; Undo reverses it); anyone else's are optional `slots` on the combatant, read from the notes until first changed (`slotsFromText`: "1st level (4 slots)", "(2 5th-level slots)"). Use counts one action point (reading taken; the DM can flip the point); Give back does not. A player sees their own slots on their read-only turn, from their own sheet; nothing about slots is shared.
 - **Not built:** distance or range (the DM presses Movement, as the design says); choosing which spell is cast; reading a character's extra attack features from the sheet; writing these rolls to Roll history.
+
+## Pen and paper only (2026-12-18, 22:02 ET)
+
+Owner: "Turn off virtual mode for the encounter system for now. It is not ready for use. For future development treat this feature as a pen and paper DM encounter manager only. The system should be designed around tracking combat in a way that makes things easier for the DM to manage and input data."
+
+- `ENCOUNTER_VIRTUAL_MODE = false` (`src/lib/encounters/turn.ts`). While false: the current turn screen never rolls an attack or a spell (it shows the bonus and dice and the DM types the damage); Roll enemy initiative is not shown; a player's initiative request has no Roll button. The person's roll mode elsewhere in the app is untouched.
+- Kept behind the switch, with their unit tests: `resolveAttack`, `rollEnemyInitiative`, the spell roll into the HP pad.
+- Not changed: the encounter's loot tables and Roll history tab, which have their own roll mode choice and are not combat. The owner was asked whether those should be pen and paper only as well.
+- Direction for new work: easier tracking and input for the DM. No automation of dice or outcomes.

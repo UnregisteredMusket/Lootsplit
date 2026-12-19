@@ -73,7 +73,7 @@ import { addCreature, addParty, duplicateCombatant, rollEnemyInitiative, setSide
 import { SideSwitch } from "./side-switch";
 import { RunTracker } from "./run-tracker";
 import type { TurnStats } from "./turn-screen";
-import { attacksFromSheet, attacksFromText, scoresFromText, sheetDetails, slotsFromText } from "@/lib/encounters/turn";
+import { ENCOUNTER_VIRTUAL_MODE, attacksFromSheet, attacksFromText, scoresFromText, sheetDetails, slotsFromText } from "@/lib/encounters/turn";
 import { readEncounterView, type EnemyDetail } from "@/lib/quire/encounter-view";
 import { duplicateEncounter } from "@/lib/encounters/duplicate";
 import {
@@ -2040,7 +2040,7 @@ function EncounterEditor({
                   </button>
                 </div>
               )}
-              {!manual && (
+              {ENCOUNTER_VIRTUAL_MODE && !manual && (
                 <button
                   disabled={!draft.combatants.some((c) => sideOf(c) !== "ally" && c.initiative === null)}
                   onClick={() =>
@@ -2253,7 +2253,7 @@ function EncounterEditor({
                 onSheetHp={sheetHp}
                 onSheetSlot={sheetSlot}
                 editor={combatantFields}
-                virtual={prefs.rollMode === "virtual"}
+                virtual={ENCOUNTER_VIRTUAL_MODE && prefs.rollMode === "virtual"}
                 stats={turnStats}
                 wide={wide}
               />

@@ -1,0 +1,10 @@
+{
+  "title": "Encounters are a pen and paper tracker",
+  "audience": "everyone",
+  "summary": "Virtual Mode is turned off for encounters for now: Lootsplitter tracks the fight and you roll at the table.",
+  "items": [
+    "The current turn screen shows an attack's bonus and damage dice; the DM types the damage.",
+    "Roll enemy initiative and the Roll button on a player's initiative request are turned off.",
+    "Your roll mode elsewhere in Lootsplitter is unchanged."
+  ]
+}

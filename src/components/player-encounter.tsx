@@ -17,6 +17,7 @@ import { AppLink } from "@/components/app-link";
 import { FantasyIcon } from "@/components/fantasy-icon";
 import { AbilityRow, ActionPoints, SlotPips } from "@/components/encounters/turn-screen";
 import { SIDE_LABEL, SIDE_MARK, sideOf } from "@/lib/encounters/tracker";
+import { ENCOUNTER_VIRTUAL_MODE } from "@/lib/encounters/turn";
 import "./encounters/encounter-improvements.css";
 
 /** The entries a seat answers an initiative call for: its own characters without a total yet. */
@@ -123,7 +124,7 @@ export function PlayerEncounter() {
                     onChange={(ev) => setTotals((all) => ({ ...all, [e.purseId!]: ev.target.value }))}
                   />
                 </label>
-                {prefs.rollMode === "virtual" && (
+                {ENCOUNTER_VIRTUAL_MODE && prefs.rollMode === "virtual" && (
                   <button
                     type="button"
                     disabled={sending === e.purseId}

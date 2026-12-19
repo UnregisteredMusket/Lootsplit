@@ -2,6 +2,15 @@
 // turn under three sets of rules, the multi-attack penalty, attacks read from a stat block or a
 // character sheet, and an attack roll against a target's AC. Pure functions; the DM stays in
 // control ("a tool, not a game"): nothing here refuses an action, it only counts and notes.
+/**
+ * Virtual Mode is off for encounters (owner, 2026-12-18 22:02 ET: "Turn off virtual mode for the
+ * encounter system for now. It is not ready for use. For future development treat this feature as
+ * a pen and paper DM encounter manager only."). While false, combat never rolls: no attack or
+ * spell rolls on the current turn screen, no Roll enemy initiative, no Roll button on a player's
+ * initiative request, whatever the person's roll mode is elsewhere in the app. The code behind it
+ * is kept; turning it back on is the owner's decision.
+ */
+export const ENCOUNTER_VIRTUAL_MODE: boolean = false;
 export const TURN_RULES = ["5e", "pathfinder", "custom"] as const;
 export type TurnRules = (typeof TURN_RULES)[number];
 export const TURN_RULES_LABEL: Record<TurnRules, string> = {
