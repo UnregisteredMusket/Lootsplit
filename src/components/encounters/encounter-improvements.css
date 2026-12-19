@@ -541,3 +541,22 @@
 .encounter-roster-added { font-weight: 600; color: var(--color-lead); }
 .encounter-workspace .encounter-roster button { min-height: 44px; justify-content: center; }
 .encounter-build-party { margin: 0.5rem 0; }
+/* Loot tables: die and number runs, saved tables, regional loot tables (2026-12-18). */
+.loot-die { display: grid; gap: 0.4rem; grid-column: 1 / -1; margin: 0.4rem 0; }
+.loot-die label { display: grid; gap: 0.2rem; }
+.encounter-workspace .loot-die button { min-height: 44px; justify-content: center; }
+.loot-die-flag { margin: 0; padding: 0.5rem 0.65rem; border: 1px solid var(--color-negative); border-radius: 0.6rem; }
+.loot-range { font-variant-numeric: tabular-nums; color: var(--color-lead); font-weight: 600; }
+.loot-shelf-note { margin: 0.5rem 0; color: var(--color-muted); }
+.loot-saved { display: grid; gap: 0.25rem; margin: 0.5rem 0; }
+.loot-regional { display: grid; gap: 0.5rem; margin: 0.5rem 0; }
+.encounter-workspace .loot-regional > button, .encounter-workspace .loot-regional-panel button { min-height: 44px; justify-content: center; }
+.loot-regional-panel { display: grid; gap: 0.5rem; padding: 0.7rem; border: 1px solid var(--color-border); border-radius: 0.7rem; }
+.loot-regional-panel p { margin: 0; }
+.loot-regional-panel label { display: grid; gap: 0.2rem; }
+.loot-regional-panel label.loot-regional-check { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.loot-regional-basis { color: var(--color-muted); }
+.loot-regional-results { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.3rem; }
+.loot-regional-results li { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr); gap: 0.5rem; align-items: start; padding: 0.35rem 0.5rem; border: 1px solid var(--color-border); border-radius: 0.5rem; }
+.loot-regional-results li span { display: grid; }
+.loot-regional-results small { color: var(--color-muted); }

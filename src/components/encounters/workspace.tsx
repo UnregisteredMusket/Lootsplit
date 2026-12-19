@@ -71,6 +71,7 @@ import {
 import { requestConfirm } from "@/lib/quire/confirm-store";
 import { addCreature, addParty, duplicateCombatant, rollEnemyInitiative, setSide, SIDE_LABEL, SIDE_MARK, sideFields, sideOf, type Side } from "@/lib/encounters/tracker";
 import { SideSwitch } from "./side-switch";
+import { copyTable, entryRanges, RegionalTableBuilder, SHELF_NAME, TableDieControls, useSavedTables } from "./loot-table-tools";
 import { RunTracker } from "./run-tracker";
 import type { TurnStats } from "./turn-screen";
 import { ENCOUNTER_VIRTUAL_MODE, attacksFromSheet, attacksFromText, scoresFromText, sheetDetails, slotsFromText } from "@/lib/encounters/turn";
@@ -693,9 +694,11 @@ function EncounterEditor({
     ready: economyReady,
     commandOutcome,
     holdings,
+    shops,
+    stock,
     reload: reloadEconomy,
   } = useEconomy();
-  const [srdStats, setSrdStats] = useState<Map<string, { scores: Record<string, number>; speed: string }>>(new Map());
+  const [srdStats, setSrdStats] = useState<Map<string, { scores: Record<string, number>; speed: string; type: string; environments: string[] }>>(new Map());
   useEffect(() => {
     let live = true;
     void import("@/lib/encounters/index.mjs").then((m) => m.creatureStats()).then((map) => live && setSrdStats(map));
@@ -703,6 +706,8 @@ function EncounterEditor({
       live = false;
     };
   }, []);
+  // The campaign's shelf of saved loot tables, read when Loot & rewards opens.
+  const savedTables = useSavedTables(detail?.code, tab === "loot", onSaved);
   // Only the latest detail/log response may apply; local requests ignore the abort signal.
   const detailRequest = useRef(0),
     logRequest = useRef(0),
@@ -3275,6 +3280,46 @@ function EncounterEditor({
                 >
                   Attach loot table
                 </button>
+                {draft.tableLibrary ? (
+                  <p className="loot-shelf-note">
+                    This is the campaign's shelf of saved loot tables. Its tables can be attached to any encounter from
+                    that encounter's Loot & rewards tab; edit or remove them here.
+                  </p>
+                ) : (
+                  <>
+                    {savedTables.tables.length > 0 && (
+                      <label className="loot-saved">
+                        Attach a saved table
+                        <select
+                          value=""
+                          disabled={draft.tables.length >= 20}
+                          onChange={(e) => {
+                            const saved = savedTables.tables.find((t) => t.id === e.target.value);
+                            if (saved) change({ ...draft, tables: [...draft.tables, copyTable(saved)] });
+                          }}
+                        >
+                          <option value="">Choose a saved table</option>
+                          {savedTables.tables.map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name} ({t.entries.length} {t.entries.length === 1 ? "result" : "results"}
+                              {t.die ? `, d${t.die}` : ""})
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <RegionalTableBuilder
+                      encounter={draft}
+                      journalMarket={journal.market}
+                      shops={shops}
+                      stock={stock}
+                      catalog={catalog}
+                      stats={srdStats}
+                      onAttach={(table) => draft.tables.length < 20 && change({ ...draft, tables: [...draft.tables, table] })}
+                    />
+                  </>
+                )}
+                {savedTables.error && <p role="alert">{savedTables.error}</p>}
                 {draft.tables.map((t, ti) => {
                   const update = (patch: Partial<Encounter["tables"][number]>) =>
                     change({
@@ -3287,6 +3332,7 @@ function EncounterEditor({
                         Table name
                         <input value={t.name} onChange={(e) => update({ name: e.target.value })} />
                       </label>
+                      <TableDieControls table={t} update={update} />
                       {t.entries.map((entry, ei) => (
                         <div className="encounter-table-entry" key={ei}>
                           <label>
@@ -3312,7 +3358,7 @@ function EncounterEditor({
                             />
                           </label>
                           <label>
-                            Weight
+                            Weight <small className="loot-range">{entryRanges(t)[ei]}</small>
                             <input
                               type="number"
                               min="1"
@@ -3456,6 +3502,17 @@ function EncounterEditor({
                         >
                           {manual ? "Record physical loot-table roll" : "Roll saved loot table"}
                         </button>
+                        {!draft.tableLibrary && (
+                          <button
+                            type="button"
+                            disabled={savedTables.busy}
+                            onClick={() =>
+                              void savedTables.save(t).then((ok) => ok && setNotice(`"${t.name}" is saved for reuse under ${SHELF_NAME}.`))
+                            }
+                          >
+                            Save for reuse
+                          </button>
+                        )}
                         <button
                           onClick={() =>
                             change({

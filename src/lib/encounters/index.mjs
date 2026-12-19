@@ -136,7 +136,7 @@ export function creatureRows(results) {
   return rows;
 }
 
-/** @type {Promise<Map<string, {scores: Record<string, number>, speed: string}>> | null} */
+/** @type {Promise<Map<string, {scores: Record<string, number>, speed: string, type: string, environments: string[]}>> | null} */
 let statsCache = null;
 /**
  * Ability scores and walking speed of the bundled SRD 5.1 creatures, by key (the current turn
@@ -147,7 +147,7 @@ let statsCache = null;
 export function creatureStats(options = {}) {
   statsCache ??= (options.bundled ?? bundledCreatures)()
     .then((file) => {
-      /** @type {Map<string, {scores: Record<string, number>, speed: string}>} */
+      /** @type {Map<string, {scores: Record<string, number>, speed: string, type: string, environments: string[]}>} */
       const map = new Map();
       for (const c of file.rows) {
         const a = c.ability_scores;
@@ -155,6 +155,11 @@ export function creatureStats(options = {}) {
         map.set(c.key, {
           scores: { str: a.strength, dex: a.dexterity, con: a.constitution, int: a.intelligence, wis: a.wisdom, cha: a.charisma },
           speed: Number.isFinite(c.speed?.walk) ? `${c.speed.walk} ft.` : "",
+          // For regional loot tables: what kind of creature it is and where it lives.
+          type: String(c.type?.name ?? c.type ?? "").toLowerCase(),
+          environments: (Array.isArray(c.environments) ? c.environments : [])
+            .map((/** @type {any} */ e) => String(e?.name ?? e ?? "").toLowerCase())
+            .filter(Boolean),
         });
       }
       return map;
