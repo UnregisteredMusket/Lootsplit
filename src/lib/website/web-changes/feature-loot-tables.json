@@ -1,0 +1,10 @@
+{
+  "title": "Loot tables: dice, saved tables and regional tables",
+  "audience": "dm",
+  "summary": "Loot tables can use a real die, be saved for reuse, and be built for a region from your campaign's own data.",
+  "items": [
+    "Pick a die for a table (d4 to d100): each result shows its numbers and chance, and a table that does not cover its die is flagged.",
+    "Save for reuse keeps a table on the campaign's Saved loot tables shelf; attach it to any encounter.",
+    "Regional loot table builds a table for a place from your catalog and the SRD items, favouring what local shops sell, the kind of country, the enemies fought and how dangerous they were, and shows why each result was chosen."
+  ]
+}

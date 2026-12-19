@@ -21,3 +21,11 @@ test("virtual weighted draws retain secure generation and source labels", (t) =>
   assert.equal(r.source, "server"); assert.equal(r.total, 5);
   assert.deepEqual(r.dice, [5]); assert.equal(r.resultName, "Sword");
 });
+test("a table with a named die is rolled only when its results cover the die exactly", () => {
+  const d6 = { ...table, die: 6 };
+  assert.throws(() => rollLootTable(d6, true, 3, "app"), /cover 5 of its d6/);
+  const exact = { ...d6, entries: [{ weight: 2, loot: { name: "Potion" } }, { weight: 4, loot: { name: "Sword" } }] };
+  const r = rollLootTable(exact, true, 6, "app");
+  assert.equal(r.formula, "1d6");
+  assert.equal(r.resultName, "Sword");
+});

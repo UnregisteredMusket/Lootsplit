@@ -168,8 +168,10 @@ export function scoreItem(
   enemies: EnemyContext,
   biomes: readonly string[],
 ): { score: number; reasons: string[] } {
-  const text = `${item.name} ${item.notes.slice(0, 400)}`.toLowerCase();
   const name = item.name.toLowerCase();
+  // A catalog item's notes are the DM's own few words; an SRD description is long rules text
+  // that mentions half the world, so only its name is read.
+  const text = item.from === "catalog" ? `${name} ${item.notes.slice(0, 300).toLowerCase()}` : name;
   const reasons: string[] = [];
   let score = 1;
   if (item.from === "catalog") {
