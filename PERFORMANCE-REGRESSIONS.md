@@ -98,7 +98,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / accounts / Run actions/checkout@v4 | open | 3 | 1s → 6s | +5s | +500% |
 | Development / governance / Run npm ci | open | 3 | 12s → 422s | +410s | +3416.67% |
 | Packaged Worker / interface / Set up job | open | 2 | 1s → 3s | +2s | +200% |
-| Development / governance / dev-campaign-governance | open | 7 | 27s → 148s | +121s | +448.15% |
+| Development / governance / dev-campaign-governance | open | 8 | 27s → 177s | +150s | +555.56% |
 | Development / desktop / dev-game-analytics | open | 2 | 5s → 7s | +2s | +40% |
 | Development / desktop / Run actions/upload-artifact@v4 | open | 2 | 3s → 8s | +5s | +166.67% |
 | Packaged Worker / accounts | open | 6 | 85s → 810s | +725s | +852.94% |
@@ -1055,6 +1055,9 @@ Open trends require investigation. Resolved trends retain their history; each ve
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-19T07:53:27Z | step: Development / governance / dev-campaign-governance | 148s → 177s | +29s | +19.59% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40190487767/job/121160280369) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50461766979/job/155702871853) |
+| 2026-12-19T06:50:05Z | step: Development / governance / dev-loot-tables | 14s → 19s | +5s | +35.71% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50449581365/job/155664556652) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50455625591/job/155683463934) |
+| 2026-12-19T06:49:46Z | step: Development / governance / dev-turn-screen | 79s → 95s | +16s | +20.25% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50299748186/job/155150609027) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50455625591/job/155683463934) |
 | 2026-12-19T05:52:45Z | step: Development / world / dev-import-files | 12s → 14s | +2s | +16.67% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48945345826/job/150539773768) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50449581365/job/155664556667) |
 | 2026-12-19T05:48:31Z | step: Packaged Worker / accounts / worker-theme | 37s → 45s | +8s | +21.62% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39760814690/job/119766069865) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50449581365/job/155666332081) |
 | 2026-12-19T05:47:46Z | step: Packaged Worker / accounts / worker-ships | 64s → 84s | +20s | +31.25% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40201080705/job/121192963118) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50449581365/job/155666332081) |
