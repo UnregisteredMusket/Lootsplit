@@ -652,6 +652,7 @@ function EncounterEditor({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
+    [justAdded, setJustAdded] = useState(""),
     [reload, setReload] = useState(0),
     [filters, setFilters] = useState<Filters>(defaults),
     [index, setIndex] = useState<(Combatant & { type: string; environments: string })[]>([]),
@@ -1157,6 +1158,12 @@ function EncounterEditor({
         setNotice(
           `Added ${r.combatants.length} enemies. Review the estimated difficulty and adjust as needed.`,
         );
+        // Said right under the button too: the notice above is out of sight on a phone.
+        setJustAdded(
+          r.combatants.length
+            ? `Added ${r.combatants.length} ${r.combatants.length === 1 ? "enemy" : "enemies"}: ${r.combatants.map((c) => c.name).join(", ")}.`
+            : "No enemies were added: no creature matched. Change the filters or the target and try again.",
+        );
       } else {
         const r = await encounterRequest<{
           creatures: typeof index;
@@ -1503,6 +1510,85 @@ function EncounterEditor({
       sheet: null,
     };
   };
+  // Import party members to encounter: shown on the Battle tracker (a quick encounter included)
+  // and on Builder & generator, always, with the reason when nobody can be imported.
+  const partyImport = (
+    <>
+      {(
+                <button
+                  type="button"
+                  aria-expanded={importing}
+                  onClick={() => {
+                    setImporting((was) => !was);
+                    setChosenParty(partySheets.filter((p) => !linked.has(p.id)).map((p) => p.id));
+                  }}
+                >
+                  Import party members to encounter
+                </button>
+              )}
+              {importing && (
+                <div className="encounter-party-import" role="group" aria-label="Import party members to encounter">
+                  {partySheets.length === 0 && (
+                    <p role="status">
+                      {!currentContext
+                        ? "Party members can be imported when this encounter belongs to the campaign that is open now and you are its DM. Open that campaign, or save this encounter in it."
+                        : "The present party has no characters yet. Add characters to the party first."}
+                    </p>
+                  )}
+                  {partySheets.map((p) => (
+                    <label key={p.id}>
+                      <input
+                        type="checkbox"
+                        checked={linked.has(p.id) || chosenParty.includes(p.id)}
+                        disabled={linked.has(p.id) || locked}
+                        onChange={(e) =>
+                          setChosenParty((was) => (e.target.checked ? [...was, p.id] : was.filter((id) => id !== p.id)))
+                        }
+                      />
+                      <span>
+                        {p.name}
+                        <small>
+                          {linked.has(p.id)
+                            ? "Already in this encounter"
+                            : p.sheet
+                              ? `${p.sheet.hp} / ${p.sheet.maxHp} HP · AC ${p.sheet.ac}`
+                              : "No character sheet yet"}
+                        </small>
+                      </span>
+                    </label>
+                  ))}
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={locked || !partySheets.some((p) => !linked.has(p.id) && chosenParty.includes(p.id))}
+                    onClick={() => {
+                      change(
+                        addParty(
+                          draft,
+                          partySheets
+                            .filter((p) => chosenParty.includes(p.id))
+                            .map((p) => ({
+                              id: p.id,
+                              name: p.name,
+                              hp: p.sheet?.hp,
+                              maxHp: p.sheet?.maxHp,
+                              ac: p.sheet?.ac,
+                              initiativeBonus: p.sheet
+                                ? Math.floor(((p.sheet.scores?.dex ?? 10) - 10) / 2) + (p.sheet.initiative ?? 0)
+                                : undefined,
+                              conditions: p.sheet?.conditions,
+                            })),
+                        ),
+                      );
+                      setImporting(false);
+                    }}
+                  >
+                    Import
+                  </button>
+                </div>
+              )}
+    </>
+  );
   const recipients = (
     value: string,
     onChange: (v: string) => void,
@@ -1979,72 +2065,7 @@ function EncounterEditor({
               >
                 Add combatant
               </button>
-              {partySheets.length > 0 && (
-                <button
-                  type="button"
-                  aria-expanded={importing}
-                  onClick={() => {
-                    setImporting((was) => !was);
-                    setChosenParty(partySheets.filter((p) => !linked.has(p.id)).map((p) => p.id));
-                  }}
-                >
-                  Import party members to encounter
-                </button>
-              )}
-              {importing && (
-                <div className="encounter-party-import" role="group" aria-label="Import party members to encounter">
-                  {partySheets.map((p) => (
-                    <label key={p.id}>
-                      <input
-                        type="checkbox"
-                        checked={linked.has(p.id) || chosenParty.includes(p.id)}
-                        disabled={linked.has(p.id) || locked}
-                        onChange={(e) =>
-                          setChosenParty((was) => (e.target.checked ? [...was, p.id] : was.filter((id) => id !== p.id)))
-                        }
-                      />
-                      <span>
-                        {p.name}
-                        <small>
-                          {linked.has(p.id)
-                            ? "Already in this encounter"
-                            : p.sheet
-                              ? `${p.sheet.hp} / ${p.sheet.maxHp} HP · AC ${p.sheet.ac}`
-                              : "No character sheet yet"}
-                        </small>
-                      </span>
-                    </label>
-                  ))}
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={locked || !partySheets.some((p) => !linked.has(p.id) && chosenParty.includes(p.id))}
-                    onClick={() => {
-                      change(
-                        addParty(
-                          draft,
-                          partySheets
-                            .filter((p) => chosenParty.includes(p.id))
-                            .map((p) => ({
-                              id: p.id,
-                              name: p.name,
-                              hp: p.sheet?.hp,
-                              maxHp: p.sheet?.maxHp,
-                              ac: p.sheet?.ac,
-                              initiativeBonus: p.sheet
-                                ? Math.floor(((p.sheet.scores?.dex ?? 10) - 10) / 2) + (p.sheet.initiative ?? 0)
-                                : undefined,
-                              conditions: p.sheet?.conditions,
-                            })),
-                        ),
-                      );
-                      setImporting(false);
-                    }}
-                  >
-                    Import
-                  </button>
-                </div>
-              )}
+              {partyImport}
               {ENCOUNTER_VIRTUAL_MODE && !manual && (
                 <button
                   disabled={!draft.combatants.some((c) => sideOf(c) !== "ally" && c.initiative === null)}
@@ -2391,6 +2412,7 @@ function EncounterEditor({
         {tab === "build" && (
           <div className="encounter-panel">
             <h3>Encounter builder</h3>
+            {!locked && <div className="character-toolbar encounter-build-party">{partyImport}</div>}
             <label>
               Encounter name
               <input
@@ -2672,6 +2694,22 @@ function EncounterEditor({
                 Add custom enemy
               </button>
             </div>
+            <div className="encounter-roster" role="status" aria-live="polite">
+              {justAdded && <p className="encounter-roster-added">{justAdded}</p>}
+              <p>
+                {draft.combatants.length === 0
+                  ? "Nobody is in this encounter yet."
+                  : `In this encounter (${draft.combatants.length}): ${draft.combatants
+                      .slice(0, 12)
+                      .map((c) => c.name)
+                      .join(", ")}${draft.combatants.length > 12 ? ` and ${draft.combatants.length - 12} more` : ""}.`}
+              </p>
+              {draft.combatants.length > 0 && (
+                <button type="button" onClick={() => setTab("battle")}>
+                  Open the Battle tracker
+                </button>
+              )}
+            </div>
             <p className="text-sm text-muted">
               Generation adds to your existing roster. Difficulty mode selects a creature group near
               the target; CR mode uses the selected CR per enemy. Open5e SRD 5.1 source credits are
@@ -2691,12 +2729,13 @@ function EncounterEditor({
                 </div>
                 <button
                   disabled={review}
-                  onClick={() =>
+                  onClick={() => {
                     change({
                       ...draft,
                       combatants: [...draft.combatants, { ...c, id: crypto.randomUUID() }],
-                    })
-                  }
+                    });
+                    setJustAdded(`Added ${c.name}.`);
+                  }}
                 >
                   Add {c.name}
                 </button>

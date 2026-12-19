@@ -66,6 +66,8 @@ try {
     const quick = page.locator(".run-tracker");
     await quick.waitFor();
     await expect(page.locator(".encounter-quick-bar")).toContainText("Quick encounter");
+    // A quick encounter imports party members too: the option is in the tracker's button row.
+    await expect(page.getByRole("button", { name: "Import party members to encounter", exact: true })).toBeVisible();
     await page.locator(".encounter-index-quick > summary").click();
     await page.locator(".encounter-index-quick").getByLabel("Enemy name or type", { exact: true }).fill("goblin");
     await page.locator(".encounter-index-quick").getByRole("button", { name: "Search enemy index", exact: true }).click();
@@ -87,6 +89,27 @@ try {
     await page.getByRole("button", { name: "New encounter", exact: true }).click();
 
     // --- Setup.
+    // The option is on Builder & generator too (owner, 2026-12-19), with the same list.
+    await page.getByRole("button", { name: "Builder & generator", exact: true }).click();
+    const onBuilder = page.locator(".encounter-build-party").getByRole("button", { name: "Import party members to encounter", exact: true });
+    await onBuilder.click();
+    await expect(page.getByRole("group", { name: "Import party members to encounter", exact: true }).getByRole("checkbox")).toHaveCount(party.length);
+    await onBuilder.click();
+    // Generate & add enemies says what it added, right there, and who is in the encounter.
+    const roster = page.locator(".encounter-roster");
+    await expect(roster).toContainText("Nobody is in this encounter yet.");
+    await page.getByRole("button", { name: "Generate & add enemies", exact: true }).click();
+    await expect(roster.locator(".encounter-roster-added")).toContainText(/^Added \d+ (enemy|enemies): .+\.$/, { timeout: 30000 });
+    await expect(roster).toContainText(/In this encounter \(\d+\): /);
+    await roster.getByRole("button", { name: "Open the Battle tracker", exact: true }).click();
+    const generated = page.locator("details.encounter-combatant");
+    await expect(generated.first()).toBeVisible();
+    // Clear them again so the rest of this audit starts from an empty encounter.
+    while ((await generated.count()) > 0) {
+      const card = generated.first();
+      if ((await card.getAttribute("open")) === null) await card.locator("summary.combat-summary").click();
+      await card.getByRole("button", { name: "Remove combatant", exact: true }).click();
+    }
     // Import party members to encounter: a list to choose from; nobody is imported twice.
     const addParty = page.getByRole("button", { name: "Import party members to encounter", exact: true });
     await addParty.click();

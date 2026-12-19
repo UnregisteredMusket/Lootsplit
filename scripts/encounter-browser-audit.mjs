@@ -235,7 +235,7 @@ try {
   await p.getByRole("button", { name: "Search enemy index", exact: true }).click();
   await p.getByRole("button", { name: "Add Goblin", exact: true }).waitFor({ timeout: 90000 });
   await p.getByRole("button", { name: "Generate & add enemies", exact: true }).click();
-  await p.getByText(/Added .* enemies/).waitFor({ timeout: 90000 });
+  await p.getByText(/Added \d+ enemies\. Review/).waitFor({ timeout: 90000 });
   await p.getByRole("button", { name: "Save encounter", exact: true }).click();
   await p.getByText("Encounter saved.", { exact: true }).waitFor();
   await p.setViewportSize({ width: 390, height: 844 });
