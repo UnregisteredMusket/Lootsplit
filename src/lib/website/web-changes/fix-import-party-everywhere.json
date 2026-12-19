@@ -1,0 +1,10 @@
+{
+  "title": "Builder & generator shows what it did",
+  "audience": "dm",
+  "summary": "Generating enemies now says what was added, and party members can be imported from the builder too.",
+  "items": [
+    "Generate & add enemies lists the enemies it added right under the button, with who is in the encounter so far and a button to the Battle tracker.",
+    "The button is on the Battle tracker (a Quick encounter included) and on Builder & generator.",
+    "When nobody can be imported, it says why instead of disappearing."
+  ]
+}

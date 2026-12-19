@@ -1013,4 +1013,5 @@ Details and rules in `docs/ENCOUNTERS.md` (last section). Nothing removed: the s
 - 2026-12-18 sides: Ally / Neutral / Enemy with a one-tap switch before and during an encounter (neutral is new); a blank creature added during an encounter is picked out and opened for editing.
 - 2026-12-18 character sheet details on the current turn screen (summary, saving throws, passive Perception, spell attack and DC, spells with Cast, resources with Use / Give back, features, attack notes); Import party members to encounter chooser.
 - 2026-12-18 22:02 ET, owner's decision: Virtual Mode is turned off for encounters (`ENCOUNTER_VIRTUAL_MODE`); combat attack and spell rolls, Roll enemy initiative and the player initiative Roll button are off, their code kept. Encounters are a pen and paper tracker.
+- 2026-12-19 Builder & generator: Import party members to encounter is there too and always shows (with the reason when unusable); Generate & add enemies and index adds say what was added under the buttons, with the roster and Open the Battle tracker.
 

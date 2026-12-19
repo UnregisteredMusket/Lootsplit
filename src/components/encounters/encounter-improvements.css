@@ -534,3 +534,10 @@
 .encounter-party-import label span { display: grid; }
 .encounter-party-import small { color: var(--color-muted); }
 .encounter-workspace .encounter-party-import button { min-height: 44px; justify-content: center; }
+
+/* Builder & generator: what was just added and who is in the encounter (2026-12-19). */
+.encounter-roster { display: grid; gap: 0.4rem; padding: 0.6rem 0.7rem; border: 1px solid var(--color-border); border-radius: 0.7rem; margin: 0.5rem 0; }
+.encounter-roster p { margin: 0; overflow-wrap: anywhere; }
+.encounter-roster-added { font-weight: 600; color: var(--color-lead); }
+.encounter-workspace .encounter-roster button { min-height: 44px; justify-content: center; }
+.encounter-build-party { margin: 0.5rem 0; }

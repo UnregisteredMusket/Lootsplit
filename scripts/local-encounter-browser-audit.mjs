@@ -38,7 +38,7 @@ try {
   await page.getByRole("button", { name: "Add Goblin", exact: true }).waitFor();
   if (open5eRequests) throw new Error(`The device creature list asked Open5e ${open5eRequests} time(s).`);
   await page.getByRole("button", { name: "Generate & add enemies", exact: true }).click();
-  await page.getByText(/Added .* enemies/).waitFor();
+  await page.getByText(/Added \d+ enemies\. Review/).waitFor();
   await page.getByLabel("Encounter name", { exact: true }).fill("Device ambush");
   await page.getByRole("button", { name: "Save encounter", exact: true }).click();
   await page.getByText("Encounter saved.", { exact: true }).waitFor();
