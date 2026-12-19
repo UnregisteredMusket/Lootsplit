@@ -95,6 +95,13 @@ export const tableSchema = z
       .min(1)
       .max(100),
     selected: z.number().int().min(0).max(99).nullable(),
+    /**
+     * Optional (owner, 2026-12-18: "Pick a die (d6, d20, d100)"): the die this table is rolled
+     * on. Each result takes `weight` numbers in order from 1, and the table is rolled only when
+     * they cover the die exactly. Absent: the total of the weights is the die, as before. An
+     * older client drops the field and rolls by weight, which gives the same chances.
+     */
+    die: z.union([z.literal(4), z.literal(6), z.literal(8), z.literal(10), z.literal(12), z.literal(20), z.literal(100)]).optional(),
   })
   .refine(
     (t) => t.selected === null || t.selected < t.entries.length,
@@ -157,6 +164,12 @@ export const encounterSchema = z
      * when the DM ends it, unless the DM chooses to keep it. Absent: an ordinary saved encounter.
      */
     quick: z.boolean().optional(),
+    /**
+     * Optional (owner, 2026-12-18: "Saved, reusable tables"): this encounter is the campaign's
+     * shelf of saved loot tables, named "Saved loot tables". Its tables are copied into other
+     * encounters from their Loot & rewards tab. It is an ordinary draft otherwise.
+     */
+    tableLibrary: z.boolean().optional(),
     /**
      * Optional (player encounter view, 2026-12-18): whether the running encounter is shown to
      * players (absent: yes) and how enemies appear (absent: by name only).

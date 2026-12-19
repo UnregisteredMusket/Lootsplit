@@ -350,6 +350,9 @@ jobs:
       - name: dev-turn-screen
         if: matrix.group == 'governance'
         run: node scripts/recovery-step.mjs dev-turn-screen 300 node scripts/turn-screen-browser-audit.mjs
+      - name: dev-loot-tables
+        if: matrix.group == 'governance'
+        run: node scripts/recovery-step.mjs dev-loot-tables 300 node scripts/loot-tables-browser-audit.mjs
       - name: dev-themed-confirm
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-themed-confirm 180 node scripts/themed-confirm-browser-audit.mjs

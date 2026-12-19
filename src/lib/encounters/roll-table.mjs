@@ -1,10 +1,13 @@
 // Shared by device encounters and the hosted encounter service.
-/** @param {{id: string, name: string, entries: {weight: number, loot: {name: string}}[]}} table
+/** @param {{id: string, name: string, die?: number, entries: {weight: number, loot: {name: string}}[]}} table
  * @param {boolean} manual @param {unknown} total @param {string} source */
 export function rollLootTable(table, manual, total, source) {
   const weight = table.entries.reduce((sum, entry) => sum + entry.weight, 0);
   if (!Number.isSafeInteger(weight) || weight < 1 || weight > 4294967296)
     throw new Error("The loot table needs valid weighted entries.");
+  // A table with a named die is rolled only when its results cover that die exactly.
+  if (table.die && table.die !== weight)
+    throw new Error(`This table's results cover ${weight} of its d${table.die}. Make them cover 1–${table.die} exactly before rolling.`);
   let die;
   if (manual) {
     if (typeof total !== "number" || !Number.isSafeInteger(total) || total < 1 || total > weight)
