@@ -1022,6 +1022,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | verify / Packaged Worker / economy | open | 2 | 253s → 369s | +116s | +45.85% |
 | main-verification / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 2s → 7s | +5s | +250% |
 | Committed secrets (gitleaks) / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 7s → 12s | +5s | +71.43% |
+| summary / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 2 | 1s → 4s | +3s | +300% |
 | publish-apk / Publish versioned download and checksum | open | 2 | 5s → 9s | +4s | +80% |
 | Development / gameplay / dev-settlement-tiers | open | 2 | 19s → 34s | +15s | +78.95% |
 | deploy / Install Chromium for Playwright | open | 4 | 15s → 46s | +31s | +206.67% |
@@ -1056,6 +1057,9 @@ Open trends require investigation. Resolved trends retain their history; each ve
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-21T21:42:33Z | step: summary / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | 3s → 4s | +1s | +33.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/42716842594/job/129500475796) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50905939602/job/157138034489) |
+| 2026-12-21T21:42:26Z | step: summary / Set up job | 1s → 2s | +1s | +100% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40347480621/job/121658175141) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50905939602/job/157138034489) |
+| 2026-12-21T21:42:24.000Z | queue: Weekly development speed summary / initial queue | 4s → 19s | +15s | +375% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40347480621) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50905939602) |
 | 2026-12-21T15:05:14Z | step: Accessibility (axe-core) / Install Chromium for Playwright | 22s → 26s | +4s | +18.18% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/46491030753/job/142103352725) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50829334483/job/156872191720) |
 | 2026-12-21T15:04:37Z | step: Dependency vulnerabilities (OSV-Scanner) / osv-scan / Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 | 2s → 3s | +1s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/41406666801/job/125150158390) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50829334483/job/156872191797) |
 | 2026-12-21T15:04:24.000Z | queue: Code health and security scans / initial queue | 5s → 8s | +3s | +60% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/43898542160) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50829334483) |
