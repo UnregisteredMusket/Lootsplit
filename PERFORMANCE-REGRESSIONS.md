@@ -1011,7 +1011,8 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | verify / Development / world / dev-map-party-move | open | 2 | 18s → 25s | +7s | +38.89% |
 | verify / Development / world / dev-map-move-approval | open | 2 | 6s → 9s | +3s | +50% |
 | verify / Development / world / dev-player-onboarding | open | 3 | 21s → 41s | +20s | +95.24% |
-| Code health and security scans / initial queue | open | 3 | 1s → 5s | +4s | +400% |
+| Code health and security scans / initial queue | open | 4 | 1s → 8s | +7s | +700% |
+| Dependency vulnerabilities (OSV-Scanner) / osv-scan / Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 | open | 2 | 1s → 3s | +2s | +200% |
 | Development / gameplay / dev-ledger-export | open | 2 | 4s → 24s | +20s | +500% |
 | Development / gameplay / dev-price-breakdown | open | 2 | 15s → 30s | +15s | +100% |
 | Development / gameplay / dev-encounter-xp | open | 2 | 16s → 24s | +8s | +50% |
@@ -1025,7 +1026,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / gameplay / dev-settlement-tiers | open | 2 | 19s → 34s | +15s | +78.95% |
 | deploy / Install Chromium for Playwright | open | 4 | 15s → 46s | +31s | +206.67% |
 | Committed secrets (gitleaks) / Run gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 | open | 2 | 10s → 15s | +5s | +50% |
-| Accessibility (axe-core) / Install Chromium for Playwright | open | 2 | 14s → 22s | +8s | +57.14% |
+| Accessibility (axe-core) / Install Chromium for Playwright | open | 3 | 14s → 26s | +12s | +85.71% |
 | Player references / development / account shard 1 / Set up job | open | 2 | 2s → 4s | +2s | +100% |
 | native / native-widget (35) / Install Chromium for Playwright | open | 2 | 12s → 24s | +12s | +100% |
 | Dependabot / Set up job | open | 2 | 1s → 3s | +2s | +200% |
@@ -1055,6 +1056,9 @@ Open trends require investigation. Resolved trends retain their history; each ve
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-21T15:05:14Z | step: Accessibility (axe-core) / Install Chromium for Playwright | 22s → 26s | +4s | +18.18% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/46491030753/job/142103352725) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50829334483/job/156872191720) |
+| 2026-12-21T15:04:37Z | step: Dependency vulnerabilities (OSV-Scanner) / osv-scan / Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 | 2s → 3s | +1s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/41406666801/job/125150158390) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50829334483/job/156872191797) |
+| 2026-12-21T15:04:24.000Z | queue: Code health and security scans / initial queue | 5s → 8s | +3s | +60% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/43898542160) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50829334483) |
 | 2026-12-19T07:53:27Z | step: Development / governance / dev-campaign-governance | 148s → 177s | +29s | +19.59% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40190487767/job/121160280369) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50461766979/job/155702871853) |
 | 2026-12-19T06:50:05Z | step: Development / governance / dev-loot-tables | 14s → 19s | +5s | +35.71% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50449581365/job/155664556652) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50455625591/job/155683463934) |
 | 2026-12-19T06:49:46Z | step: Development / governance / dev-turn-screen | 79s → 95s | +16s | +20.25% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50299748186/job/155150609027) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50455625591/job/155683463934) |
