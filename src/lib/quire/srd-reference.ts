@@ -5,7 +5,15 @@
 // lazily loaded file: the app fetches them in the background from the title screen on
 // (app-preload.tsx), the Worker bundles them, and the Android app ships them, so a search needs
 // no connection and no outside service. SRD 5.1 and 5.2, CC-BY-4.0 (credited in resources.ts).
-import { normalizeOpenPage, openQuery, type OpenKind, type OpenPage, type OpenQuery } from "./open5e.ts";
+import {
+  normalizeOpenPage,
+  openQuery,
+  type OpenEdition,
+  type OpenEntry,
+  type OpenKind,
+  type OpenPage,
+  type OpenQuery,
+} from "./open5e.ts";
 
 export type SrdRow = Record<string, unknown> & { name?: string };
 type SectionFile = { rows: SrdRow[] } | { default: { rows: SrdRow[] } };
@@ -75,4 +83,67 @@ export async function preloadSrdReference() {
       // Offline before the first full load: that section loads when it is first searched.
     }
   }
+}
+
+/** How well a name matches: 0 exact, 1 starts with, 2 a word starts with, 3 contains; -1 none. */
+export function srdNameRank(name: string, needle: string): number {
+  const n = name.toLowerCase();
+  if (!needle || !n.includes(needle)) return -1;
+  if (n === needle) return 0;
+  if (n.startsWith(needle)) return 1;
+  return n.split(/[^a-z0-9']+/).some((word) => word.startsWith(needle)) ? 2 : 3;
+}
+export type SrdSearchKind = OpenKind;
+export type SrdSearchResult = {
+  entries: OpenEntry[];
+  /** Sections that could not be loaded (offline before their first load). */
+  missing: { kind: OpenKind; edition: OpenEdition }[];
+};
+/**
+ * The Library search over the whole bundled reference (owner, 2026-12-22: "Open5e entirely
+ * searchable within the index search bar"): every given section of every given edition, matched
+ * by name, best match first, then by name and the 2024 rules before 2014. Runs on the device
+ * only; no request reaches the Worker or Open5e.
+ */
+export async function searchSrdEverything(input: {
+  query: string;
+  kinds: readonly OpenKind[];
+  editions: readonly OpenEdition[];
+  /** Loads one section's rows; tests pass a reader. */
+  load?: (section: SrdSection) => Promise<SrdRow[]>;
+}): Promise<SrdSearchResult> {
+  const load = input.load ?? loadSrdSection;
+  const needle = input.query.trim().toLowerCase().slice(0, 100);
+  const found: { entry: OpenEntry; rank: number }[] = [];
+  const missing: SrdSearchResult["missing"] = [];
+  if (needle.length < 2) return { entries: [], missing };
+  await Promise.all(
+    input.kinds.flatMap((kind) =>
+      input.editions.map(async (edition) => {
+        let rows: SrdRow[];
+        try {
+          rows = await load(sectionFor({ kind, edition }));
+        } catch {
+          missing.push({ kind, edition });
+          return;
+        }
+        const ranked = rows
+          .map((row) => ({ row, rank: srdNameRank(String(row.name ?? ""), needle) }))
+          .filter((x) => x.rank >= 0);
+        if (!ranked.length) return;
+        const q: OpenQuery = { kind, edition, query: "", page: 1 };
+        const page = normalizeOpenPage({ count: ranked.length, next: null, results: ranked.map((x) => x.row) }, q);
+        for (const entry of page.entries)
+          found.push({ entry, rank: srdNameRank(entry.name, needle) });
+      }),
+    ),
+  );
+  found.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      a.entry.name.localeCompare(b.entry.name, "en") ||
+      (a.entry.edition === b.entry.edition ? 0 : a.entry.edition === "srd-2024" ? -1 : 1) ||
+      a.entry.kind.localeCompare(b.entry.kind),
+  );
+  return { entries: found.map((x) => x.entry), missing };
 }

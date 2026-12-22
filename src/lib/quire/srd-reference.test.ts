@@ -80,3 +80,32 @@ test("the encounter creature list comes from the bundled file, with no request",
   assert.ok(goblin.notes.includes("Scimitar"));
   assert.ok(list.some((c) => c.environments), "environments are kept for the generator filter");
 });
+
+test("the Library ranks names: exact, then starts with, then a word, then anywhere", async () => {
+  const { srdNameRank } = await import("./srd-reference.ts");
+  assert.equal(srdNameRank("Goblin", "goblin"), 0);
+  assert.equal(srdNameRank("Goblin Boss", "goblin"), 1);
+  assert.equal(srdNameRank("Hobgoblin", "goblin"), 3);
+  assert.equal(srdNameRank("Potion of Healing", "heal"), 2);
+  assert.equal(srdNameRank("Orc", "goblin"), -1);
+});
+
+test("the Library searches every section and edition of the bundle at once (owner, 2026-12-22)", async () => {
+  const { searchSrdEverything } = await import("./srd-reference.ts");
+  const load = async (section: string) => rows(section);
+  const all = ["creatures", "items", "magicitems", "spells", "conditions"] as const;
+  const both = ["srd-2014", "srd-2024"] as const;
+  const fire = await searchSrdEverything({ query: "fire", kinds: all, editions: both, load });
+  assert.deepEqual(fire.missing, []);
+  const kinds = new Set(fire.entries.map((e) => e.kind));
+  for (const k of ["creatures", "spells", "magicitems"]) assert.ok(kinds.has(k as never), `no ${k} for "fire"`);
+  assert.ok(fire.entries.some((e) => e.edition === "srd-2014") && fire.entries.some((e) => e.edition === "srd-2024"));
+  const goblin = await searchSrdEverything({ query: "goblin", kinds: all, editions: both, load });
+  assert.equal(goblin.entries[0]!.name, "Goblin");
+  assert.ok(goblin.entries.findIndex((e) => e.name === "Hobgoblin") > goblin.entries.findIndex((e) => e.name.startsWith("Goblin ")) || !goblin.entries.some((e) => e.name.startsWith("Goblin ")));
+  const poisoned = await searchSrdEverything({ query: "poisoned", kinds: ["conditions"], editions: ["srd-2024"], load });
+  assert.ok(poisoned.entries.some((e) => e.name === "Poisoned" && e.edition === "srd-2024" && e.description));
+  const only = await searchSrdEverything({ query: "fire", kinds: ["spells"], editions: ["srd-2014"], load });
+  assert.ok(only.entries.length && only.entries.every((e) => e.kind === "spells" && e.edition === "srd-2014"));
+  assert.deepEqual((await searchSrdEverything({ query: "f", kinds: all, editions: both, load })).entries, []);
+});

@@ -196,6 +196,9 @@ jobs:
       - name: dev-library-navigation
         if: matrix.group == 'accounts'
         run: node scripts/recovery-step.mjs dev-library-navigation 240 node scripts/library-navigation-browser-audit.mjs
+      - name: dev-library-open5e
+        if: matrix.group == 'accounts'
+        run: node scripts/recovery-step.mjs dev-library-open5e 240 node scripts/library-open5e-browser-audit.mjs
       - name: dev-loot
         if: matrix.group == 'accounts'
         run: node scripts/recovery-step.mjs dev-loot 240 node scripts/loot-browser-audit.mjs

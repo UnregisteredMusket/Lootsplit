@@ -533,3 +533,11 @@ export function libraryKeyFromHref(href?: string) {
   if (!href?.startsWith("/library?")) return undefined;
   return new URLSearchParams(href.slice("/library?".length).split("#")[0]).get("record") ?? undefined;
 }
+
+/** Where the Library search looks (owner, 2026-12-22): everything, the campaign's own records, or Open5e. */
+export type LibrarySource = "all" | "records" | "open5e";
+export const librarySources: [LibrarySource, string][] = [
+  ["all", "All"],
+  ["records", "Records & imported data"],
+  ["open5e", "Open5e"],
+];

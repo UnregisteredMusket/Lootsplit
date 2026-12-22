@@ -268,12 +268,16 @@ export function Open5eBrowser({ onSelect }: { onSelect?: (item: CatalogItem) => 
     </section>
   );
 }
-function OpenResult({
+/** One Open5e entry: name, facts, description, attribution; a DM can add items to the catalog. */
+export function OpenResult({
   entry,
   onSelect,
+  showKind,
 }: {
   entry: OpenEntry;
   onSelect?: (item: CatalogItem) => void;
+  /** Name the section (Creatures, Spells…) when results from several are listed together. */
+  showKind?: boolean;
 }) {
   const { catalog, addGoods } = useEconomy(),
     seat = useSeat();
@@ -312,6 +316,7 @@ function OpenResult({
             <span>{entry.name}</span>
           </span>
           <span className="mt-1 block text-xs text-muted">
+            {showKind ? `${OPEN5E_KINDS.find((k) => k.value === entry.kind)?.label ?? entry.kind} · ` : ""}
             {entry.source}
             {item
               ? ` · ${entry.copper === null ? (seat.role === "dm" ? "Set a price" : "No listed price") : formatCopper(entry.copper)}`
