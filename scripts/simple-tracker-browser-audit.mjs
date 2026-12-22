@@ -67,7 +67,7 @@ try {
     await page.locator(".encounter-index-quick > summary").click();
     await page.locator(".encounter-index-quick-search input").first().fill("Goblin");
     await page.locator(".encounter-index-quick-search").getByRole("button").first().click();
-    await page.getByRole("button", { name: "Add Goblin", exact: true }).click();
+    await page.getByRole("button", { name: "Add Goblin", exact: true }).first().click(); // several books have one; SRD 5.1's leads
     const names = [...party.map((p) => p.name), "Goblin"];
     await page.locator(".encounter-initiative-list > summary").click();
     for (const [i, name] of names.entries()) await page.getByLabel(`Initiative for ${name}`, { exact: true }).fill(String(30 - i * 2));
