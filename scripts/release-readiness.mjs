@@ -104,7 +104,8 @@ export async function waitForRelease({
   // New asset files took longer than the old 30 s of probes to reach every edge on two releases
   // (2026-12-17: runs 50022799309 and 50139169006, 404s that answered 200 minutes later), which
   // marked a healthy release failed. Two minutes of read-only probes per origin fits the
-  // workflow's 420 s live-audit limit for both origins.
+  // workflow's live-audit limit for both origins (600 s since 2026-12-22, which also leaves room
+  // for settleReleaseAssets below).
   timeoutMs = 150000,
   intervalMs = 5000,
   maxAttempts = 24,
@@ -140,4 +141,59 @@ export async function waitForRelease({
   throw new Error(
     `Release assets are not ready: ${JSON.stringify(report.attempts.at(-1)?.failures || [{ reason: "Deadline exceeded" }])}`,
   );
+}
+
+/**
+ * A browser on the live site can still be answered 404 for a release file that the readiness
+ * probes above already saw: a Cloudflare location serves new asset files from more than one
+ * machine, and they do not all have them at the same moment (release run 51000375635 on
+ * 2026-12-22: ten preloaded chunks were 404 for the browser 20 s after readiness passed, and 200
+ * a minute later). Such a miss is read-only evidence of late spreading, not of a broken release,
+ * only when the file belongs to this verified release and then answers with its verified bytes.
+ * Every path is probed until it has answered correctly `confirmations` times in a row, or until
+ * `timeoutMs`; whatever has not settled by then is returned in `missing` and fails the audit.
+ * @param {{origin: string, manifest: {files: Record<string, string>}, paths: string[], fetchImpl?: typeof fetch, timeoutMs?: number, intervalMs?: number, confirmations?: number}} options
+ */
+export async function settleReleaseAssets({
+  origin,
+  manifest,
+  paths,
+  fetchImpl = fetch,
+  timeoutMs = 90000,
+  intervalMs = 5000,
+  confirmations = 3,
+}) {
+  const start = Date.now();
+  /** Files outside the verified release can never settle: they fail at once. */
+  const foreign = paths.filter((path) => !manifest.files[`assets${path}`]);
+  const streak = new Map(paths.filter((path) => !foreign.includes(path)).map((path) => [path, 0]));
+  const attempts = [];
+  while ([...streak.values()].some((count) => count < confirmations) && Date.now() - start < timeoutMs) {
+    for (const [path, count] of streak) {
+      if (count >= confirmations) continue;
+      let status = 0;
+      let ok = false;
+      try {
+        const response = await fetchImpl(new URL(path, origin), {
+          cache: "no-store",
+          signal: AbortSignal.timeout(10000),
+        });
+        status = response.status;
+        if (response.ok) ok = digest(Buffer.from(await response.arrayBuffer())) === manifest.files[`assets${path}`];
+        else await response.body?.cancel();
+      } catch {
+        // A network error counts as a miss for this round.
+      }
+      streak.set(path, ok ? count + 1 : 0);
+      attempts.push({ path, status, ok, at: Date.now() - start });
+    }
+    if ([...streak.values()].every((count) => count >= confirmations)) break;
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+  return {
+    settled: [...streak].filter(([, count]) => count >= confirmations).map(([path]) => path),
+    missing: [...foreign, ...[...streak].filter(([, count]) => count < confirmations).map(([path]) => path)],
+    durationMs: Date.now() - start,
+    attempts,
+  };
 }
