@@ -66,6 +66,19 @@ export async function activeLocalEncounter(): Promise<boolean> {
   );
   return readLocalEncounters(value?.rows).some((r) => r.status === "active");
 }
+/**
+ * The combatants of the running encounters kept on this device, for the look-up's player rule
+ * only (which creatures to leave out). Not the DM's encounter screen: nothing else is read.
+ */
+export async function activeLocalCombatants(): Promise<{ id: string; name: string; sourceKey?: string }[]> {
+  const db = await quireDb();
+  const value = await request<{ rows: unknown[] } | undefined>(
+    db.transaction("meta", "readonly").objectStore("meta").get("localEncounters"),
+  );
+  return readLocalEncounters(value?.rows)
+    .filter((r) => r.status === "active")
+    .flatMap((r) => r.body.combatants.map((c) => ({ id: c.id, name: c.name, sourceKey: c.sourceKey })));
+}
 type Stored = z.infer<typeof localEncounterSchema>;
 function requireDM() {
   if (getSeat().role !== "dm") throw new Error("Only the DM can access device encounters.");

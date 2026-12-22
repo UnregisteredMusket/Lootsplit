@@ -155,6 +155,7 @@ export const FEATURE_ACCESS: [title: string, dm: Way, player: Way][] = [
   ["Resource packs", "ring:packs", "none"],
   ["Name generator", "in:library", "in:library"],
   ["Handouts", "in:library", "seen"],
+  ["Reference lookup in encounters", "in:encounters", "in:encounter"],
   ["Library search", "in:library", "in:library"],
   ["Themes", "gear", "gear"],
   ["Custom colors", "gear", "none"],

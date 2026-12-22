@@ -1,3 +1,9 @@
+# Reference lookup on the Encounters page — December 22, 2026 (owner: "a side scrolling expandable tab in the encounters page … that allows the DM to look up anything on open5e for reference. For the players include everything but hide data relative to that current combat to block metagaming.")
+
+- `EncounterLookup` (`src/components/encounters/encounter-lookup.tsx`): a tab fixed to the right edge of `/encounters` (DM) and `/encounter` (players) that slides a panel in: Search Open5e, Section (All and each section), Rules edition, `OpenResult` cards. Reading only.
+- DM: everything, searched on the device (`searchSrdEverything`).
+- Players: the sections Player reference lookup allows; the encounter pause does not apply here. While an encounter runs, creatures in it are left out (`src/lib/encounters/lookup-block.ts`): each combatant's own name without its number, and the index creature it was added as. In a shared campaign the server answers (`searchEncounterLookup`, `encounterLookupScope` in `cloud.server.ts`) so hidden or renamed combatants never reach the player's device; on a device campaign the same rule runs on the device.
+- Do not remove the block or send the blocked names to a player's device without the owner's say-so. Details: `docs/ENCOUNTERS.md`.
 # Open5e: every category on open5e.com — December 22, 2026 (owner: "When I said to ensure all of open5e is integrated, I meant all categories listed on the website")
 
 - The bundled SRD (`src/lib/quire/srd/`) gains `classes-*` (classes and subclasses with features), `species-*`, `backgrounds-*`, `feats-*` and `rules-*` (rules plus each chapter's own text) for SRD 5.1 and 5.2, built by `node scripts/build-srd-reference.mjs classes species backgrounds feats rules` (a section list rebuilds only those). `OPEN5E_KINDS` lists them, so the Library search, its Record type and the Catalog's Open5e reference all offer them.
