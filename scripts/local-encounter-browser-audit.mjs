@@ -35,7 +35,22 @@ try {
   });
   await page.getByLabel("Enemy name or type", { exact: true }).fill("goblin");
   await page.getByRole("button", { name: "Search enemy index", exact: true }).click();
-  await page.getByRole("button", { name: "Add Goblin", exact: true }).waitFor();
+  // Every bundled book answers (2026-12-22): the SRD 5.1 goblin leads, the third-party goblins
+  // follow with their book named under them.
+  await page.getByRole("button", { name: "Add Goblin", exact: true }).first().waitFor();
+  const goblinSources = await page.locator(".encounter-index-row .encounter-index-source").allTextContents();
+  assert.equal(goblinSources[0], "SRD 5.1 (2014)", `First goblin source: ${goblinSources[0]}`);
+  assert.ok(goblinSources.includes("Black Flag SRD"), `Goblin sources: ${goblinSources.join(", ")}`);
+  // Source narrows to one book group; a book's own name finds its creatures.
+  await page.getByLabel("Enemy source", { exact: true }).last().selectOption("third-party");
+  await page.getByLabel("Enemy name or type", { exact: true }).fill("aalpamac");
+  await page.getByRole("button", { name: "Search enemy index", exact: true }).click();
+  await page.getByRole("button", { name: "Add Aalpamac", exact: true }).waitFor();
+  assert.deepEqual(await page.locator(".encounter-index-row .encounter-index-source").allTextContents(), ["Tome of Beasts 2"]);
+  await page.getByLabel("Enemy source", { exact: true }).last().selectOption("all");
+  await page.getByLabel("Enemy name or type", { exact: true }).fill("goblin");
+  await page.getByRole("button", { name: "Search enemy index", exact: true }).click();
+  await page.getByRole("button", { name: "Add Goblin", exact: true }).first().waitFor();
   if (open5eRequests) throw new Error(`The device creature list asked Open5e ${open5eRequests} time(s).`);
   await page.getByRole("button", { name: "Generate & add enemies", exact: true }).click();
   await page.getByText(/Added \d+ enemies\. Review/).waitFor();

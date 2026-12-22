@@ -42,6 +42,13 @@ export function thirdPartyAttribution(documentKey: string): string {
       : "the Creative Commons Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/legalcode)";
   return `Open Game Content from ${d.name} by ${d.publisher || "its publisher"}, used under ${licence}. ${d.notice} Retrieved through Open5e; formatting adapted. Lootsplitter is not affiliated with ${d.publisher || "the publisher"}.`;
 }
+/** One line naming a third-party book and its licence, for item notes where the full notice does not fit. */
+export function thirdPartyCredit(documentKey: string): string {
+  const d = SOURCES[documentKey];
+  if (!d) return "Third-party content retrieved through Open5e (https://open5e.com).";
+  const licence = d.orc ? "ORC License" : d.licenses.some((l) => /open game/i.test(l)) ? "Open Game License v1.0a, https://lootsplitter.com/licenses/ogl-1.0a.txt" : "CC BY 4.0";
+  return `From ${d.name}${d.publisher ? ` by ${d.publisher}` : ""} (${licence}), via Open5e.`;
+}
 export type OpenQuery = {
   kind: OpenKind;
   edition: OpenEdition;

@@ -71,7 +71,7 @@ try {
     await page.locator(".encounter-index-quick > summary").click();
     await page.locator(".encounter-index-quick").getByLabel("Enemy name or type", { exact: true }).fill("goblin");
     await page.locator(".encounter-index-quick").getByRole("button", { name: "Search enemy index", exact: true }).click();
-    const addGoblin = page.locator(".encounter-index-quick").getByRole("button", { name: "Add Goblin", exact: true });
+    const addGoblin = page.locator(".encounter-index-quick").getByRole("button", { name: "Add Goblin", exact: true }).first(); // SRD 5.1's leads
     await addGoblin.click();
     await addGoblin.click();
     await page.locator(".encounter-index-quick > summary").click();

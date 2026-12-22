@@ -218,6 +218,8 @@ export function RegionalTableBuilder({
     [placeId, setPlaceId] = useState(market.currentLocationId ?? ""),
     [die, setDie] = useState<TableDie>(20),
     [srd, setSrd] = useState(true),
+    // The third-party books' magic items (Vault of Magic and the rest), on by default (2026-12-22).
+    [thirdParty, setThirdParty] = useState(true),
     [built, setBuilt] = useState<RegionalTable | null>(null),
     [working, setWorking] = useState(false),
     [error, setError] = useState("");
@@ -237,13 +239,23 @@ export function RegionalTableBuilder({
             if (candidate) items.push(candidate);
           }
       }
+      if (thirdParty) {
+        // After the SRD items, so an item of the same name keeps the SRD's version.
+        const [{ loadSrdSection }, { thirdPartyCredit }] = await Promise.all([import("@/lib/quire/srd-reference"), import("@/lib/quire/open5e")]);
+        for (const row of await loadSrdSection("magicitems-third-party")) {
+          const candidate = srdCandidate(row);
+          const doc = (row.document as { key?: unknown } | undefined)?.key;
+          if (candidate)
+            items.push({ ...candidate, notes: `${thirdPartyCredit(typeof doc === "string" ? doc : "")}\n\n${candidate.notes}`.slice(0, 2000) });
+        }
+      }
       const table = buildRegionalTable({
         die,
         items,
         region: regionContext(market, placeId, shops, stock, catalog),
         enemies: enemyContext(encounter, stats),
       });
-      if (!table.entries.length) throw new Error("There are no items to choose from. Add items to the catalog or include the SRD items.");
+      if (!table.entries.length) throw new Error("There are no items to choose from. Add items to the catalog or include the SRD or third-party items.");
       setBuilt(table);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The table could not be built.");
@@ -260,7 +272,7 @@ export function RegionalTableBuilder({
       {open && (
         <div className="loot-regional-panel" role="group" aria-label="Regional loot table">
           <p>
-            Builds a table from this campaign's catalog and the SRD items, weighted by what the region's shops sell,
+            Builds a table from this campaign's catalog, the SRD items and the third-party books' magic items, weighted by what the region's shops sell,
             the kind of country, the enemies in this encounter and how dangerous they are. Review it, then attach it;
             every result can be edited afterwards.
           </p>
@@ -290,6 +302,10 @@ export function RegionalTableBuilder({
           <label className="loot-regional-check">
             <input type="checkbox" checked={srd} onChange={(e) => setSrd(e.target.checked)} />
             Include SRD items (Open5e)
+          </label>
+          <label className="loot-regional-check">
+            <input type="checkbox" checked={thirdParty} onChange={(e) => setThirdParty(e.target.checked)} />
+            Include third-party magic items (Vault of Magic and more)
           </label>
           <button type="button" className="primary" disabled={working} onClick={() => void build()}>
             {built ? "Build again" : "Build table"}

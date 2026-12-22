@@ -141,7 +141,7 @@ try {
   await p.locator(".encounter-index-quick > summary").click();
   await p.locator(".encounter-index-quick-search input").first().fill("Goblin");
   await p.locator(".encounter-index-quick-search").getByRole("button").first().click();
-  await p.getByRole("button", { name: "Add Goblin", exact: true }).click();
+  await p.getByRole("button", { name: "Add Goblin", exact: true }).first().click(); // several books have one; SRD 5.1's leads
   const cards = p.locator("details.encounter-combatant");
   await expect(cards).toHaveCount(1);
   if (!(await cards.first().getByLabel("Name", { exact: true }).isVisible())) await cards.first().locator("summary").first().click();

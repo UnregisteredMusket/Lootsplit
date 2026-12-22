@@ -769,9 +769,9 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Encounter builder",
         summary:
-          "Add creatures from the SRD index or generate a group by party level, size and difficulty.",
+          "Add creatures from every bundled Open5e book (SRD 2014 and 2024, Tome of Beasts and the other third-party books) and your imported creatures, or generate a group by party level, size and difficulty.",
         details: [
-          "Filter creatures by name, type and environment",
+          "Filter creatures by name, type, book, environment and source",
           "Difficulty uses 2014 XP thresholds and group multipliers",
           "Import stat blocks from text or a picture",
           "Export and import encounter drafts as JSON",
