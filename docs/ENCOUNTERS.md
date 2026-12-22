@@ -192,3 +192,14 @@ Built:
 - `EFFECT_DICE` is d4 to d100. Picking one opens a second pop-up, "Number of d6", with a blank box (blank is 1, at most 99: `effectDiceCount`), Confirm and ✕; the block then reads "2d6". Pressing a picked die clears it.
 - The name of an effect is its damage types, then its conditions ("Poison, Poisoned"); "Damage" when only an amount was given.
 - One kind of die per effect; the damage itself is still rolled at the table and typed in.
+
+### Reference lookup tab (2026-12-22)
+
+Owner, 02:53 ET: "When the open5e improvement is done in the other chat, implement a side scrolling expandable tab in the encounters page on Lootsplitter that allows the DM to look up anything on open5e for reference. For the players include everything but hide data relative to that current combat to block metagaming. For example if a goblin is currently in the encounter, block the goblin from being searchable."
+
+- One component on both screens (`EncounterLookup`), mounted by the routes `/encounters` (DM seat) and `/encounter` (player seats).
+- The player rule (`lookup-block.ts`): a creature result is left out when its name equals a combatant's name without the tracker's number ("Goblin 2" is Goblin), or the name of the index creature the combatant was added as (`sourceKey`), in either rules edition. Party characters are skipped. Other sections are never held back. "Goblin Boss" is a different creature and stays.
+- Shared campaigns: the player's search goes to `searchEncounterLookup`; `encounterLookupScope` reads the room's running encounters (one indexed read, at most 5 rows) and only the filtered results leave the server. Hidden combatants are held back too, and their names are never sent. An unreadable encounter holds back every creature.
+- Device campaigns: the same rule on the device (`activeLocalCombatants`); the data is on that device anyway.
+- Player reference lookup (Library tools) still governs whether players may look things up at all and which sections; only its "paused while an encounter is active" part is not applied here, because this look-up answers without the fight. The Library and Catalog searches keep the pause.
+- The bundled reference is public SRD text that every device already holds, so the block is about what the app shows, not secrecy of the rules text; what it protects is which creatures are in the fight.

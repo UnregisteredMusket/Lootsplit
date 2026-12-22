@@ -1,3 +1,10 @@
+# Reference lookup on the Encounters page — December 22, 2026 (owner: "a side scrolling expandable tab in the encounters page … that allows the DM to look up anything on open5e for reference. For the players include everything but hide data relative to that current combat to block metagaming.")
+
+- `EncounterLookup` (`src/components/encounters/encounter-lookup.tsx`): a tab fixed to the right edge of `/encounters` (DM) and `/encounter` (players) that slides a panel in: Search Open5e, Section (All and each section), Rules edition, `OpenResult` cards. Reading only.
+- DM: everything, searched on the device (`searchSrdEverything`).
+- Players: the sections Player reference lookup allows; the encounter pause does not apply here. While an encounter runs, creatures in it are left out (`src/lib/encounters/lookup-block.ts`): each combatant's own name without its number, and the index creature it was added as. In a shared campaign the server answers (`searchEncounterLookup`, `encounterLookupScope` in `cloud.server.ts`) so hidden or renamed combatants never reach the player's device; on a device campaign the same rule runs on the device.
+- Do not remove the block or send the blocked names to a player's device without the owner's say-so. Details: `docs/ENCOUNTERS.md`.
+
 # Library search covers Open5e — December 22, 2026 (owner: "I want Open5e entirely searchable within the index search bar, with the ability to select between it, \"imported data/ records\", and \"all\"")
 
 - Library › Campaign records › Search in (`src/components/library-records-section.tsx`): All (records and Open5e), Records & imported data (the campaign's records only, as before), Open5e (the bundled SRD only). Remembered per device in `quire.library.source.v1`; All is the default.

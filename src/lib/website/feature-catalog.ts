@@ -1131,6 +1131,10 @@ export const FEATURE_AREAS: FeatureArea[] = [
         dm: true,
       },
       {
+        title: "Reference lookup in encounters",
+        text: "A tab on the edge of the encounter screens slides in an Open5e search; players cannot find the creatures they are fighting.",
+      },
+      {
         title: "Library search",
         text: "Search campaign records, imported entries and every Open5e reference in one box, or just one of them.",
       },
