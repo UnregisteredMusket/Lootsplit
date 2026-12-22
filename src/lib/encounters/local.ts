@@ -17,6 +17,7 @@ import { encounterCoinLine, encounterItemLine } from "../quire/award-tag.ts";
 import { itemDetailsFor } from "../quire/item-details.ts";
 import { readJournal } from "../quire/journal.ts";
 import { creatureIndex, filterCreatures } from "./index.mjs";
+import { bundledCreatures } from "./bundled-creatures.ts";
 import { parseDice, throwDice } from "../characters/model.mjs";
 import { announceSheetChange } from "../quire/party-sheet-links.ts";
 import { applyEncounterXp, campaignXpMode, encounterXpReceiptSchema } from "../quire/encounter-xp.ts";
@@ -104,7 +105,7 @@ export async function localEncounterRequest<T>(path: string, input: unknown = {}
   const databaseName = activeDatabaseName();
   if (path === "encounters/index" || path === "encounters/generate") {
     const g = generatorSchema.parse(b.filters);
-    const rows = filterCreatures(await creatureIndex(), g);
+    const rows = filterCreatures(await creatureIndex({ bundled: () => bundledCreatures() }), g);
     requireDM();
     if (databaseName !== activeDatabaseName()) throw new Error("Campaign changed. Try again.");
     const page = b.page ?? 1;

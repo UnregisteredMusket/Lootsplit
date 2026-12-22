@@ -46,6 +46,7 @@ const tabletopHeader = (request) => {
 };
 import { publicAnalytics, ownerAnalytics } from "./game-analytics.mjs";
 import { handleEncounters } from "./encounters.mjs";
+import { assetCreatures } from "./creature-assets.mjs";
 import { handleCharacterPlay } from "./character-play.mjs";
 import {
   createBugReport,
@@ -577,7 +578,10 @@ export async function handleAccounts(request, env, context = null) {
       (path === "/api/account/encounters" && request.method === "GET") ||
       (path.startsWith("/api/account/encounters/") && request.method === "POST")
     ) {
-      const result = await handleEncounters(db, userId, path.slice("/api/account/".length), body);
+      const result = await handleEncounters(db, userId, path.slice("/api/account/".length), body, {
+        // The enemy index's creature files come from the static assets, not the Worker's code.
+        creatures: env.ASSETS ? assetCreatures(env.ASSETS, request.url) : undefined,
+      });
       if (result !== null) return cors(json(result));
     }
     if (

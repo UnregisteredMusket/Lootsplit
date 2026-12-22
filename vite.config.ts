@@ -1,4 +1,6 @@
 import { accountDevPlugin } from "./scripts/account-dev-plugin.mjs";
+// @ts-expect-error JS plugin alongside the TS vite config
+import { srdAssetsPlugin } from "./scripts/srd-assets-plugin.mjs";
 import { defineConfig } from "vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
@@ -42,6 +44,8 @@ export default defineConfig(({ command, isPreview }) => ({
   },
   plugins: [
     accountDevPlugin(),
+    // The bundled creature files as /srd/*.json static assets, for the Worker's enemy index.
+    srdAssetsPlugin(),
     // Dev-only /__app-env, read by scripts/check-auth-invariant.mjs.
     appEnvPlugin(),
     // PWA head + ?install=1 tutorial page; runs before Start/Nitro.
