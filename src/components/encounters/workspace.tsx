@@ -782,7 +782,24 @@ function EncounterEditor({
   // While an encounter runs the screen is the tracker alone (owner, 2026-12-21: "The navigation
   // is way too complicated"); everything else is one tap away under Encounter tools.
   const running = detail?.status === "active";
-  const [runTools, setRunTools] = useState(false);
+  // Whether the tools are open is remembered on the device.
+  const [runTools, setRunToolsState] = useState(() => {
+    try {
+      return localStorage.getItem("lootsplit.encounter.run-tools") === "open";
+    } catch {
+      return false;
+    }
+  });
+  const setRunTools = (next: boolean | ((was: boolean) => boolean)) =>
+    setRunToolsState((was) => {
+      const open = typeof next === "function" ? next(was) : next;
+      try {
+        localStorage.setItem("lootsplit.encounter.run-tools", open ? "open" : "closed");
+      } catch {
+        // Not remembered; the button still works for this visit.
+      }
+      return open;
+    });
   useEffect(() => {
     if (running && !runTools && tab !== "battle") setTab("battle");
   }, [running, runTools]); // eslint-disable-line react-hooks/exhaustive-deps

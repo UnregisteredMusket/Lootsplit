@@ -48,10 +48,11 @@ export async function classicUiUnlessChosen(context) {
   classicContexts.add(context);
   await context.addInitScript(() => {
     try {
-      // The older encounter audits were written for the turn order rows: a running encounter
-      // opens on them unless an audit asks for the untouched default (current turn on a phone).
-      if (!localStorage.getItem("lootsplit.audit.run-view-default") && !localStorage.getItem("lootsplit.encounter.run-view"))
-        localStorage.setItem("lootsplit.encounter.run-view", "order");
+      // The older encounter audits were written with the whole Encounters screen in view while
+      // an encounter runs: they get Encounter tools open unless an audit asks for the untouched
+      // default (the tracker alone).
+      if (!localStorage.getItem("lootsplit.audit.run-view-default") && !localStorage.getItem("lootsplit.encounter.run-tools"))
+        localStorage.setItem("lootsplit.encounter.run-tools", "open");
     } catch {
       /* Storage is blocked on this page. */
     }

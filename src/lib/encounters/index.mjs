@@ -92,6 +92,16 @@ async function loadCreatureIndex(options) {
   fail("Open5e index exceeds the supported size. Please use custom enemies for now.", 503);
 }
 /**
+ * Open5e's six ability scores as the combatant keeps them, or null unless all six are whole
+ * numbers from 1 to 40 (a row with odd scores still imports, without them).
+ * @param {any} a
+ */
+function scoresOf(a) {
+  if (!a || typeof a !== "object") return null;
+  const scores = { str: a.strength, dex: a.dexterity, con: a.constitution, int: a.intelligence, wis: a.wisdom, cha: a.charisma };
+  return Object.values(scores).every((n) => Number.isInteger(n) && n >= 1 && n <= 40) ? scores : null;
+}
+/**
  * Open5e creature rows (live or bundled) as encounter combatants.
  * @param {any[]} results
  * @returns {Creature[]}
@@ -116,18 +126,7 @@ export function creatureRows(results) {
         xp: c.experience_points,
         sourceKey: c.key,
         // Ability scores travel with the combatant, so they show wherever it does (2026-12-21).
-        ...(c.ability_scores && Number.isFinite(c.ability_scores.strength)
-          ? {
-              scores: {
-                str: c.ability_scores.strength,
-                dex: c.ability_scores.dexterity,
-                con: c.ability_scores.constitution,
-                int: c.ability_scores.intelligence,
-                wis: c.ability_scores.wisdom,
-                cha: c.ability_scores.charisma,
-              },
-            }
-          : {}),
+        ...(scoresOf(c.ability_scores) ? { scores: scoresOf(c.ability_scores) } : {}),
         ...(sizeKey(c.size) ? { size: sizeKey(c.size) } : {}),
         source:
           "SRD 5.1 by Wizards of the Coast LLC · CC BY 4.0 · via Open5e · https://www.dndbeyond.com/srd · https://creativecommons.org/licenses/by/4.0/legalcode",

@@ -1,0 +1,13 @@
+{
+  "title": "A simpler battle tracker that does not lose your turn order",
+  "audience": "everyone",
+  "summary": "After a real game showed its problems, running an encounter is now one list you edit freely, with lasting effects, ability scores and saving you can rely on.",
+  "items": [
+    "While an encounter runs the screen is the tracker alone; everything else is under Encounter tools.",
+    "Pick anyone in the list at any time and edit them; Next turn only moves the turn marker.",
+    "Lasting effects: type \"1d6 burning for 2 turns\"; at the start of the next round a box comes up when you pick that combatant.",
+    "Creatures from the enemy index show their ability scores and modifiers.",
+    "The tracker saves after every change, keeps trying if a save fails, and puts itself back after a reload.",
+    "The creature-by-creature Current turn screen, with its action points, is retired."
+  ]
+}

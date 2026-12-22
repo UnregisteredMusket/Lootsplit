@@ -1,0 +1,216 @@
+// The simple battle tracker (owner, 2026-12-21, after running a real game), in a disposable
+// device campaign seeded with the synthetic "Wayfarers" fixture:
+// - while an encounter runs the screen is the tracker alone; the rest of the Encounters screen
+//   is under "Encounter tools", one tap away, and that choice is remembered;
+// - the DM picks anyone in the list at any time and edits them; Next turn only moves the marker
+//   (whoever is open stays open); there is no creature-by-creature Current turn screen;
+// - a creature added from the index shows its ability scores with modifiers, as does a party
+//   character (from the sheet), in the list's panel;
+// - a lasting effect is typed in words ("1d6 burning for 2 turns"); at the start of the next
+//   round it is due, the row says so, and picking the subject brings a pop-up where the DM types
+//   what was rolled; it ends by itself when its rounds run out;
+// - a turn order that had not been saved when the page reloaded is put back from this device;
+// - the turn bar says whether the tracker is saved.
+// Never targets a real campaign.
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { expect } from "playwright/test";
+import { continueIntoApp, openApplication } from "./title-screen-navigation.mjs";
+import { autoAnswerThemedDialogs } from "./themed-dialogs.mjs";
+import { buildWayfarers } from "./product-screenshot-fixture.mjs";
+
+const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
+if (!["localhost", "127.0.0.1"].includes(new URL(origin).hostname))
+  throw Error("The simple tracker audit changes a disposable campaign; run it only locally.");
+const out = `${process.env.AUDIT_RESULTS_DIR || "test-results"}/simple-tracker`;
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, args: ["--no-sandbox"] });
+const table = buildWayfarers();
+const party = table.purses.filter((p) => p.kind === "character" && p.sheet);
+const hero = party[0];
+
+try {
+  for (const view of [
+    { width: 390, height: 844 },
+    { width: 1366, height: 900 },
+  ]) {
+    const label = `${view.width}px`;
+    const phone = view.width < 1000;
+    const context = await browser.newContext({ viewport: view, isMobile: phone, hasTouch: phone, reducedMotion: "reduce", serviceWorkers: "block" });
+    await context.addInitScript(() => {
+      localStorage.setItem("quire.guide.offer.v3", "seen");
+      localStorage.setItem("lootsplit.audit.run-view-default", "1"); // the untouched default: the tracker alone
+      if (!sessionStorage.getItem("audit.prefs")) {
+        sessionStorage.setItem("audit.prefs", "1");
+        const prefs = JSON.parse(localStorage.getItem("quire.prefs.v1") || "{}");
+        localStorage.setItem("quire.prefs.v1", JSON.stringify({ ...prefs, compassHome: false }));
+      }
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(45000);
+    await autoAnswerThemedDialogs(page);
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    await openApplication(page, origin + "/", { waitUntil: "networkidle" });
+    await page.evaluate(async (t) => {
+      const { applyCloudTable } = await import("/src/lib/quire/economy.ts");
+      await applyCloudTable(t);
+    }, table);
+    await page.goto(origin + "/encounters");
+    await continueIntoApp(page);
+    await page.getByRole("button", { name: "New encounter", exact: true }).click();
+    await page.getByRole("button", { name: "Import party members to encounter", exact: true }).first().click();
+    await page.getByRole("group", { name: "Import party members to encounter", exact: true }).getByRole("button", { name: "Import", exact: true }).click();
+    // A creature from the index: it brings its ability scores.
+    await page.locator(".encounter-index-quick > summary").click();
+    await page.locator(".encounter-index-quick-search input").first().fill("Goblin");
+    await page.locator(".encounter-index-quick-search").getByRole("button").first().click();
+    await page.getByRole("button", { name: "Add Goblin", exact: true }).click();
+    const names = [...party.map((p) => p.name), "Goblin"];
+    await page.locator(".encounter-initiative-list > summary").click();
+    for (const [i, name] of names.entries()) await page.getByLabel(`Initiative for ${name}`, { exact: true }).fill(String(30 - i * 2));
+    await page.locator(".encounter-initiative-list > summary").click();
+    await page.getByRole("button", { name: "Sort initiative", exact: true }).click();
+    // Before the encounter starts, an opened combatant shows its scores too.
+    const goblinCard = page.locator("details.encounter-combatant", { hasText: "Goblin" });
+    await goblinCard.locator("summary.combat-summary").click();
+    await expect(goblinCard.locator(".turn-abilities")).toContainText("DEX14 (+2)");
+    await page.getByRole("button", { name: "Start encounter", exact: true }).click();
+
+    // --- The screen is the tracker alone.
+    const tracker = page.locator(".run-tracker");
+    await tracker.waitFor();
+    await expect(page.locator(".encounter-editor")).toHaveClass(/is-running tools-closed/);
+    const rows = tracker.locator(".run-row");
+    await expect(rows).toHaveCount(names.length);
+    await expect(page.getByRole("tab", { name: "Current turn" })).toHaveCount(0);
+    for (const hidden of ["Save encounter", "Sort initiative", "Battle tracker", "Loot & rewards", "New encounter"])
+      await expect(page.getByRole("button", { name: hidden, exact: true }), `${label}: ${hidden} is under Encounter tools`).toBeHidden();
+    await expect(page.locator(".run-strip strong")).not.toHaveText("");
+    await expect(page.getByRole("button", { name: "Conclude & review loot", exact: true })).toBeVisible();
+    const tools = page.getByRole("button", { name: "Encounter tools", exact: true });
+    await tools.click();
+    for (const shown of ["Save encounter", "Sort initiative", "Loot & rewards"])
+      await expect(page.getByRole("button", { name: shown, exact: true }).first(), `${label}: ${shown} comes back`).toBeVisible();
+    await expect(tools).toHaveAttribute("aria-expanded", "true");
+    await tools.click();
+    await expect(page.getByRole("button", { name: "Save encounter", exact: true })).toBeHidden();
+    assert.equal(await page.evaluate(() => localStorage.getItem("lootsplit.encounter.run-tools")), "closed");
+
+    // --- Pick anyone, at any time; Next turn only moves the marker.
+    const row = (name) => tracker.locator(".run-item", { has: page.locator(".run-name strong", { hasText: new RegExp(`^${name}$`) }) });
+    const next = tracker.getByRole("button", { name: "Next turn", exact: true });
+    const goblin = row("Goblin");
+    await goblin.locator(".run-row").click();
+    await expect(goblin.locator(".run-panel .turn-abilities")).toContainText("STR8 (−1)");
+    await expect(goblin.locator(".run-panel .turn-abilities")).toContainText("DEX14 (+2)");
+    await next.click(); // nobody -> the first in the order
+    await expect(row(hero.name).locator(".run-row")).toHaveClass(/is-active/);
+    await expect(goblin.locator(".run-row")).toHaveAttribute("aria-expanded", "true"); // still open
+    await expect(row(hero.name).locator(".run-row")).toHaveAttribute("aria-expanded", "false");
+
+    // --- A lasting effect, in words.
+    const lasting = goblin.getByRole("group", { name: "Lasting effects", exact: true });
+    await lasting.getByLabel("Lasting effect", { exact: true }).fill("1d6 burning for 2 turns");
+    await lasting.getByRole("button", { name: "Add effect", exact: true }).click();
+    await expect(lasting.locator(".run-effect")).toHaveText(/1d6 Burning, 2 rounds left/);
+    await expect(goblin.locator(".run-row .run-effects")).toHaveText("1d6 Burning, 2 rounds left");
+    await lasting.getByLabel("Lasting effect", { exact: true }).fill("for 2 turns");
+    await lasting.getByRole("button", { name: "Add effect", exact: true }).click();
+    await expect(lasting.getByRole("alert")).toContainText("Give the effect a name");
+    await goblin.locator(".run-row").click(); // close
+    // The hero is stunned for one round.
+    await row(hero.name).locator(".run-row").click();
+    const heroLasting = row(hero.name).getByRole("group", { name: "Lasting effects", exact: true });
+    await heroLasting.getByLabel("Lasting effect", { exact: true }).fill("Stunned for 1 round");
+    await heroLasting.getByLabel("Lasting effect", { exact: true }).press("Enter");
+    await expect(row(hero.name).locator(".run-row .run-effects")).toHaveText("Stunned, 1 round left");
+    // The hero's panel reads their character sheet.
+    await expect(row(hero.name).locator(".run-panel .turn-abilities")).toContainText(`DEX${hero.sheet.scores.dex}`);
+    await row(hero.name).locator(".run-reference > summary").click();
+    await expect(row(hero.name).locator(".run-reference")).toContainText("Saving throws");
+    await expect(row(hero.name).getByRole("group", { name: "Spell slots", exact: true })).toBeVisible();
+    await row(hero.name).locator(".run-row").click(); // close
+
+    // --- Nothing is due inside the round; at the start of the next it is, and the row says so.
+    const dialog = page.getByRole("dialog");
+    for (let i = 1; i < names.length; i++) await next.click(); // to the last in the order
+    await expect(tracker.locator(".encounter-turn-round")).toContainText("Round 1");
+    await expect(goblin.locator(".run-effects")).not.toHaveClass(/is-due/);
+    await goblin.locator(".run-row").click();
+    await expect(dialog).toHaveCount(0);
+    await goblin.locator(".run-row").click(); // close
+    await next.click(); // round 2
+    await expect(tracker.locator(".encounter-turn-round")).toContainText("Round 2");
+    await expect(tracker.locator(".run-said")).toHaveText(new RegExp(`^Round 2\\. Lasting effects are due on .*Goblin`));
+    await expect(goblin.locator(".run-effects")).toHaveClass(/is-due/);
+    await expect(goblin.locator(".run-effects")).toContainText("Due: 1d6 Burning");
+    // Picking the subject brings the pop-up; the DM types what was rolled.
+    await goblin.locator(".run-row").click();
+    await expect(dialog).toHaveAccessibleName("Lasting effects on Goblin");
+    await expect(dialog).toContainText("Burning: roll 1d6. 2 rounds left, this one included.");
+    await expect(dialog.getByRole("button", { name: "Apply damage", exact: true })).toBeDisabled();
+    await dialog.getByLabel("Damage rolled", { exact: true }).fill("4");
+    await dialog.getByRole("button", { name: "Apply damage", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(goblin.locator(".run-row .combat-hp")).toContainText("3 / 7");
+    await expect(goblin.locator(".run-row .run-effects")).toHaveText("1d6 Burning, 1 round left");
+    await goblin.locator(".run-row").click(); // close
+    // A condition with nothing to roll: one tap, and it ends when its rounds are over.
+    await row(hero.name).locator(".run-row").click();
+    await expect(dialog).toContainText("Stunned. This is its last round.");
+    await page.screenshot({ path: `${out}/${label}-effect.png` });
+    await dialog.getByRole("button", { name: "It ends", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(row(hero.name).locator(".run-row .run-effects")).toHaveCount(0);
+    await row(hero.name).locator(".run-row").click(); // close
+    // "Later" leaves it due; the last round ends the effect; Undo brings a step back.
+    for (let i = 0; i < names.length; i++) await next.click(); // round 3
+    await expect(tracker.locator(".encounter-turn-round")).toContainText("Round 3");
+    await goblin.locator(".run-row").click();
+    await dialog.getByRole("button", { name: "Later", exact: true }).click();
+    await expect(goblin.locator(".run-row .run-effects")).toHaveClass(/is-due/);
+    await goblin.getByRole("button", { name: "Deal with it", exact: true }).click();
+    await expect(dialog).toContainText("This is its last round.");
+    await dialog.getByRole("button", { name: "No damage", exact: true }).click();
+    await expect(goblin.locator(".run-row .run-effects")).toHaveCount(0);
+    await expect(goblin.locator(".run-row .combat-hp")).toContainText("3 / 7");
+    await tracker.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(goblin.locator(".run-row .run-effects")).toContainText("1d6 Burning, 1 round left");
+
+    // --- Saved, and said so where it is always in sight.
+    await expect(tracker.locator(".run-save")).toHaveText("Saved", { timeout: 20000 });
+
+    // --- A reload before the save lands loses nothing: the tracker is put back from the device.
+    const active = () => tracker.locator(".run-row.is-active .run-name strong").innerText();
+    const before = await active();
+    await next.click();
+    const moved = await active();
+    assert.notEqual(moved, before);
+    await expect(tracker.locator(".run-save")).not.toHaveText("Saved");
+    assert.ok(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("lootsplit.encounter.unsaved."))), `${label}: kept on the device`);
+    await page.reload();
+    await continueIntoApp(page);
+    await tracker.waitFor(); // the running encounter opens by itself
+    await expect(tracker.locator(".run-row.is-active .run-name strong")).toHaveText(moved);
+    await expect(page.locator(".run-strip")).toContainText("put back as it stood on this device");
+    await expect(tracker.locator(".encounter-turn-round")).toContainText("Round 3");
+    await expect(goblin.locator(".run-row .combat-hp")).toContainText("3 / 7");
+    await expect(tracker.locator(".run-save")).toHaveText("Saved", { timeout: 20000 });
+    await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("lootsplit.encounter.unsaved.")).length)).toBe(0);
+
+    await page.screenshot({ path: `${out}/${label}.png`, fullPage: true });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label}: no sideways scroll`);
+    const small = await tracker.locator("button:visible").evaluateAll((els) =>
+      els.map((el) => ({ text: el.textContent?.trim().slice(0, 30), h: Math.round(el.getBoundingClientRect().height) })).filter((b) => b.h < 44),
+    );
+    assert.deepEqual(small, [], `${label}: controls under 44px`);
+    assert.deepEqual(errors, [], `${label}: page errors`);
+    console.log(`simple-tracker ${label}: ok`);
+    await context.close();
+  }
+  console.log("Simple tracker browser audit passed.");
+} finally {
+  await browser.close();
+}
