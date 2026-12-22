@@ -69,6 +69,7 @@ export function CombatantReference({
   disabled,
   onSlot,
   onResource,
+  bare,
 }: {
   info: TurnStats;
   disabled: boolean;
@@ -76,6 +77,8 @@ export function CombatantReference({
   onSlot: (level: number, delta: 1 | -1) => void;
   /** One of a party character's resources used (+1) or given back (-1). */
   onResource: (name: string, delta: 1 | -1) => void;
+  /** In the combatant panel's own part: shown as it is, with no fold around it. */
+  bare?: boolean;
 }) {
   const sheet = info.sheet;
   const written = info.actions.length + info.features.length;
@@ -83,9 +86,7 @@ export function CombatantReference({
   // A creature opens with what it can do in view; a character sheet is long and stays folded.
   const [open, setOpen] = useState(!sheet);
   if (!anything) return null;
-  return (
-    <details className="run-also run-reference" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>{sheet ? "Character sheet" : written ? "Attacks & features" : "Attacks & spell slots"}</summary>
+  const body = (
       <div className="run-reference-body">
         {!sheet && info.about && <p className="run-reference-about">{info.about}</p>}
         {sheet && (
@@ -227,6 +228,65 @@ export function CombatantReference({
           </div>
         )}
       </div>
+  );
+  if (bare) return <div className="run-reference is-bare">{body}</div>;
+  return (
+    <details className="run-also run-reference" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{sheet ? "Character sheet" : written ? "Attacks & features" : "Attacks & spell slots"}</summary>
+      {body}
     </details>
+  );
+}
+
+/**
+ * A creature opened in place in the list (proposal 7, owner 2026-12-22: "The enemy information
+ * should be expandable to also show their attacks and features"): what it is, its ability scores,
+ * each attack with its bonus to hit and damage, its other actions and its features. Reading only.
+ */
+export function CreatureInfo({ info, scores }: { info: TurnStats; scores: Record<string, number> | null | undefined }) {
+  return (
+    <>
+      {info.about && <p className="run-reference-about">{info.about}</p>}
+      <AbilityScores scores={scores} />
+      {info.attacks.length > 0 && (
+        <div className="info-sec" role="group" aria-label="Attacks">
+          <h5>Attacks</h5>
+          {info.attacks.map((a, index) => (
+            <p key={`${a.name}-${index}`} className="info-row">
+              <span>
+                <strong>{a.name}</strong>
+                {a.detail ? <small> {a.detail}</small> : null}
+              </span>
+              <span>
+                {a.toHit !== null ? signed(a.toHit) : ""}
+                {a.toHit !== null && a.damage.length ? " · " : ""}
+                {a.damage.map((d) => `${d.dice}${d.type ? ` ${d.type}` : ""}`).join(" plus ")}
+              </span>
+            </p>
+          ))}
+        </div>
+      )}
+      {info.actions.length > 0 && (
+        <div className="info-sec" role="group" aria-label="Actions">
+          <h5>Actions</h5>
+          {info.actions.map((entry, index) => (
+            <p key={`${entry.name}-${index}`} className="info-text">
+              <strong>{entry.name}.</strong> {entry.note ? <small>{entry.note}. </small> : null}
+              {entry.text}
+            </p>
+          ))}
+        </div>
+      )}
+      {info.features.length > 0 && (
+        <div className="info-sec" role="group" aria-label="Features">
+          <h5>Features</h5>
+          {info.features.map((entry, index) => (
+            <p key={`${entry.name}-${index}`} className="info-text">
+              <strong>{entry.name}.</strong> {entry.text}
+            </p>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
