@@ -10,14 +10,17 @@ import { OPEN5E_KINDS, type OpenEdition, type OpenEntry, type OpenKind } from "@
 import { referenceAccess, referenceSection } from "@/lib/quire/reference-access";
 import { searchEncounterLookupSeat } from "@/lib/quire/cloud-client";
 import { OpenResult } from "@/components/open5e-browser";
-import { LOOKUP_LIMIT, blockedCreatureNames, withoutBlocked } from "@/lib/encounters/lookup-block";
+import { LOOKUP_LIMIT, blockedCreatureNames, creatureNamesFor, withoutBlocked } from "@/lib/encounters/lookup-block";
 import "./encounter-lookup.css";
 
 type EditionChoice = "both" | OpenEdition;
-const EDITIONS: [EditionChoice, string][] = [
-  ["both", "Both editions"],
+// Every bundled Open5e book (2026-12-22), as in the Library's Open5e Source filter.
+const EDITIONS: [EditionChoice | "all", string][] = [
+  ["all", "All sources"],
+  ["both", "Both SRDs"],
   ["srd-2024", "2024 · SRD 5.2"],
   ["srd-2014", "2014 · SRD 5.1"],
+  ["third-party", "Third-party books"],
 ];
 type Found = { entries: OpenEntry[]; more: boolean; missing: number };
 
@@ -28,7 +31,7 @@ export function EncounterLookup() {
   const [open, setOpen] = useState(false),
     [query, setQuery] = useState(""),
     [kind, setKind] = useState<"all" | OpenKind>("all"),
-    [edition, setEdition] = useState<EditionChoice>("both"),
+    [edition, setEdition] = useState<EditionChoice | "all">("all"),
     [found, setFound] = useState<Found | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -54,7 +57,7 @@ export function EncounterLookup() {
     let live = true;
     setBusy(true);
     const timer = setTimeout(async () => {
-      const request = { query: needle, kinds: wantedKey.split(",") as OpenKind[], editions: (edition === "both" ? ["srd-2024", "srd-2014"] : [edition]) as OpenEdition[] };
+      const request = { query: needle, kinds: wantedKey.split(",") as OpenKind[], editions: (edition === "all" ? ["srd-2024", "srd-2014", "third-party"] : edition === "both" ? ["srd-2024", "srd-2014"] : [edition]) as OpenEdition[] };
       try {
         // A player seated in a shared campaign is answered by the server, which leaves out the
         // creatures of the running encounter without sending their names here.
@@ -70,9 +73,7 @@ export function EncounterLookup() {
             const { activeLocalCombatants } = await import("@/lib/encounters/local");
             const combatants = await activeLocalCombatants();
             if (combatants.length) {
-              const names = new Map<string, string>();
-              for (const row of await loadSrdSection("creatures-srd-2014").catch(() => []))
-                if (typeof row.key === "string" && typeof row.name === "string") names.set(row.key, row.name);
+              const names = await creatureNamesFor(combatants, loadSrdSection);
               entries = withoutBlocked(entries, blockedCreatureNames([{ combatants }], { srdName: (key) => names.get(key), partyIds: new Set(partyKey.split(",")) }));
             }
           }
@@ -133,8 +134,8 @@ export function EncounterLookup() {
               ))}
             </div>
             <label className="lookup-edition">
-              Rules edition
-              <select value={edition} onChange={(e) => setEdition(e.target.value as EditionChoice)}>
+              Source
+              <select value={edition} onChange={(e) => setEdition(e.target.value as EditionChoice | "all")}>
                 {EDITIONS.map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}

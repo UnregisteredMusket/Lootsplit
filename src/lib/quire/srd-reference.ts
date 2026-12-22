@@ -14,6 +14,7 @@ import {
   type OpenPage,
   type OpenQuery,
 } from "./open5e.ts";
+import { CREATURE_FILES } from "./srd/creature-files.mjs";
 
 export type SrdRow = Record<string, unknown> & { name?: string };
 type SectionFile = { rows: SrdRow[] } | { default: { rows: SrdRow[] } };
@@ -29,8 +30,8 @@ const FILES: Partial<Record<SrdSection, () => Promise<SectionFile>>> = {
   "magicitems-srd-2024": () => import("./srd/magicitems-srd-2024.json"),
   "spells-srd-2014": () => import("./srd/spells-srd-2014.json"),
   "spells-srd-2024": () => import("./srd/spells-srd-2024.json"),
-  "creatures-srd-2014": () => import("./srd/creatures-srd-2014.json"),
-  "creatures-srd-2024": () => import("./srd/creatures-srd-2024.json"),
+  "creatures-srd-2014": CREATURE_FILES["creatures-srd-2014"],
+  "creatures-srd-2024": CREATURE_FILES["creatures-srd-2024"],
   conditions: () => import("./srd/conditions.json"),
   "classes-srd-2014": () => import("./srd/classes-srd-2014.json"),
   "classes-srd-2024": () => import("./srd/classes-srd-2024.json"),
@@ -49,7 +50,7 @@ const FILES: Partial<Record<SrdSection, () => Promise<SectionFile>>> = {
  * so they are not preloaded: a section loads the first time it is searched.
  */
 const THIRD_PARTY_FILES: Partial<Record<SrdSection, () => Promise<SectionFile>>> = {
-  "creatures-third-party": () => import("./srd/creatures-third-party.json"),
+  "creatures-third-party": CREATURE_FILES["creatures-third-party"],
   "spells-third-party": () => import("./srd/spells-third-party.json"),
   "magicitems-third-party": () => import("./srd/magicitems-third-party.json"),
   "conditions-third-party": () => import("./srd/conditions-third-party.json"),

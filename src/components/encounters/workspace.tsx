@@ -67,7 +67,10 @@ import {
   nextTurn,
   previousTurn,
   sortInitiative,
+  generateEncounter,
+  ENEMY_SOURCES,
 } from "@/lib/encounters/model.mjs";
+import { importedEnemies } from "@/lib/encounters/imported-enemies";
 import { requestConfirm } from "@/lib/quire/confirm-store";
 import { addCreature, addParty, duplicateCombatant, rollEnemyInitiative, setSide, SIDE_LABEL, SIDE_MARK, sideFields, sideOf, type Side } from "@/lib/encounters/tracker";
 import { SideSwitch } from "./side-switch";
@@ -163,7 +166,43 @@ const defaults: Filters = {
   count: 1,
   enemy: "",
   environment: "",
+  source: "all",
 };
+type EnemySource = (typeof ENEMY_SOURCES)[number];
+/** The enemy index's Source choices (2026-12-22: every bundled Open5e book and the campaign's imports). */
+const ENEMY_SOURCE_LABEL: Record<EnemySource, string> = {
+  all: "All sources",
+  srd: "Both SRDs",
+  "srd-2024": "2024 · SRD 5.2",
+  "srd-2014": "2014 · SRD 5.1",
+  "third-party": "Third-party books (Tome of Beasts and more)",
+  imported: "Imported campaign creatures",
+};
+type IndexRow = Combatant & { type: string; environments: string; book?: string; edition?: string; imported?: true };
+/** Where an index row comes from, shown under it. */
+const rowSource = (c: IndexRow) =>
+  c.imported
+    ? `Imported · ${c.book}`
+    : c.edition === "srd-2024"
+      ? "SRD 5.2 (2024)"
+      : c.edition === "srd-2014"
+        ? "SRD 5.1 (2014)"
+        : c.book || "Open5e";
+const rowKey = (c: IndexRow) => `${c.imported ? "imported" : "open5e"}:${c.sourceKey || c.id}`;
+function EnemySourceSelect({ value, onChange }: { value: EnemySource; onChange: (v: EnemySource) => void }) {
+  return (
+    <label>
+      Source
+      <select aria-label="Enemy source" value={value} onChange={(e) => onChange(e.target.value as EnemySource)}>
+        {ENEMY_SOURCES.map((s) => (
+          <option key={s} value={s}>
+            {ENEMY_SOURCE_LABEL[s]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 const n = (value: string) => Number(value) || 0;
 /** Q3 remembered choices are per campaign: the room code, or this device campaign. */
 const awardMemoryKey = (code: string, campaignId: string) =>
@@ -741,7 +780,7 @@ function EncounterEditor({
     [justAdded, setJustAdded] = useState(""),
     [reload, setReload] = useState(0),
     [filters, setFilters] = useState<Filters>(defaults),
-    [index, setIndex] = useState<(Combatant & { type: string; environments: string })[]>([]),
+    [index, setIndex] = useState<IndexRow[]>([]),
     [indexMore, setIndexMore] = useState(false),
     [indexPage, setIndexPage] = useState(0),
     [querying, setQuerying] = useState(false),
@@ -785,13 +824,21 @@ function EncounterEditor({
     reload: reloadEconomy,
   } = useEconomy();
   const [srdStats, setSrdStats] = useState<Map<string, { scores: Record<string, number>; speed: string; type: string; environments: string[]; traits?: string[] }>>(new Map());
+  // The third-party books' stats (a 5.8 MB file) load only once one of their creatures is here.
+  const [needThirdPartyStats, setNeedThirdPartyStats] = useState(false);
   useEffect(() => {
     let live = true;
-    void import("@/lib/encounters/index.mjs").then((m) => m.creatureStats()).then((map) => live && setSrdStats(map));
+    void import("@/lib/encounters/index.mjs")
+      .then((m) => m.creatureStats({ thirdParty: needThirdPartyStats }))
+      .then((map) => live && setSrdStats(map));
     return () => {
       live = false;
     };
-  }, []);
+  }, [needThirdPartyStats]);
+  const hasThirdParty = !!draft?.combatants.some((c) => c.sourceKey && !/^srd[-_]/.test(c.sourceKey) && /^[a-z0-9-]+_/.test(c.sourceKey));
+  useEffect(() => {
+    if (hasThirdParty) setNeedThirdPartyStats(true);
+  }, [hasThirdParty]);
   // The campaign's shelf of saved loot tables, read when Loot & rewards opens.
   const savedTables = useSavedTables(detail?.code, tab === "loot", onSaved);
   // Only the latest detail/log response may apply; local requests ignore the abort signal.
@@ -1289,11 +1336,21 @@ function EncounterEditor({
         level: draft.level,
         difficulty: draft.difficulty,
       };
+      // The campaign's own imported creatures, read on the device (only when this encounter
+      // belongs to the campaign open here, as for the Imported campaign creatures section).
+      const source = f.source ?? "all";
+      const imported =
+        source === "all" || source === "imported"
+          ? importedEnemies(currentContext ? journal.resourceLibrary : undefined, f)
+          : [];
       if (generate) {
-        const r = await encounterRequest<{ combatants: Combatant[] }>("encounters/generate", {
-          code: detail.code,
-          filters: f,
-        });
+        const r =
+          source === "imported"
+            ? { combatants: generateEncounter(imported, f) as Combatant[] }
+            : await encounterRequest<{ combatants: Combatant[] }>("encounters/generate", {
+                code: detail.code,
+                filters: f,
+              });
         if (draft.combatants.length + r.combatants.length > 100)
           throw new Error("An encounter can contain up to 100 combatants.");
         change({
@@ -1309,12 +1366,17 @@ function EncounterEditor({
             ? `Added ${r.combatants.length} ${r.combatants.length === 1 ? "enemy" : "enemies"}: ${r.combatants.map((c) => c.name).join(", ")}.`
             : "No enemies were added: no creature matched. Change the filters or the target and try again.",
         );
+      } else if (source === "imported") {
+        setIndex(imported.slice((page - 1) * 20, page * 20));
+        setIndexMore(imported.length > page * 20);
+        setIndexPage(page);
       } else {
         const r = await encounterRequest<{
           creatures: typeof index;
           more: boolean;
         }>("encounters/index", { code: detail.code, filters: f, page });
-        setIndex(r.creatures);
+        // With All sources the campaign's own imports lead the first page (up to ten).
+        setIndex(page === 1 ? [...imported.slice(0, 10), ...r.creatures] : r.creatures);
         setIndexMore(r.more);
         setIndexPage(page);
       }
@@ -2317,12 +2379,16 @@ function EncounterEditor({
                       }}
                     />
                   </label>
+                  <EnemySourceSelect
+                    value={filters.source ?? "all"}
+                    onChange={(source) => setFilters({ ...filters, source })}
+                  />
                   <button disabled={querying} onClick={() => void search(false)}>
                     Search enemy index
                   </button>
                 </div>
                 {index.map((c) => (
-                  <div key={c.sourceKey} className="encounter-index-row">
+                  <div key={rowKey(c)} className="encounter-index-row">
                     <div>
                       <strong>
                         <FantasyIcon entry={{ ...c, kind: "creatures" }} className="fantasy-inline" />
@@ -2331,6 +2397,7 @@ function EncounterEditor({
                       <p>
                         CR {c.cr} · {c.type} · HP {c.maxHp} · AC {c.ac}
                       </p>
+                      <small className="encounter-index-source">{rowSource(c)}</small>
                     </div>
                     {/* A second one of the same kind is numbered ("Goblin 2"), to match the minis. */}
                     <button onClick={() => change(addCreature(draft, c, crypto.randomUUID()))}>Add {c.name}</button>
@@ -2350,7 +2417,9 @@ function EncounterEditor({
                   )}
                 </div>
                 <p className="text-sm text-muted">
-                  SRD 5.1 creatures with their HP, AC and actions (via Open5e). Filters, the
+                  Every Open5e book bundled with Lootsplitter (SRD 5.2, SRD 5.1 and the third-party
+                  books such as Tome of Beasts) and this campaign's imported creatures, with their
+                  HP, AC and actions. Type a book's name to see only its creatures. Filters, the
                   generator and stat block import are under Builder & generator.
                 </p>
               </details>
@@ -2865,6 +2934,10 @@ function EncounterEditor({
                   onChange={(e) => setFilters({ ...filters, environment: e.target.value })}
                 />
               </label>
+              <EnemySourceSelect
+                value={filters.source ?? "all"}
+                onChange={(source) => setFilters({ ...filters, source })}
+              />
             </div>
             {currentContext && (
               <ResourceCreatures
@@ -2930,11 +3003,12 @@ function EncounterEditor({
             </div>
             <p className="text-sm text-muted">
               Generation adds to your existing roster. Difficulty mode selects a creature group near
-              the target; CR mode uses the selected CR per enemy. Open5e SRD 5.1 source credits are
-              retained with each creature.
+              the target; CR mode uses the selected CR per enemy. Source picks the books: All sources
+              generates from every bundled Open5e book, Imported campaign creatures from this
+              campaign's resource packs. Each creature keeps its book's credit and licence.
             </p>
             {index.map((c) => (
-              <div key={c.sourceKey} className="encounter-index-row">
+              <div key={rowKey(c)} className="encounter-index-row">
                 <div>
                   <strong>
                     <FantasyIcon entry={{ ...c, kind: "creatures" }} className="fantasy-inline" />
@@ -2943,7 +3017,8 @@ function EncounterEditor({
                   <p>
                     CR {c.cr} · {c.type} · HP {c.maxHp} · AC {c.ac}
                   </p>
-                  <small>{c.environments}</small>
+                  <small className="encounter-index-source">{rowSource(c)}</small>
+                  {c.environments && <small>{c.environments}</small>}
                 </div>
                 <button
                   disabled={review}

@@ -16,7 +16,7 @@ import { encounterPoolRows } from "../quire/loot-claims.ts";
 import { encounterCoinLine, encounterItemLine } from "../quire/award-tag.ts";
 import { itemDetailsFor } from "../quire/item-details.ts";
 import { readJournal } from "../quire/journal.ts";
-import { creatureIndex } from "./index.mjs";
+import { creatureIndex, filterCreatures } from "./index.mjs";
 import { parseDice, throwDice } from "../characters/model.mjs";
 import { announceSheetChange } from "../quire/party-sheet-links.ts";
 import { applyEncounterXp, campaignXpMode, encounterXpReceiptSchema } from "../quire/encounter-xp.ts";
@@ -104,15 +104,11 @@ export async function localEncounterRequest<T>(path: string, input: unknown = {}
   const databaseName = activeDatabaseName();
   if (path === "encounters/index" || path === "encounters/generate") {
     const g = generatorSchema.parse(b.filters);
-    const rows = (await creatureIndex()).filter(
-      (c) =>
-        (!g.enemy || `${c.name} ${c.type}`.toLowerCase().includes(g.enemy.toLowerCase())) &&
-        (!g.environment || c.environments.toLowerCase().includes(g.environment.toLowerCase())),
-    );
+    const rows = filterCreatures(await creatureIndex(), g);
     requireDM();
     if (databaseName !== activeDatabaseName()) throw new Error("Campaign changed. Try again.");
     const page = b.page ?? 1;
-    if (!Number.isInteger(page) || page < 1 || page > 100) throw new Error("Invalid index page.");
+    if (!Number.isInteger(page) || page < 1 || page > 250) throw new Error("Invalid index page.");
     return (
       path.endsWith("generate")
         ? { combatants: generateEncounter(rows, g) }
