@@ -327,7 +327,9 @@ export function OpenResult({
           <div className="fantasy-category-strip">
             <span>
               <FantasyIcon entry={entry} categoryOnly size={24} />
-              {entry.facts.find((f) => /^(School|Type): /.test(f)) || entry.kind}
+              {entry.facts.find((f) => /^(School|Type): /.test(f)) ||
+                OPEN5E_KINDS.find((k) => k.value === entry.kind)?.label ||
+                entry.kind}
             </span>
           </div>
           <ul className="mb-3 text-muted">

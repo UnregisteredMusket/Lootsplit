@@ -114,6 +114,19 @@ try {
     assert.equal(await records.locator(".library-record-list").count(), 0);
     assert.equal(await records.getByLabel("Library place").count(), 0, "In a place is for records only");
     assert.match(await search.getAttribute("placeholder"), /Open5e/);
+    // Every category on open5e.com (owner, 2026-12-22: "paladin" found nothing): classes first.
+    await search.fill("paladin");
+    const paladin = open5e.locator("li").filter({ hasText: /^Paladin/ });
+    await paladin.first().waitFor();
+    assert.equal(await paladin.count(), 2, "the Paladin class in both editions");
+    await paladin.first().getByText(/^Classes · System Reference Document/).waitFor();
+    await paladin.first().locator("summary").click();
+    await paladin.first().getByText("Hit die: D10").waitFor();
+    await paladin.first().getByText(/Divine Smite/).first().waitFor();
+    await search.fill("grapple");
+    await open5e.locator("li").filter({ hasText: /^Grappler/ }).first().getByText(/^Feats · /).waitFor();
+    await search.fill("cover");
+    await open5e.locator("li").filter({ hasText: /^Cover/ }).first().getByText(/^Rules · /).waitFor();
     await search.fill("fire");
     await chooseOption(records.getByLabel("Library record type"), "open5e:spells");
     await open5e.locator("li").first().waitFor();
@@ -149,13 +162,22 @@ try {
       await open5e.locator("li").first().waitFor();
       const kinds = await page.evaluate(async () => {
         const { searchSrdEverything } = await import("/src/lib/quire/srd-reference.ts");
-        return (await searchSrdEverything({ query: "fire", kinds: ["spells"], editions: ["srd-2024", "srd-2014"] })).entries.length;
+        const kinds = ["spells", "classes", "species", "backgrounds", "feats", "rules"];
+        return (await searchSrdEverything({ query: "fire", kinds, editions: ["srd-2024", "srd-2014"] })).entries.length;
       });
       await open5e.getByText(`${kinds} Open5e entries`).waitFor();
       const options = await records.getByLabel("Library record type").evaluate((el) =>
         [...(el.tagName === "SELECT" ? el : el.closest(".record-select").querySelector("select")).options].map((o) => o.value),
       );
-      assert.deepEqual(options.filter((v) => v.startsWith("open5e:")), ["open5e:spells"]);
+      // Spells is the only index allowed; rules text (classes … rules) follows the overall switch.
+      assert.deepEqual(options.filter((v) => v.startsWith("open5e:")), [
+        "open5e:spells",
+        "open5e:classes",
+        "open5e:species",
+        "open5e:backgrounds",
+        "open5e:feats",
+        "open5e:rules",
+      ]);
       await setPolicy(page, { enabled: false, sections: [], allowDuringEncounters: false });
       await reloadApplication(page, origin + "/library");
       await seatAs(page, ["wren"]);

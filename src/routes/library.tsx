@@ -184,7 +184,7 @@ function LibraryHub() {
               aria-label="Search library destinations and catalog"
               placeholder={
                 source === "open5e"
-                  ? "Search Open5e creatures, spells, items, conditions…"
+                  ? "Search Open5e: monsters, spells, classes, rules…"
                   : dm
                     ? "Search locations, NPCs, monsters, spells, items…"
                     : "Search shared locations, people and references…"

@@ -19,7 +19,13 @@ export type ReferencePolicy = z.infer<typeof referencePolicySchema>;
 export function referencePolicy(value?: ReferencePolicy): ReferencePolicy {
   return value ?? { enabled: true, sections: [...referenceSections], allowDuringEncounters: false };
 }
-export function referenceSection(kind: string): ReferenceSection {
+/**
+ * The Player reference lookup index a reference kind belongs to. Classes, species, backgrounds,
+ * feats and rules (added 2026-12-22) are rules text that no index covers: they follow the overall
+ * switch and the encounter pause, and are open while any index is (no section).
+ */
+export function referenceSection(kind: string): ReferenceSection | undefined {
+  if (["classes", "species", "backgrounds", "feats", "rules"].includes(kind)) return undefined;
   return kind === "spells" ? "spells" : kind === "creatures" ? "creatures" : "items";
 }
 export function referenceAccess(

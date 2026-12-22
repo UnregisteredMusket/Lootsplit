@@ -62,7 +62,8 @@ test("each section requests only the fields the normalizer reads, with exact fil
       const fields = url.searchParams.get("fields")!.split(",");
       for (const required of ["key", "name", "document"])
         assert.ok(fields.includes(required), `${kind} ${required}`);
-      assert.equal(url.searchParams.get("document__fields"), "key,name");
+      // Rules name their document by bare key; Open5e refuses a document filter there.
+      assert.equal(url.searchParams.get("document__fields"), kind === "rules" ? null : "key,name");
       assert.ok(!fields.includes("crossreferences"));
       // Same query, same URL: the URL is the cache key.
       assert.equal(openUrl({ kind, edition, query: "Fire", page: 2 }), url.toString());
@@ -188,6 +189,76 @@ const full: Record<string, Record<string, unknown>> = {
     ],
   },
 };
+// Every other open5e.com category (owner, 2026-12-22), as Open5e returns them.
+Object.assign(full, {
+  classes: {
+    key: "srd_paladin",
+    name: "Paladin",
+    desc: "",
+    hit_dice: "D10",
+    hit_points: { hit_points_at_1st_level: "10 + your Constitution modifier" },
+    saving_throws: [{ name: "Wisdom" }, { name: "Charisma" }],
+    caster_type: "HALF",
+    primary_abilities: [],
+    subclass_of: null,
+    features: [
+      { name: "Divine Smite", desc: "Extra radiant damage.", gained_at: [{ level: 2, detail: null }], crossreferences: { to: [] } },
+      { name: "1st", desc: "[Column data]", gained_at: [] },
+    ],
+    crossreferences: { to: [] },
+    document: doc,
+  },
+  species: {
+    key: "srd_dwarf",
+    name: "Dwarf",
+    desc: "Bold and hardy.",
+    is_subspecies: false,
+    subspecies_of: null,
+    traits: [{ name: "Darkvision", desc: "You see in dim light.", type: null, order: null }],
+    crossreferences: { to: [] },
+    document: doc,
+  },
+  backgrounds: {
+    key: "srd_acolyte",
+    name: "Acolyte",
+    desc: "",
+    benefits: [{ name: "Languages", desc: "Two of your choice", type: "language" }],
+    document: doc,
+  },
+  feats: {
+    key: "srd_grappler",
+    name: "Grappler",
+    desc: "",
+    type: "General",
+    prerequisite: "Strength 13 or higher",
+    has_prerequisite: true,
+    benefits: [{ desc: "You have advantage against a creature you are grappling." }],
+    document: doc,
+  },
+  rules: {
+    key: "srd_combat_cover",
+    name: "Cover",
+    desc: "Walls, trees and creatures can provide cover.",
+    index: 3,
+    initialHeaderLevel: 2,
+    ruleset: "srd_combat",
+    document: "srd-2014",
+    crossreferences: { to: [] },
+  },
+});
+test("the new categories read their details", () => {
+  const read = (kind: OpenQuery["kind"]) =>
+    normalizeOpenPage({ count: 1, next: null, results: [full[kind]] }, { kind, edition: "srd-2014", query: "", page: 1 }).entries[0]!;
+  const paladin = read("classes");
+  assert.deepEqual(paladin.facts.slice(0, 4), ["Hit die: D10", "Hit points at 1st level: 10 + your Constitution modifier", "Saving throws: Wisdom, Charisma", "Spellcasting: half"]);
+  assert.equal(paladin.description, "Divine Smite (level 2): Extra radiant damage.");
+  assert.match(read("species").description, /Darkvision: You see in dim light\./);
+  assert.equal(read("backgrounds").description, "Languages: Two of your choice");
+  assert.ok(read("feats").facts.includes("Prerequisite: Strength 13 or higher"));
+  const cover = read("rules");
+  assert.equal(cover.source, "System Reference Document 5.1", "a bare document key still reads");
+  assert.ok(!cover.facts.some((f) => f.startsWith("Chapter: ")), "a bare chapter key is left out");
+});
 test("the reduced field set normalizes exactly like the full Open5e record", () => {
   for (const { value: kind } of OPEN5E_KINDS) {
     const q: OpenQuery = { kind, edition: "srd-2014", query: "", page: 1 };
