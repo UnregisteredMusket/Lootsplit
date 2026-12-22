@@ -106,6 +106,19 @@ try {
     await goblin.locator(".run-row").click();
     await expect(goblin.locator(".run-panel .turn-abilities")).toContainText("STR8 (−1)");
     await expect(goblin.locator(".run-panel .turn-abilities")).toContainText("DEX14 (+2)");
+    // An enemy opens with what it can do in view: attacks, then its features, as the index has them.
+    const can = goblin.locator(".run-reference");
+    await expect(can).toHaveAttribute("open", "");
+    await expect(can.locator("summary")).toHaveText("Attacks & features");
+    await expect(can).toContainText("Scimitar +4 to hit · 1d6+2 slashing reach 5 ft.");
+    await expect(can).toContainText("Shortbow +4 to hit · 1d6+2 piercing range 80/320 ft.");
+    await expect(can.locator(".run-reference-written", { hasText: "Features" })).toContainText("Nimble Escape. The goblin can take the Disengage or Hide action");
+    await expect(can.locator(".run-reference-about")).toContainText("Speed 30 ft.");
+    await can.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: `${out}/${label}-enemy.png` });
+    await can.locator("summary").click(); // it folds away
+    await expect(can).not.toHaveAttribute("open", "");
+    await can.locator("summary").click();
     await next.click(); // nobody -> the first in the order
     await expect(row(hero.name).locator(".run-row")).toHaveClass(/is-active/);
     await expect(goblin.locator(".run-row")).toHaveAttribute("aria-expanded", "true"); // still open

@@ -3,14 +3,21 @@
 // scores with modifiers for everyone, and for a party character what their sheet says (saving
 // throws, attacks, spells, features) with their spell slots and resources to mark off. Nothing
 // here rolls or decides anything.
-import type { SheetDetails, SpellSlot, TurnAttack } from "@/lib/encounters/turn";
+import { useState } from "react";
+import type { SheetDetails, SpellSlot, StatEntry, TurnAttack } from "@/lib/encounters/turn";
 
 
 export const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 export type TurnStats = {
   scores: Record<string, number> | null;
   speed: string;
-  attacks: TurnAttack[];
+  attacks: (TurnAttack & { detail?: string })[];
+  /** A creature's actions that are not attacks (Multiattack, a breath weapon), as its stat block writes them. */
+  actions: StatEntry[];
+  /** A creature's features (traits), as its stat block writes them. A party character's are on `sheet`. */
+  features: StatEntry[];
+  /** A creature's size, kind and speed in one line, when known. */
+  about: string;
   /** A party character's items; null for anyone else. */
   items: { name: string; quantity: number }[] | null;
   /** Spell slots: a party character's are the sheet's, anyone else's the tracker's own. */
@@ -71,12 +78,16 @@ export function CombatantReference({
   onResource: (name: string, delta: 1 | -1) => void;
 }) {
   const sheet = info.sheet;
-  const anything = info.attacks.length || info.slots.length || sheet;
+  const written = info.actions.length + info.features.length;
+  const anything = info.attacks.length || info.slots.length || sheet || written;
+  // A creature opens with what it can do in view; a character sheet is long and stays folded.
+  const [open, setOpen] = useState(!sheet);
   if (!anything) return null;
   return (
-    <details className="run-also run-reference">
-      <summary>{sheet ? "Character sheet" : "Attacks & spell slots"}</summary>
+    <details className="run-also run-reference" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{sheet ? "Character sheet" : written ? "Attacks & features" : "Attacks & spell slots"}</summary>
       <div className="run-reference-body">
+        {!sheet && info.about && <p className="run-reference-about">{info.about}</p>}
         {sheet && (
           <dl className="turn-sheet" aria-label="From the character sheet">
             <div>
@@ -129,9 +140,31 @@ export function CombatantReference({
                   {a.toHit !== null ? ` ${signed(a.toHit)} to hit` : ""}
                   {a.damage.length ? ` · ${a.damage.map((d) => `${d.dice}${d.type ? ` ${d.type}` : ""}`).join(" plus ")}` : ""}
                   {sheet?.attackNotes[a.name] ? <small> {sheet.attackNotes[a.name]}</small> : null}
+                  {!sheet && a.detail ? <small> {a.detail}</small> : null}
                 </li>
               ))}
             </ul>
+          </div>
+        )}
+        {info.actions.length > 0 && (
+          <div className="run-reference-list run-reference-written">
+            <h5>Actions</h5>
+            {info.actions.map((entry, index) => (
+              <p key={`${entry.name}-${index}`}>
+                <strong>{entry.name}.</strong> {entry.note ? <small>{entry.note}. </small> : null}
+                {entry.text}
+              </p>
+            ))}
+          </div>
+        )}
+        {info.features.length > 0 && (
+          <div className="run-reference-list run-reference-written">
+            <h5>Features</h5>
+            {info.features.map((entry, index) => (
+              <p key={`${entry.name}-${index}`}>
+                <strong>{entry.name}.</strong> {entry.text}
+              </p>
+            ))}
           </div>
         )}
         {info.slots.length > 0 && (

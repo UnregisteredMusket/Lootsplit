@@ -1,0 +1,9 @@
+{
+  "title": "An enemy's attacks and features in the tracker",
+  "audience": "dm",
+  "summary": "Open an enemy in a running encounter to read what it can do, whichever way it was added.",
+  "items": [
+    "Each attack shows its bonus to hit, damage and reach or range; other actions and features follow, as the stat block writes them.",
+    "Works the same for creatures from the enemy index, Open5e and pasted or imported stat blocks."
+  ]
+}

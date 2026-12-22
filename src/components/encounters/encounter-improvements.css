@@ -626,3 +626,7 @@
 .effect-count-backdrop { z-index: 70; }
 .effect-count { max-width: 18rem; }
 .effect-count label { display: grid; gap: 0.25rem; }
+.run-reference-about { margin: 0; color: var(--color-muted); }
+.run-reference-about::first-letter { text-transform: uppercase; }
+.run-reference-written { display: grid; gap: 0.35rem; }
+.run-reference-written p { white-space: normal; }

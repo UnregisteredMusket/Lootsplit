@@ -192,3 +192,14 @@ Built:
 - `EFFECT_DICE` is d4 to d100. Picking one opens a second pop-up, "Number of d6", with a blank box (blank is 1, at most 99: `effectDiceCount`), Confirm and ✕; the block then reads "2d6". Pressing a picked die clears it.
 - The name of an effect is its damage types, then its conditions ("Poison, Poisoned"); "Damage" when only an amount was given.
 - One kind of die per effect; the damage itself is still rolled at the table and typed in.
+
+### An enemy opens with its attacks and features (2026-12-22)
+
+Owner, on the proposals canvas (02:44 and 02:49 ET): "The enemy information should be expandable to also show their attacks and features." and "Make sure that imported statblocks and creatures from the index/ open5e (implements and features already in Lootsplitter) are fully compatible with this".
+
+- `referenceFromText(notes, traitNames?)` in `turn.ts` reads a combatant's notes into attacks (anything with a bonus to hit, with reach or range), other actions and features. All three sources end up as notes:
+  - the enemy index and Open5e (`creatureRows`): one "Name: description" paragraph per trait, then per action. The notes do not say which is which, so `creatureStats` now also carries each bundled creature's trait names and the tracker passes them in (`sourceKey` lookup). A unit test reads all 325 bundled creatures: nothing lost, traits are exactly the features.
+  - a pasted or imported stat block (`parseStatblock` keeps the printed text): heading lines are skipped, entries are "Name. Description", sections "Actions", "Bonus Actions", "Reactions", "Legendary Actions" are honoured and noted on the entry; SRD 5.1 and 5.2 attack wording both read.
+  - with neither headings nor trait names, everything before the first attack or Multiattack is a feature.
+- The fold (`CombatantReference`) is named "Attacks & features" when a creature has actions or features and is open when its row opens; a party character's stays "Character sheet", folded. Reading only, per the pen and paper decision.
+- Not shown: senses and passive Perception (the index rows do not carry them).
