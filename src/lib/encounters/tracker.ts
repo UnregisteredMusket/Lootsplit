@@ -237,9 +237,9 @@ export function parseEffect(text: string): { name: string; dice?: string; rounds
   if (!name) return null;
   return { name: name[0].toUpperCase() + name.slice(1), ...(dice ? { dice } : {}), ...(rounds ? { rounds } : {}) };
 }
-/** "1d6 Burning, 2 rounds left" as the tracker shows one effect. */
+/** "1d6 Burning, 2 turns left" as the tracker shows one effect (the owner counts them in turns). */
 export function effectLabel(effect: Effect): string {
-  const left = effect.rounds === undefined ? "until removed" : `${effect.rounds} ${effect.rounds === 1 ? "round" : "rounds"} left`;
+  const left = effect.rounds === undefined ? "until removed" : `${effect.rounds} ${effect.rounds === 1 ? "turn" : "turns"} left`;
   return `${effect.dice ? `${effect.dice} ` : ""}${effect.name}, ${left}`;
 }
 const mapEffects = (e: Encounter, id: string, change: (effects: Effect[]) => Effect[]): Encounter => ({
@@ -282,3 +282,29 @@ export function resolveEffect(e: Encounter, id: string, effectId: string): { enc
   return { encounter, ended };
 }
 export const dueEffects = (c: Combatant): Effect[] => (c.effects ?? []).filter((x) => x.due);
+
+/** The dice offered when a lasting effect is set up. */
+export const EFFECT_DICE = ["1d4", "1d6", "1d8", "1d10", "1d12", "1d20", "1d100"] as const;
+export const EFFECT_MAX_TURNS = 20;
+/**
+ * A lasting effect from the set-up box (owner, 2026-12-22): the conditions picked, how many
+ * turns, a die and a modifier. Its name is the conditions, or "Damage" when only an amount was
+ * given; a modifier without a die is a fixed amount. Null when nothing was picked.
+ */
+export function buildEffect(input: {
+  conditions: readonly string[];
+  turns: number;
+  die: string;
+  modifier: number;
+}): { name: string; dice?: string; rounds: number } | null {
+  const modifier = Number.isSafeInteger(input.modifier) ? Math.max(-999, Math.min(999, input.modifier)) : 0;
+  const die = (EFFECT_DICE as readonly string[]).includes(input.die) ? input.die : "";
+  const dice = die ? `${die}${modifier > 0 ? `+${modifier}` : modifier < 0 ? modifier : ""}` : modifier > 0 ? String(modifier) : "";
+  const conditions = input.conditions.map((c) => c.trim()).filter(Boolean);
+  if (!conditions.length && !dice) return null;
+  return {
+    name: (conditions.join(", ") || "Damage").slice(0, 60),
+    ...(dice ? { dice } : {}),
+    rounds: Math.max(1, Math.min(EFFECT_MAX_TURNS, Math.floor(input.turns) || 1)),
+  };
+}

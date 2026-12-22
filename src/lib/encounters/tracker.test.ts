@@ -155,8 +155,8 @@ test("a lasting effect is read from what the DM types", async () => {
   assert.deepEqual(parseEffect("d8 bleeding"), { name: "Bleeding", dice: "d8" });
   assert.equal(parseEffect("  "), null);
   assert.equal(parseEffect("1d6 for 2 turns"), null); // nothing to call it
-  assert.equal(effectLabel({ id: "x", name: "Burning", dice: "1d6", rounds: 2 }), "1d6 Burning, 2 rounds left");
-  assert.equal(effectLabel({ id: "x", name: "Stunned", rounds: 1 }), "Stunned, 1 round left");
+  assert.equal(effectLabel({ id: "x", name: "Burning", dice: "1d6", rounds: 2 }), "1d6 Burning, 2 turns left");
+  assert.equal(effectLabel({ id: "x", name: "Stunned", rounds: 1 }), "Stunned, 1 turn left");
   assert.equal(effectLabel({ id: "x", name: "Blessed" }), "Blessed, until removed");
 });
 
@@ -196,4 +196,18 @@ test("lasting effects come due at the start of each round and end when their rou
   for (let i = 0; i < 14; i++) many = addEffect(many, "a", { name: `E${i}` }, `m${i}`);
   assert.equal(many.combatants[0].effects!.length, 12);
   assert.deepEqual(retreatTurn(e, false).combatants.map((c) => c.effects), e.combatants.map((c) => c.effects));
+});
+
+test("a lasting effect from the set-up box: conditions, turns, a die and a modifier", async () => {
+  const { buildEffect, EFFECT_DICE } = await import("./tracker.ts");
+  assert.deepEqual([...EFFECT_DICE], ["1d4", "1d6", "1d8", "1d10", "1d12", "1d20", "1d100"]);
+  assert.deepEqual(buildEffect({ conditions: ["Poisoned"], turns: 3, die: "1d6", modifier: 2 }), { name: "Poisoned", dice: "1d6+2", rounds: 3 });
+  assert.deepEqual(buildEffect({ conditions: ["Stunned", "Prone"], turns: 1, die: "", modifier: 0 }), { name: "Stunned, Prone", rounds: 1 });
+  assert.deepEqual(buildEffect({ conditions: [], turns: 2, die: "1d8", modifier: -1 }), { name: "Damage", dice: "1d8-1", rounds: 2 });
+  // A modifier with no die is a fixed amount; turns stay between 1 and 20.
+  assert.deepEqual(buildEffect({ conditions: [], turns: 99, die: "", modifier: 5 }), { name: "Damage", dice: "5", rounds: 20 });
+  assert.equal(buildEffect({ conditions: ["Blinded"], turns: 0, die: "", modifier: 0 })!.rounds, 1);
+  // Nothing picked: nothing to add. A die that is not offered is ignored.
+  assert.equal(buildEffect({ conditions: [], turns: 3, die: "", modifier: 0 }), null);
+  assert.equal(buildEffect({ conditions: [], turns: 3, die: "9d9", modifier: 0 }), null);
 });

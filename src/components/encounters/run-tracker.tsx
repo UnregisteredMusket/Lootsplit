@@ -10,11 +10,13 @@ import type { z } from "zod";
 import type { combatantSchema, encounterSchema } from "@/lib/encounters/model.mjs";
 import {
   addEffect,
+  buildEffect,
+  EFFECT_DICE,
+  EFFECT_MAX_TURNS,
   adjustHp,
   advanceTurn,
   dueEffects,
   effectLabel,
-  parseEffect,
   removeEffect,
   resolveEffect,
   CONDITION_CHOICES,
@@ -70,8 +72,13 @@ export function RunTracker({
     [also, setAlso] = useState<string[]>([]),
     [editing, setEditing] = useState(false),
     [history, setHistory] = useState<Step[]>([]);
-  const [effectText, setEffectText] = useState(""),
-    [effectError, setEffectError] = useState(""),
+  // The set-up box for a lasting effect (owner, 2026-12-22): conditions as word blocks, a bar
+  // for the number of turns, dice as word blocks, a modifier, then Confirm or ✕.
+  const [setupFor, setSetupFor] = useState(""),
+    [setupConditions, setSetupConditions] = useState<string[]>([]),
+    [setupTurns, setSetupTurns] = useState(1),
+    [setupDie, setSetupDie] = useState(""),
+    [setupModifier, setSetupModifier] = useState(""),
     [popupFor, setPopupFor] = useState(""),
     [rolled, setRolled] = useState<Record<string, string>>({}),
     [said, setSaid] = useState("");
@@ -106,8 +113,6 @@ export function RunTracker({
     setAmount("");
     setAlso([]);
     setEditing(false);
-    setEffectText("");
-    setEffectError("");
     // A lasting effect that came due this round is put in front of the DM when they pick its
     // subject (owner, 2026-12-21).
     const picked = draft.combatants.find((c) => c.id === id);
@@ -129,13 +134,24 @@ export function RunTracker({
       setSaid(due.length ? `Round ${moved.round}. Lasting effects are due on ${due.map((c) => c.name).join(", ")}.` : "");
     }
   };
-  const addLasting = (c: Combatant) => {
-    const parsed = parseEffect(effectText);
-    if (!parsed) return setEffectError("Give the effect a name, for example: 1d6 burning for 2 turns.");
-    if ((c.effects?.length ?? 0) >= 12) return setEffectError("A combatant holds twelve lasting effects at most.");
-    apply(addEffect(draft, c.id, parsed, crypto.randomUUID()));
-    setEffectText("");
-    setEffectError("");
+  const openSetup = (id: string) => {
+    setSetupConditions([]);
+    setSetupTurns(1);
+    setSetupDie("");
+    setSetupModifier("");
+    setSetupFor(id);
+  };
+  const setupTarget = draft.combatants.find((c) => c.id === setupFor) ?? null;
+  const setupBuilt = buildEffect({
+    conditions: setupConditions,
+    turns: setupTurns,
+    die: setupDie,
+    modifier: Number(setupModifier) || 0,
+  });
+  const confirmSetup = () => {
+    if (!setupTarget || !setupBuilt) return;
+    apply(addEffect(draft, setupTarget.id, setupBuilt, crypto.randomUUID()));
+    setSetupFor("");
   };
   // The pop-up for one due effect: the DM types what was rolled (or nothing) and it is done for
   // this round. Damage reaches a party character's sheet the same way as from the pad.
@@ -334,23 +350,14 @@ export function RunTracker({
                   </div>
                   </details>
                   <div className="run-lasting" role="group" aria-label="Lasting effects">
-                    <label>
-                      Lasting effect
-                      <input
-                        value={effectText}
-                        disabled={disabled}
-                        placeholder="1d6 burning for 2 turns"
-                        maxLength={90}
-                        onChange={(e) => setEffectText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") addLasting(c);
-                        }}
-                      />
-                    </label>
-                    <button type="button" disabled={disabled || !effectText.trim()} onClick={() => addLasting(c)}>
-                      Add effect
+                    <button
+                      type="button"
+                      className="run-lasting-add"
+                      disabled={disabled || (c.effects?.length ?? 0) >= 12}
+                      onClick={() => openSetup(c.id)}
+                    >
+                      Add lasting effect
                     </button>
-                    {effectError && <p role="alert">{effectError}</p>}
                     {(c.effects ?? []).map((x) => (
                       <div key={x.id} className={`run-effect${x.due ? " is-due" : ""}`}>
                         <span>
@@ -442,6 +449,68 @@ export function RunTracker({
           {said}
         </p>
       )}
+      {setupTarget && (
+        <div className="effect-popup-backdrop">
+          <div className="effect-popup effect-setup" role="dialog" aria-modal="true" aria-label={`Lasting effect on ${setupTarget.name}`}>
+            <h4>Lasting effect on {setupTarget.name}</h4>
+            <div className="run-chips" role="group" aria-label="Conditions">
+              {CONDITION_CHOICES.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={setupConditions.includes(name)}
+                  onClick={() => setSetupConditions((was) => (was.includes(name) ? was.filter((n) => n !== name) : [...was, name]))}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <label className="effect-setup-turns">
+              <span>
+                Turns: <strong>{setupTurns}</strong>
+              </span>
+              <input
+                type="range"
+                min={1}
+                max={EFFECT_MAX_TURNS}
+                step={1}
+                value={setupTurns}
+                aria-label="Turns"
+                onChange={(e) => setSetupTurns(Number(e.target.value))}
+              />
+            </label>
+            <div className="run-chips" role="group" aria-label="Dice">
+              {EFFECT_DICE.map((die) => (
+                <button key={die} type="button" aria-pressed={setupDie === die} onClick={() => setSetupDie((was) => (was === die ? "" : die))}>
+                  {die}
+                </button>
+              ))}
+            </div>
+            <label>
+              Modifier
+              <input
+                inputMode="numeric"
+                placeholder="0"
+                value={setupModifier}
+                onChange={(e) => setSetupModifier(e.target.value.replace(/[^0-9+-]/g, "").replace(/(?!^)[+-]/g, "").slice(0, 4))}
+              />
+            </label>
+            <p className="effect-setup-summary" role="status">
+              {setupBuilt
+                ? `${setupBuilt.dice ? `${setupBuilt.dice} ` : ""}${setupBuilt.name}, ${setupBuilt.rounds} ${setupBuilt.rounds === 1 ? "turn" : "turns"}`
+                : "Pick a condition or a die."}
+            </p>
+            <div className="effect-setup-buttons">
+              <button type="button" className="primary" disabled={disabled || !setupBuilt} onClick={confirmSetup}>
+                Confirm
+              </button>
+              <button type="button" aria-label="Cancel" onClick={() => setSetupFor("")}>
+                ✕
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {popup && popupDue.length > 0 && (
         <div className="effect-popup-backdrop">
           <div className="effect-popup" role="dialog" aria-modal="true" aria-label={`Lasting effects on ${popup.name}`}>
@@ -456,7 +525,7 @@ export function RunTracker({
                   <p>
                     <strong>{x.name}</strong>
                     {x.dice ? `: roll ${x.dice}.` : "."}{" "}
-                    {x.rounds === undefined ? "It lasts until you remove it." : last ? "This is its last round." : `${x.rounds} rounds left, this one included.`}
+                    {x.rounds === undefined ? "It lasts until you remove it." : last ? "This is its last turn." : `${x.rounds} turns left, this one included.`}
                   </p>
                   {x.dice ? (
                     <>
