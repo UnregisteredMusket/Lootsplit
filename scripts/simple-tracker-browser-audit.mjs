@@ -117,7 +117,7 @@ try {
     const setup = page.getByRole("dialog", { name: "Lasting effect on Goblin", exact: true });
     await lasting.getByRole("button", { name: "Add lasting effect", exact: true }).click();
     await expect(setup.getByRole("group", { name: "Conditions", exact: true }).getByRole("button")).toHaveCount(16);
-    await expect(setup.getByRole("group", { name: "Dice", exact: true }).getByRole("button")).toHaveText(["1d4", "1d6", "1d8", "1d10", "1d12", "1d20", "1d100"]);
+    await expect(setup.getByRole("group", { name: "Dice", exact: true }).getByRole("button")).toHaveText(["d4", "d6", "d8", "d10", "d12", "d20", "d100"]);
     await expect(setup.getByRole("button", { name: "Confirm", exact: true })).toBeDisabled(); // nothing picked yet
     await setup.getByRole("button", { name: "Poisoned", exact: true }).click();
     await setup.getByRole("button", { name: "Cancel", exact: true }).click(); // the X
@@ -128,17 +128,46 @@ try {
     const turns = setup.getByRole("slider", { name: "Turns", exact: true });
     assert.deepEqual([await turns.getAttribute("min"), await turns.getAttribute("max")], ["1", "20"]);
     await turns.fill("2");
-    await setup.getByRole("button", { name: "1d6", exact: true }).click();
+    // Picking a die asks how many of it; the block then reads that number.
+    const count = page.getByRole("dialog", { name: "Number of d6", exact: true });
+    await setup.getByRole("button", { name: "d6", exact: true }).click();
+    await expect(count.getByLabel("Number of d6", { exact: true })).toHaveValue(""); // a blank box
+    await count.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(setup.getByRole("button", { name: "d6", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await setup.getByRole("button", { name: "d6", exact: true }).click();
+    await count.getByLabel("Number of d6", { exact: true }).fill("2");
+    await page.screenshot({ path: `${out}/${label}-count.png` });
+    await count.getByRole("button", { name: "Confirm", exact: true }).click();
+    await expect(count).toHaveCount(0);
+    await expect(setup.getByRole("button", { name: "2d6", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(setup.getByRole("group", { name: "Dice", exact: true }).getByRole("button")).toHaveText(["d4", "2d6", "d8", "d10", "d12", "d20", "d100"]);
     await setup.getByLabel("Modifier", { exact: true }).fill("2");
-    await expect(setup.locator(".effect-setup-summary")).toHaveText("1d6+2 Damage, 2 turns");
+    await expect(setup.locator(".effect-setup-summary")).toHaveText("2d6+2 Damage, 2 turns");
+    // A condition on its own deals no damage: the dice and the modifier grey out and are left out.
+    const dice = setup.getByRole("group", { name: "Dice", exact: true });
     await setup.getByRole("button", { name: "Poisoned", exact: true }).click();
-    await expect(setup.locator(".effect-setup-summary")).toHaveText("1d6+2 Poisoned, 2 turns");
+    await expect(dice.getByRole("button", { name: "2d6", exact: true })).toBeDisabled();
+    await expect(setup.getByLabel("Modifier", { exact: true })).toBeDisabled();
+    await expect(setup.locator(".effect-setup-summary")).toHaveText("Poisoned, 2 turns");
+    // With a damage type as well, the amount is back as it was set.
+    const kinds = setup.getByRole("group", { name: "Damage types", exact: true });
+    await expect(kinds.getByRole("button")).toHaveText(["Acid", "Bludgeoning", "Cold", "Fire", "Force", "Lightning", "Necrotic", "Piercing", "Poison", "Psychic", "Radiant", "Slashing", "Thunder"]);
+    await kinds.getByRole("button", { name: "Poison", exact: true }).click();
+    await expect(dice.getByRole("button", { name: "2d6", exact: true })).toBeEnabled();
+    await expect(setup.locator(".effect-setup-summary")).toHaveText("2d6+2 Poison, Poisoned, 2 turns");
+    await setup.getByRole("button", { name: "Poisoned", exact: true }).click();
+    await kinds.getByRole("button", { name: "Poison", exact: true }).click();
+    await kinds.getByRole("button", { name: "Fire", exact: true }).click();
+    await expect(setup.locator(".effect-setup-summary")).toHaveText("2d6+2 Fire, 2 turns");
+    // The two kinds are told apart by colour.
+    const edge = (group, name) => group.getByRole("button", { name, exact: true }).evaluate((el) => getComputedStyle(el).borderColor);
+    assert.notEqual(await edge(kinds, "Acid"), await edge(setup.getByRole("group", { name: "Conditions", exact: true }), "Blinded"), `${label}: damage types and conditions differ in colour`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${label}: the box fits the screen`);
     await page.screenshot({ path: `${out}/${label}-setup.png` });
     await setup.getByRole("button", { name: "Confirm", exact: true }).click();
     await expect(setup).toHaveCount(0);
-    await expect(lasting.locator(".run-effect")).toHaveText(/1d6\+2 Poisoned, 2 turns left/);
-    await expect(goblin.locator(".run-row .run-effects")).toHaveText("1d6+2 Poisoned, 2 turns left");
+    await expect(lasting.locator(".run-effect")).toHaveText(/2d6\+2 Fire, 2 turns left/);
+    await expect(goblin.locator(".run-row .run-effects")).toHaveText("2d6+2 Fire, 2 turns left");
     await goblin.locator(".run-row").click(); // close
     // The hero is stunned for one turn: a condition with nothing to roll.
     await row(hero.name).locator(".run-row").click();
@@ -166,17 +195,17 @@ try {
     await expect(tracker.locator(".encounter-turn-round")).toContainText("Round 2");
     await expect(tracker.locator(".run-said")).toHaveText(new RegExp(`^Round 2\\. Lasting effects are due on .*Goblin`));
     await expect(goblin.locator(".run-effects")).toHaveClass(/is-due/);
-    await expect(goblin.locator(".run-effects")).toContainText("Due: 1d6+2 Poisoned");
+    await expect(goblin.locator(".run-effects")).toContainText("Due: 2d6+2 Fire");
     // Picking the subject brings the pop-up; the DM types what was rolled.
     await goblin.locator(".run-row").click();
     await expect(dialog).toHaveAccessibleName("Lasting effects on Goblin");
-    await expect(dialog).toContainText("Poisoned: roll 1d6+2. 2 turns left, this one included.");
+    await expect(dialog).toContainText("Fire: roll 2d6+2. 2 turns left, this one included.");
     await expect(dialog.getByRole("button", { name: "Apply damage", exact: true })).toBeDisabled();
     await dialog.getByLabel("Damage rolled", { exact: true }).fill("4");
     await dialog.getByRole("button", { name: "Apply damage", exact: true }).click();
     await expect(dialog).toHaveCount(0);
     await expect(goblin.locator(".run-row .combat-hp")).toContainText("3 / 7");
-    await expect(goblin.locator(".run-row .run-effects")).toHaveText("1d6+2 Poisoned, 1 turn left");
+    await expect(goblin.locator(".run-row .run-effects")).toHaveText("2d6+2 Fire, 1 turn left");
     await goblin.locator(".run-row").click(); // close
     // A condition with nothing to roll: one tap, and it ends when its rounds are over.
     await row(hero.name).locator(".run-row").click();
@@ -198,7 +227,7 @@ try {
     await expect(goblin.locator(".run-row .run-effects")).toHaveCount(0);
     await expect(goblin.locator(".run-row .combat-hp")).toContainText("3 / 7");
     await tracker.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect(goblin.locator(".run-row .run-effects")).toContainText("1d6+2 Poisoned, 1 turn left");
+    await expect(goblin.locator(".run-row .run-effects")).toContainText("2d6+2 Fire, 1 turn left");
 
     // --- Saved, and said so where it is always in sight.
     await expect(tracker.locator(".run-save")).toHaveText("Saved", { timeout: 20000 });

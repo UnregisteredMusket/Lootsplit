@@ -5,7 +5,7 @@
   "items": [
     "While an encounter runs the screen is the tracker alone; everything else is under Encounter tools.",
     "Pick anyone in the list at any time and edit them; Next turn only moves the turn marker.",
-    "Lasting effects: pick conditions, drag the bar for up to 20 turns, pick a die and a modifier; at the start of the next round a box comes up when you pick that combatant.",
+    "Lasting effects: pick damage types and conditions (colour coded), drag the bar for up to 20 turns, pick a die and how many, and a modifier; at the start of the next round a box comes up when you pick that combatant.",
     "Creatures from the enemy index show their ability scores and modifiers.",
     "The tracker saves after every change, keeps trying if a save fails, and puts itself back after a reload.",
     "The creature-by-creature Current turn screen, with its action points, is retired."
