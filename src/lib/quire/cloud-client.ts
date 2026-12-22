@@ -283,6 +283,17 @@ export async function searchCampaignReference(query: import("./open5e.ts").OpenQ
       })
     : searchOpen5e({ data: query });
 }
+/**
+ * The Encounter screen's look-up for a player seated in a shared campaign: the server answers,
+ * leaving out the creatures of the running encounter. Null when this is not such a seat, and the
+ * caller searches on the device.
+ */
+export async function searchEncounterLookupSeat(query: { query: string; kinds: import("./open5e.ts").OpenKind[]; editions: import("./open5e.ts").OpenEdition[] }) {
+  const current = session();
+  if (!current || current.role !== "player") return null;
+  const { searchEncounterLookup } = await import("./encounter-lookup-api.ts");
+  return searchEncounterLookup({ data: { ...query, campaign: { code: current.code, token: current.token } } });
+}
 export function assertMutationScope(expected: ExpectedMutationScope): void {
   const actual = captureMutationScope();
   for (const key of [

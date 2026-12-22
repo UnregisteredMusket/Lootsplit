@@ -104,6 +104,50 @@ export async function assertReferenceLookup(input: { code: string; token: string
   if (!access.allowed) throw Error(access.reason);
 }
 
+/**
+ * What the Encounter screen's look-up may answer for this seat (owner, 2026-12-22: players get
+ * everything except what is in the current combat). The DM: everything. A player: the sections
+ * Player reference lookup allows, and the combatants of the running encounters to leave out.
+ * Those stay on the server: only search results without them go back.
+ */
+export async function encounterLookupScope(input: { code: string; token: string }) {
+  const room = await must(input.code);
+  const seat = room.seats.find((s) => s.token === input.token);
+  if (!seat) throw Error("This browser is not seated at that table.");
+  if (seat.role === "dm") return { allows: (_kind: string) => true, combatants: [] as { id?: string; name?: string; sourceKey?: string }[], partyIds: new Set<string>() };
+  // The encounter pause is not applied here: this look-up answers during a fight, without the fight.
+  const access = referenceAccess("player", room.table.journal?.referenceAccess, false);
+  if (!access.allowed) throw Error(access.reason);
+  const policy = room.table.journal?.referenceAccess;
+  const combatants: { id?: string; name?: string; sourceKey?: string }[] = [];
+  const db = database();
+  if (db) {
+    // One indexed read (code + status, migration 0025); a room has at most a few running at once.
+    const rows = await db.prepare("SELECT body FROM dm_encounters WHERE code=? AND status='active' LIMIT 5").bind(room.code).all<{ body: string }>();
+    for (const row of rows.results ?? []) {
+      try {
+        const list = (JSON.parse(row.body) as { combatants?: unknown }).combatants;
+        if (Array.isArray(list))
+          for (const c of list.slice(0, 100))
+            if (c && typeof c === "object")
+              combatants.push({
+                id: typeof c.id === "string" ? c.id : undefined,
+                name: typeof c.name === "string" ? c.name : undefined,
+                sourceKey: typeof c.sourceKey === "string" ? c.sourceKey : undefined,
+              });
+      } catch {
+        // An unreadable encounter must not open the look-up wider: leave out every creature.
+        return { allows: (kind: string) => kind !== "creatures" && referenceAccess("player", policy, false, referenceSection(kind)).allowed, combatants, partyIds: new Set<string>() };
+      }
+    }
+  }
+  return {
+    allows: (kind: string) => referenceAccess("player", policy, false, referenceSection(kind)).allowed,
+    combatants,
+    partyIds: new Set((room.table.purses ?? []).map((p: { id: string }) => p.id)),
+  };
+}
+
 /** A roll prepared from a room revision that changed before the roll was saved; nothing was saved. */
 class RollRaced extends Error {}
 /**

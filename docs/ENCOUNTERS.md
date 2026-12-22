@@ -218,3 +218,14 @@ How the drawings fit together in `run-tracker.tsx` (nothing new is stored; the p
 - **7, creature opened in place** (`CreatureInfo`): about line, scores in one row, Attacks rows (name and reach left, to hit and damage right), Actions, Features, then Damage / Heal (the pad) / Add lasting effect (the set-up box).
 
 For audits: a row's HP is `.run-line .run-hp`, not inside `.run-row`; conditions and effects on a row are one `.run-badge` each; the panel's parts are tabs; on a phone close the panel (its ✕, "Close") before pressing something lower on the page; same-named creatures on one initiative are folded (`.run-group-head`).
+
+### Reference lookup tab (2026-12-22)
+
+Owner, 02:53 ET: "When the open5e improvement is done in the other chat, implement a side scrolling expandable tab in the encounters page on Lootsplitter that allows the DM to look up anything on open5e for reference. For the players include everything but hide data relative to that current combat to block metagaming. For example if a goblin is currently in the encounter, block the goblin from being searchable."
+
+- One component on both screens (`EncounterLookup`), mounted by the routes `/encounters` (DM seat) and `/encounter` (player seats).
+- The player rule (`lookup-block.ts`): a creature result is left out when its name equals a combatant's name without the tracker's number ("Goblin 2" is Goblin), or the name of the index creature the combatant was added as (`sourceKey`), in either rules edition. Party characters are skipped. Other sections are never held back. "Goblin Boss" is a different creature and stays.
+- Shared campaigns: the player's search goes to `searchEncounterLookup`; `encounterLookupScope` reads the room's running encounters (one indexed read, at most 5 rows) and only the filtered results leave the server. Hidden combatants are held back too, and their names are never sent. An unreadable encounter holds back every creature.
+- Device campaigns: the same rule on the device (`activeLocalCombatants`); the data is on that device anyway.
+- Player reference lookup (Library tools) still governs whether players may look things up at all and which sections; only its "paused while an encounter is active" part is not applied here, because this look-up answers without the fight. The Library and Catalog searches keep the pause.
+- The bundled reference is public SRD text that every device already holds, so the block is about what the app shows, not secrecy of the rules text; what it protects is which creatures are in the fight.
