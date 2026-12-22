@@ -1,6 +1,6 @@
 # Lootsplitter 1.21.3
 
-Android version code **32**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.2 build (#542, `79139aa`): #545 to #583. Tabletop protocol stays at 39. The app is about 2 MB larger: it carries the whole Open5e reference, third-party books included.
+Android version code **32**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.2 build (#542, `79139aa`): #545 to #585. Tabletop protocol stays at 39. The app is about 2 MB larger: it carries the whole Open5e reference, third-party books included.
 
 ## Added
 
