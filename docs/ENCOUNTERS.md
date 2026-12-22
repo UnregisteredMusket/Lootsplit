@@ -229,3 +229,14 @@ Owner, 02:53 ET: "When the open5e improvement is done in the other chat, impleme
 - Device campaigns: the same rule on the device (`activeLocalCombatants`); the data is on that device anyway.
 - Player reference lookup (Library tools) still governs whether players may look things up at all and which sections; only its "paused while an encounter is active" part is not applied here, because this look-up answers without the fight. The Library and Catalog searches keep the pause.
 - The bundled reference is public SRD text that every device already holds, so the block is about what the app shows, not secrecy of the rules text; what it protects is which creatures are in the fight.
+
+### Proposal 6: the start screen (2026-12-22)
+
+Owner: "You may go ahead with 1 through 6" (03:21 ET); the canvas note for 6 said it moves the three other tabs under Encounter tools and needed his yes.
+
+- With no encounter opened, `EncounterWorkspace` shows `.encounter-start`: one card per running encounter of the chosen campaign (Open the Battle tracker sets `lootsplit.encounter.run-tools` to closed and opens it; Encounter tools sets it to open), then Quick encounter and New encounter. Saved encounters follows (`.encounter-layout.is-start`); a draft row has Start encounter (`startSaved`: detail, then `encounters/start` on that revision), named plainly with `aria-describedby` to its row so a row is still found by its name. "Set the scene" shows only when nothing is saved for that campaign.
+- Inside an opened encounter the toolbar has "Back to saved encounters" (asks about unsaved changes like every other way out), then New encounter and Quick encounter as before.
+- Reading taken on the tabs: Builder & generator, Loot & rewards and Roll history were never on the start screen; they are the tabs of an opened encounter, and since 2026-12-21 they sit under Encounter tools while it runs. A draft being prepared keeps them in view, because Builder & generator is how it is filled. Nothing moved out of reach.
+- A running tracker no longer opens a combatant by itself when it appears (`selected` starts empty), so the phone panel does not cover the screen after a reload.
+- Still true: with exactly one running encounter or loot review, Encounters opens it instead of the list (design D1).
+- Audits: `encounter-start-browser-audit.mjs` (`dev-encounter-start`, governance group). An audit that waited for "Set the scene" as the sign of the list now waits for `.encounter-layout.is-start`.

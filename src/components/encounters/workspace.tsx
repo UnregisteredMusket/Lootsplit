@@ -396,6 +396,36 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
       setBusy(false);
     }
   }
+  const canCreate = !!library?.campaigns.some((c) => c.code === code && !c.closed);
+  // From the start screen: a running encounter opens on its tracker alone, or with its tools
+  // (Save encounter, the tabs, the rest) open.
+  async function openRunning(id: string, tools: boolean) {
+    if (!(await canLeave())) return;
+    try {
+      localStorage.setItem("lootsplit.encounter.run-tools", tools ? "open" : "closed");
+    } catch {
+      // Private browsing: the tracker opens as it was last left.
+    }
+    dirty.current = false;
+    setSelected(id);
+  }
+  // Start encounter from the list: the saved draft starts as it stands and its tracker opens.
+  async function startSaved(id: string) {
+    if (!(await canLeave())) return;
+    setBusy(true);
+    setError("");
+    try {
+      const saved = await encounterRequest<{ revision: number }>("encounters/detail", { id });
+      await encounterRequest("encounters/start", { id, revision: saved.revision });
+      dirty.current = false;
+      setSelected(id);
+      setRefresh((v) => v + 1);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <section className="character-play encounter-workspace" aria-label="DM encounters">
       <FeatureHeader
@@ -453,18 +483,27 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
                 ))}
               </SearchSelect>
             </label>
-            <button
-              disabled={busy || !library.campaigns.some((c) => c.code === code && !c.closed)}
-              onClick={() => void create()}
-            >
-              <FantasyIcon ui="Encounters" size={22} /> New encounter
-            </button>
-            <button
-              disabled={busy || !library.campaigns.some((c) => c.code === code && !c.closed)}
-              onClick={() => void create({ ...blankEncounter(), name: "Quick encounter", quick: true }, true)}
-            >
-              Quick encounter
-            </button>
+            {selected && (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!(await canLeave())) return;
+                    dirty.current = false;
+                    setSelected("");
+                    setRefresh((v) => v + 1);
+                  }}
+                >
+                  Back to saved encounters
+                </button>
+                <button disabled={busy || !canCreate} onClick={() => void create()}>
+                  <FantasyIcon ui="Encounters" size={22} /> New encounter
+                </button>
+                <button disabled={busy || !canCreate} onClick={() => void create({ ...blankEncounter(), name: "Quick encounter", quick: true }, true)}>
+                  Quick encounter
+                </button>
+              </>
+            )}
             <label className="encounter-import">
               Import encounter JSON
               <input
@@ -512,7 +551,37 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
                   : "Saved to this multiplayer DM campaign."}{" "}
             <Link to="/account">My account</Link>
           </p>
-          <div className="encounter-layout">
+          {/* The start screen (proposal 6, owner 2026-12-22): what is running first, then Quick
+              encounter, then the saved encounters, each draft with Start encounter. */}
+          {!selected && (
+            <div className="encounter-start">
+              {library.encounters
+                .filter((r) => r.code === code && r.status === "active")
+                .map((r) => (
+                  <div key={r.id} className="encounter-start-running" role="group" aria-label={`Running: ${r.name}`}>
+                    <p>
+                      <strong>{r.name}</strong>
+                      <span>active · {new Date(r.updated_at).toLocaleDateString()}</span>
+                    </p>
+                    <button type="button" className="primary" disabled={busy} onClick={() => void openRunning(r.id, false)}>
+                      Open the Battle tracker
+                    </button>
+                    <button type="button" disabled={busy} onClick={() => void openRunning(r.id, true)}>
+                      Encounter tools
+                    </button>
+                  </div>
+                ))}
+              <div className="encounter-start-new">
+                <button type="button" className="encounter-start-quick" disabled={busy || !canCreate} onClick={() => void create({ ...blankEncounter(), name: "Quick encounter", quick: true }, true)}>
+                  Quick encounter
+                </button>
+                <button type="button" disabled={busy || !canCreate} onClick={() => void create()}>
+                  <FantasyIcon ui="Encounters" size={22} /> New encounter
+                </button>
+              </div>
+            </div>
+          )}
+          <div className={`encounter-layout${selected ? "" : " is-start"}`}>
             <aside className="encounter-library">
               <details open={!selected || desktop}>
                 <summary>Saved encounters</summary>
@@ -555,8 +624,14 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
                       }}
                     />
                   )}
+                  {!selected && !choosing && r.status === "draft" && r.name !== SHELF_NAME && (
+                    <button type="button" className="encounter-start-go" disabled={busy} aria-describedby={`saved-encounter-${r.id}`} onClick={() => void startSaved(r.id)}>
+                      Start encounter
+                    </button>
+                  )}
                   <button
                     key={r.id}
+                    id={`saved-encounter-${r.id}`}
                     className={`encounter-library-row${r.status === "review" ? " is-loot-review" : ""}`}
                     aria-pressed={selected === r.id}
                     onClick={async () => {
@@ -597,7 +672,7 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
                   resultToast("Encounter deleted.");
                 }}
               />
-            ) : (
+            ) : library.encounters.some((r) => r.code === code) ? null : (
               <div className="encounter-panel encounter-empty">
                 <FantasyIcon ui="Encounters" size={40} />
                 <h2>Set the scene</h2>
@@ -606,10 +681,7 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
                   before play. Physical dice and manually entered results are always available to
                   the DM.
                 </p>
-                <button
-                  disabled={busy || !library.campaigns.some((c) => c.code === code && !c.closed)}
-                  onClick={() => void create()}
-                >
+                <button disabled={busy || !canCreate} onClick={() => void create()}>
                   Build an encounter
                 </button>
               </div>
