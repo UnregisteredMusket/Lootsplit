@@ -75,13 +75,29 @@ try {
     await addGoblin.click();
     await addGoblin.click();
     await page.locator(".encounter-index-quick > summary").click();
-    await expect(quick.locator(".run-row strong")).toHaveText(["Goblin", "Goblin 2"]);
-    await expect(quick.locator(".run-row .combat-side").first()).toHaveText("▲"); // not an "✕"
-    await quick.locator(".run-row").nth(1).click();
-    await quick.locator(".run-panel").getByRole("button", { name: "Remove combatant", exact: true }).click();
+    // Two of a kind on the same initiative fold into one row; it unfolds to each of them.
+    const pack = quick.locator(".run-group-head");
+    await expect(pack).toHaveCount(1);
+    await expect(pack.locator("strong")).toHaveText("Goblin ×2");
+    await expect(pack.locator(".combat-hp")).toContainText("2 of 2 up");
+    await expect(pack.locator(".combat-side")).toHaveText("▲"); // not an "✕"
     await expect(quick.locator(".run-row")).toHaveCount(1);
+    await pack.click();
+    await expect(quick.locator(".run-group-body .run-row strong")).toHaveText(["Goblin", "Goblin 2"]);
+    // Apply to all: the number pad opens for the first with the others ticked.
+    await quick.getByRole("button", { name: "Apply to all 2", exact: true }).click();
+    const packPad = page.getByRole("dialog", { name: "HP of Goblin", exact: true });
+    await expect(packPad.getByRole("button", { name: "Goblin 2", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await packPad.getByRole("button", { name: "3", exact: true }).click();
+    await packPad.getByRole("button", { name: "Damage", exact: true }).click();
+    await expect(quick.locator(".run-group-body .run-hp")).toContainText(["4 / 7", "4 / 7"]);
+    await page.screenshot({ path: `${out}/group-${view.width}.png` });
+    await quick.locator(".run-group-body .run-row").nth(0).click();
+    await quick.locator(".run-panel").getByRole("button", { name: "Remove combatant", exact: true }).click();
+    await expect(quick.locator(".run-row")).toHaveCount(1); // one goblin left: no group
+    await expect(quick.locator(".run-group-head")).toHaveCount(0);
     await quick.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect(quick.locator(".run-row")).toHaveCount(2);
+    await expect(quick.locator(".run-group-body .run-row")).toHaveCount(2);
     await page.locator(".encounter-quick-bar").getByRole("button", { name: "End and discard", exact: true }).click();
     await expect(page.locator(".run-tracker")).toHaveCount(0);
     await expect(page.locator(".encounter-library-row", { hasText: "Quick encounter" })).toHaveCount(0);
@@ -157,6 +173,15 @@ try {
     await expect(rows).toHaveCount(names.length);
     await expect(page.locator("details.encounter-combatant")).toHaveCount(0);
     const row = (name) => rows.filter({ has: page.locator("strong", { hasText: new RegExp(`^${name}$`) }) });
+    // A row's HP is its own button beside it (it opens the number pad).
+    const hpOf = (name) => tracker.locator(".run-line", { has: page.locator(".run-row strong", { hasText: new RegExp(`^${name}$`) }) }).locator(".run-hp");
+    // On a phone the panel comes up from the bottom over the lower rows: close it before picking another.
+    const pick = async (name) => {
+      const shut = tracker.locator(".run-panel").getByRole("button", { name: "Close", exact: true });
+      if (await shut.count()) await shut.click();
+      await row(name).click();
+    };
+    const tab = (name) => tracker.locator(".run-panel").getByRole("tab", { name, exact: true }).click();
     const next = tracker.getByRole("button", { name: "Next turn", exact: true });
     await next.click();
     await expect(rows.first()).toHaveClass(/is-active/);
@@ -166,54 +191,61 @@ try {
     assert.ok(heights.every((h) => h >= 56 && h <= 96), `${label}: row heights ${heights}`);
 
     // Damage with the pad: tap, +5 +5, Damage. The amount starts empty every time.
-    await row("Audit ghoul").click();
+    await pick("Audit ghoul");
     const panel = tracker.locator(".run-panel");
     await expect(panel.getByLabel("HP adjustment", { exact: true })).toHaveValue("");
     await expect(panel.getByRole("button", { name: "Damage", exact: true })).toBeDisabled();
     await panel.getByRole("button", { name: "+5", exact: true }).click();
     await panel.getByRole("button", { name: "+1", exact: true }).click();
     await panel.getByRole("button", { name: "Damage", exact: true }).click();
-    await expect(row("Audit ghoul").locator(".combat-hp")).toContainText("4 / 10");
+    await expect(hpOf("Audit ghoul")).toContainText("4 / 10");
     await expect(panel.getByLabel("HP adjustment", { exact: true })).toHaveValue("");
+    await tab("Attacks & features");
     await expect(panel.locator(".run-actions")).toContainText("Claws: +4 to hit");
+    await tab("HP");
     // Both ghouls at once.
     await panel.locator("summary", { hasText: "Apply to others too" }).click();
     await panel.getByRole("button", { name: "Audit ghoul 2", exact: true }).click();
     await panel.getByLabel("HP adjustment", { exact: true }).fill("3");
     await panel.getByRole("button", { name: "Damage", exact: true }).click();
-    await expect(row("Audit ghoul").locator(".combat-hp")).toContainText("1 / 10");
-    await expect(row("Audit ghoul 2").locator(".combat-hp")).toContainText("7 / 10");
+    await expect(hpOf("Audit ghoul")).toContainText("1 / 10");
+    await expect(hpOf("Audit ghoul 2")).toContainText("7 / 10");
     // Conditions as chips; what the DM typed is kept.
-    await panel.locator("summary", { hasText: "Conditions" }).click();
+    await tab("Conditions");
     await panel.getByRole("button", { name: "Prone", exact: true }).click();
     await panel.getByRole("button", { name: "Poisoned", exact: true }).click();
-    await expect(row("Audit ghoul").locator(".run-conditions")).toHaveText("Prone, Poisoned");
+    await expect(row("Audit ghoul").locator(".run-conditions")).toHaveText(["Prone", "Poisoned"]); // badges on the row
     await panel.getByRole("button", { name: "Prone", exact: true }).click();
-    await expect(row("Audit ghoul").locator(".run-conditions")).toHaveText("Poisoned");
+    await expect(row("Audit ghoul").locator(".run-conditions")).toHaveText(["Poisoned"]);
     // Undo steps back one change at a time.
     const undo = tracker.getByRole("button", { name: "Undo", exact: true });
     await undo.click();
-    await expect(row("Audit ghoul").locator(".run-conditions")).toHaveText("Prone, Poisoned");
+    await expect(row("Audit ghoul").locator(".run-conditions")).toHaveText(["Prone", "Poisoned"]);
     await undo.click();
     await undo.click();
     await expect(row("Audit ghoul").locator(".run-conditions")).toHaveCount(0);
     await undo.click();
-    await expect(row("Audit ghoul").locator(".combat-hp")).toContainText("4 / 10");
-    await expect(row("Audit ghoul 2").locator(".combat-hp")).toContainText("10 / 10");
+    await expect(hpOf("Audit ghoul")).toContainText("4 / 10");
+    await expect(hpOf("Audit ghoul 2")).toContainText("10 / 10");
 
     // Skip defeated enemies, off unless ticked.
+    await tab("HP");
     await panel.getByLabel("HP adjustment", { exact: true }).fill("4");
     await panel.getByRole("button", { name: "Damage", exact: true }).click();
     await expect(row("Audit ghoul")).toHaveClass(/is-defeated/);
+    // A creature at 0 HP drops under "Defeated" at the bottom of the list; it keeps its turn.
+    await expect(tracker.getByRole("list", { name: "Defeated", exact: true }).locator(".run-row strong")).toHaveText(["Audit ghoul"]);
     const lastHero = party[party.length - 1].name;
-    await row(lastHero).click();
+    await pick(lastHero);
     await tracker.locator(".run-panel").getByRole("button", { name: "Set active", exact: true }).click();
     await next.click();
     await expect(row("Audit ghoul")).toHaveClass(/is-active/); // not ticked: it keeps its turn
     await tracker.getByRole("button", { name: "Previous turn", exact: true }).click();
+    await tracker.locator(".run-panel").getByRole("button", { name: "Close", exact: true }).click(); // the panel covers the lower screen on a phone
     await tracker.getByLabel("Skip defeated enemies on Next turn").check();
     await next.click();
     await expect(row("Audit ghoul 2")).toHaveClass(/is-active/);
+    await pick("Audit ghoul 2");
 
     // Edit combatant keeps every field of the setup card.
     await tracker.locator(".run-panel").getByRole("button", { name: "Edit combatant", exact: true }).click();
@@ -223,13 +255,13 @@ try {
     await expect(tracker.locator(".run-panel").getByRole("button", { name: "Remove combatant", exact: true })).toBeVisible();
 
     // A party character's HP is their sheet's: damage here reaches the sheet (temporary HP first).
-    await row(hero.name).click();
+    await pick(hero.name);
     const heroPanel = tracker.locator(".run-panel");
     await expect(heroPanel).toContainText("character sheet");
     await heroPanel.getByLabel("HP adjustment", { exact: true }).fill("6");
     await heroPanel.getByRole("button", { name: "Damage", exact: true }).click();
     const expected = hero.sheet.hp - Math.max(0, 6 - (hero.sheet.tempHp || 0));
-    await expect(row(hero.name).locator(".combat-hp")).toContainText(`${expected} / ${hero.sheet.maxHp}`);
+    await expect(hpOf(hero.name)).toContainText(`${expected} / ${hero.sheet.maxHp}`);
     await expect
       .poll(
         () =>

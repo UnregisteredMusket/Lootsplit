@@ -148,7 +148,7 @@ export function creatureRows(results) {
   return rows;
 }
 
-/** @type {Promise<Map<string, {scores: Record<string, number>, speed: string, type: string, environments: string[]}>> | null} */
+/** @type {Promise<Map<string, {scores: Record<string, number>, speed: string, type: string, environments: string[], traits: string[]}>> | null} */
 let statsCache = null;
 /**
  * Ability scores and walking speed of the bundled SRD 5.1 creatures, by key (the current turn
@@ -159,7 +159,7 @@ let statsCache = null;
 export function creatureStats(options = {}) {
   statsCache ??= (options.bundled ?? bundledCreatures)()
     .then((file) => {
-      /** @type {Map<string, {scores: Record<string, number>, speed: string, type: string, environments: string[]}>} */
+      /** @type {Map<string, {scores: Record<string, number>, speed: string, type: string, environments: string[], traits: string[]}>} */
       const map = new Map();
       for (const c of file.rows) {
         const a = c.ability_scores;
@@ -172,6 +172,8 @@ export function creatureStats(options = {}) {
           environments: (Array.isArray(c.environments) ? c.environments : [])
             .map((/** @type {any} */ e) => String(e?.name ?? e ?? "").toLowerCase())
             .filter(Boolean),
+          // Which of its entries are traits (features) and not actions: the notes do not say.
+          traits: (Array.isArray(c.traits) ? c.traits : []).map((/** @type {any} */ t) => String(t?.name ?? "")).filter(Boolean),
         });
       }
       return map;

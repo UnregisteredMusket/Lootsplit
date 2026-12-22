@@ -193,6 +193,32 @@ Built:
 - The name of an effect is its damage types, then its conditions ("Poison, Poisoned"); "Damage" when only an amount was given.
 - One kind of die per effect; the damage itself is still rolled at the table and typed in.
 
+### An enemy opens with its attacks and features (2026-12-22)
+
+Owner, on the proposals canvas (02:44 and 02:49 ET): "The enemy information should be expandable to also show their attacks and features." and "Make sure that imported statblocks and creatures from the index/ open5e (implements and features already in Lootsplitter) are fully compatible with this".
+
+- `referenceFromText(notes, traitNames?)` in `turn.ts` reads a combatant's notes into attacks (anything with a bonus to hit, with reach or range), other actions and features. All three sources end up as notes:
+  - the enemy index and Open5e (`creatureRows`): one "Name: description" paragraph per trait, then per action. The notes do not say which is which, so `creatureStats` now also carries each bundled creature's trait names and the tracker passes them in (`sourceKey` lookup). A unit test reads all 325 bundled creatures: nothing lost, traits are exactly the features.
+  - a pasted or imported stat block (`parseStatblock` keeps the printed text): heading lines are skipped, entries are "Name. Description", sections "Actions", "Bonus Actions", "Reactions", "Legendary Actions" are honoured and noted on the entry; SRD 5.1 and 5.2 attack wording both read.
+  - with neither headings nor trait names, everything before the first attack or Multiattack is a feature.
+- The fold (`CombatantReference`) is named "Attacks & features" when a creature has actions or features and is open when its row opens; a party character's stays "Character sheet", folded. Reading only, per the pen and paper decision.
+- Not shown: senses and passive Perception (the index rows do not carry them).
+
+### The Encounters screen as drawn (2026-12-22): proposals 1 to 5 and 7
+
+Owner: "Draft me some proposals. Take inspiration from DND tools, websites, and video games." (02:11 ET); "I like that a lot" (02:44); "Perfect" (02:49); on the first build of 7, "It doesn't actually look like the proposal 7" (03:20); "You may go ahead with 1 through 6" (03:21). Drawings: https://claude.ai/artifact/UpRi66oUSD3whJNNrG4YEz; write-up `claude/encounter-ui-proposals-2026-12-22.md` (project doc). Backup branch `backup/2026-12-22-before-encounter-proposals`.
+
+How the drawings fit together in `run-tracker.tsx` (nothing new is stored; the pure parts are in `tracker.ts` with tests):
+- **A row is a line (`.run-line`) of up to three buttons:** the combatant (`.run-row`, opens the panel), its HP (`.run-hp`, opens the number pad) and, for a creature with scores or anything written, an arrow (`.run-chevron`, opens it in place).
+- **1, coming turns** (`comingTurns`): a sticky strip from whoever is up, round the order, with a "Round N" mark where the next round begins; a chip opens that combatant.
+- **2, number pad** (`.hp-pad`): keys, Clear, ⌫, Apply to others too, Damage, Heal; a keyboard types into it. The panel's typed HP adjustment stays as well.
+- **3, combatant panel**: parts HP / Conditions / Attacks & features (Character sheet for a party character); a sheet from the bottom on phones (fixed above the turn bar, at most 46vh, the picked row is scrolled above it), beside the list from 1024 px. Set active, Edit combatant, Remove combatant in every part.
+- **4, enemy groups** (`orderBlocks`): creatures that are not party characters, adjacent in the order, with the same name (numbers aside), side and initiative. Folded by default; each member keeps its own turn; "Apply to all N" opens the pad for the first still up with the others ticked; a group's "Add lasting effect" puts the effect on each still up.
+- **5, status at a glance**: condition badges (gold), effect badges (`effectBadge`: red for damage, turns left), Bloodied (`isBloodied`, a label only, per "a tool, not a game"), ungrouped creatures at 0 HP under "Defeated" (display only; turns unchanged), "Due this round".
+- **7, creature opened in place** (`CreatureInfo`): about line, scores in one row, Attacks rows (name and reach left, to hit and damage right), Actions, Features, then Damage / Heal (the pad) / Add lasting effect (the set-up box).
+
+For audits: a row's HP is `.run-line .run-hp`, not inside `.run-row`; conditions and effects on a row are one `.run-badge` each; the panel's parts are tabs; on a phone close the panel (its ✕, "Close") before pressing something lower on the page; same-named creatures on one initiative are folded (`.run-group-head`).
+
 ### Reference lookup tab (2026-12-22)
 
 Owner, 02:53 ET: "When the open5e improvement is done in the other chat, implement a side scrolling expandable tab in the encounters page on Lootsplitter that allows the DM to look up anything on open5e for reference. For the players include everything but hide data relative to that current combat to block metagaming. For example if a goblin is currently in the encounter, block the goblin from being searchable."

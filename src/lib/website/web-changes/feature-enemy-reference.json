@@ -1,0 +1,13 @@
+{
+  "title": "The battle tracker, redrawn",
+  "audience": "dm",
+  "summary": "Running an encounter now shows more at a glance and takes fewer taps, from drawings the owner approved.",
+  "items": [
+    "A strip shows who is up and who is next; a line lists the lasting effects due this round.",
+    "Tap a combatant's HP for a number pad with big keys, then Damage or Heal.",
+    "Tap a creature's arrow to read its attacks, actions and features in place, whether it came from the enemy index, Open5e or a stat block.",
+    "Several enemies of one kind fold into one row; damage them one by one or all at once.",
+    "Rows carry badges for conditions and lasting effects, Bloodied at half HP, and defeated creatures drop to the bottom.",
+    "On a phone a combatant's panel slides up from the bottom in three parts: HP, Conditions, and Attacks & features or Character sheet."
+  ]
+}

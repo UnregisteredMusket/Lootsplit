@@ -282,3 +282,91 @@ export function sheetDetails(s: SheetLike): SheetDetails {
     attackNotes: Object.fromEntries(s.attacks.filter((a) => a.notes.trim()).map((a) => [a.name, a.notes])),
   };
 }
+
+/** One named trait or action of a stat block, as written. */
+export type StatEntry = {
+  name: string;
+  text: string;
+  /** "Bonus action", "Reaction" or "Legendary action", when the stat block lists it under that heading. */
+  note?: string;
+};
+/** A stat block's attack with where it reaches ("reach 5 ft.", "range 80/320 ft."), when written. */
+export type StatAttack = TurnAttack & { detail: string };
+/**
+ * What a creature's stat block text says it can do, for reading while the DM runs the fight:
+ * attacks (anything with a bonus to hit), its other actions, and its features (traits).
+ */
+export type StatReference = { attacks: StatAttack[]; actions: StatEntry[]; features: StatEntry[] };
+
+const SECTION = /^(traits|features|special traits|actions|bonus actions|reactions|legendary actions|mythic actions|lair actions)\s*:?$/i;
+// Lines of a pasted stat block's heading: never a trait or an action.
+const HEADER =
+  /^(armor class|ac|hit points|hp|speed|str|dex|con|int|wis|cha|saving throws|saves|skills|senses|languages|challenge|cr|proficiency bonus|initiative|gear|damage (resistances|immunities|vulnerabilities)|condition immunities|resistances|immunities|vulnerabilities)\b/i;
+// Sentence openers inside a description that a wrapped line can start with: not a new entry.
+const NOT_A_NAME =
+  /^(hit|miss|hit or miss|failure|success|failure or success|first failure|second failure|trigger|response|melee|ranged|melee or ranged|at will|cantrips? \(|constant|\d+\s*\/\s*day|\d+(st|nd|rd|th)[ -]level|the |it |each |if |on a |a |an )/i;
+const ENTRY = /^([A-Z][^.:\n]{0,70}?(?:\([^)\n]{0,40}\))?)\s*[.:]\s+(\S.*)$/;
+
+/**
+ * Reads the notes of a combatant from any of the three ways a creature arrives (owner,
+ * 2026-12-22: imported statblocks and creatures from the index and Open5e must all show):
+ * - the enemy index and Open5e write one "Name: description" paragraph per trait, then per action;
+ * - a pasted or imported stat block is the printed text: heading lines, then "Name. Description"
+ *   entries, often under "Actions", "Reactions" and similar headings (SRD 5.1 and 5.2 wording).
+ * `traitNames` (the bundled SRD entry's traits) settles which entries are features when the text
+ * has no headings. Nothing is guessed into numbers: an entry without a bonus to hit is shown as
+ * written.
+ */
+export function referenceFromText(text: string, traitNames?: readonly string[]): StatReference {
+  const out: StatReference = { attacks: [], actions: [], features: [] };
+  const lines = String(text ?? "").replace(/\r/g, "").split("\n").map((line) => line.trim());
+  // A printed stat block has its own "Armor Class" and "Hit Points" lines; a description that only
+  // mentions hit points is not one.
+  const printed = lines.some((line) => /^(armor\s+class|ac)\b\s*:?\s*\d/i.test(line)) && lines.some((line) => /^(hit\s+points|hp)\b\s*:?\s*\d/i.test(line));
+  const entries: { name: string; text: string; section: string }[] = [];
+  let section = "";
+  let current: { name: string; text: string; section: string } | null = null;
+  // In index notes every entry is its own paragraph, so a line inside one (a spell list, a
+  // vampire's separate weaknesses) stays with its entry; printed text has an entry per line.
+  let fresh = true;
+  lines.forEach((line, index) => {
+    if (!line) {
+      fresh = true;
+      return;
+    }
+    const starts = printed || fresh;
+    fresh = false;
+    if (SECTION.test(line)) {
+      section = line.replace(/:$/, "").toLowerCase();
+      current = null;
+      return;
+    }
+    // A printed stat block opens with its name, then its size and kind, then its numbers.
+    if (printed && !section && !entries.length) {
+      if (index === 0 || HEADER.test(line) || /^\d+\s*\(/.test(line) || /^(tiny|small|medium|large|huge|gargantuan)\b/i.test(line)) return;
+      if (/^(str\s+dex|[+-]?\d+\s)/i.test(line)) return;
+    }
+    const m = ENTRY.exec(line);
+    if (starts && m && !NOT_A_NAME.test(m[1]) && m[1].replace(/\([^)]*\)/g, "").trim().split(/\s+/).length <= 7 && !HEADER.test(m[1])) {
+      current = { name: m[1].trim(), text: m[2].trim(), section };
+      entries.push(current);
+    } else if (current) current.text = `${current.text} ${line}`;
+  });
+  const known = traitNames ? new Set(traitNames.map((name) => name.toLowerCase())) : null;
+  let actionsBegun = false;
+  for (const entry of entries.slice(0, 60)) {
+    const attack = attacksFromText(`${entry.name}: ${entry.text}`)[0];
+    const sectionSays = entry.section ? (/trait|feature/.test(entry.section) ? "feature" : "action") : "";
+    const multi = /^multiattack\b/i.test(entry.name) || /\(recharge/i.test(entry.name);
+    if (attack || multi) actionsBegun = true;
+    const kind = sectionSays || (known ? (known.has(entry.name.toLowerCase()) || [...known].some((name) => name.startsWith(`${entry.name.toLowerCase()}:`)) ? "feature" : "action") : actionsBegun ? "action" : "feature");
+    const note = /bonus/.test(entry.section) ? "Bonus action" : /reaction/.test(entry.section) ? "Reaction" : /legendary/.test(entry.section) ? "Legendary action" : "";
+    const cut: StatEntry = { name: entry.name.slice(0, 80), text: entry.text.slice(0, 2000), ...(note ? { note } : {}) };
+    if (attack && kind !== "feature") {
+      const reach = /(reach\s+\d+\s*ft\.?(?:\s+or\s+range\s+[\d/]+\s*ft\.?)?|range\s+[\d/]+\s*ft\.?)/i.exec(entry.text);
+      out.attacks.push({ ...attack, name: cut.name, detail: [note, reach ? reach[1].replace(/\s+/g, " ") : ""].filter(Boolean).join(", ") });
+    } else if (kind === "feature") out.features.push(cut);
+    else out.actions.push(cut);
+  }
+  return out;
+}
