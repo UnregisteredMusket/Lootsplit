@@ -18,7 +18,12 @@ test("every section is bundled, complete and from the right SRD", () => {
   for (const section of SRD_SECTIONS) {
     const list = rows(section);
     assert.equal(list.length, manifest.sections[section], section);
-    assert.ok(list.length >= (section === "conditions" ? 10 : 150), `${section} looks short`);
+    // The SRD's own sizes: SRD 5.1 has one background and one feat.
+    const least: Record<string, number> = { conditions: 10, "backgrounds-srd-2014": 1, "feats-srd-2014": 1 };
+    const floor =
+      least[section] ??
+      (/^(classes|species|backgrounds|feats)-/.test(section) ? 4 : /^rules-/.test(section) ? 50 : 150);
+    assert.ok(list.length >= floor, `${section} looks short`);
     const want = section === "conditions" ? "core" : section.replace(/^[a-z]+-/, "");
     assert.ok(list.every((r) => (r.document as { key?: string })?.key === want), `${section} has another document`);
     assert.equal(new Set(list.map((r) => r.key)).size, list.length, `${section} repeats a key`);
@@ -108,4 +113,45 @@ test("the Library searches every section and edition of the bundle at once (owne
   const only = await searchSrdEverything({ query: "fire", kinds: ["spells"], editions: ["srd-2014"], load });
   assert.ok(only.entries.length && only.entries.every((e) => e.kind === "spells" && e.edition === "srd-2014"));
   assert.deepEqual((await searchSrdEverything({ query: "f", kinds: all, editions: both, load })).entries, []);
+});
+
+test("every category on open5e.com is searchable: classes, species, backgrounds, feats, rules (owner, 2026-12-22)", async () => {
+  const { searchSrdEverything } = await import("./srd-reference.ts");
+  const load = async (section: string) => rows(section);
+  const all = ["creatures", "items", "magicitems", "spells", "conditions", "classes", "species", "backgrounds", "feats", "rules"] as const;
+  const both = ["srd-2014", "srd-2024"] as const;
+  const paladin = await searchSrdEverything({ query: "paladin", kinds: all, editions: both, load });
+  const classes = paladin.entries.filter((e) => e.kind === "classes" && e.name === "Paladin");
+  assert.equal(classes.length, 2, "Paladin in both editions");
+  const p2014 = classes.find((e) => e.edition === "srd-2014")!;
+  assert.ok(p2014.facts.includes("Hit die: D10"), p2014.facts.join());
+  assert.match(p2014.facts.join(), /Saving throws: .*Wisdom/);
+  assert.match(p2014.description, /Divine Smite \(level 2\):/);
+  for (const c of classes) assert.doesNotMatch(c.description, /\[column data\]/i, "no class-table placeholders");
+  const devotion = (await searchSrdEverything({ query: "devotion", kinds: ["classes"], editions: ["srd-2014"], load })).entries[0]!;
+  assert.ok(devotion.facts.includes("Subclass of: Paladin"), devotion.facts.join());
+  const dwarf = (await searchSrdEverything({ query: "dwarf", kinds: ["species"], editions: ["srd-2014"], load })).entries;
+  assert.ok(dwarf.some((e) => e.name === "Dwarf" && /Darkvision:/.test(e.description)));
+  const acolyte = (await searchSrdEverything({ query: "acolyte", kinds: ["backgrounds"], editions: both, load })).entries;
+  assert.equal(acolyte.length, 2);
+  const grappler = (await searchSrdEverything({ query: "grappler", kinds: ["feats"], editions: both, load })).entries;
+  assert.ok(grappler.some((e) => e.edition === "srd-2014" && e.facts.some((f) => /^Prerequisite: /.test(f))));
+  const asi = (await searchSrdEverything({ query: "ability score improvement", kinds: ["feats"], editions: ["srd-2024"], load })).entries[0]!;
+  assert.ok(asi.facts.includes("Prerequisite: Level 4+") && asi.facts.includes("Type: General feat"), asi.facts.join());
+  const grapple = (await searchSrdEverything({ query: "grappl", kinds: ["rules"], editions: ["srd-2014"], load })).entries;
+  assert.ok(grapple.some((e) => e.facts.some((f) => /^Chapter: /.test(f)) && e.edition === "srd-2014"), "rules name their chapter");
+  const combat = (await searchSrdEverything({ query: "combat", kinds: ["rules"], editions: ["srd-2024"], load })).entries;
+  assert.equal(combat[0]!.name, "Combat", "a chapter is found by its own name first");
+  assert.ok(combat[0]!.source.includes("5.2") && combat[0]!.attribution.includes("SRD 5.2"));
+});
+
+test("rules text follows the overall lookup switch, not an index", async () => {
+  const { referenceAccess, referenceSection } = await import("./reference-access.ts");
+  for (const kind of ["classes", "species", "backgrounds", "feats", "rules"]) assert.equal(referenceSection(kind), undefined);
+  assert.equal(referenceSection("conditions"), "items", "conditions keep the Items index as before");
+  const spellsOnly = { enabled: true, sections: ["spells" as const], allowDuringEncounters: false };
+  assert.equal(referenceAccess("player", spellsOnly, false, referenceSection("classes")).allowed, true);
+  assert.equal(referenceAccess("player", spellsOnly, true, referenceSection("rules")).allowed, false, "paused in an encounter");
+  assert.equal(referenceAccess("player", { ...spellsOnly, enabled: false }, false, referenceSection("feats")).allowed, false);
+  assert.equal(referenceAccess("player", { ...spellsOnly, sections: [] }, false, referenceSection("species")).allowed, false);
 });

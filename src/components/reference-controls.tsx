@@ -35,7 +35,8 @@ export function ReferenceControls() {
       <legend className="font-display text-xl">Player reference lookup</legend>
       <p className="text-sm text-muted">
         Players search read-only indices. Lookup pauses during active encounters by default; their
-        saved sheet and shared campaign records remain available.
+        saved sheet and shared campaign records remain available. Classes, species, backgrounds,
+        feats and rules are open whenever any index below is.
       </p>
       <label className="flex gap-3 items-center">
         <input
