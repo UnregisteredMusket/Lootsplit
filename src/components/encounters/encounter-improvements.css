@@ -626,3 +626,103 @@
 .effect-count-backdrop { z-index: 70; }
 .effect-count { max-width: 18rem; }
 .effect-count label { display: grid; gap: 0.25rem; }
+.run-reference-about { margin: 0; color: var(--color-muted); }
+.run-reference-about::first-letter { text-transform: uppercase; }
+.run-reference-written { display: grid; gap: 0.35rem; }
+.run-reference-written p { white-space: normal; }
+
+/* ---- The Encounters screen as drawn on 2026-12-22 (proposals 1 to 5 and 7). ---- */
+/* A row is a line of up to three buttons: the combatant, its HP (the number pad), its arrow. */
+.encounter-workspace .run-line { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: stretch; border: 1px solid var(--sheet-line); border-radius: 0.7rem; background: var(--color-bg); overflow: hidden; }
+.encounter-workspace .run-line.side-ally { border-left: 4px solid var(--color-positive); }
+.encounter-workspace .run-line.side-enemy { border-left: 4px solid var(--color-negative); }
+.encounter-workspace .run-line.side-neutral { border-left: 4px solid var(--color-muted); }
+.encounter-workspace .run-line.is-active { border-color: var(--color-lead); border-width: 2px; border-left-width: 4px; background: color-mix(in srgb, var(--color-lead) 10%, var(--color-bg)); }
+.encounter-workspace .run-line.is-defeated { opacity: 0.6; }
+.encounter-workspace .run-line.is-open { box-shadow: inset 0 0 0 1px var(--color-lead); }
+.encounter-workspace .run-line .run-row,
+.encounter-workspace .run-line .run-row.is-active,
+.encounter-workspace .run-line .run-row.side-ally,
+.encounter-workspace .run-line .run-row.side-enemy,
+.encounter-workspace .run-line .run-row.side-neutral { grid-template-columns: auto 2.25rem minmax(0, 1fr); border: 0; border-radius: 0; background: transparent; box-shadow: none; opacity: 1; margin: 0; }
+.encounter-workspace .run-line .run-group-head { grid-template-columns: auto 2.25rem minmax(0, 1fr) auto; grid-column: 1 / -1; }
+.encounter-workspace .run-hp { min-width: 4.6rem; min-height: 56px; padding: 0.3rem 0.6rem; border: 0; border-left: 1px solid var(--sheet-line); border-radius: 0; background: transparent; display: grid; justify-items: end; align-content: center; cursor: pointer; }
+.encounter-workspace .run-chevron { min-width: 44px; min-height: 56px; border: 0; border-left: 1px solid var(--sheet-line); border-radius: 0; background: transparent; justify-content: center; color: var(--color-lead); }
+.run-badges { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.run-badge, .encounter-workspace .run-badge.run-conditions { font-size: 0.7rem; font-weight: 400; line-height: 1.5; padding: 0 0.5rem; border: 1px solid var(--color-lead); border-radius: 999px; color: var(--color-lead); white-space: nowrap; }
+.run-badge.is-damage { border-color: var(--color-negative); color: var(--color-negative); }
+.run-badge.run-effects.is-due { background: var(--color-lead); border-color: var(--color-lead); color: var(--color-bg); font-weight: 700; }
+.run-count { color: var(--color-lead); }
+.run-pips { display: flex; gap: 0.25rem; }
+.run-pips > * { flex: 1 1 0; min-width: 0; }
+.encounter-workspace .run-group-body { display: grid; gap: 0.4rem; margin-left: 0.6rem; padding-left: 0.5rem; border-left: 2px solid var(--color-border); }
+.run-group-foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.4rem; }
+.encounter-workspace .run-group-foot button { min-height: 44px; justify-content: center; }
+.run-fallen-head { margin: 0.4rem 0 0; font-size: 0.8rem; font-weight: 400; color: var(--color-muted); }
+/* Proposal 7: a creature opened in place. */
+.encounter-workspace .run-info { display: grid; gap: 0.5rem; padding: 0.7rem; border: 1px solid var(--sheet-line); border-top: 0; border-radius: 0 0 0.7rem 0.7rem; margin-top: -0.5rem; background: var(--color-bg); }
+.encounter-workspace .run-info.side-enemy { border-left: 4px solid var(--color-negative); }
+.encounter-workspace .run-info.side-ally { border-left: 4px solid var(--color-positive); }
+.encounter-workspace .run-info.side-neutral { border-left: 4px solid var(--color-muted); }
+.run-info .turn-abilities { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.25rem; }
+.run-info .turn-abilities dd { font-size: 0.72rem; }
+.info-sec { display: grid; }
+.info-sec h5 { margin: 0.2rem 0 0.15rem; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-lead); }
+.info-row, .info-text { margin: 0; padding: 0.4rem 0; border-top: 1px solid var(--color-border); overflow-wrap: anywhere; }
+.info-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.2rem 0.75rem; }
+.info-row small, .info-text small { color: var(--color-muted); }
+.info-row > span:last-child { text-align: right; margin-left: auto; }
+.run-info-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
+.encounter-workspace .run-info-buttons button { min-height: 48px; justify-content: center; padding-inline: 0.3rem; }
+/* Proposal 1: the coming turns, pinned under the top bar. */
+.encounter-workspace .run-turnstrip { position: sticky; top: 4.4rem; z-index: 6; display: flex; align-items: stretch; gap: 0.35rem; margin-bottom: 0.5rem; padding: 0.4rem; overflow-x: auto; border: 1px solid var(--color-border); border-radius: 0.7rem; background: var(--color-bg); box-shadow: 0 6px 16px rgb(0 0 0 / 0.45); scrollbar-width: none; }
+.encounter-workspace .run-turnchip { flex: 0 0 auto; min-width: 3.6rem; max-width: 6.5rem; min-height: 52px; display: grid; gap: 0.2rem; align-content: center; justify-items: stretch; padding: 0.25rem 0.4rem; border-radius: 0.6rem; font-size: 0.78rem; font-weight: 600; text-align: center; white-space: nowrap; }
+.encounter-workspace .run-turnchip.is-now { min-width: 5.4rem; border: 2px solid var(--color-lead); font-size: 0.9rem; }
+.run-turnchip.is-defeated { opacity: 0.5; }
+.run-turnchip small { font-weight: 400; font-size: 0.68rem; color: var(--color-muted); }
+.run-turnstrip-round { flex: 0 0 auto; align-self: stretch; display: flex; align-items: center; padding-left: 0.35rem; border-left: 1px solid var(--color-lead); font-size: 0.68rem; line-height: 1.2; color: var(--color-lead); }
+/* Proposal 5: what is due this round. */
+.run-due { display: grid; gap: 0.3rem; margin-bottom: 0.5rem; padding: 0.5rem 0.65rem; border: 1px solid var(--color-lead); border-radius: 0.7rem; }
+.run-due strong { color: var(--color-lead); }
+.run-due > div { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.encounter-workspace .run-due button { min-height: 44px; font-size: 0.85rem; text-align: left; }
+/* Proposal 3: the combatant panel's parts. */
+.run-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--color-border); border-radius: 0.6rem; overflow: hidden; }
+.encounter-workspace .run-parts button { min-height: 44px; justify-content: center; border: 0; border-radius: 0; padding-inline: 0.2rem; font-size: 0.9rem; }
+.encounter-workspace .run-parts button[aria-selected="true"] { background: var(--color-lead); color: var(--color-bg); font-weight: 600; }
+.encounter-workspace .run-panel-head { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.encounter-workspace .run-panel-close { min-width: 44px; justify-content: center; }
+.run-panel-grip { display: none; }
+.run-reference.is-bare .run-reference-body { margin-top: 0; }
+/* Proposal 2: the number pad. */
+.hp-pad { gap: 0.6rem; }
+.hp-pad-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.hp-pad-head h4 { margin: 0; overflow-wrap: anywhere; }
+.hp-pad-head h4 small { display: block; font-weight: 400; font-size: 0.8rem; color: var(--color-muted); }
+.encounter-workspace .hp-pad-head button { min-width: 44px; min-height: 44px; justify-content: center; }
+.hp-pad-amount { display: flex; align-items: baseline; justify-content: space-between; margin: 0; padding: 0.4rem 0.8rem; border: 1px solid var(--color-border); border-radius: 0.6rem; background: var(--color-bg); color: var(--color-muted); }
+.hp-pad-amount output { font-family: var(--font-display); font-size: 2rem; font-weight: 700; color: var(--color-fg); font-variant-numeric: tabular-nums; }
+.hp-pad-keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; }
+.encounter-workspace .hp-pad-keys button { min-height: 50px; justify-content: center; font-size: 1.2rem; font-weight: 600; }
+.hp-pad-also { display: grid; gap: 0.3rem; color: var(--color-muted); font-size: 0.85rem; }
+.hp-pad-also .run-chips { max-height: 6.2rem; overflow-y: auto; }
+.hp-pad-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+@media (max-width: 1023px) {
+  /* On a phone the pad and the combatant panel come up from the bottom; the list stays in view above. */
+  /* The bottom navigation (or the die) sits over everything at the bottom edge: stop above it. */
+  .hp-pad-backdrop { place-items: end center; padding: 0 0 calc(70px + env(safe-area-inset-bottom)); }
+  .hp-pad { width: 100%; max-height: calc(100vh - 150px); border-radius: 1rem 1rem 0 0; border-width: 2px 0 0; }
+  .encounter-workspace .run-panel { position: fixed; left: 0; right: 0; bottom: calc(9.4rem + env(safe-area-inset-bottom)); z-index: 18; max-height: min(46vh, calc(100vh - 22rem)); overflow-y: auto; overscroll-behavior: contain; border-width: 2px 0 1px; border-radius: 1rem 1rem 0 0; background: var(--color-elevated); box-shadow: 0 -10px 30px rgb(0 0 0 / 0.5); }
+  .run-panel-grip { display: block; justify-self: center; width: 2.75rem; height: 4px; border-radius: 2px; background: var(--color-border); }
+  .encounter-workspace .run-order:has(.run-panel) { padding-bottom: 50vh; }
+}
+@media (min-width: 1024px) {
+  .encounter-workspace .run-line, .encounter-workspace .run-info, .run-group-foot, .run-fallen-head { grid-column: 1; margin-bottom: 0.4rem; }
+  .encounter-workspace .run-info { margin-top: -0.5rem; }
+  .encounter-workspace .run-group-body { display: contents; }
+  .encounter-workspace .run-group-body .run-line, .encounter-workspace .run-group-body .run-info, .run-group-foot { margin-left: 1rem; }
+  .hp-pad { width: min(24rem, 100%); }
+}
+.encounter-workspace .run-line { scroll-margin-top: 10rem; }
+.run-panel .turn-abilities { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.25rem; }
+.run-panel .turn-abilities dd { font-size: 0.72rem; }

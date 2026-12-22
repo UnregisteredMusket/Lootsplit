@@ -223,3 +223,39 @@ test("a lasting effect from the set-up box: conditions, turns, a die and a modif
   assert.equal(buildEffect({ conditions: [], turns: 3, die: "", modifier: 0 }), null);
   assert.equal(buildEffect({ conditions: [], turns: 3, die: "9d9", modifier: 0 }), null);
 });
+
+test("enemy groups, coming turns, Bloodied and effect badges are worked out, not stored", async () => {
+  const { orderBlocks, comingTurns, isBloodied, effectBadge, baseName } = await import("./tracker.ts");
+  const c = (id: string, name: string, extra: Record<string, unknown> = {}) =>
+    ({ id, name, side: "enemy", hp: 7, maxHp: 7, ac: 15, initiative: 12, initiativeBonus: 0, conditions: "", cr: 0, xp: 0, sourceKey: "", source: "", notes: "", ...extra }) as never;
+  assert.equal(baseName("Goblin 2"), "Goblin");
+  assert.equal(baseName("Goblin #3"), "Goblin");
+  assert.equal(baseName("7"), "7");
+  const list = [
+    c("hero", "Goblin", { side: "ally" }), // a party character who happens to share the name
+    c("g1", "Goblin"),
+    c("g2", "Goblin 2"),
+    c("g3", "goblin 3", { hp: 0 }),
+    c("w1", "Wolf", { initiative: 9 }),
+    c("g4", "Goblin 4", { initiative: 3 }), // same kind, another initiative: on its own
+    c("g5", "Goblin 5", { initiative: 3, side: "ally" }), // another side: on its own
+    c("n1", "Guard", { side: "ally", neutral: true, initiative: 1 }),
+    c("n2", "Guard 2", { side: "ally", neutral: true, initiative: 1 }),
+  ];
+  const blocks = orderBlocks(list, new Set(["hero"]));
+  assert.deepEqual(
+    blocks.map((b) => (b.kind === "group" ? `${b.name}x${b.members.length}:${b.key}` : (b.c as { id: string }).id)),
+    ["hero", "Goblinx3:g1", "w1", "g4", "g5", "Guardx2:n1"],
+  );
+  // Coming turns: from whoever is up, round the list; the next round starts where the list wraps.
+  const e = { id: "e", name: "", round: 2, activeId: "w1", combatants: list } as never;
+  const ahead = comingTurns(e);
+  assert.deepEqual(ahead.order.map((x: { id: string }) => x.id), ["w1", "g4", "g5", "n1", "n2", "hero", "g1", "g2", "g3"]);
+  assert.equal(ahead.nextRoundAt, 5);
+  assert.deepEqual(comingTurns(e, true).order.map((x: { id: string }) => x.id), ["w1", "g4", "g5", "n1", "n2", "hero", "g1", "g2"]); // the defeated goblin is skipped
+  assert.equal(comingTurns({ ...(e as object), activeId: "" } as never).nextRoundAt, 9);
+  assert.deepEqual([isBloodied(c("a", "A", { hp: 4, maxHp: 7 })), isBloodied(c("a", "A", { hp: 3, maxHp: 7 })), isBloodied(c("a", "A", { hp: 0 }))], [false, true, false]);
+  assert.deepEqual(effectBadge({ id: "x", name: "Fire", dice: "2d6+2", rounds: 1 }), { text: "2d6+2 Fire · 1", damage: true });
+  assert.deepEqual(effectBadge({ id: "x", name: "Poisoned", rounds: 3 }), { text: "Poisoned · 3", damage: false });
+  assert.deepEqual(effectBadge({ id: "x", name: "Cold" }), { text: "Cold", damage: true });
+});

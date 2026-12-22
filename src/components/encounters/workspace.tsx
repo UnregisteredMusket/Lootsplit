@@ -74,7 +74,7 @@ import { SideSwitch } from "./side-switch";
 import { copyTable, entryRanges, RegionalTableBuilder, SHELF_NAME, TableDieControls, useSavedTables } from "./loot-table-tools";
 import { RunTracker } from "./run-tracker";
 import { AbilityScores, type TurnStats } from "./combatant-reference";
-import { ENCOUNTER_VIRTUAL_MODE, attacksFromSheet, attacksFromText, scoresFromText, sheetDetails, slotsFromText } from "@/lib/encounters/turn";
+import { ENCOUNTER_VIRTUAL_MODE, attacksFromSheet, referenceFromText, scoresFromText, sheetDetails, slotsFromText } from "@/lib/encounters/turn";
 import { readEncounterView, type EnemyDetail } from "@/lib/quire/encounter-view";
 import { duplicateEncounter } from "@/lib/encounters/duplicate";
 import {
@@ -712,7 +712,7 @@ function EncounterEditor({
     stock,
     reload: reloadEconomy,
   } = useEconomy();
-  const [srdStats, setSrdStats] = useState<Map<string, { scores: Record<string, number>; speed: string; type: string; environments: string[] }>>(new Map());
+  const [srdStats, setSrdStats] = useState<Map<string, { scores: Record<string, number>; speed: string; type: string; environments: string[]; traits?: string[] }>>(new Map());
   useEffect(() => {
     let live = true;
     void import("@/lib/encounters/index.mjs").then((m) => m.creatureStats()).then((map) => live && setSrdStats(map));
@@ -1592,12 +1592,22 @@ function EncounterEditor({
           .map((h) => ({ name: h.name, quantity: h.quantity })),
         slots: [...(sheet.slots ?? [])].filter((s) => s.max > 0).sort((a, b) => a.level - b.level),
         sheet: sheetDetails(sheet),
+        actions: [],
+        features: [],
+        about: "",
       };
     const srd = c.sourceKey ? srdStats.get(c.sourceKey) : undefined;
+    // Attacks, other actions and features, from the notes: the same for a creature from the enemy
+    // index or Open5e and for a pasted or imported stat block (owner, 2026-12-22).
+    const reference = referenceFromText(c.notes, srd?.traits);
+    const speed = srd?.speed || /\bSpeed\s*:?\s*(\d{1,3}\s*ft\.?)/i.exec(c.notes)?.[1] || "";
     return {
       scores: c.scores ?? srd?.scores ?? scoresFromText(c.notes),
-      speed: srd?.speed ?? "",
-      attacks: attacksFromText(c.notes),
+      speed,
+      attacks: reference.attacks,
+      actions: reference.actions,
+      features: reference.features,
+      about: [[c.size, srd?.type].filter(Boolean).join(" "), speed ? `Speed ${speed}` : ""].filter(Boolean).join(" · "),
       items: null,
       slots: c.slots ?? slotsFromText(c.notes),
       sheet: null,

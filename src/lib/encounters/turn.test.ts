@@ -200,3 +200,65 @@ test("a character sheet's details for the current turn screen", () => {
   // No spells: no spell attack or save DC to show.
   assert.equal(sheetDetails({ species: "", classes: "Fighter", level: 1, scores: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, proficiency: 2, saves: {}, skills: {}, tempHp: 0, inspiration: false, spellAbility: "int", spellAttackExtra: 0, spellDcExtra: 0, attacks: [], spells: [], resources: [], features: "" }).spellDc, null);
 });
+
+test("a creature's attacks, actions and features read the same from the index, Open5e and a pasted stat block", async () => {
+  const { referenceFromText } = await import("./turn.ts");
+  const { readFileSync } = await import("node:fs");
+  // The enemy index and Open5e: one "Name: description" paragraph per trait, then per action.
+  const file = JSON.parse(readFileSync(new URL("../quire/srd/creatures-srd-2014.json", import.meta.url), "utf8")) as {
+    rows: { key: string; name: string; traits?: { name: string; desc: string }[]; actions?: { name: string; desc: string }[] }[];
+  };
+  const notesOf = (c: (typeof file.rows)[number]) => [...(c.traits ?? []), ...(c.actions ?? [])].map((a) => `${a.name}: ${a.desc}`).join("\n\n");
+  const goblin = file.rows.find((c) => c.key === "srd_goblin")!;
+  const read = referenceFromText(notesOf(goblin), ["Nimble Escape"]);
+  assert.deepEqual(read.attacks, [
+    { name: "Scimitar", toHit: 4, damage: [{ dice: "1d6+2", type: "slashing" }], detail: "reach 5 ft." },
+    { name: "Shortbow", toHit: 4, damage: [{ dice: "1d6+2", type: "piercing" }], detail: "range 80/320 ft." },
+  ]);
+  assert.deepEqual(read.features.map((f) => f.name), ["Nimble Escape"]);
+  assert.match(read.features[0].text, /Disengage or Hide/);
+  // Without the trait names (the bundled copy unread) the order still tells them apart here.
+  assert.deepEqual(referenceFromText(notesOf(goblin)), read);
+  // Every bundled creature: no trait or action is lost, and its traits are its features.
+  for (const c of file.rows) {
+    const traits = (c.traits ?? []).map((t) => t.name);
+    const all = referenceFromText(notesOf(c), traits);
+    assert.equal(all.attacks.length + all.actions.length + all.features.length, traits.length + (c.actions ?? []).length, c.name);
+    assert.equal(all.features.length, traits.length, c.name);
+  }
+  // A pasted stat block, SRD 5.1 wording: heading lines are not entries; wrapped lines stay with theirs.
+  const printed = referenceFromText(
+    [
+      "Bandit Captain",
+      "Medium humanoid (any race), any non-lawful alignment",
+      "Armor Class 15 (studded leather)",
+      "Hit Points 65 (10d8 + 20)",
+      "Speed 30 ft.",
+      "STR DEX CON INT WIS CHA",
+      "15 (+2) 16 (+3) 14 (+2) 14 (+2) 11 (+0) 14 (+2)",
+      "Saving Throws Str +4, Dex +5, Wis +2",
+      "Senses passive Perception 10",
+      "Challenge 2 (450 XP)",
+      "Pack Tactics. The captain has advantage on an attack roll against a creature if at least one",
+      "ally is within 5 feet of the creature.",
+      "Actions",
+      "Multiattack. The captain makes three melee attacks: two with its scimitar and one with its dagger.",
+      "Dagger. Melee or Ranged Weapon Attack: +5 to hit, reach 5 ft. or range 20/60 ft., one target.",
+      "Hit: 5 (1d4 + 3) piercing damage.",
+      "Reactions",
+      "Parry. The captain adds 2 to its AC against one melee attack that would hit it.",
+    ].join("\n"),
+  );
+  assert.deepEqual(printed.attacks, [{ name: "Dagger", toHit: 5, damage: [{ dice: "1d4+3", type: "piercing" }], detail: "reach 5 ft. or range 20/60 ft." }]);
+  assert.deepEqual(printed.actions.map((a) => [a.name, a.note ?? ""]), [["Multiattack", ""], ["Parry", "Reaction"]]);
+  assert.deepEqual(printed.features.map((f) => f.name), ["Pack Tactics"]);
+  assert.match(printed.features[0].text, /within 5 feet of the creature\.$/);
+  // SRD 5.2 wording, with a bonus action.
+  const newer = referenceFromText(
+    ["Goblin Warrior", "Small Fey (Goblinoid), Chaotic Neutral", "AC 15", "HP 10 (3d6)", "Speed 30 ft.", "Actions", "Scimitar. Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Slashing damage.", "Bonus Actions", "Nimble Escape. The goblin takes the Disengage or Hide action."].join("\n"),
+  );
+  assert.deepEqual(newer.attacks.map((a) => [a.name, a.toHit, a.damage[0].dice]), [["Scimitar", 4, "1d6+2"]]);
+  assert.deepEqual(newer.actions.map((a) => [a.name, a.note]), [["Nimble Escape", "Bonus action"]]);
+  // Plain notes with nothing of the kind: nothing is made up.
+  assert.deepEqual(referenceFromText("Flees at half HP"), { attacks: [], actions: [], features: [] });
+});

@@ -340,3 +340,47 @@ export function buildEffect(input: {
     rounds: Math.max(1, Math.min(EFFECT_MAX_TURNS, Math.floor(input.turns) || 1)),
   };
 }
+
+// ---- The Encounters screen as drawn on 2026-12-22 (owner: "You may go ahead with 1 through 6").
+// Everything below is worked out from the encounter as it is: nothing new is stored.
+
+/** A combatant's name without the tracker's number: "Goblin 2" is a Goblin. */
+export const baseName = (name: string) => name.replace(/\s+#?\d+$/, "").trim() || name;
+/** One row of the list: a combatant alone, or several enemies of one kind folded together. */
+export type OrderBlock = { kind: "one"; c: Combatant } | { kind: "group"; key: string; name: string; members: Combatant[] };
+/**
+ * Enemy groups (proposal 4): creatures that are not party characters, stand next to each other
+ * in the order, and share a name (numbers aside), a side and an initiative fold into one row.
+ * Each still takes its own turn.
+ */
+export function orderBlocks(combatants: readonly Combatant[], party: ReadonlySet<string>): OrderBlock[] {
+  const blocks: OrderBlock[] = [];
+  for (const c of combatants) {
+    const last = blocks[blocks.length - 1];
+    const lead = last ? (last.kind === "group" ? last.members[0] : last.c) : null;
+    const alike =
+      lead && !party.has(c.id) && !party.has(lead.id) && sideOf(c) === sideOf(lead) && (c.initiative ?? null) === (lead.initiative ?? null) && baseName(c.name).toLowerCase() === baseName(lead.name).toLowerCase();
+    if (!last || !alike) blocks.push({ kind: "one", c });
+    else if (last.kind === "group") last.members.push(c);
+    else blocks[blocks.length - 1] = { kind: "group", key: last.c.id, name: baseName(last.c.name), members: [last.c, c] };
+  }
+  return blocks;
+}
+/**
+ * The coming turns (proposal 1): from whoever is up, through the rest of this round, then the
+ * start of the next. `nextRoundAt` is where the next round begins in that list (its length when
+ * nobody is up yet). With `skipDefeated`, enemies at 0 HP are left out, as Next turn leaves them.
+ */
+export function comingTurns(e: Encounter, skipDefeated = false): { order: Combatant[]; nextRoundAt: number } {
+  const list = e.combatants.filter((c) => c.id === e.activeId || !(skipDefeated && c.hp === 0 && sideOf(c) === "enemy"));
+  const at = list.findIndex((c) => c.id === e.activeId);
+  if (at < 0) return { order: list, nextRoundAt: list.length };
+  return { order: [...list.slice(at), ...list.slice(0, at)], nextRoundAt: list.length - at };
+}
+/** At half its hit points or fewer, and still up. A label only: nothing follows from it. */
+export const isBloodied = (c: Combatant) => c.hp > 0 && c.maxHp > 0 && c.hp * 2 <= c.maxHp;
+/** A lasting effect as a badge: what it is, the turns left, and whether it is damage (red) or a condition (gold). */
+export function effectBadge(x: Effect): { text: string; damage: boolean } {
+  const damage = !!x.dice || EFFECT_DAMAGE_TYPES.some((type) => x.name.toLowerCase().split(/[,\s]+/).includes(type.toLowerCase()));
+  return { text: `${x.dice ? `${x.dice} ` : ""}${x.name}${x.rounds ? ` · ${x.rounds}` : ""}`, damage };
+}

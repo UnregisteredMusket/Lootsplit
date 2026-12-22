@@ -5,7 +5,7 @@
 // the DM should be able to freely select creatures/ players in the list and edit them, then
 // advance the turn to keep track"). The creature-by-creature Current turn screen of 2026-12-18
 // is retired by that instruction. Pen and paper: nothing here rolls or decides an outcome.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { z } from "zod";
 import type { combatantSchema, encounterSchema } from "@/lib/encounters/model.mjs";
 import {
@@ -31,11 +31,15 @@ import {
   SIDE_MARK,
   sideOf,
   toggleCondition,
+  comingTurns,
+  effectBadge,
+  isBloodied,
+  orderBlocks,
 } from "@/lib/encounters/tracker";
 import { FantasyIcon } from "@/components/fantasy-icon";
 import { HpBar } from "@/components/control-panel/readouts";
 import { SideSwitch } from "./side-switch";
-import { AbilityScores, CombatantReference, type SheetSlot, type TurnStats } from "./combatant-reference";
+import { AbilityScores, CombatantReference, CreatureInfo, type SheetSlot, type TurnStats } from "./combatant-reference";
 import { changeSlot } from "@/lib/encounters/turn";
 
 type Combatant = z.infer<typeof combatantSchema>;
@@ -75,6 +79,15 @@ export function RunTracker({
     [also, setAlso] = useState<string[]>([]),
     [editing, setEditing] = useState(false),
     [history, setHistory] = useState<Step[]>([]);
+  // The Encounters screen as drawn on 2026-12-22: which part of the combatant panel shows, which
+  // creatures are opened in place, which groups are unfolded, and the number pad.
+  const [part, setPart] = useState<"hp" | "conditions" | "sheet">("hp"),
+    [infoOpen, setInfoOpen] = useState<string[]>([]),
+    [groupsOpen, setGroupsOpen] = useState<string[]>([]),
+    [padFor, setPadFor] = useState(""),
+    [padAmount, setPadAmount] = useState(""),
+    [padAlso, setPadAlso] = useState<string[]>([]),
+    [setupAlso, setSetupAlso] = useState<string[]>([]);
   // The set-up box for a lasting effect (owner, 2026-12-22): conditions as word blocks, a bar
   // for the number of turns, dice as word blocks, a modifier, then Confirm or ✕.
   const [setupFor, setSetupFor] = useState(""),
@@ -117,6 +130,11 @@ export function RunTracker({
   const select = (id: string) => {
     const opening = selected !== id;
     setSelected(opening ? id : "");
+    setPart("hp");
+    // On a phone the panel comes up from the bottom: bring the row to the top of the list so it
+    // stays in view above it.
+    if (opening && typeof window !== "undefined" && window.matchMedia?.("(max-width: 1023px)").matches)
+      requestAnimationFrame(() => root.current?.querySelector(`[data-combatant="${CSS.escape(id)}"] .run-line`)?.scrollIntoView({ block: "start", behavior: "auto" }));
     setAmount("");
     setAlso([]);
     setEditing(false);
@@ -141,7 +159,8 @@ export function RunTracker({
       setSaid(due.length ? `Round ${moved.round}. Lasting effects are due on ${due.map((c) => c.name).join(", ")}.` : "");
     }
   };
-  const openSetup = (id: string) => {
+  const openSetup = (id: string, others: string[] = []) => {
+    setSetupAlso(others);
     setSetupConditions([]);
     setSetupDamage([]);
     setSetupCount(1);
@@ -163,7 +182,8 @@ export function RunTracker({
   });
   const confirmSetup = () => {
     if (!setupTarget || !setupBuilt) return;
-    apply(addEffect(draft, setupTarget.id, setupBuilt, crypto.randomUUID()));
+    // From a group's "Add lasting effect" the same effect goes on each of its members still up.
+    apply([setupTarget.id, ...setupAlso].reduce((e, id) => addEffect(e, id, setupBuilt, crypto.randomUUID()), draft));
     setSetupFor("");
   };
   // The pop-up for one due effect: the DM types what was rolled (or nothing) and it is done for
@@ -188,6 +208,23 @@ export function RunTracker({
     setAmount("");
     setAlso([]);
   };
+  // The number pad (proposal 2): opened from a row's HP, typed on big keys, then Damage or Heal.
+  const openPad = (id: string, others: string[] = []) => {
+    setPadAmount("");
+    setPadAlso(others);
+    setPadFor(id);
+  };
+  const padTarget = draft.combatants.find((c) => c.id === padFor) ?? null;
+  const padValue = Math.max(0, Math.min(1000000, Math.floor(Number(padAmount) || 0)));
+  const padKey = (digit: string) => setPadAmount((was) => (was === "0" ? digit : `${was}${digit}`).slice(0, 7));
+  const strike = (sign: 1 | -1) => {
+    if (!padTarget || !padValue) return;
+    const ids = [padTarget.id, ...padAlso.filter((id) => draft.combatants.some((c) => c.id === id))];
+    const sheets = ids.filter((id) => linked.has(id)).map((purseId) => ({ purseId, delta: sign * padValue }));
+    for (const s of sheets) onSheetHp(s.purseId, s.delta);
+    apply(adjustHp(draft, ids, sign * padValue), sheets);
+    setPadFor("");
+  };
   const undo = () => {
     const step = history[history.length - 1];
     if (!step) return;
@@ -197,270 +234,506 @@ export function RunTracker({
     change(step.draft);
   };
   const activeName = draft.combatants.find((c) => c.id === draft.activeId)?.name ?? "";
-  return (
-    <div className="run-tracker" ref={root}>
-      <div className="run-order" role="list" aria-label="Turn order">
-        {draft.combatants.map((c) => {
-          const defeated = c.hp === 0;
-          const open = current?.id === c.id;
-          return (
-            <div key={c.id} role="listitem" className="run-item">
+  // One combatant's row. Its HP opens the number pad (proposal 2); the row itself opens the
+  // combatant panel (proposal 3); a creature's arrow opens what it can do in place (proposal 7).
+  const row = (c: Combatant) => {
+    const defeated = c.hp === 0;
+    const open = current?.id === c.id;
+    const info = linked.has(c.id) ? null : stats(c);
+    const hasInfo = !!info && (info.attacks.length > 0 || info.actions.length > 0 || info.features.length > 0 || !!(c.scores ?? info.scores));
+    const shown = hasInfo && infoOpen.includes(c.id);
+    const third = linked.has(c.id) ? "Character sheet" : "Attacks & features";
+    return (
+      <div key={c.id} role="listitem" className="run-item" data-combatant={c.id}>
+        <div className={`run-line side-${sideOf(c)}${draft.activeId === c.id ? " is-active" : ""}${defeated ? " is-defeated" : ""}${open ? " is-open" : ""}`}>
+          <button
+            type="button"
+            className={`run-row side-${sideOf(c)}${draft.activeId === c.id ? " is-active" : ""}${defeated ? " is-defeated" : ""}`}
+            aria-expanded={open}
+            aria-current={draft.activeId === c.id ? "true" : undefined}
+            onClick={() => select(c.id)}
+          >
+            <span className="combat-side" role="img" aria-label={SIDE_LABEL[sideOf(c)]}>
+              {SIDE_MARK[sideOf(c)]}
+            </span>
+            <span className="initiative-number">{c.initiative ?? "—"}</span>
+            <span className="run-name">
+              <strong>{c.name}</strong>
+              <HpBar hp={c.hp} max={c.maxHp} />
+              {(isBloodied(c) || c.conditions || c.effects?.length) && (
+                <span className="run-badges">
+                  {isBloodied(c) && <span className="run-badge is-damage">Bloodied</span>}
+                  {conditionList(c.conditions).map((name) => (
+                    <span key={`c-${name}`} className="run-badge run-conditions">
+                      {name}
+                    </span>
+                  ))}
+                  {(c.effects ?? []).map((x) => {
+                    const badge = effectBadge(x);
+                    return (
+                      <span key={x.id} className={`run-badge run-effects${badge.damage ? " is-damage" : ""}${x.due ? " is-due" : ""}`}>
+                        {x.due ? "Due: " : ""}
+                        {badge.text}
+                      </span>
+                    );
+                  })}
+                </span>
+              )}
+            </span>
+          </button>
+          <button type="button" className="run-hp combat-hp" disabled={disabled} aria-label={`HP of ${c.name}: ${c.hp} of ${c.maxHp}`} onClick={() => openPad(c.id)}>
+            {c.hp} / {c.maxHp}
+            <small>{defeated ? "Defeated" : `AC ${c.ac}`}</small>
+          </button>
+          {hasInfo && (
+            <button
+              type="button"
+              className="run-chevron"
+              aria-expanded={shown}
+              aria-label={`Attacks and features of ${c.name}`}
+              onClick={() => setInfoOpen((ids) => (ids.includes(c.id) ? ids.filter((id) => id !== c.id) : [...ids, c.id]))}
+            >
+              <span aria-hidden="true">{shown ? "▾" : "▸"}</span>
+            </button>
+          )}
+        </div>
+        {shown && info && (
+          <div className={`run-info side-${sideOf(c)}`} role="group" aria-label={`Attacks and features of ${c.name}`}>
+            <CreatureInfo info={info} scores={c.scores ?? info.scores} />
+            <div className="run-info-buttons">
+              <button type="button" className="run-damage" disabled={disabled} onClick={() => openPad(c.id)}>
+                Damage
+              </button>
+              <button type="button" className="run-heal" disabled={disabled} onClick={() => openPad(c.id)}>
+                Heal
+              </button>
+              <button type="button" disabled={disabled || (c.effects?.length ?? 0) >= 12} onClick={() => openSetup(c.id)}>
+                Add lasting effect
+              </button>
+            </div>
+          </div>
+        )}
+        {open && (
+          <section className="run-panel" aria-label={c.name}>
+            <span className="run-panel-grip" aria-hidden="true" />
+            <div className="run-panel-head">
+              <span className="combat-portrait">
+                <FantasyIcon entry={{ ...c, kind: "creatures" }} size={36} />
+              </span>
+              <h4>
+                {c.name}
+                <small>
+                  {c.hp} / {c.maxHp} HP · AC {c.ac}
+                  {linked.has(c.id) ? " · character sheet" : ""}
+                </small>
+              </h4>
               <button
                 type="button"
-                className={`run-row side-${sideOf(c)}${draft.activeId === c.id ? " is-active" : ""}${defeated ? " is-defeated" : ""}`}
-                aria-expanded={open}
-                aria-current={draft.activeId === c.id ? "true" : undefined}
-                onClick={() => select(c.id)}
+                disabled={disabled}
+                aria-pressed={draft.activeId === c.id}
+                onClick={() => apply({ ...draft, activeId: c.id, turn: undefined })}
               >
-                <span className="combat-side" role="img" aria-label={SIDE_LABEL[sideOf(c)]}>
-                  {SIDE_MARK[sideOf(c)]}
-                </span>
-                <span className="initiative-number">{c.initiative ?? "—"}</span>
-                <span className="run-name">
-                  <strong>{c.name}</strong>
-                  <HpBar hp={c.hp} max={c.maxHp} />
-                  {c.conditions && <small className="run-conditions">{c.conditions}</small>}
-                  {c.effects?.length ? (
-                    <small className={`run-effects${dueEffects(c).length ? " is-due" : ""}`}>
-                      {dueEffects(c).length ? "Due: " : ""}
-                      {c.effects.map(effectLabel).join(" · ")}
-                    </small>
-                  ) : null}
-                </span>
-                <span className="combat-hp">
-                  {c.hp} / {c.maxHp}
-                  <small>{defeated ? "Defeated" : `AC ${c.ac}`}</small>
-                </span>
+                {draft.activeId === c.id ? "Current turn" : "Set active"}
               </button>
-              {open && (
-                <section className="run-panel" aria-label={c.name}>
-                  <div className="run-panel-head">
-                    <span className="combat-portrait">
-                      <FantasyIcon entry={{ ...c, kind: "creatures" }} size={36} />
-                    </span>
-                    <h4>
-                      {c.name}
-                      <small>
-                        {c.hp} / {c.maxHp} HP · AC {c.ac}
-                        {linked.has(c.id) ? " · character sheet" : ""}
-                      </small>
-                    </h4>
-                    <button
-                      type="button"
+              <button type="button" className="run-panel-close" aria-label="Close" onClick={() => select(c.id)}>
+                ✕
+              </button>
+            </div>
+            <div className="run-parts" role="tablist" aria-label={`Parts of ${c.name}`}>
+              {(
+                [
+                  ["hp", "HP"],
+                  ["conditions", "Conditions"],
+                  ["sheet", third],
+                ] as const
+              ).map(([value, label]) => (
+                <button key={value} type="button" role="tab" aria-selected={part === value} onClick={() => setPart(value)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {part === "hp" && (
+              <>
+                <AbilityScores scores={c.scores ?? stats(c).scores} />
+                <div className="run-pad">
+                  <label>
+                    HP adjustment
+                    <input
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      placeholder="0"
+                      value={amount}
                       disabled={disabled}
-                      aria-pressed={draft.activeId === c.id}
-                      onClick={() => apply({ ...draft, activeId: c.id, turn: undefined })}
-                    >
-                      {draft.activeId === c.id ? "Current turn" : "Set active"}
-                    </button>
-                  </div>
-                  <AbilityScores scores={c.scores ?? stats(c).scores} />
-                  <SideSwitch name={c.name} value={sideOf(c)} disabled={disabled} onChange={(side) => apply(setSide(draft, c.id, side))} />
-                  <div className="run-pad">
-                    <label>
-                      HP adjustment
-                      <input
-                        inputMode="numeric"
-                        pattern="[0-9]*"
-                        placeholder="0"
-                        value={amount}
-                        disabled={disabled}
-                        onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 7))}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") hit(-1);
-                        }}
-                      />
-                    </label>
-                    <button type="button" className="run-damage" disabled={disabled || !value} onClick={() => hit(-1)}>
-                      Damage
-                    </button>
-                    <button type="button" className="run-heal" disabled={disabled || !value} onClick={() => hit(1)}>
-                      Heal
-                    </button>
-                    <div className="run-quick" role="group" aria-label="Add to the amount">
-                      {[1, 5, 10].map((step) => (
-                        <button
-                          key={step}
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => setAmount(String(Math.min(1000000, value + step)))}
-                        >
-                          +{step}
-                        </button>
-                      ))}
-                      <button type="button" disabled={disabled || !amount} onClick={() => setAmount("")}>
-                        Clear
-                      </button>
-                    </div>
-                  </div>
-                  {draft.combatants.length > 1 && (
-                    <details className="run-also">
-                      <summary>Apply to others too{also.length ? ` (${also.length})` : ""}</summary>
-                      <div className="run-chips">
-                        {draft.combatants
-                          .filter((other) => other.id !== c.id)
-                          .map((other) => (
-                            <button
-                              key={other.id}
-                              type="button"
-                              disabled={disabled}
-                              aria-pressed={also.includes(other.id)}
-                              onClick={() =>
-                                setAlso((ids) =>
-                                  ids.includes(other.id) ? ids.filter((id) => id !== other.id) : [...ids, other.id],
-                                )
-                              }
-                            >
-                              {other.name}
-                            </button>
-                          ))}
-                      </div>
-                    </details>
-                  )}
-                  <details className="run-also">
-                    <summary>
-                      Conditions{c.conditions ? `: ${c.conditions}` : ""}
-                    </summary>
-                  <div className="run-chips" role="group" aria-label="Conditions">
-                    {CONDITION_CHOICES.map((name) => (
-                      <button
-                        key={name}
-                        type="button"
-                        disabled={disabled}
-                        aria-pressed={hasCondition(c.conditions, name)}
-                        onClick={() =>
-                          apply({
-                            ...draft,
-                            combatants: draft.combatants.map((row) =>
-                              row.id === c.id ? { ...row, conditions: toggleCondition(row.conditions, name) } : row,
-                            ),
-                          })
-                        }
-                      >
-                        {name}
+                      onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 7))}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") hit(-1);
+                      }}
+                    />
+                  </label>
+                  <button type="button" className="run-damage" disabled={disabled || !value} onClick={() => hit(-1)}>
+                    Damage
+                  </button>
+                  <button type="button" className="run-heal" disabled={disabled || !value} onClick={() => hit(1)}>
+                    Heal
+                  </button>
+                  <div className="run-quick" role="group" aria-label="Add to the amount">
+                    {[1, 5, 10].map((step) => (
+                      <button key={step} type="button" disabled={disabled} onClick={() => setAmount(String(Math.min(1000000, value + step)))}>
+                        +{step}
                       </button>
                     ))}
-                    {conditionList(c.conditions)
-                      .filter((name) => !CONDITION_CHOICES.some((known) => known.toLowerCase() === name.toLowerCase()))
-                      .map((name) => (
-                        <button
-                          key={name}
-                          type="button"
-                          disabled={disabled}
-                          aria-pressed="true"
-                          onClick={() =>
-                            apply({
-                              ...draft,
-                              combatants: draft.combatants.map((row) =>
-                                row.id === c.id ? { ...row, conditions: toggleCondition(row.conditions, name) } : row,
-                              ),
-                            })
-                          }
-                        >
-                          {name}
-                        </button>
-                      ))}
-                  </div>
-                  </details>
-                  <div className="run-lasting" role="group" aria-label="Lasting effects">
-                    <button
-                      type="button"
-                      className="run-lasting-add"
-                      disabled={disabled || (c.effects?.length ?? 0) >= 12}
-                      onClick={() => openSetup(c.id)}
-                    >
-                      Add lasting effect
+                    <button type="button" disabled={disabled || !amount} onClick={() => setAmount("")}>
+                      Clear
                     </button>
-                    {(c.effects ?? []).map((x) => (
-                      <div key={x.id} className={`run-effect${x.due ? " is-due" : ""}`}>
-                        <span>
-                          {effectLabel(x)}
-                          {x.due ? " · due this round" : ""}
-                        </span>
-                        {x.due && (
+                  </div>
+                </div>
+                <SideSwitch name={c.name} value={sideOf(c)} disabled={disabled} onChange={(side) => apply(setSide(draft, c.id, side))} />
+                {draft.combatants.length > 1 && (
+                  <details className="run-also">
+                    <summary>Apply to others too{also.length ? ` (${also.length})` : ""}</summary>
+                    <div className="run-chips">
+                      {draft.combatants
+                        .filter((other) => other.id !== c.id)
+                        .map((other) => (
                           <button
+                            key={other.id}
                             type="button"
                             disabled={disabled}
-                            onClick={() => {
-                              setRolled({});
-                              setPopupFor(c.id);
-                            }}
+                            aria-pressed={also.includes(other.id)}
+                            onClick={() => setAlso((ids) => (ids.includes(other.id) ? ids.filter((id) => id !== other.id) : [...ids, other.id]))}
                           >
-                            Deal with it
+                            {other.name}
                           </button>
-                        )}
+                        ))}
+                    </div>
+                  </details>
+                )}
+              </>
+            )}
+            {part === "conditions" && (
+              <>
+                <div className="run-chips" role="group" aria-label="Conditions">
+                  {[...CONDITION_CHOICES, ...conditionList(c.conditions).filter((name) => !CONDITION_CHOICES.some((known) => known.toLowerCase() === name.toLowerCase()))].map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={hasCondition(c.conditions, name)}
+                      onClick={() =>
+                        apply({
+                          ...draft,
+                          combatants: draft.combatants.map((other) => (other.id === c.id ? { ...other, conditions: toggleCondition(other.conditions, name) } : other)),
+                        })
+                      }
+                    >
+                      {name}
+                    </button>
+                  ))}
+                </div>
+                <div className="run-lasting" role="group" aria-label="Lasting effects">
+                  <button type="button" className="run-lasting-add" disabled={disabled || (c.effects?.length ?? 0) >= 12} onClick={() => openSetup(c.id)}>
+                    Add lasting effect
+                  </button>
+                  {(c.effects ?? []).map((x) => (
+                    <div key={x.id} className={`run-effect${x.due ? " is-due" : ""}`}>
+                      <span>
+                        {effectLabel(x)}
+                        {x.due ? " · due this round" : ""}
+                      </span>
+                      {x.due && (
                         <button
                           type="button"
                           disabled={disabled}
-                          aria-label={`Remove ${x.name}`}
-                          onClick={() => apply(removeEffect(draft, c.id, x.id))}
+                          onClick={() => {
+                            setRolled({});
+                            setPopupFor(c.id);
+                          }}
                         >
-                          Remove
+                          Deal with it
                         </button>
-                      </div>
-                    ))}
-                  </div>
-                  <CombatantReference
-                    info={stats(c)}
-                    disabled={disabled}
-                    onSlot={(level, delta) => {
-                      const info = stats(c);
-                      const row = info.slots.find((x) => x.level === level);
-                      if (!row || (delta > 0 ? row.used >= row.max : row.used <= 0)) return;
-                      if (linked.has(c.id)) {
-                        onSheetSlot(c.id, level, delta);
-                        apply(draft, [], [{ purseId: c.id, level, delta }]);
-                      } else
-                        apply({
-                          ...draft,
-                          combatants: draft.combatants.map((other) =>
-                            other.id === c.id ? { ...other, slots: changeSlot(info.slots, level, delta) } : other,
-                          ),
-                        });
-                    }}
-                    onResource={(name, delta) => {
-                      onSheetSlot(c.id, 0, delta, name);
-                      apply(draft, [], [{ purseId: c.id, level: 0, delta, resource: name }]);
-                    }}
-                  />
-                  {c.notes.trim() && (
-                    <div className="run-actions">
-                      <h5>Actions & notes</h5>
-                      <p>{c.notes}</p>
+                      )}
+                      <button type="button" disabled={disabled} aria-label={`Remove ${x.name}`} onClick={() => apply(removeEffect(draft, c.id, x.id))}>
+                        Remove
+                      </button>
                     </div>
-                  )}
-                  <div className="run-panel-foot">
-                    <button type="button" className="run-edit" aria-expanded={editing} onClick={() => setEditing((on) => !on)}>
-                      Edit combatant
+                  ))}
+                </div>
+              </>
+            )}
+            {part === "sheet" && (
+              <>
+                <CombatantReference
+                  bare
+                  info={stats(c)}
+                  disabled={disabled}
+                  onSlot={(level, delta) => {
+                    const info = stats(c);
+                    const slot = info.slots.find((x) => x.level === level);
+                    if (!slot || (delta > 0 ? slot.used >= slot.max : slot.used <= 0)) return;
+                    if (linked.has(c.id)) {
+                      onSheetSlot(c.id, level, delta);
+                      apply(draft, [], [{ purseId: c.id, level, delta }]);
+                    } else
+                      apply({
+                        ...draft,
+                        combatants: draft.combatants.map((other) => (other.id === c.id ? { ...other, slots: changeSlot(info.slots, level, delta) } : other)),
+                      });
+                  }}
+                  onResource={(name, delta) => {
+                    onSheetSlot(c.id, 0, delta, name);
+                    apply(draft, [], [{ purseId: c.id, level: 0, delta, resource: name }]);
+                  }}
+                />
+                {c.notes.trim() && (
+                  <div className="run-actions">
+                    <h5>Actions & notes</h5>
+                    <p>{c.notes}</p>
+                  </div>
+                )}
+              </>
+            )}
+            <div className="run-panel-foot">
+              <button type="button" className="run-edit" aria-expanded={editing} onClick={() => setEditing((on) => !on)}>
+                Edit combatant
+              </button>
+              {/* Undo brings a removed combatant back. */}
+              <button
+                type="button"
+                className="run-remove"
+                disabled={disabled}
+                onClick={() => {
+                  apply({
+                    ...draft,
+                    combatants: draft.combatants.filter((other) => other.id !== c.id),
+                    activeId: draft.activeId === c.id ? "" : draft.activeId,
+                  });
+                  setSelected("");
+                }}
+              >
+                Remove combatant
+              </button>
+            </div>
+            {editing && <div className="run-editor">{editor(c)}</div>}
+          </section>
+        )}
+      </div>
+    );
+  };
+  const blocks = orderBlocks(draft.combatants, linked);
+  // Proposal 5: a creature at 0 HP that is not in a group drops to "Defeated" at the bottom.
+  // The order of turns does not change; party characters at 0 HP stay where they are.
+  const isFallen = (b: (typeof blocks)[number]) => b.kind === "one" && b.c.hp === 0 && !linked.has(b.c.id);
+  const standing = blocks.filter((b) => !isFallen(b));
+  const fallen = blocks.filter(isFallen).map((b) => (b as { c: Combatant }).c);
+  const due = draft.combatants.filter((c) => dueEffects(c).length);
+  const ahead = comingTurns(draft, skip);
+  const shortName = (name: string) => {
+    const words = name.trim().split(/\s+/);
+    const number = /^#?\d+$/.test(words[words.length - 1]) && words.length > 1 ? ` ${words[words.length - 1]}` : "";
+    return `${words[0].slice(0, 9)}${number}`;
+  };
+  // From the strip: open that combatant where it stands (its group unfolds) and bring it into view.
+  const show = (id: string) => {
+    if (selected !== id) select(id);
+    requestAnimationFrame(() => root.current?.querySelector(`[data-combatant="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center", behavior: "auto" }));
+  };
+  return (
+    <div className="run-tracker" ref={root}>
+      {due.length > 0 && (
+        <div className="run-due" role="group" aria-label="Due this round">
+          <strong>Due this round: {due.length}</strong>
+          <div>
+            {due.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => {
+                  setRolled({});
+                  setPopupFor(c.id);
+                }}
+              >
+                {c.name}: {dueEffects(c).map((x) => `${x.dice ? `${x.dice} ` : ""}${x.name}`).join(", ")}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {draft.combatants.length > 1 && (
+        <div className="run-turnstrip" role="group" aria-label="Coming turns">
+          {ahead.order.map((c, index) => (
+            <Fragment key={c.id}>
+              {index === ahead.nextRoundAt && index > 0 && (
+                <span className="run-turnstrip-round">
+                  Round
+                  <br />
+                  {draft.round + 1}
+                </span>
+              )}
+              <button
+                type="button"
+                className={`run-turnchip side-${sideOf(c)}${c.id === draft.activeId ? " is-now" : ""}${c.hp === 0 ? " is-defeated" : ""}`}
+                aria-label={`${c.name}${c.id === draft.activeId ? ", current turn" : ""}`}
+                onClick={() => show(c.id)}
+              >
+                <span>
+                  <span className="combat-side" aria-hidden="true">
+                    {SIDE_MARK[sideOf(c)]}
+                  </span>{" "}
+                  {shortName(c.name)}
+                </span>
+                <HpBar hp={c.hp} max={c.maxHp} />
+                {c.id === draft.activeId && <small>Current turn</small>}
+              </button>
+            </Fragment>
+          ))}
+        </div>
+      )}
+      <div className="run-order" role="list" aria-label="Turn order">
+        {standing.map((block) => {
+          if (block.kind === "one") return row(block.c);
+          const up = block.members.filter((m) => m.hp > 0);
+          const expanded = groupsOpen.includes(block.key) || block.members.some((m) => m.id === selected);
+          const lead = block.members[0];
+          const active = block.members.some((m) => m.id === draft.activeId);
+          return (
+            <div key={`group-${block.key}`} role="listitem" className="run-item run-group">
+              <div className={`run-line side-${sideOf(lead)}${active ? " is-active" : ""}${up.length ? "" : " is-defeated"}`}>
+                <button
+                  type="button"
+                  className="run-row run-group-head"
+                  aria-expanded={expanded}
+                  aria-label={`${block.name}, ${block.members.length} of them, ${up.length} up`}
+                  onClick={() => {
+                    if (expanded && block.members.some((m) => m.id === selected)) setSelected("");
+                    setGroupsOpen((keys) => (expanded ? keys.filter((k) => k !== block.key) : [...keys, block.key]));
+                  }}
+                >
+                  <span className="combat-side" role="img" aria-label={SIDE_LABEL[sideOf(lead)]}>
+                    {SIDE_MARK[sideOf(lead)]}
+                  </span>
+                  <span className="initiative-number">{lead.initiative ?? "—"}</span>
+                  <span className="run-name">
+                    <strong>
+                      {block.name} <span className="run-count">×{block.members.length}</span>
+                    </strong>
+                    <span className="run-pips" aria-hidden="true">
+                      {block.members.map((m) => (
+                        <HpBar key={m.id} hp={m.hp} max={m.maxHp} />
+                      ))}
+                    </span>
+                  </span>
+                  <span className="combat-hp">
+                    {up.length} of {block.members.length} up
+                    <small>{block.members.every((m) => m.ac === lead.ac) ? `AC ${lead.ac}` : ""}</small>
+                  </span>
+                </button>
+              </div>
+              {expanded && (
+                <div className="run-group-body" role="list" aria-label={block.name}>
+                  {block.members.map((m) => row(m))}
+                  <div className="run-group-foot">
+                    <button type="button" disabled={disabled || !up.length} onClick={() => openPad(up[0].id, up.slice(1).map((m) => m.id))}>
+                      Apply to all {up.length}
                     </button>
-                    {/* Undo brings a removed combatant back. */}
-                    <button
-                      type="button"
-                      className="run-remove"
-                      disabled={disabled}
-                      onClick={() => {
-                        apply({
-                          ...draft,
-                          combatants: draft.combatants.filter((row) => row.id !== c.id),
-                          activeId: draft.activeId === c.id ? "" : draft.activeId,
-                        });
-                        setSelected("");
-                      }}
-                    >
-                      Remove combatant
+                    <button type="button" disabled={disabled || !up.length} onClick={() => openSetup(up[0].id, up.slice(1).map((m) => m.id))}>
+                      Add lasting effect
                     </button>
                   </div>
-                  {editing && <div className="run-editor">{editor(c)}</div>}
-                </section>
+                </div>
               )}
             </div>
           );
         })}
+        {fallen.length > 0 && (
+          <div role="listitem" className="run-item run-fallen">
+            <h4 className="run-fallen-head">Defeated</h4>
+            <div role="list" aria-label="Defeated" className="run-group-body">
+              {fallen.map((c) => row(c))}
+            </div>
+          </div>
+        )}
       </div>
       {said && (
         <p className="run-said" role="status">
           {said}
         </p>
+      )}
+      {padTarget && (
+        <div className="effect-popup-backdrop hp-pad-backdrop">
+          <div
+            className="effect-popup hp-pad"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`HP of ${padTarget.name}`}
+            tabIndex={-1}
+            ref={(el) => el?.focus()}
+            onKeyDown={(e) => {
+              if (/^\d$/.test(e.key)) padKey(e.key);
+              else if (e.key === "Backspace") setPadAmount((was) => was.slice(0, -1));
+              else if (e.key === "Escape") setPadFor("");
+              else if (e.key === "Enter") strike(-1);
+            }}
+          >
+            <div className="hp-pad-head">
+              <h4>
+                {padTarget.name}
+                <small>
+                  {padTarget.hp} / {padTarget.maxHp} HP · AC {padTarget.ac}
+                </small>
+              </h4>
+              <button type="button" aria-label="Cancel" onClick={() => setPadFor("")}>
+                ✕
+              </button>
+            </div>
+            <p className="hp-pad-amount">
+              <span>HP adjustment</span>
+              <output aria-label="HP adjustment">{padAmount || "0"}</output>
+            </p>
+            <div className="hp-pad-keys" role="group" aria-label="Number keys">
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((key) => (
+                <button key={key} type="button" onClick={() => padKey(key)}>
+                  {key}
+                </button>
+              ))}
+              <button type="button" disabled={!padAmount} onClick={() => setPadAmount("")}>
+                Clear
+              </button>
+              <button type="button" onClick={() => padKey("0")}>
+                0
+              </button>
+              <button type="button" aria-label="Delete the last digit" disabled={!padAmount} onClick={() => setPadAmount((was) => was.slice(0, -1))}>
+                ⌫
+              </button>
+            </div>
+            {draft.combatants.length > 1 && (
+              <div className="hp-pad-also">
+                <span>Apply to others too{padAlso.length ? ` (${padAlso.length})` : ""}</span>
+                <div className="run-chips" role="group" aria-label="Apply to others too">
+                  {draft.combatants
+                    .filter((other) => other.id !== padTarget.id)
+                    .map((other) => (
+                      <button
+                        key={other.id}
+                        type="button"
+                        aria-pressed={padAlso.includes(other.id)}
+                        onClick={() => setPadAlso((ids) => (ids.includes(other.id) ? ids.filter((id) => id !== other.id) : [...ids, other.id]))}
+                      >
+                        {other.name}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            )}
+            <div className="hp-pad-buttons">
+              <button type="button" className="run-damage" disabled={disabled || !padValue} onClick={() => strike(-1)}>
+                Damage
+              </button>
+              <button type="button" className="run-heal" disabled={disabled || !padValue} onClick={() => strike(1)}>
+                Heal
+              </button>
+            </div>
+          </div>
+        </div>
       )}
       {setupTarget && countFor && (
         <div className="effect-popup-backdrop effect-count-backdrop">
@@ -494,7 +767,10 @@ export function RunTracker({
       {setupTarget && (
         <div className="effect-popup-backdrop">
           <div className="effect-popup effect-setup" role="dialog" aria-modal="true" aria-label={`Lasting effect on ${setupTarget.name}`}>
-            <h4>Lasting effect on {setupTarget.name}</h4>
+            <h4>
+              Lasting effect on {setupTarget.name}
+              {setupAlso.length ? ` and ${setupAlso.length} more` : ""}
+            </h4>
             <p className="effect-setup-key" aria-hidden="true">
               <span className="is-damage">Damage types</span>
               <span className="is-condition">Conditions</span>
