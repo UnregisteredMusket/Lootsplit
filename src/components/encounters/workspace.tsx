@@ -73,7 +73,7 @@ import { addCreature, addParty, duplicateCombatant, rollEnemyInitiative, setSide
 import { SideSwitch } from "./side-switch";
 import { copyTable, entryRanges, RegionalTableBuilder, SHELF_NAME, TableDieControls, useSavedTables } from "./loot-table-tools";
 import { RunTracker } from "./run-tracker";
-import type { TurnStats } from "./turn-screen";
+import { AbilityScores, type TurnStats } from "./combatant-reference";
 import { ENCOUNTER_VIRTUAL_MODE, attacksFromSheet, attacksFromText, scoresFromText, sheetDetails, slotsFromText } from "@/lib/encounters/turn";
 import { readEncounterView, type EnemyDetail } from "@/lib/quire/encounter-view";
 import { duplicateEncounter } from "@/lib/encounters/duplicate";
@@ -168,6 +168,20 @@ const n = (value: string) => Number(value) || 0;
 /** Q3 remembered choices are per campaign: the room code, or this device campaign. */
 const awardMemoryKey = (code: string, campaignId: string) =>
   code === "device" ? `device:${campaignId}` : code;
+const unsavedKey = (id: string) => `lootsplit.encounter.unsaved.${id}`;
+/** The tracker kept on this device for an encounter, if it is a valid one from the last day. */
+function readUnsaved(id: string): Encounter | null {
+  try {
+    const raw = localStorage.getItem(unsavedKey(id));
+    if (!raw) return null;
+    const kept = JSON.parse(raw) as { at?: unknown; body?: unknown };
+    if (typeof kept.at !== "number" || Date.now() - kept.at > 86400000) return null;
+    const parsed = encounterSchema.safeParse(kept.body);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 export function EncounterWorkspace() {
   const seat = useSeat();
   const campaign = useSyncExternalStore(subscribeCampaigns, getCampaigns, serverCampaigns);
@@ -726,20 +740,24 @@ function EncounterEditor({
         // A background refresh must not overwrite edits begun while it was in flight.
         if (!replace && editing.current) return;
         setDetail(d);
-        setDraft(d.body);
+        // A running tracker that had not been saved when the page went away is put back.
+        const kept = d.status === "active" && !d.readOnly ? readUnsaved(id) : null;
+        const restored = kept && JSON.stringify(kept) !== JSON.stringify(d.body) ? kept : null;
+        setDraft(restored ?? d.body);
         setFilters({
           ...defaults,
           partySize: d.body.partySize,
           level: d.body.level,
           difficulty: d.body.difficulty,
         });
-        setDirty(false);
+        setDirty(!!restored);
+        if (restored) setNotice("The tracker was put back as it stood on this device; it had not been saved when the page closed. It is being saved now.");
         setShowPartyReview(false);
         setSelectedMembers([]);
         setSummarySessionId("");
         setPicked([]);
         setLastCoinRecipient(readLastCoinRecipient(awardMemoryKey(d.code, loadedCampaignId.current)));
-        onDirty(false);
+        onDirty(!!restored);
         setError("");
       })
       .catch((e) => {
@@ -761,14 +779,43 @@ function EncounterEditor({
       });
     return () => c.abort();
   }, [id, reload]);
-  // While an encounter is running, changes save by themselves a few seconds after the last one
-  // (owner, 2026-12-18), without locking the tracker or replacing what is on screen. The Save
-  // button still works; a failed save stops the automatic one until the next manual save.
+  // While an encounter runs the screen is the tracker alone (owner, 2026-12-21: "The navigation
+  // is way too complicated"); everything else is one tap away under Encounter tools.
+  const running = detail?.status === "active";
+  // Whether the tools are open is remembered on the device.
+  const [runTools, setRunToolsState] = useState(() => {
+    try {
+      return localStorage.getItem("lootsplit.encounter.run-tools") === "open";
+    } catch {
+      return false;
+    }
+  });
+  const setRunTools = (next: boolean | ((was: boolean) => boolean)) =>
+    setRunToolsState((was) => {
+      const open = typeof next === "function" ? next(was) : next;
+      try {
+        localStorage.setItem("lootsplit.encounter.run-tools", open ? "open" : "closed");
+      } catch {
+        // Not remembered; the button still works for this visit.
+      }
+      return open;
+    });
+  useEffect(() => {
+    if (running && !runTools && tab !== "battle") setTab("battle");
+  }, [running, runTools]); // eslint-disable-line react-hooks/exhaustive-deps
+  // While an encounter is running, changes save by themselves shortly after the last one, without
+  // locking the tracker or replacing what is on screen. After the owner lost a turn order to a
+  // reload in a real game (2026-12-21) it never gives up: a failed save is tried again (sooner
+  // at first, then every 30 seconds), a save refused because the row moved on is repeated on the
+  // row as it stands (this device is the one running the fight), and until a save lands the
+  // tracker is also kept on this device and put back when the encounter is opened again.
   const detailNow = useRef(detail);
   detailNow.current = detail;
   const draftNow = useRef(draft),
     quietSaving = useRef(false),
     [autosaveStopped, setAutosaveStopped] = useState(false),
+    [saveFails, setSaveFails] = useState(0),
+    [quietBusy, setQuietBusy] = useState(false),
     [saveTick, setSaveTick] = useState(0);
   draftNow.current = draft;
   useEffect(() => {
@@ -776,27 +823,57 @@ function EncounterEditor({
     if (detail.readOnly) return;
     const body = draft,
       revision = detail.revision;
-    const timer = setTimeout(async () => {
-      if (quietSaving.current) return;
-      quietSaving.current = true;
-      try {
-        await encounterRequest("encounters/save", { id, revision, encounter: body });
-        setDetail((now) => (now && now.revision === revision ? { ...now, body, revision: revision + 1 } : now));
-        if (draftNow.current === body) {
-          setDirty(false);
-          onDirty(false);
+    const timer = setTimeout(
+      async () => {
+        if (quietSaving.current) return;
+        quietSaving.current = true;
+        setQuietBusy(true);
+        const landed = (at: number) => {
+          setDetail((now) => (now && now.id === id ? { ...now, body, revision: at + 1 } : now));
+          if (draftNow.current === body) {
+            setDirty(false);
+            onDirty(false);
+          }
+          if (saveFails) setError("");
+          setSaveFails(0);
+          onSaved();
+        };
+        try {
+          await encounterRequest("encounters/save", { id, revision, encounter: body });
+          landed(revision);
+        } catch (first) {
+          try {
+            // Refused or lost. If the saved row has moved on, save on top of it as it stands.
+            const fresh = await encounterRequest<Detail>("encounters/detail", { id });
+            if (fresh.status !== "active" || fresh.revision === revision) throw first;
+            await encounterRequest("encounters/save", { id, revision: fresh.revision, encounter: body });
+            landed(fresh.revision);
+          } catch (e) {
+            setSaveFails((n) => n + 1);
+            setError(`${message(e)} The tracker is kept on this device and saving is tried again by itself.`);
+          }
+        } finally {
+          quietSaving.current = false;
+          setQuietBusy(false);
+          setSaveTick((t) => t + 1);
         }
-        onSaved();
-      } catch (e) {
-        setAutosaveStopped(true);
-        setError(`${message(e)} Automatic saving has stopped; press Save encounter.`);
-      } finally {
-        quietSaving.current = false;
-        setSaveTick((t) => t + 1);
-      }
-    }, 3000);
+      },
+      saveFails ? Math.min(30000, 2000 * 2 ** saveFails) : 1500,
+    );
     return () => clearTimeout(timer);
-  }, [draft, dirty, busy, detail?.status, detail?.revision, autosaveStopped, saveTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [draft, dirty, busy, detail?.status, detail?.revision, autosaveStopped, saveTick, saveFails]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The safety copy: a running tracker with unsaved changes is written to this device on every
+  // change and cleared once saved. Opening the encounter again puts it back (see the load).
+  useEffect(() => {
+    if (!detail || !draft || detail.id !== id) return;
+    try {
+      if (detail.status === "active" && dirty && !detail.readOnly)
+        localStorage.setItem(unsavedKey(id), JSON.stringify({ at: Date.now(), body: draft }));
+      else localStorage.removeItem(unsavedKey(id));
+    } catch {
+      // No storage on this device: the automatic save above is the only copy.
+    }
+  }, [draft, dirty, detail?.status, detail?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // A party character's HP in the tracker is their character sheet's (owner, 2026-12-18).
   // Damage and healing go to the sheet through the same authoritative save the sheet uses
   // (temporary HP first), one at a time; the tracker then follows the sheet.
@@ -913,10 +990,6 @@ function EncounterEditor({
               ...(c.neutral ? { neutral: true } : {}),
               ...(c.initiative !== null ? { initiative: c.initiative } : {}),
             })),
-          // Only a player whose own character has the turn is sent this (encounter-view.ts).
-          ...(draft.combatants.some((c) => c.id === draft.activeId && !c.hidden)
-            ? { turn: { rules: draft.turnRules ?? "5e", spent: draft.turn?.spent ?? [], attacks: draft.turn?.attacks ?? 0 } }
-            : {}),
         }
       : null;
   const wantedKey = wantedView ? JSON.stringify(wantedView) : "";
@@ -1450,6 +1523,26 @@ function EncounterEditor({
                         />
                       </label>
                     </div>
+                    <div className="encounter-scores" role="group" aria-label="Ability scores">
+                      {(["str", "dex", "con", "int", "wis", "cha"] as const).map((key) => (
+                        <label key={key}>
+                          {key.toUpperCase()}
+                          <input
+                            type="number"
+                            min="1"
+                            max="40"
+                            value={c.scores?.[key] ?? ""}
+                            placeholder="—"
+                            onChange={(e) => {
+                              const value = Math.max(1, Math.min(40, Math.floor(Number(e.target.value) || 0)));
+                              // Scores are kept as a full set: the others start at 10 when the first is typed.
+                              const base = c.scores ?? { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+                              updateCombatant(c.id, { scores: e.target.value === "" && !c.scores ? undefined : { ...base, [key]: value } });
+                            }}
+                          />
+                        </label>
+                      ))}
+                    </div>
                     <label>
                       Actions & notes
                       <textarea
@@ -1502,7 +1595,7 @@ function EncounterEditor({
       };
     const srd = c.sourceKey ? srdStats.get(c.sourceKey) : undefined;
     return {
-      scores: srd?.scores ?? scoresFromText(c.notes),
+      scores: c.scores ?? srd?.scores ?? scoresFromText(c.notes),
       speed: srd?.speed ?? "",
       attacks: attacksFromText(c.notes),
       items: null,
@@ -1620,7 +1713,10 @@ function EncounterEditor({
     </label>
   );
   return (
-    <div ref={editorTop} className={`encounter-editor${tab === "loot" && review ? " has-loot-footer" : ""}`}>
+    <div
+      ref={editorTop}
+      className={`encounter-editor${tab === "loot" && review ? " has-loot-footer" : ""}${running ? ` is-running${runTools ? "" : " tools-closed"}` : ""}`}
+    >
       <div className="encounter-panel">
         <div className="encounter-heading">
           <div>
@@ -2005,6 +2101,24 @@ function EncounterEditor({
       <fieldset disabled={locked} className="encounter-fieldset">
         {tab === "battle" && (
           <div className="encounter-panel">
+            {running && (
+              <div className="run-strip">
+                <strong>{draft.name || "Encounter"}</strong>
+                <button type="button" aria-expanded={runTools} onClick={() => setRunTools((was) => !was)}>
+                  Encounter tools
+                </button>
+                {!runTools && error && (
+                  <p role="alert" className="character-error">
+                    {error}
+                  </p>
+                )}
+                {!runTools && notice && (
+                  <p role="status" className="encounter-notice">
+                    {notice}
+                  </p>
+                )}
+              </div>
+            )}
             <div className="encounter-heading">
               <h3>
                 <FantasyIcon ui="Encounters" size={26} /> Initiative & combat
@@ -2279,10 +2393,31 @@ function EncounterEditor({
                 onSheetHp={sheetHp}
                 onSheetSlot={sheetSlot}
                 editor={combatantFields}
-                virtual={ENCOUNTER_VIRTUAL_MODE && prefs.rollMode === "virtual"}
                 stats={turnStats}
-                wide={wide}
+                saveState={quietBusy ? "saving" : !dirty ? "saved" : saveFails ? "retrying" : "unsaved"}
               />
+            )}
+            {running && !runTools && !readOnly && (
+              <button
+                type="button"
+                className="run-conclude"
+                disabled={readiness.conclude.length > 0}
+                title={readiness.conclude.length ? "Open Encounter tools to see what is still needed before concluding." : undefined}
+                onClick={async () => {
+                  if (
+                    await requestConfirm({
+                      title: "Conclude the encounter?",
+                      body: "Its loot is prepared for review. Nothing transfers yet.",
+                      confirmLabel: "Conclude & review loot",
+                    })
+                  ) {
+                    setTab("loot");
+                    void action("conclude");
+                  }
+                }}
+              >
+                Conclude & review loot
+              </button>
             )}
             {detail.status !== "active" && draft.combatants.map((c) => (
               <details
@@ -2322,6 +2457,7 @@ function EncounterEditor({
                   </span>
                 </summary>
                 <div className="combat-expanded">
+                  <AbilityScores scores={c.scores ?? turnStats(c).scores} />
                   <SideSwitch name={c.name} value={sideOf(c)} disabled={locked} onChange={(side) => change(setSide(draft, c.id, side))} />
                   <div className="combat-quick-adjust">
                     <label>

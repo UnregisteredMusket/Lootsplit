@@ -1,14 +1,22 @@
-// The Battle tracker while an encounter is active (owner, 2026-12-18: "difficult to use on the
-// fly vs paper"). One compact row per combatant, all visible at once; tapping a row opens its
-// panel (damage pad, conditions, actions) right under it on a phone and beside the order on a
-// computer. The full set of fields is one tap away under "Edit combatant". Nothing here decides
-// a game outcome: the DM sets every value.
+// The Battle tracker while an encounter is active. One compact row per combatant, all visible at
+// once; the DM picks anyone at any time, edits them in the panel that opens (HP, side,
+// conditions, lasting effects, every field under "Edit combatant"), and presses Next turn to keep
+// track (owner, 2026-12-21: "let's keep it simple and once the initiative is set and deployed,
+// the DM should be able to freely select creatures/ players in the list and edit them, then
+// advance the turn to keep track"). The creature-by-creature Current turn screen of 2026-12-18
+// is retired by that instruction. Pen and paper: nothing here rolls or decides an outcome.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { z } from "zod";
 import type { combatantSchema, encounterSchema } from "@/lib/encounters/model.mjs";
 import {
+  addEffect,
   adjustHp,
   advanceTurn,
+  dueEffects,
+  effectLabel,
+  parseEffect,
+  removeEffect,
+  resolveEffect,
   CONDITION_CHOICES,
   conditionList,
   hasCondition,
@@ -22,12 +30,12 @@ import {
 import { FantasyIcon } from "@/components/fantasy-icon";
 import { HpBar } from "@/components/control-panel/readouts";
 import { SideSwitch } from "./side-switch";
-import { TurnScreen, type SheetSlot, type TurnStats } from "./turn-screen";
+import { AbilityScores, CombatantReference, type SheetSlot, type TurnStats } from "./combatant-reference";
+import { changeSlot } from "@/lib/encounters/turn";
 
 type Combatant = z.infer<typeof combatantSchema>;
 type Encounter = z.infer<typeof encounterSchema>;
 /** One step back: the tracker as it was, and any character-sheet HP that changed with it. */
-const RUN_VIEW_KEY = "lootsplit.encounter.run-view";
 type Step = { draft: Encounter; sheets: { purseId: string; delta: number }[]; slots: SheetSlot[] };
 
 export function RunTracker({
@@ -38,9 +46,8 @@ export function RunTracker({
   onSheetHp,
   editor,
   onSheetSlot,
-  virtual,
   stats,
-  wide,
+  saveState,
 }: {
   draft: Encounter;
   change: (next: Encounter) => void;
@@ -53,36 +60,21 @@ export function RunTracker({
   editor: (c: Combatant) => ReactNode;
   /** Uses or gives back one spell slot on a party character's sheet. */
   onSheetSlot: (purseId: string, level: number, delta: 1 | -1, resource?: string) => void;
-  /** Virtual Mode: the current turn screen rolls attacks itself. */
-  virtual: boolean;
-  /** Scores, speed, attacks and items for the current turn screen. */
+  /** Scores, attacks, spell slots and, for a party character, what their sheet says. */
   stats: (c: Combatant) => TurnStats;
-  /** A computer opens on the turn order (its two columns); a phone on the current turn. */
-  wide: boolean;
+  /** Whether the tracker is saved, shown on the turn bar where it is always in sight. */
+  saveState: "saved" | "saving" | "unsaved" | "retrying";
 }) {
   const [selected, setSelected] = useState(draft.activeId),
     [amount, setAmount] = useState(""),
     [also, setAlso] = useState<string[]>([]),
     [editing, setEditing] = useState(false),
     [history, setHistory] = useState<Step[]>([]);
-  // Both views, with a switch (owner, 2026-12-18). The choice is remembered on this device.
-  const [view, setView] = useState<"turn" | "order">(() => {
-    try {
-      const saved = localStorage.getItem(RUN_VIEW_KEY);
-      if (saved === "turn" || saved === "order") return saved;
-    } catch {
-      // Storage is unavailable: use the default below.
-    }
-    return wide ? "order" : "turn";
-  });
-  const show = (next: "turn" | "order") => {
-    setView(next);
-    try {
-      localStorage.setItem(RUN_VIEW_KEY, next);
-    } catch {
-      // Not remembered; the switch still works for this visit.
-    }
-  };
+  const [effectText, setEffectText] = useState(""),
+    [effectError, setEffectError] = useState(""),
+    [popupFor, setPopupFor] = useState(""),
+    [rolled, setRolled] = useState<Record<string, string>>({}),
+    [said, setSaid] = useState("");
   const root = useRef<HTMLDivElement>(null);
   // Starting the encounter brings the turn order to the top of the screen, once.
   useEffect(() => {
@@ -105,30 +97,58 @@ export function RunTracker({
     setAmount("");
     setAlso([]);
     setEditing(true);
-    show("order");
   }, [ids]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = draft.combatants.find((c) => c.id === selected) ?? null;
   const skip = draft.skipDefeated === true;
   const select = (id: string) => {
-    setSelected((was) => (was === id ? "" : id));
+    const opening = selected !== id;
+    setSelected(opening ? id : "");
     setAmount("");
     setAlso([]);
     setEditing(false);
+    setEffectText("");
+    setEffectError("");
+    // A lasting effect that came due this round is put in front of the DM when they pick its
+    // subject (owner, 2026-12-21).
+    const picked = draft.combatants.find((c) => c.id === id);
+    if (opening && picked && dueEffects(picked).length) {
+      setRolled({});
+      setPopupFor(id);
+    }
   };
   const apply = (next: Encounter, sheets: Step["sheets"] = [], slots: SheetSlot[] = []) => {
     if (next === draft && !sheets.length && !slots.length) return;
     setHistory((steps) => [...steps.slice(-29), { draft, sheets, slots }]);
     change(next);
   };
+  // Next turn and Previous turn only move the marker: whoever the DM has open stays open.
   const turn = (moved: Encounter) => {
-    // What the last creature used belongs to its turn only.
-    const next = moved === draft ? moved : { ...moved, turn: undefined };
-    apply(next);
-    setSelected(next.activeId);
-    setAmount("");
-    setAlso([]);
-    setEditing(false);
+    apply(moved === draft ? moved : { ...moved, turn: undefined });
+    if (moved.round > draft.round) {
+      const due = moved.combatants.filter((c) => dueEffects(c).length);
+      setSaid(due.length ? `Round ${moved.round}. Lasting effects are due on ${due.map((c) => c.name).join(", ")}.` : "");
+    }
   };
+  const addLasting = (c: Combatant) => {
+    const parsed = parseEffect(effectText);
+    if (!parsed) return setEffectError("Give the effect a name, for example: 1d6 burning for 2 turns.");
+    if ((c.effects?.length ?? 0) >= 12) return setEffectError("A combatant holds twelve lasting effects at most.");
+    apply(addEffect(draft, c.id, parsed, crypto.randomUUID()));
+    setEffectText("");
+    setEffectError("");
+  };
+  // The pop-up for one due effect: the DM types what was rolled (or nothing) and it is done for
+  // this round. Damage reaches a party character's sheet the same way as from the pad.
+  const settle = (c: Combatant, effectId: string, damage: number) => {
+    const r = resolveEffect(draft, c.id, effectId);
+    const sheets = damage && linked.has(c.id) ? [{ purseId: c.id, delta: -damage }] : [];
+    for (const s of sheets) onSheetHp(s.purseId, s.delta);
+    apply(damage ? adjustHp(r.encounter, [c.id], -damage) : r.encounter, sheets);
+    const left = r.encounter.combatants.find((row) => row.id === c.id);
+    if (!left || !dueEffects(left).length) setPopupFor("");
+  };
+  const popup = draft.combatants.find((c) => c.id === popupFor) ?? null;
+  const popupDue = popup ? dueEffects(popup) : [];
   const value = Math.max(0, Math.min(1000000, Math.floor(Number(amount) || 0)));
   const hit = (sign: 1 | -1) => {
     if (!current || !value) return;
@@ -150,28 +170,6 @@ export function RunTracker({
   const activeName = draft.combatants.find((c) => c.id === draft.activeId)?.name ?? "";
   return (
     <div className="run-tracker" ref={root}>
-      <div className="run-view" role="tablist" aria-label="Battle tracker view">
-        <button type="button" role="tab" aria-selected={view === "turn"} onClick={() => show("turn")}>
-          Current turn
-        </button>
-        <button type="button" role="tab" aria-selected={view === "order"} onClick={() => show("order")}>
-          Turn order
-        </button>
-      </div>
-      {view === "turn" && (
-        <TurnScreen
-          draft={draft}
-          apply={apply}
-          disabled={disabled}
-          linked={linked}
-          onSheetHp={onSheetHp}
-          onSheetSlot={onSheetSlot}
-          virtual={virtual}
-          wide={wide}
-          stats={stats}
-        />
-      )}
-      {view === "order" && (
       <div className="run-order" role="list" aria-label="Turn order">
         {draft.combatants.map((c) => {
           const defeated = c.hp === 0;
@@ -193,6 +191,12 @@ export function RunTracker({
                   <strong>{c.name}</strong>
                   <HpBar hp={c.hp} max={c.maxHp} />
                   {c.conditions && <small className="run-conditions">{c.conditions}</small>}
+                  {c.effects?.length ? (
+                    <small className={`run-effects${dueEffects(c).length ? " is-due" : ""}`}>
+                      {dueEffects(c).length ? "Due: " : ""}
+                      {c.effects.map(effectLabel).join(" · ")}
+                    </small>
+                  ) : null}
                 </span>
                 <span className="combat-hp">
                   {c.hp} / {c.maxHp}
@@ -221,6 +225,7 @@ export function RunTracker({
                       {draft.activeId === c.id ? "Current turn" : "Set active"}
                     </button>
                   </div>
+                  <AbilityScores scores={c.scores ?? stats(c).scores} />
                   <SideSwitch name={c.name} value={sideOf(c)} disabled={disabled} onChange={(side) => apply(setSide(draft, c.id, side))} />
                   <div className="run-pad">
                     <label>
@@ -328,6 +333,76 @@ export function RunTracker({
                       ))}
                   </div>
                   </details>
+                  <div className="run-lasting" role="group" aria-label="Lasting effects">
+                    <label>
+                      Lasting effect
+                      <input
+                        value={effectText}
+                        disabled={disabled}
+                        placeholder="1d6 burning for 2 turns"
+                        maxLength={90}
+                        onChange={(e) => setEffectText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") addLasting(c);
+                        }}
+                      />
+                    </label>
+                    <button type="button" disabled={disabled || !effectText.trim()} onClick={() => addLasting(c)}>
+                      Add effect
+                    </button>
+                    {effectError && <p role="alert">{effectError}</p>}
+                    {(c.effects ?? []).map((x) => (
+                      <div key={x.id} className={`run-effect${x.due ? " is-due" : ""}`}>
+                        <span>
+                          {effectLabel(x)}
+                          {x.due ? " · due this round" : ""}
+                        </span>
+                        {x.due && (
+                          <button
+                            type="button"
+                            disabled={disabled}
+                            onClick={() => {
+                              setRolled({});
+                              setPopupFor(c.id);
+                            }}
+                          >
+                            Deal with it
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          aria-label={`Remove ${x.name}`}
+                          onClick={() => apply(removeEffect(draft, c.id, x.id))}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <CombatantReference
+                    info={stats(c)}
+                    disabled={disabled}
+                    onSlot={(level, delta) => {
+                      const info = stats(c);
+                      const row = info.slots.find((x) => x.level === level);
+                      if (!row || (delta > 0 ? row.used >= row.max : row.used <= 0)) return;
+                      if (linked.has(c.id)) {
+                        onSheetSlot(c.id, level, delta);
+                        apply(draft, [], [{ purseId: c.id, level, delta }]);
+                      } else
+                        apply({
+                          ...draft,
+                          combatants: draft.combatants.map((other) =>
+                            other.id === c.id ? { ...other, slots: changeSlot(info.slots, level, delta) } : other,
+                          ),
+                        });
+                    }}
+                    onResource={(name, delta) => {
+                      onSheetSlot(c.id, 0, delta, name);
+                      apply(draft, [], [{ purseId: c.id, level: 0, delta, resource: name }]);
+                    }}
+                  />
                   {c.notes.trim() && (
                     <div className="run-actions">
                       <h5>Actions & notes</h5>
@@ -362,6 +437,63 @@ export function RunTracker({
           );
         })}
       </div>
+      {said && (
+        <p className="run-said" role="status">
+          {said}
+        </p>
+      )}
+      {popup && popupDue.length > 0 && (
+        <div className="effect-popup-backdrop">
+          <div className="effect-popup" role="dialog" aria-modal="true" aria-label={`Lasting effects on ${popup.name}`}>
+            <h4>
+              {popup.name}: round {draft.round}
+            </h4>
+            {popupDue.map((x) => {
+              const typed = Math.max(0, Math.min(1000000, Math.floor(Number(rolled[x.id]) || 0)));
+              const last = x.rounds === 1;
+              return (
+                <div key={x.id} className="effect-popup-row">
+                  <p>
+                    <strong>{x.name}</strong>
+                    {x.dice ? `: roll ${x.dice}.` : "."}{" "}
+                    {x.rounds === undefined ? "It lasts until you remove it." : last ? "This is its last round." : `${x.rounds} rounds left, this one included.`}
+                  </p>
+                  {x.dice ? (
+                    <>
+                      <label>
+                        Damage rolled
+                        <input
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          placeholder="0"
+                          value={rolled[x.id] ?? ""}
+                          onChange={(e) => setRolled((was) => ({ ...was, [x.id]: e.target.value.replace(/\D/g, "").slice(0, 7) }))}
+                        />
+                      </label>
+                      <div className="effect-popup-buttons">
+                        <button type="button" className="run-damage" disabled={disabled || !typed} onClick={() => settle(popup, x.id, typed)}>
+                          Apply damage
+                        </button>
+                        <button type="button" disabled={disabled} onClick={() => settle(popup, x.id, 0)}>
+                          No damage
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="effect-popup-buttons">
+                      <button type="button" className="primary" disabled={disabled} onClick={() => settle(popup, x.id, 0)}>
+                        {last ? "It ends" : "Still in effect"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            <button type="button" className="effect-popup-later" onClick={() => setPopupFor("")}>
+              Later
+            </button>
+          </div>
+        </div>
       )}
       <label className="run-skip">
         <input
@@ -384,12 +516,15 @@ export function RunTracker({
         <span className="encounter-turn-round" aria-live="polite">
           Round {draft.round}
           {activeName ? <small>{activeName}</small> : null}
+          <small className={`run-save is-${saveState}`}>
+            {saveState === "saved" ? "Saved" : saveState === "saving" ? "Saving…" : saveState === "retrying" ? "Not saved, trying again" : "Not saved yet"}
+          </small>
         </span>
         <button type="button" disabled={disabled || !history.length} onClick={undo}>
           Undo
         </button>
         <button type="button" disabled={disabled || !draft.combatants.length} onClick={() => turn(advanceTurn(draft, skip))}>
-          {view === "turn" ? "End turn" : "Next turn"} <span aria-hidden="true">▶</span>
+          Next turn <span aria-hidden="true">▶</span>
         </button>
       </div>
     </div>

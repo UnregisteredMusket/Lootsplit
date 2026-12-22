@@ -48,7 +48,7 @@ const featureAudits = {
   "party-split": "scripts/party-split-browser-audit.mjs",
   "tracker-time": "scripts/tracker-time-browser-audit.mjs",
   "run-tracker": "scripts/run-tracker-browser-audit.mjs",
-  "turn-screen": "scripts/turn-screen-browser-audit.mjs",
+  "simple-tracker": "scripts/simple-tracker-browser-audit.mjs",
   "loot-tables": "scripts/loot-tables-browser-audit.mjs",
   "player-encounter": "scripts/player-encounter-browser-audit.mjs",
   "quest-log": "scripts/quest-log-browser-audit.mjs",

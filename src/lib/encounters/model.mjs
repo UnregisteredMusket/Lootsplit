@@ -44,6 +44,38 @@ export const combatantSchema = z
      */
     neutral: z.boolean().optional(),
     /**
+     * Optional (2026-12-21): the six ability scores, kept on the combatant so they show wherever
+     * it does (a creature from the index brings its own; the DM can type them for anyone else).
+     */
+    scores: z
+      .object({
+        str: z.number().int().min(1).max(40),
+        dex: z.number().int().min(1).max(40),
+        con: z.number().int().min(1).max(40),
+        int: z.number().int().min(1).max(40),
+        wis: z.number().int().min(1).max(40),
+        cha: z.number().int().min(1).max(40),
+      })
+      .optional(),
+    /**
+     * Optional (owner, 2026-12-21: "set conditions and turn based damage such as "1d6 burning for
+     * 2 turns""): effects that last a number of rounds. `dice` is what the DM rolls each round
+     * (absent: a condition with nothing to roll); `rounds` is how many are left (absent: until
+     * removed); `due` is set at the start of each round and cleared when the DM has dealt with it.
+     */
+    effects: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(80),
+          name: z.string().trim().min(1).max(60),
+          dice: z.string().trim().max(20).optional(),
+          rounds: z.number().int().min(1).max(999).optional(),
+          due: z.boolean().optional(),
+        }),
+      )
+      .max(12)
+      .optional(),
+    /**
      * Optional (current turn screen, 2026-12-18): this creature's spell slots, once one has been
      * used or given back. Absent: read from its notes. A party character's are its sheet's.
      */

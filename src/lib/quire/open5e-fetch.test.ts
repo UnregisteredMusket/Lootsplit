@@ -428,6 +428,8 @@ test("encounter creature search fails clearly, then imports SRD creatures with a
   assert.equal(rows[0]!.name, "Goblin");
   assert.equal(rows[0]!.hp, 7);
   assert.equal(rows[0]!.ac, 15);
+  // Ability scores travel with the creature when Open5e gives all six.
+  if (rows[0]!.scores) assert.deepEqual(Object.keys(rows[0]!.scores), ["str", "dex", "con", "int", "wis", "cha"]);
   assert.equal(rows[0]!.size, "small");
   assert.equal(rows[0]!.type, "Humanoid");
   assert.match(rows[0]!.notes, /Nimble Escape: Disengage[\s\S]*Scimitar: Melee/);

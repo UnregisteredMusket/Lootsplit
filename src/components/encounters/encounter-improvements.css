@@ -444,7 +444,7 @@
 .turn-name small { color: var(--color-muted); }
 .turn-facts, .turn-abilities { display: grid; margin: 0; gap: 0.35rem; }
 .turn-facts { grid-auto-flow: column; }
-.turn-abilities { grid-template-columns: repeat(auto-fit, minmax(3rem, 1fr)); }
+.turn-abilities { grid-template-columns: repeat(auto-fit, minmax(5.2rem, 1fr)); }
 .turn-facts div, .turn-abilities div { display: grid; justify-items: center; padding: 0.3rem 0.2rem; border: 1px solid var(--color-border); border-radius: 0.5rem; }
 .turn-facts dt, .turn-abilities dt { font-size: 0.7rem; letter-spacing: 0.04em; color: var(--color-muted); }
 .turn-facts dd, .turn-abilities dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -560,3 +560,44 @@
 .loot-regional-results li { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr); gap: 0.5rem; align-items: start; padding: 0.35rem 0.5rem; border: 1px solid var(--color-border); border-radius: 0.5rem; }
 .loot-regional-results li span { display: grid; }
 .loot-regional-results small { color: var(--color-muted); }
+
+/* The simple tracker (owner, 2026-12-21). While an encounter runs the screen is the tracker:
+   everything else on the page is under "Encounter tools". Nothing is removed. */
+.run-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.5rem; }
+.run-strip strong { font-size: 1.1rem; overflow-wrap: anywhere; }
+.run-strip p { flex: 1 1 100%; margin: 0; }
+.encounter-workspace .run-strip button { min-height: 44px; }
+.run-strip button[aria-expanded="true"] { background: var(--color-lead); color: var(--color-bg); border-color: var(--color-lead); }
+.encounter-editor.is-running.tools-closed > .encounter-panel { display: none; }
+.encounter-editor.is-running.tools-closed .encounter-fieldset > .encounter-panel > *:not(.run-strip):not(.run-tracker):not(.encounter-quick-bar):not(.run-conclude) { display: none; }
+.encounter-workspace:has(.encounter-editor.is-running.tools-closed) .encounter-library-bar,
+.encounter-workspace:has(.encounter-editor.is-running.tools-closed) .encounter-library { display: none; }
+.encounter-workspace:has(.encounter-editor.is-running.tools-closed) .encounter-layout { display: block; }
+.encounter-workspace .run-conclude { min-height: 48px; width: 100%; justify-content: center; margin-top: 0.75rem; }
+.run-save { font-size: 0.7rem; }
+.run-save.is-saved { color: var(--color-positive); }
+.run-save.is-retrying { color: var(--color-negative); font-weight: 700; }
+.run-said { margin: 0.5rem 0; padding: 0.5rem 0.65rem; border: 1px solid var(--color-lead); border-radius: 0.6rem; font-weight: 600; }
+.run-effects { color: var(--color-muted); }
+.run-effects.is-due { color: var(--color-lead); font-weight: 700; }
+.run-lasting { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.4rem; align-items: end; }
+.run-lasting label { display: grid; gap: 0.2rem; }
+.run-lasting p { grid-column: 1 / -1; margin: 0; }
+.encounter-workspace .run-lasting button { min-height: 44px; }
+.run-effect { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem; padding: 0.3rem 0.5rem; border: 1px solid var(--color-border); border-radius: 0.5rem; }
+.run-effect.is-due { border-color: var(--color-lead); }
+.run-effect span { flex: 1 1 9rem; }
+.effect-popup-backdrop { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 1rem; background: color-mix(in srgb, var(--color-bg) 70%, transparent); }
+.effect-popup { width: min(26rem, 100%); max-height: 85vh; overflow-y: auto; display: grid; gap: 0.7rem; padding: 1rem; border: 2px solid var(--color-lead); border-radius: 0.9rem; background: var(--color-elevated); box-shadow: 0 12px 40px rgb(0 0 0 / 0.5); }
+.effect-popup h4, .effect-popup p { margin: 0; }
+.effect-popup-row { display: grid; gap: 0.45rem; padding: 0.6rem; border: 1px solid var(--color-border); border-radius: 0.6rem; }
+.effect-popup-row label { display: grid; gap: 0.2rem; }
+.effect-popup-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 0.4rem; }
+.encounter-workspace .effect-popup button { min-height: 48px; justify-content: center; }
+.run-reference-body { display: grid; gap: 0.6rem; margin-top: 0.4rem; }
+.run-reference-list h5 { margin: 0 0 0.2rem; }
+.run-reference-list ul { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.15rem; }
+.run-reference-list p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.run-reference-list small { color: var(--color-muted); }
+.encounter-scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.6rem, 1fr)); gap: 0.35rem; }
+.encounter-scores label { display: grid; gap: 0.15rem; font-size: 0.8rem; }

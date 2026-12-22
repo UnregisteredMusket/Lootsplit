@@ -160,7 +160,7 @@ try {
     const next = tracker.getByRole("button", { name: "Next turn", exact: true });
     await next.click();
     await expect(rows.first()).toHaveClass(/is-active/);
-    await rows.first().click(); // close the first panel: the bare order
+    // Next turn only moves the marker (owner, 2026-12-21): no panel opens by itself.
     await expect(tracker.locator(".run-panel")).toHaveCount(0);
     const heights = await rows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
     assert.ok(heights.every((h) => h >= 56 && h <= 96), `${label}: row heights ${heights}`);

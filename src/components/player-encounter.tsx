@@ -15,7 +15,6 @@ import { modifier } from "@/lib/characters/model.mjs";
 import { HpBar } from "@/components/control-panel/readouts";
 import { AppLink } from "@/components/app-link";
 import { FantasyIcon } from "@/components/fantasy-icon";
-import { AbilityRow, ActionPoints, SlotPips } from "@/components/encounters/turn-screen";
 import { SIDE_LABEL, SIDE_MARK, sideOf } from "@/lib/encounters/tracker";
 import { ENCOUNTER_VIRTUAL_MODE } from "@/lib/encounters/turn";
 import "./encounters/encounter-improvements.css";
@@ -146,75 +145,6 @@ export function PlayerEncounter() {
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      {/* Your own turn, to look at only (owner, 2026-12-18): the DM runs it. The count comes
-          from the server only while the turn is yours; the scores and AC are your own sheet's. */}
-      {view.turn && activeAt >= 0 && mine(order[activeAt]) && (() => {
-        const me = order[activeAt];
-        const sheet = purses.find((p) => p.id === me.purseId)?.sheet;
-        const foes = order.filter((e) => sideOf(e) !== sideOf(me));
-        return (
-          <div className="turn-screen is-readonly">
-            <section className="turn-targets" aria-label="Enemies">
-              <div className="turn-tiles">
-                {foes.map((e) => (
-                  <div
-                    key={e.id}
-                    className={`turn-tile side-${sideOf(e)}${e.shown === "Defeated" || (e.shown === "hp" && e.hp === 0) ? " is-defeated" : ""}`}
-                  >
-                    <strong className={shaking.includes(e.id) ? "is-hit" : undefined}>{e.name}</strong>
-                    {e.shown === "hp" && <HpBar hp={e.hp} max={e.maxHp} />}
-                    {e.shown && <small>{e.shown === "hp" ? `${e.hp} / ${e.maxHp}` : e.shown}</small>}
-                  </div>
-                ))}
-              </div>
-            </section>
-            <section className="turn-display side-ally" aria-label="Current turn">
-              <div className="turn-head">
-                <span className="combat-portrait turn-portrait">
-                  <FantasyIcon entry={{ name: me.name, kind: "creatures" }} size={56} />
-                </span>
-                <div className="turn-name">
-                  <h4>{me.name}</h4>
-                  {me.shown === "hp" && <HpBar hp={me.hp} max={me.maxHp} />}
-                  {me.shown === "hp" && (
-                    <small>
-                      {me.hp} / {me.maxHp} HP
-                    </small>
-                  )}
-                </div>
-                <dl className="turn-facts">
-                  <div>
-                    <dt>AC</dt>
-                    <dd>{sheet?.ac ?? "—"}</dd>
-                  </div>
-                  <div>
-                    <dt>Initiative</dt>
-                    <dd>{me.initiative ?? "—"}</dd>
-                  </div>
-                </dl>
-              </div>
-              <AbilityRow scores={sheet?.scores ?? null} />
-              <ActionPoints rules={view.turn.rules} spent={view.turn.spent} />
-              {(sheet?.slots ?? []).some((s) => s.max > 0) && (
-                <div className="turn-slots" role="group" aria-label="Spell slots">
-                  <h5>Spell slots</h5>
-                  {[...(sheet?.slots ?? [])]
-                    .filter((s) => s.max > 0)
-                    .sort((a, b) => a.level - b.level)
-                    .map((s) => (
-                      <div key={s.level} className="turn-slot">
-                        <span>
-                          Level {s.level} <SlotPips slot={s} />
-                        </span>
-                      </div>
-                    ))}
-                </div>
-              )}
-              <p className="turn-count">Your DM runs your turn here; this is to look at.</p>
-            </section>
-          </div>
-        );
-      })()}
       <ol className="player-encounter-order" aria-label="Turn order">
         {order.map((e) => {
           const own = mine(e);

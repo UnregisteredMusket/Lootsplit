@@ -144,3 +144,56 @@ test("importing party members brings their initiative bonus and conditions, the 
   // A value the sheet could not hold is left at none.
   assert.equal(addParty(blankEncounter(), [{ id: "b", name: "Tor", initiativeBonus: 4000 }]).combatants.find((c) => c.id === "b")!.initiativeBonus, 0);
 });
+
+test("a lasting effect is read from what the DM types", async () => {
+  const { parseEffect, effectLabel } = await import("./tracker.ts");
+  assert.deepEqual(parseEffect("1d6 burning for 2 turns"), { name: "Burning", dice: "1d6", rounds: 2 });
+  assert.deepEqual(parseEffect("Stunned for 1 round"), { name: "Stunned", rounds: 1 });
+  assert.deepEqual(parseEffect("2d4 + 1 acid 3 rounds"), { name: "Acid", dice: "2d4+1", rounds: 3 });
+  assert.deepEqual(parseEffect("5 poison damage each turn for 10 turns"), { name: "Poison", dice: "5", rounds: 10 });
+  assert.deepEqual(parseEffect("Blessed"), { name: "Blessed" });
+  assert.deepEqual(parseEffect("d8 bleeding"), { name: "Bleeding", dice: "d8" });
+  assert.equal(parseEffect("  "), null);
+  assert.equal(parseEffect("1d6 for 2 turns"), null); // nothing to call it
+  assert.equal(effectLabel({ id: "x", name: "Burning", dice: "1d6", rounds: 2 }), "1d6 Burning, 2 rounds left");
+  assert.equal(effectLabel({ id: "x", name: "Stunned", rounds: 1 }), "Stunned, 1 round left");
+  assert.equal(effectLabel({ id: "x", name: "Blessed" }), "Blessed, until removed");
+});
+
+test("lasting effects come due at the start of each round and end when their rounds run out", async () => {
+  const { addEffect, removeEffect, resolveEffect, dueEffects } = await import("./tracker.ts");
+  let e = addEffect({ ...fight(), activeId: "g2" }, "g1", { name: "Burning", dice: "1d6", rounds: 2 }, "fx1");
+  e = addEffect(e, "a", { name: "Blessed" }, "fx2");
+  assert.ok(encounterSchema.safeParse(e).success);
+  const g1 = (x: typeof e) => x.combatants.find((c) => c.id === "g1")!;
+  // Set mid-round: nothing is due yet, and a turn inside the round changes nothing.
+  assert.deepEqual(dueEffects(g1(e)), []);
+  e = advanceTurn(e, false); // g2 -> b, same round
+  assert.equal(e.round, 1);
+  assert.deepEqual(dueEffects(g1(e)), []);
+  e = advanceTurn(e, false); // b -> a: round 2
+  assert.equal(e.round, 2);
+  assert.deepEqual(dueEffects(g1(e)).map((x) => x.id), ["fx1"]);
+  assert.equal(dueEffects(e.combatants[0]).length, 1);
+  // Dealt with: one round fewer, no longer due.
+  let r = resolveEffect(e, "g1", "fx1");
+  assert.equal(r.ended, false);
+  assert.deepEqual(g1(r.encounter).effects, [{ id: "fx1", name: "Burning", dice: "1d6", rounds: 1, due: undefined }]);
+  // The next round it comes due again; dealing with it then ends it and takes it off.
+  e = r.encounter;
+  for (let i = 0; i < 4; i++) e = advanceTurn(e, false);
+  assert.equal(e.round, 3);
+  r = resolveEffect(e, "g1", "fx1");
+  assert.equal(r.ended, true);
+  assert.equal(g1(r.encounter).effects, undefined);
+  // One without a number of rounds stays until removed.
+  r = resolveEffect(r.encounter, "a", "fx2");
+  assert.equal(r.ended, false);
+  assert.equal(r.encounter.combatants[0].effects!.length, 1);
+  assert.equal(removeEffect(r.encounter, "a", "fx2").combatants[0].effects, undefined);
+  // Twelve at most; going back a turn never undoes or re-fires anything.
+  let many = fight();
+  for (let i = 0; i < 14; i++) many = addEffect(many, "a", { name: `E${i}` }, `m${i}`);
+  assert.equal(many.combatants[0].effects!.length, 12);
+  assert.deepEqual(retreatTurn(e, false).combatants.map((c) => c.effects), e.combatants.map((c) => c.effects));
+});

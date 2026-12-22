@@ -347,9 +347,9 @@ jobs:
       - name: dev-run-tracker
         if: matrix.group == 'governance'
         run: node scripts/recovery-step.mjs dev-run-tracker 300 node scripts/run-tracker-browser-audit.mjs
-      - name: dev-turn-screen
+      - name: dev-simple-tracker
         if: matrix.group == 'governance'
-        run: node scripts/recovery-step.mjs dev-turn-screen 300 node scripts/turn-screen-browser-audit.mjs
+        run: node scripts/recovery-step.mjs dev-simple-tracker 300 node scripts/simple-tracker-browser-audit.mjs
       - name: dev-loot-tables
         if: matrix.group == 'governance'
         run: node scripts/recovery-step.mjs dev-loot-tables 300 node scripts/loot-tables-browser-audit.mjs

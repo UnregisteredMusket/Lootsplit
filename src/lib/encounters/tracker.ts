@@ -113,7 +113,10 @@ export function advanceTurn(e: Encounter, skipDefeated: boolean): Encounter {
     index = next;
     if (!skipDefeated || !defeatedEnemy(order[index])) break;
   }
-  return { ...e, activeId: order[index].id, round };
+  // A new round: every lasting effect comes due, for the DM to deal with when they next pick
+  // that combatant (pen and paper: Lootsplitter reminds, the DM rolls).
+  const moved = { ...e, activeId: order[index].id, round };
+  return round > e.round ? effectsDue(moved) : moved;
 }
 /** Previous turn, passing over defeated enemies the same way. Never below round 1. */
 export function retreatTurn(e: Encounter, skipDefeated: boolean): Encounter {
@@ -207,3 +210,75 @@ export function roughState(hp: number, maxHp: number): "Healthy" | "Bloodied" | 
   if (hp <= 0) return "Defeated";
   return hp * 2 <= maxHp ? "Bloodied" : "Healthy";
 }
+
+// ---------------------------------------------------------------------------------------------
+// Lasting effects: conditions and damage that last a number of rounds (owner, 2026-12-21).
+
+export type Effect = NonNullable<Combatant["effects"]>[number];
+/**
+ * What the DM typed as one effect: "1d6 burning for 2 turns", "Stunned for 1 round", "2 poison",
+ * "Blessed". The dice or number comes first, the name next, "for N turns" or "rounds" last; each
+ * part but the name may be left out. Null when there is no name.
+ */
+export function parseEffect(text: string): { name: string; dice?: string; rounds?: number } | null {
+  let rest = text.trim().replace(/\s+/g, " ");
+  let rounds: number | undefined, dice: string | undefined;
+  const lasting = /(?:^|\s)(?:for\s+)?(\d{1,3})\s*(?:turns?|rounds?)$/i.exec(rest);
+  if (lasting) {
+    rounds = Math.max(1, Math.min(999, Number(lasting[1])));
+    rest = rest.slice(0, lasting.index).trim();
+  }
+  const rolled = /^(\d{0,2}d\d{1,4}(?:\s?[+-]\s?\d{1,4})?|\d{1,4})(?:\s+|$)/i.exec(rest);
+  if (rolled) {
+    dice = rolled[1].replace(/\s/g, "").toLowerCase();
+    rest = rest.slice(rolled[0].length).trim();
+  }
+  const name = rest.replace(/\b(damage|each|every|per)\b\s*(turn|round)?/gi, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!name) return null;
+  return { name: name[0].toUpperCase() + name.slice(1), ...(dice ? { dice } : {}), ...(rounds ? { rounds } : {}) };
+}
+/** "1d6 Burning, 2 rounds left" as the tracker shows one effect. */
+export function effectLabel(effect: Effect): string {
+  const left = effect.rounds === undefined ? "until removed" : `${effect.rounds} ${effect.rounds === 1 ? "round" : "rounds"} left`;
+  return `${effect.dice ? `${effect.dice} ` : ""}${effect.name}, ${left}`;
+}
+const mapEffects = (e: Encounter, id: string, change: (effects: Effect[]) => Effect[]): Encounter => ({
+  ...e,
+  combatants: e.combatants.map((c) => {
+    if (c.id !== id) return c;
+    const effects = change(c.effects ?? []);
+    return { ...c, effects: effects.length ? effects : undefined };
+  }),
+});
+/** Adds one effect to a combatant (twelve at most). It first comes due at the next round. */
+export function addEffect(e: Encounter, id: string, effect: Omit<Effect, "id" | "due">, newId: string): Encounter {
+  return mapEffects(e, id, (effects) => (effects.length >= 12 ? effects : [...effects, { ...effect, id: newId }]));
+}
+export function removeEffect(e: Encounter, id: string, effectId: string): Encounter {
+  return mapEffects(e, id, (effects) => effects.filter((x) => x.id !== effectId));
+}
+/** The start of a round: every effect on every combatant still standing in the list comes due. */
+export function effectsDue(e: Encounter): Encounter {
+  if (!e.combatants.some((c) => c.effects?.length)) return e;
+  return { ...e, combatants: e.combatants.map((c) => (c.effects?.length ? { ...c, effects: c.effects.map((x) => ({ ...x, due: true })) } : c)) };
+}
+/**
+ * The DM has dealt with one due effect this round: it is no longer due and has one round fewer;
+ * at none left it ends and is taken off. Damage is applied separately (the DM types what was
+ * rolled). Returns the encounter and whether the effect ended.
+ */
+export function resolveEffect(e: Encounter, id: string, effectId: string): { encounter: Encounter; ended: boolean } {
+  let ended = false;
+  const encounter = mapEffects(e, id, (effects) =>
+    effects.flatMap((x) => {
+      if (x.id !== effectId) return [x];
+      if (x.rounds !== undefined && x.rounds <= 1) {
+        ended = true;
+        return [];
+      }
+      return [{ ...x, due: undefined, ...(x.rounds !== undefined ? { rounds: x.rounds - 1 } : {}) }];
+    }),
+  );
+  return { encounter, ended };
+}
+export const dueEffects = (c: Combatant): Effect[] => (c.effects ?? []).filter((x) => x.due);
