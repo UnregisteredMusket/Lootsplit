@@ -1,5 +1,26 @@
 [
   {
+    "version": "1.21.3",
+    "date": "2026-12-22",
+    "summary": "Everything the website gained since 1.21.2: the new Encounters tracker, the Market and shop overhaul, Import files, and the whole Open5e reference (every category and the third-party books) in the Library and the encounter builder.",
+    "features": [
+      "Encounters: a simpler tracker you can edit freely, a number pad for HP, lasting effects such as 1d6 burning for 2 turns, grouped enemies, Ally/Neutral/Enemy sides, Quick encounter, a start screen, importing party members, and a Reference lookup tab.",
+      "The encounter builder's enemy index has every Open5e book that comes with Lootsplitter, including Tome of Beasts and the other third-party books, plus your campaign's imported creatures.",
+      "Saved and regional loot tables with a chosen die (d6, d20, d100).",
+      "Library search covers Open5e: every category on open5e.com (creatures, spells, items, classes, species, backgrounds, feats, rules), 2014 and 2024, and the third-party books, offline.",
+      "Market and shops: an information page, Buy/Sell/Services tabs, a basket, and Market and Shop settings for the DM.",
+      "Library tools: Import files and Blank files.",
+      "My account: change your sign-in email."
+    ],
+    "improvements": [
+      "The SRD reference comes with the app, so searches and the encounter creature list work without a connection.",
+      "Compass selections for Ships, Places, Services and Favorites; the Review Inbox lists favor requests and offers waiting on you."
+    ],
+    "fixes": [
+      "The encounter tracker keeps saving after a failed save and puts an unsaved tracker back after a reload."
+    ]
+  },
+  {
     "version": "1.21.2",
     "date": "2026-12-11",
     "summary": "The compass die now rolls, and screens open without stopping to load.",

@@ -1,3 +1,32 @@
+# Lootsplitter 1.21.3
+
+Android version code **32**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.2 build (#542, `79139aa`): #545 to #583. Tabletop protocol stays at 39. The app is about 2 MB larger: it carries the whole Open5e reference, third-party books included.
+
+## Added
+
+- **Encounters** (#561 to #580): the simple tracker (one list, any row opens at any time, Next turn only moves the marker), the number pad, lasting effects with damage types and dice, grouped enemies, Bloodied and Defeated, sides (Ally, Neutral, Enemy), Quick encounter, the start screen, Import party members to encounter, spell slots and sheet details, saved and regional loot tables with a die, the player's Encounter screen and the Reference lookup tab. Encounters are a pen and paper tracker: nothing is rolled in combat.
+- **Every Open5e book in the encounter builder** (#583): the enemy index and generator read SRD 5.2, SRD 5.1 and the third-party books, plus the campaign's imported creatures, with a Source filter.
+- **Open5e in the Library** (#575, #578, #581): Search in All, Records & imported data or Open5e; every open5e.com category; Source for SRD 5.1, 5.2 or the third-party books, each credited under its licence.
+- **Market and shops** (#547): information page, basket, Market settings and Shop settings.
+- **Import files and Blank files** (#545) in Library tools.
+- **Change sign-in email** (#549) in My account.
+
+## Improved
+
+- **Offline SRD reference** (#560): bundled, preloaded, no waiting on Open5e.
+- **Access** (#558): compass selections for Ships, Places, Services and Favorites; Review Inbox additions; "Activity" everywhere.
+- A browser that says it is a computer gets the classic layout (#546; the app itself still goes by width).
+
+## Fixed
+
+- The tracker kept no automatic saves after one failed save; it now retries and keeps a copy on the device until it lands (#573).
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. 1.21.2 installs keep working with the website.
+
+---
+
 # Lootsplitter 1.21.2
 
 Android version code **31**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.1 build (#539, `65c5c54`). Tabletop protocol stays at 39.
