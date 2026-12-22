@@ -1,4 +1,5 @@
 import type { CatalogItem, ItemCategory } from "./types.ts";
+import { THIRD_PARTY_SOURCES } from "./srd/third-party-sources.ts";
 export const OPEN5E_KINDS = [
   { value: "creatures", label: "Creatures" },
   { value: "items", label: "Equipment" },
@@ -13,7 +14,34 @@ export const OPEN5E_KINDS = [
   { value: "rules", label: "Rules" },
 ] as const;
 export type OpenKind = (typeof OPEN5E_KINDS)[number]["value"];
-export type OpenEdition = "srd-2014" | "srd-2024";
+/**
+ * Where an entry comes from: one of the two SRDs, or "third-party", every other book on Open5e's
+ * Data Sources page (owner, 2026-12-22), searched together and credited book by book.
+ */
+export type OpenEdition = "srd-2014" | "srd-2024" | "third-party";
+export const OPEN5E_SOURCES: { value: OpenEdition; label: string }[] = [
+  { value: "srd-2024", label: "2024 · SRD 5.2" },
+  { value: "srd-2014", label: "2014 · SRD 5.1" },
+  { value: "third-party", label: "Third-party books" },
+];
+/** Open5e documents in the third-party source (the same list as the SRD build's). */
+export const THIRD_PARTY_DOCUMENTS = [
+  "a5e-ag", "a5e-ddg", "a5e-gpg", "a5e-mm", "bfrd", "ccdx", "deepm", "deepmx", "kp", "open5e",
+  "open5e-2024", "spells-that-dont-suck", "tdcs", "tob", "tob-2023", "tob2", "tob3", "toh", "vom", "wz",
+] as const;
+const SOURCES = THIRD_PARTY_SOURCES;
+/** The credit an entry from a third-party book carries: its licence and the book's own notice. */
+export function thirdPartyAttribution(documentKey: string): string {
+  const d = SOURCES[documentKey];
+  if (!d) return "Third-party content retrieved through Open5e (https://open5e.com).";
+  const ogl = d.licenses.some((l) => /open game/i.test(l));
+  const licence = d.orc
+    ? "the ORC License (Library of Congress TX 9-307-067)"
+    : ogl
+      ? "the Open Game License v1.0a (full text and Section 15: https://lootsplitter.com/licenses/ogl-1.0a.txt)"
+      : "the Creative Commons Attribution 4.0 International License (https://creativecommons.org/licenses/by/4.0/legalcode)";
+  return `Open Game Content from ${d.name} by ${d.publisher || "its publisher"}, used under ${licence}. ${d.notice} Retrieved through Open5e; formatting adapted. Lootsplitter is not affiliated with ${d.publisher || "the publisher"}.`;
+}
 export type OpenQuery = {
   kind: OpenKind;
   edition: OpenEdition;
@@ -37,7 +65,7 @@ export type OpenPage = { entries: OpenEntry[]; count: number; more: boolean };
 export function openQuery(input: OpenQuery): OpenQuery {
   if (
     !OPEN5E_KINDS.some((k) => k.value === input.kind) ||
-    !["srd-2014", "srd-2024"].includes(input.edition)
+    !OPEN5E_SOURCES.some((source) => source.value === input.edition)
   )
     throw new Error("Choose a supported source and section.");
   if (
@@ -113,7 +141,12 @@ export function openUrl(input: OpenQuery) {
   const q = openQuery(input);
   const url = new URL(`https://api.open5e.com/v2/${q.kind}/`);
   url.search = new URLSearchParams({
-    document__key__in: q.kind === "conditions" ? "core" : q.edition,
+    document__key__in:
+      q.edition === "third-party"
+        ? THIRD_PARTY_DOCUMENTS.join(",")
+        : q.kind === "conditions"
+          ? "core"
+          : q.edition,
     name__icontains: q.query,
     limit: q.kind === "conditions" ? "100" : "12",
     page: String(q.page),
@@ -155,9 +188,19 @@ export function normalizeOpenPage(payload: unknown, q: OpenQuery): OpenPage {
         name: `System Reference Document ${q.edition === "srd-2014" ? "5.1" : "5.2"}`,
       };
     }
-    if (doc.key !== q.edition || !text(r.key) || !text(r.name)) return [];
+    const thirdParty = q.edition === "third-party";
+    if (thirdParty && q.kind === "conditions" && !text(r.desc) && Array.isArray(r.descriptions)) {
+      const own = r.descriptions.map(record);
+      r.desc = text((own.find((d) => d.document === doc.key) ?? own[0])?.desc);
+    }
+    if (
+      !(thirdParty ? (THIRD_PARTY_DOCUMENTS as readonly string[]).includes(text(doc.key)) : doc.key === q.edition) ||
+      !text(r.key) ||
+      !text(r.name)
+    )
+      return [];
     const version = q.edition === "srd-2014" ? "5.1" : "5.2";
-    const attribution = `This work includes material from the System Reference Document ${version} (“SRD ${version}”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD ${version} is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode. Retrieved through Open5e; formatting adapted. Prices and categories may be customized in Lootsplitter.`;
+    const attribution = thirdParty ? thirdPartyAttribution(text(doc.key)) : `This work includes material from the System Reference Document ${version} (“SRD ${version}”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD ${version} is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode. Retrieved through Open5e; formatting adapted. Prices and categories may be customized in Lootsplitter.`;
     const categoryName = name(r.category).toLowerCase();
     const category: ItemCategory = /weapon|armor/.test(categoryName)
       ? "smith"
@@ -325,7 +368,8 @@ export function openCatalogItem(
 ): CatalogItem {
   if (!["items", "magicitems"].includes(entry.kind) || !Number.isSafeInteger(price) || price < 0)
     throw new Error("Enter a valid item price.");
-  const edition = entry.edition === "srd-2014" ? "2014" : "2024";
+  const edition =
+    entry.edition === "third-party" ? entry.source : entry.edition === "srd-2014" ? "2014" : "2024";
   return {
     id: `open5e:${entry.kind}:${entry.key}`,
     name: `${entry.name} (${edition})`,

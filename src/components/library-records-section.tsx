@@ -38,12 +38,21 @@ import { recordMapHref } from "@/lib/quire/place-hub";
 import { locationLabel, type readMarketLocations } from "@/lib/quire/shop-locations";
 
 const PAGE = 20;
-type EditionChoice = "both" | OpenEdition;
+/** "all": both SRDs and the third-party books; "srd": both SRDs. */
+type EditionChoice = "all" | "srd" | OpenEdition;
 const editionChoices: [EditionChoice, string][] = [
-  ["both", "Both editions"],
+  ["all", "All sources"],
+  ["srd", "Both SRDs (official rules)"],
   ["srd-2024", "2024 · SRD 5.2"],
   ["srd-2014", "2014 · SRD 5.1"],
+  ["third-party", "Third-party books"],
 ];
+const editionsFor = (choice: EditionChoice): OpenEdition[] =>
+  choice === "all"
+    ? ["srd-2024", "srd-2014", "third-party"]
+    : choice === "srd"
+      ? ["srd-2024", "srd-2014"]
+      : [choice];
 const OPEN_PREFIX = "open5e:";
 const sortLabels: Record<LibrarySort, string> = { name: "Name", kind: "Type", place: "Place" };
 
@@ -78,7 +87,7 @@ export function LibraryRecordsSection({
     void router.navigate({ to: url.pathname as never, search: router.options.parseSearch!(url.search) as never, hash: url.hash.slice(1) });
   };
   const lookup = useReferenceAccess();
-  const [edition, setEdition] = useState<EditionChoice>("both"),
+  const [edition, setEdition] = useState<EditionChoice>("all"),
     [openPage, setOpenPage] = useState(0),
     [open, setOpen] = useState<{ entries: OpenEntry[]; missing: number; searched: string } | null>(null),
     [openBusy, setOpenBusy] = useState(false);
@@ -133,7 +142,7 @@ export function LibraryRecordsSection({
           searchSrdEverything({
             query: needle,
             kinds: openKindList as OpenKind[],
-            editions: edition === "both" ? ["srd-2024", "srd-2014"] : [edition],
+            editions: editionsFor(edition),
           }),
         )
         .then((result) => {
@@ -243,8 +252,8 @@ export function LibraryRecordsSection({
             </label>
             {source !== "records" && (
               <label className="block">
-                Rules edition
-                <select className="library-sort" aria-label="Open5e rules edition" value={edition} onChange={(e) => setEdition(e.target.value as EditionChoice)}>
+                Source
+                <select className="library-sort" aria-label="Open5e source" value={edition} onChange={(e) => setEdition(e.target.value as EditionChoice)}>
                   {editionChoices.map(([value, label]) => (
                     <option key={value} value={value}>
                       {label}
@@ -344,7 +353,7 @@ export function LibraryRecordsSection({
                 <p role="status">{openDenied}</p>
               ) : needle.length < 2 ? (
                 <p className="text-sm text-muted">
-                  Type at least two letters to search everything in Open5e: creatures, spells, equipment, magic items, conditions, classes, species, backgrounds, feats and rules (SRD 5.1 and 5.2). It works offline.
+                  Type at least two letters to search everything in Open5e: creatures, spells, equipment, magic items, conditions, classes, species, backgrounds, feats and rules, from SRD 5.1 and 5.2 and the third-party books (Kobold Press, Level Up and more). It works offline once loaded.
                 </p>
               ) : (
                 <p className="text-sm text-muted" role="status">
@@ -380,7 +389,7 @@ export function LibraryRecordsSection({
               )}
               {openEntries.length > 0 && (
                 <p className="mt-3 text-xs text-muted">
-                  Content via Open5e. SRD 5.1 / 5.2 by Wizards of the Coast LLC, CC BY 4.0; each entry carries its full attribution.
+                  Content via Open5e: SRD 5.1 / 5.2 by Wizards of the Coast LLC (CC BY 4.0) and third-party Open Game Content (see Credits); each entry carries its full attribution.
                 </p>
               )}
             </section>

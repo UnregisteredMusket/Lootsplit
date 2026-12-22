@@ -1,0 +1,11 @@
+{
+  "title": "Open5e's third-party books",
+  "audience": "everyone",
+  "summary": "Lootsplitter now carries every book on Open5e, not just the official rules: about 6,900 more monsters, spells, magic items, classes, species, backgrounds and feats.",
+  "items": [
+    "Kobold Press (Tome of Beasts 1 to 3 and 2023, Creature Codex, Deep Magic, Vault of Magic, Tome of Heroes, Warlock), EN Publishing's Level Up books, the Black Flag SRD, Tal'Dorei Campaign Setting, Spells That Don't Suck and Open5e's own.",
+    "In the Library search and the Catalog's Open5e reference, Source picks All sources, the official rules (SRD 5.1, SRD 5.2 or both) or Third-party books; results name their book.",
+    "Each entry credits its book and licence; the Open Game License with every book's notice is on the Credits page.",
+    "They load the first time you search them and then work offline."
+  ]
+}

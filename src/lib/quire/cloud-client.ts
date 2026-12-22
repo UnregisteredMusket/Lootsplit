@@ -292,7 +292,12 @@ export async function searchEncounterLookupSeat(query: { query: string; kinds: i
   const current = session();
   if (!current || current.role !== "player") return null;
   const { searchEncounterLookup } = await import("./encounter-lookup-api.ts");
-  return searchEncounterLookup({ data: { ...query, campaign: { code: current.code, token: current.token } } });
+  // The server's look-up answers the two SRDs (its validator); the third-party books source
+  // (2026-12-22) is not part of the encounter look-up yet.
+  const editions = query.editions.filter((e): e is "srd-2014" | "srd-2024" => e !== "third-party");
+  return searchEncounterLookup({
+    data: { ...query, editions, campaign: { code: current.code, token: current.token } },
+  });
 }
 export function assertMutationScope(expected: ExpectedMutationScope): void {
   const actual = captureMutationScope();

@@ -1,3 +1,4 @@
+import { THIRD_PARTY_SOURCES } from "@/lib/quire/srd/third-party-sources";
 /**
  * Add every new third-party content/data resource here when integrating it.
  * `kind: "reference"` marks engineering and design references (documentation,
@@ -339,6 +340,20 @@ export const resources: Resource[] = [
     links: [
       { label: "Visit Open5e", url: "https://open5e.com" },
       { label: "Open5e licensing", url: "https://open5e.com/legal" },
+    ],
+  },
+  {
+    name: "Open5e third-party books",
+    description: `The Library search, the Catalog's Open5e reference and the bundled reference include the other books on Open5e's Data Sources page, bundled with the app. Material from them is Open Game Content used under the Open Game License v1.0a (full text and Section 15 linked below), except the Black Flag SRD (ORC License, Library of Congress TX 9-307-067) and books released only under CC BY 4.0. Book titles, publishers' names and trademarks are Product Identity of their owners, named only to credit the source; Lootsplitter is not affiliated with them. Each entry carries its book's notice. Books: ${Object.values(
+      THIRD_PARTY_SOURCES,
+    )
+      .map((d) => `${d.name} (${d.publisher}; ${d.orc ? "ORC License" : d.licenses.join(", ")}): ${d.notice}`)
+      .join(" ")}`,
+    license: "Open Game License v1.0a; ORC License (Black Flag SRD); CC BY 4.0 where the book says so.",
+    links: [
+      { label: "Open Game License v1.0a and Section 15", url: "/licenses/ogl-1.0a.txt" },
+      { label: "Open5e data sources", url: "https://open5e.com/api-docs" },
+      { label: "CC BY 4.0 license", url: "https://creativecommons.org/licenses/by/4.0/legalcode" },
     ],
   },
   ...["5.1", "5.2"].map((version) => ({

@@ -9,6 +9,7 @@ import { CATEGORIES } from "@/lib/quire/labels";
 import { formatCopper, parsePrice } from "@/lib/quire/money";
 import {
   OPEN5E_KINDS,
+  OPEN5E_SOURCES,
   openCatalogItem,
   type OpenEdition,
   type OpenEntry,
@@ -145,10 +146,13 @@ export function Open5eBrowser({ onSelect }: { onSelect?: (item: CatalogItem) => 
       <form onSubmit={submit} className="mt-4 grid gap-3">
         <div className="grid grid-cols-2 gap-2">
           <label className="text-sm">
-            Rules edition
+            Source
             <Select value={edition} onChange={(e) => setEdition(e.target.value as OpenEdition)}>
-              <option value="srd-2014">2014 · SRD 5.1</option>
-              <option value="srd-2024">2024 · SRD 5.2</option>
+              {OPEN5E_SOURCES.map((source) => (
+                <option key={source.value} value={source.value}>
+                  {source.label}
+                </option>
+              ))}
             </Select>
           </label>
           <label className="text-sm">
@@ -201,7 +205,7 @@ export function Open5eBrowser({ onSelect }: { onSelect?: (item: CatalogItem) => 
         {changed ? <p className="text-muted">Press Search to apply your new filters.</p> : null}
         {result ? (
           <p>
-            {result.count} results · {searched?.edition === "srd-2014" ? "2014" : "2024"} · Page{" "}
+            {result.count} results · {OPEN5E_SOURCES.find((source) => source.value === searched?.edition)?.label ?? ""} · Page{" "}
             {page}
           </p>
         ) : null}
@@ -262,8 +266,13 @@ export function Open5eBrowser({ onSelect }: { onSelect?: (item: CatalogItem) => 
         >
           CC BY 4.0
         </a>
-        . Full attribution is included with each entry and import. First-time searches need
-        internet; recent searches are retained when storage is available.
+        . Third-party books are Open Game Content under the{" "}
+        <a className="underline" href="https://lootsplitter.com/licenses/ogl-1.0a.txt" target="_blank" rel="noreferrer">
+          Open Game License v1.0a
+        </a>{" "}
+        (Black Flag under the ORC License; some under CC BY 4.0). Full attribution is included with
+        each entry and import. First-time searches need internet; recent searches are retained when
+        storage is available.
       </p>
     </section>
   );
