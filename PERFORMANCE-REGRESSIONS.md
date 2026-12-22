@@ -17,14 +17,14 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / desktop / Run npm ci | open | 4 | 11s → 304s | +293s | +2663.64% |
 | Development / gameplay / Run npm ci | open | 6 | 11s → 424s | +413s | +3754.55% |
 | Code checks and immutable builds / unit-tests | open | 15 | 8s → 240s | +232s | +2900% |
-| Code checks and immutable builds / typecheck | open | 10 | 7s → 55s | +48s | +685.71% |
+| Code checks and immutable builds / typecheck | open | 11 | 7s → 66s | +59s | +842.86% |
 | Code checks and immutable builds / lint | open | 9 | 5s → 29s | +24s | +480% |
 | Development / accounts / Run npx playwright install --with-deps chromium | open | 5 | 21s → 566s | +545s | +2595.24% |
 | Development / gameplay / Start disposable development server | open | 5 | 4s → 21s | +17s | +425% |
 | Code checks and immutable builds / web-build | open | 4 | 4s → 13s | +9s | +225% |
 | Development / desktop / Start disposable development server | open | 4 | 6s → 14s | +8s | +133.33% |
 | Code checks and immutable builds / Run node scripts/release-artifact.mjs prepare | open | 6 | 2s → 92s | +90s | +4500% |
-| Code checks and immutable builds / mobile-build | open | 4 | 3s → 9s | +6s | +200% |
+| Code checks and immutable builds / mobile-build | open | 5 | 3s → 11s | +8s | +266.67% |
 | Development / gameplay / dev-bug-data-integrity | open | 4 | 4s → 21s | +17s | +425% |
 | Code checks and immutable builds | open | 9 | 48s → 903s | +855s | +1781.25% |
 | Development / gameplay / dev-encounter | open | 8 | 8s → 61s | +53s | +662.5% |
@@ -113,7 +113,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Packaged standby / Run actions/upload-artifact@v4 | open | 3 | 1s → 4s | +3s | +300% |
 | publish / Run actions/checkout@v4 | open | 2 | 1s → 3s | +2s | +200% |
 | publish / Run actions/setup-node@v4 | open | 2 | 1s → 4s | +3s | +300% |
-| publish / Verify and publish the audited bytes without rebuilding | open | 3 | 5s → 13s | +8s | +160% |
+| publish / Verify and publish the audited bytes without rebuilding | open | 4 | 5s → 15s | +10s | +200% |
 | deploy / Set up job | open | 2 | 1s → 4s | +3s | +300% |
 | deploy / Install locked deploy and verification tools (no application build) | open | 4 | 13s → 51s | +38s | +292.31% |
 | deploy / Run npx playwright install --with-deps chromium | open | 3 | 23s → 784s | +761s | +3308.7% |
@@ -146,7 +146,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Packaged standby / Run actions/checkout@v4 | open | 2 | 1s → 3s | +2s | +200% |
 | Development / governance | open | 6 | 160s → 1168s | +1008s | +630% |
 | Development / gameplay / dev-finance | open | 8 | 17s → 92s | +75s | +441.18% |
-| Code checks and immutable builds / unit-tests | open | 15 | 11s → 198s | +187s | +1700% |
+| Code checks and immutable builds / unit-tests | open | 16 | 11s → 229s | +218s | +1981.82% |
 | Development / accounts / Start disposable development server | open | 2 | 6s → 13s | +7s | +116.67% |
 | Packaged Worker / interface / Run npx playwright install --with-deps chromium | open | 5 | 21s → 421s | +400s | +1904.76% |
 | Development / accounts / dev-monitor | open | 7 | 3s → 13s | +10s | +333.33% |
@@ -209,11 +209,11 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / gameplay | open | 6 | 145s → 1633s | +1488s | +1026.21% |
 | Development / accounts / dev-member | open | 4 | 6s → 13s | +7s | +116.67% |
 | Development / accounts / dev-character | open | 2 | 13s → 20s | +7s | +53.85% |
-| Code checks and immutable builds / lint | open | 6 | 7s → 26s | +19s | +271.43% |
+| Code checks and immutable builds / lint | open | 7 | 7s → 32s | +25s | +357.14% |
 | Packaged Worker / interface / worker-sound | open | 5 | 6s → 30s | +24s | +400% |
 | Development / accounts / dev-party-sheet | open | 3 | 17s → 27s | +10s | +58.82% |
 | Development / governance / Set up job | open | 3 | 1s → 4s | +3s | +300% |
-| Code checks and immutable builds / typecheck | open | 7 | 12s → 53s | +41s | +341.67% |
+| Code checks and immutable builds / typecheck | open | 9 | 12s → 77s | +65s | +541.67% |
 | Packaged Worker / interface / worker-library-navigation | resolved | 2 | 13s → 37s | +24s | +184.62% |
 | mobile client build | open | 2 | 4.224s → 9.632s | +5.408s | +128.03% |
 | Code checks and immutable builds / Set up job | open | 2 | 1s → 4s | +3s | +300% |
@@ -241,7 +241,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | verify / Packaged Worker / interface / Run npm ci | open | 4 | 10s → 44s | +34s | +340% |
 | verify / Development / desktop / Start disposable development server | open | 2 | 6s → 11s | +5s | +83.33% |
 | verify / Packaged standby / Run npm ci | open | 2 | 14s → 37s | +23s | +164.29% |
-| verify / Development / gameplay / dev-local-encounter | open | 4 | 4s → 14s | +10s | +250% |
+| verify / Development / gameplay / dev-local-encounter | open | 5 | 4s → 17s | +13s | +325% |
 | verify / Packaged Worker / accounts / Start disposable built Worker | open | 5 | 6s → 18s | +12s | +200% |
 | verify / Packaged Worker / interface / Start disposable built Worker | open | 4 | 6s → 18s | +12s | +200% |
 | verify / Development / gameplay / dev-finance | open | 5 | 14s → 84s | +70s | +500% |
@@ -261,7 +261,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | verify / Code checks and immutable builds / lint | open | 4 | 6s → 22s | +16s | +266.67% |
 | verify / Code checks and immutable builds / web-build | open | 9 | 5s → 161s | +156s | +3120% |
 | verify / Development / gameplay / dev-bug-data-integrity | open | 3 | 5s → 10s | +5s | +100% |
-| verify / Code checks and immutable builds / Run node scripts/release-artifact.mjs prepare | open | 3 | 2s → 5s | +3s | +150% |
+| verify / Code checks and immutable builds / Run node scripts/release-artifact.mjs prepare | open | 4 | 2s → 6s | +4s | +200% |
 | verify / Code checks and immutable builds / mobile-build | open | 3 | 4s → 9s | +5s | +125% |
 | verify / Code checks and immutable builds | open | 7 | 64s → 534s | +470s | +734.38% |
 | verify / Development / gameplay / dev-encounter | open | 3 | 25s → 55s | +30s | +120% |
@@ -271,7 +271,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | verify / Development / accounts / dev-owner | open | 4 | 3s → 9s | +6s | +200% |
 | verify / Development / accounts / dev-member | open | 4 | 5s → 14s | +9s | +180% |
 | verify / Development / accounts / dev-bug | open | 2 | 3s → 5s | +2s | +66.67% |
-| verify / Development / governance | open | 3 | 179s → 729s | +550s | +307.26% |
+| verify / Development / governance | open | 4 | 179s → 877s | +698s | +389.94% |
 | verify / Development / accounts / dev-party-sheet | open | 2 | 15s → 24s | +9s | +60% |
 | verify / Development / accounts | open | 4 | 224s → 918s | +694s | +309.82% |
 | release-apk / Run actions/setup-node@v4 | open | 2 | 5s → 7s | +2s | +40% |
@@ -362,7 +362,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / gameplay (balanced v2) / dev-trade-economy | open | 2 | 29s → 118s | +89s | +306.9% |
 | Development / desktop (balanced v2) | open | 2 | 472s → 693s | +221s | +46.82% |
 | verify / Development / governance / dev-theme | open | 2 | 21s → 60s | +39s | +185.71% |
-| verify / Packaged standby / standby-audit | open | 2 | 76s → 116s | +40s | +52.63% |
+| verify / Packaged standby / standby-audit | open | 3 | 76s → 153s | +77s | +101.32% |
 | verify / Packaged standby | open | 2 | 128s → 560s | +432s | +337.5% |
 | verify / Packaged Worker / accounts / worker-finance | open | 3 | 14s → 66s | +52s | +371.43% |
 | verify / Packaged Worker / accounts | open | 3 | 160s → 848s | +688s | +430% |
@@ -417,7 +417,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Packaged Worker / accounts (balanced v2) | open | 2 | 497s → 702s | +205s | +41.25% |
 | Packaged Worker / accounts (balanced v2) / Run actions/upload-artifact@v4 | open | 2 | 3s → 7s | +4s | +133.33% |
 | Packaged Worker / accounts (balanced v2) / Run npx playwright install --with-deps chromium | open | 2 | 21s → 32s | +11s | +52.38% |
-| Code checks and immutable builds / Generate current source function inventory | open | 4 | 19s → 41s | +22s | +115.79% |
+| Code checks and immutable builds / Generate current source function inventory | open | 5 | 19s → 49s | +30s | +157.89% |
 | test-apk / Set up job | open | 2 | 1s → 3s | +2s | +200% |
 | Packaged Worker / interface (balanced v2) / worker-library-navigation | open | 2 | 32s → 47s | +15s | +46.88% |
 | Packaged Worker / accounts (balanced v2) / worker-monitor | resolved | 2 | 7s → 42s | +35s | +500% |
@@ -543,7 +543,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Packaged Worker / features / Start disposable built Worker | open | 3 | 8s → 40s | +32s | +400% |
 | Packaged Worker / features / worker-account-2 | open | 3 | 43s → 73s | +30s | +69.77% |
 | verify / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 5 | 1s → 9s | +8s | +800% |
-| verify / Code checks and immutable builds / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 5 | 1s → 7s | +6s | +600% |
+| verify / Code checks and immutable builds / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 6 | 1s → 9s | +8s | +800% |
 | native / native-widget (35) / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 1s → 3s | +2s | +200% |
 | verify / Code checks and immutable builds / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 2 | 3s → 7s | +4s | +133.33% |
 | verify / Development / accounts / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 3 | 3s → 11s | +8s | +266.67% |
@@ -551,13 +551,14 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / accounts-2 / Run npx playwright install --with-deps chromium | open | 7 | 22s → 453s | +431s | +1959.09% |
 | native / native-widget (35) / Install browser for native account controls | open | 2 | 18s → 28s | +10s | +55.56% |
 | verify / Code checks and immutable builds / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 3 | 3s → 13s | +10s | +333.33% |
-| verify / Code checks and immutable builds / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 2 | 3s → 5s | +2s | +66.67% |
+| verify / Code checks and immutable builds / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 3 | 3s → 6s | +3s | +100% |
 | Packaged Worker / features / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 5 | 4s → 16s | +12s | +300% |
 | Packaged standby / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 3 | 2s → 7s | +5s | +250% |
 | Packaged Worker / features / Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 | open | 4 | 2s → 8s | +6s | +300% |
 | verify / Packaged Worker / accounts / worker-monitor | open | 2 | 7s → 16s | +9s | +128.57% |
 | verify / Development / desktop | open | 5 | 124s → 977s | +853s | +687.9% |
 | verify / Development / governance / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 2 | 1s → 4s | +3s | +300% |
+| verify / verify / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 1s → 3s | +2s | +200% |
 | Change scope / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 6 | 1s → 14s | +13s | +1300% |
 | Development / economy / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 5 | 1s → 9s | +8s | +800% |
 | Development / accounts / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 4 | 5s → 16s | +11s | +220% |
@@ -625,7 +626,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / economy / Set up job | open | 2 | 1s → 3s | +2s | +200% |
 | Development / governance / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 3 | 2s → 8s | +6s | +300% |
 | native-widget (24) / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 3 | 5s → 22s | +17s | +340% |
-| Development / accounts-2 / Set up job | open | 2 | 1s → 3s | +2s | +200% |
+| Development / accounts-2 / Set up job | open | 3 | 1s → 4s | +3s | +300% |
 | Development / world / Run npm ci | open | 2 | 18s → 402s | +384s | +2133.33% |
 | publish / Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 | open | 3 | 3s → 19s | +16s | +533.33% |
 | Development / economy / dev-properties | open | 3 | 63s → 113s | +50s | +79.37% |
@@ -731,7 +732,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | verify / Development / gameplay / dev-bug-permission-transfers | open | 2 | 1s → 3s | +2s | +200% |
 | verify / Development / desktop / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 3 | 2s → 7s | +5s | +250% |
 | verify / Packaged Worker / interface / Run npx playwright install --with-deps chromium | open | 2 | 23s → 708s | +685s | +2978.26% |
-| verify / Packaged Worker / interface / Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 | open | 2 | 1s → 3s | +2s | +200% |
+| verify / Packaged Worker / interface / Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 | open | 3 | 1s → 4s | +3s | +300% |
 | verify / Packaged Worker / features / Run npx playwright install --with-deps chromium | open | 2 | 19s → 508s | +489s | +2573.68% |
 | verify / Packaged Worker / features / Start disposable built Worker | open | 3 | 7s → 18s | +11s | +157.14% |
 | verify / Development / gameplay / dev-shop-stock | open | 2 | 14s → 29s | +15s | +107.14% |
@@ -870,7 +871,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Change scope / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 3 | 2s → 15s | +13s | +650% |
 | Player references / worker / account shard 1 / Set up job | open | 3 | 1s → 4s | +3s | +300% |
 | Player references / worker / account shard 2 / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 4 | 5s → 25s | +20s | +400% |
-| Packaged Worker / library / worker-blacksmith | open | 2 | 49s → 69s | +20s | +40.82% |
+| Packaged Worker / library / worker-blacksmith | open | 3 | 49s → 90s | +41s | +83.67% |
 | Packaged Worker / library / worker-library-navigation | open | 2 | 45s → 67s | +22s | +48.89% |
 | Packaged Worker / pull request / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 3 | 2s → 10s | +8s | +400% |
 | Player references / worker / account shard 2 / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 3 | 2s → 12s | +10s | +500% |
@@ -992,7 +993,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / world / dev-player-onboarding | open | 3 | 18s → 39s | +21s | +116.67% |
 | Development / gameplay / dev-landscape | open | 2 | 22s → 39s | +17s | +77.27% |
 | verify / Development / desktop / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 2s → 11s | +9s | +450% |
-| verify / Packaged Worker / economy / Start disposable built Worker | open | 2 | 12s → 18s | +6s | +50% |
+| verify / Packaged Worker / economy / Start disposable built Worker | open | 3 | 12s → 21s | +9s | +75% |
 | Dependency vulnerabilities (OSV-Scanner) / osv-scan / Upload to code-scanning | open | 3 | 8s → 34s | +26s | +325% |
 | verify / Development / gameplay / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 2 | 2s → 5s | +3s | +150% |
 | verify / Development / governance / Install Chromium for Playwright | open | 2 | 22s → 319s | +297s | +1350% |
@@ -1006,7 +1007,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / world / dev-map-follow-view | open | 2 | 22s → 34s | +12s | +54.55% |
 | native / native-widget (35) / Run npm run build:mobile && npx cap sync android | open | 2 | 8s → 12s | +4s | +50% |
 | verify / Development / accounts-2 / Start disposable development server | open | 2 | 8s → 12s | +4s | +50% |
-| verify / Development / economy / Install Chromium for Playwright | open | 2 | 19s → 72s | +53s | +278.95% |
+| verify / Development / economy / Install Chromium for Playwright | open | 3 | 19s → 127s | +108s | +568.42% |
 | verify / Development / world / dev-map-tokens-footprint | open | 2 | 10s → 15s | +5s | +50% |
 | verify / Development / world / dev-map-group-place | open | 2 | 10s → 15s | +5s | +50% |
 | verify / Development / world / dev-map-context-menu | open | 2 | 14s → 20s | +6s | +42.86% |
@@ -1064,15 +1065,52 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / governance / dev-command-palette | open | 3 | 22s → 37s | +15s | +68.18% |
 | Development / governance / dev-session-chip | open | 2 | 24s → 35s | +11s | +45.83% |
 | Development / governance / dev-finance | open | 2 | 61s → 87s | +26s | +42.62% |
+| Development / governance / dev-run-tracker | open | 2 | 32s → 49s | +17s | +53.13% |
 | Development / governance / dev-compass | open | 2 | 88s → 135s | +47s | +53.41% |
+| Development / governance / dev-run-tracker | open | 2 | 33s → 50s | +17s | +51.52% |
 | Development / governance / dev-loot-tables | open | 2 | 14s → 22s | +8s | +57.14% |
 | Development / gameplay / dev-session-recap | open | 2 | 16s → 25s | +9s | +56.25% |
 | Development / governance / dev-simple-tracker | open | 2 | 24s → 37s | +13s | +54.17% |
+| Development / accounts / dev-library-open5e | open | 2 | 26s → 47s | +21s | +80.77% |
+| Development / governance / dev-encounter-start | open | 2 | 11s → 16s | +5s | +45.45% |
 
 ## Recorded slowdowns
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-22T17:18:57Z | step: Development / governance / dev-run-tracker | 42s → 49s | +7s | +16.67% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50279216625/job/155081049039) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51119322639/job/157860617108) |
+| 2026-12-22T17:17:28Z | step: Development / accounts / dev-library-open5e | 35s → 46s | +11s | +31.43% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50996931632/job/157441358417) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51119322639/job/157860617324) |
+| 2026-12-22T16:30:34Z | step: verify / verify / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | 2s → 3s | +1s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39582853282/job/119169692614) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266111/job/157828199957) |
+| 2026-12-22T16:28:18Z | job: verify / Development / governance | 729s → 877s | +148s | +20.3% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/42777673402/job/129699948120) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266111/job/157814566241) |
+| 2026-12-22T16:25:47Z | step: verify / Packaged Worker / economy / worker-property-operations | 29s → 35s | +6s | +20.69% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39742806315/job/119705299248) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266111/job/157819447029) |
+| 2026-12-22T16:25:15Z | step: Packaged Worker / library / worker-blacksmith | 69s → 90s | +21s | +30.43% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40284619215/job/121448167601) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266266/job/157820941282) |
+| 2026-12-22T16:22:49Z | step: verify / Packaged standby / standby-audit | 116s → 153s | +37s | +31.9% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40204536132/job/121203376564) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266111/job/157819446671) |
+| 2026-12-22T16:22:27Z | step: verify / Packaged Worker / economy / Start disposable built Worker | 18s → 21s | +3s | +16.67% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47376352946/job/145201157952) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266111/job/157819447029) |
+| 2026-12-22T16:20:41Z | step: verify / Packaged Worker / interface / Run actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 | 3s → 4s | +1s | +33.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39768391571/job/119797574017) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266111/job/157819446851) |
+| 2026-12-22T16:19:26Z | step: verify / Code checks and immutable builds / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | 5s → 6s | +1s | +20% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/41107028147/job/124239432222) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266111/job/157814376200) |
+| 2026-12-22T16:19:05Z | step: verify / Code checks and immutable builds / Run node scripts/release-artifact.mjs prepare | 5s → 6s | +1s | +20% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/42157779696/job/127695928327) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266111/job/157814376200) |
+| 2026-12-22T16:16:08Z | step: verify / Development / economy / Install Chromium for Playwright | 72s → 127s | +55s | +76.39% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47376352946/job/145197341852) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266111/job/157814566499) |
+| 2026-12-22T16:15:09Z | step: verify / Development / gameplay / dev-local-encounter | 14s → 17s | +3s | +21.43% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39802895414/job/119908343692) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266111/job/157814566075) |
+| 2026-12-22T16:13:36Z | step: verify / Code checks and immutable builds / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | 7s → 9s | +2s | +28.57% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40982551187/job/123825823809) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51106266111/job/157814376200) |
+| 2026-12-22T15:11:27Z | step: publish / Verify and publish the audited bytes without rebuilding | 13s → 15s | +2s | +15.38% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39771126408/job/119798643436) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51091979487/job/157764119641) |
+| 2026-12-22T15:09:35Z | step: Development / accounts / dev-factions | 36s → 42s | +6s | +16.67% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50049498047/job/154292069727) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51088715688/job/157753144092) |
+| 2026-12-22T15:08:53Z | step: Development / accounts / dev-event-modifiers | 41s → 48s | +7s | +17.07% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50049498047/job/154292069727) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51088715688/job/157753144092) |
+| 2026-12-22T15:08:05Z | step: Development / accounts / dev-encounter-lookup | 27s → 35s | +8s | +29.63% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51020542957/job/157519567281) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51088715688/job/157753144092) |
+| 2026-12-22T15:06:50Z | step: Development / accounts / dev-encounter | 47s → 57s | +10s | +21.28% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50049498047/job/154292069727) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51088715688/job/157753144092) |
+| 2026-12-22T15:06:01Z | step: Development / governance / dev-encounter-start | 13s → 16s | +3s | +23.08% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51051517158/job/157624712277) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51088715688/job/157753143681) |
+| 2026-12-22T15:03:24Z | step: Development / accounts / dev-library-open5e | 36s → 47s | +11s | +30.56% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51007263631/job/157474608463) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51088715688/job/157753144092) |
+| 2026-12-22T14:58:52Z | step: Development / accounts / dev-encounter-lookup | 25s → 29s | +4s | +16% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51043632268/job/157597965526) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51087058492/job/157747133573) |
+| 2026-12-22T14:56:27Z | step: Code checks and immutable builds / Generate current source function inventory | 41s → 49s | +8s | +19.51% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48517491603/job/149064412756) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51087058492/job/157746945374) |
+| 2026-12-22T14:55:38Z | step: Code checks and immutable builds / lint | 26s → 32s | +6s | +23.08% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40714954211/job/122910605029) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51087058492/job/157746945374) |
+| 2026-12-22T14:55:06Z | step: Code checks and immutable builds / typecheck | 64s → 77s | +13s | +20.31% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51055678594/job/157638772519) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51087058492/job/157746945374) |
+| 2026-12-22T14:10:57Z | step: Development / governance / dev-run-tracker | 41s → 50s | +9s | +21.95% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50287077182/job/155107702900) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51076293567/job/157709681394) |
+| 2026-12-22T14:10:02Z | step: Development / governance / dev-encounter-start | 11s → 15s | +4s | +36.36% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51043654979/job/157609203283) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51076343419/job/157709854222) |
+| 2026-12-22T14:05:13Z | step: Code checks and immutable builds / unit-tests | 198s → 229s | +31s | +15.66% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/42385705379/job/128442509328) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51076343419/job/157709659992) |
+| 2026-12-22T14:01:33Z | step: Development / accounts-2 / Set up job | 3s → 4s | +1s | +33.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40089415430/job/120859353576) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51076343419/job/157709854065) |
+| 2026-12-22T13:35:24Z | step: Code checks and immutable builds / mobile-build | 9s → 11s | +2s | +22.22% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40273697442/job/121411820245) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51069479331/job/157686085909) |
+| 2026-12-22T13:33:39Z | step: Code checks and immutable builds / typecheck | 55s → 66s | +11s | +20% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48248571126/job/148113027584) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51069479331/job/157686085909) |
+| 2026-12-22T12:24:43Z | step: Code checks and immutable builds / typecheck | 53s → 64s | +11s | +20.75% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50054232721/job/154308189525) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51055678594/job/157638772519) |
+| 2026-12-22T12:05:16Z | step: Development / governance / dev-encounter-start | 11s → 13s | +2s | +18.18% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51037675290/job/157577687667) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51051517158/job/157624712277) |
 | 2026-12-22T10:48:25Z | step: Development / gameplay / dev-shop-stock | 28s → 33s | +5s | +17.86% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40284619215/job/121446721444) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51034596472/job/157567197243) |
 | 2026-12-22T10:36:27Z | step: Development / gameplay / dev-price-breakdown | 27s → 32s | +5s | +18.52% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/41876283126/job/126736542571) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51034596472/job/157567197243) |
 | 2026-12-22T10:35:35Z | step: Player references / worker / account shard 1 / Verify complete account fixtures | 78s → 100s | +22s | +28.21% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47371757684/job/145176201852) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51034923222/job/157568176586) |
