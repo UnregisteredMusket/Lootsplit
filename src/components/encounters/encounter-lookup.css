@@ -1,5 +1,6 @@
-/* The Encounters look-up: a tab on the right edge and the panel it slides in. */
-.lookup-tab { position: fixed; right: 0; top: 38%; z-index: 40; min-width: 44px; min-height: 9.5rem; padding: 0.6rem 0.35rem; border: 1px solid var(--color-lead); border-right: 0; border-radius: 0.7rem 0 0 0.7rem; background: var(--color-elevated); color: var(--color-lead); font-weight: 600; cursor: pointer; box-shadow: -4px 4px 16px rgb(0 0 0 / 0.35); transition: right 0.22s ease; }
+/* The Encounters look-up: a tab on the right edge and the panel it slides in. The tab is as
+   narrow as the page's side margin, so it does not cover a row's HP or arrow. */
+.lookup-tab { position: fixed; right: 0; top: 38%; z-index: 40; min-width: 30px; min-height: 9.5rem; padding: 0.6rem 0.15rem; font-size: 0.8rem; border: 1px solid var(--color-lead); border-right: 0; border-radius: 0.7rem 0 0 0.7rem; background: var(--color-elevated); color: var(--color-lead); font-weight: 600; cursor: pointer; box-shadow: -4px 4px 16px rgb(0 0 0 / 0.35); transition: right 0.22s ease; }
 .lookup-tab span { writing-mode: vertical-rl; }
 .lookup-tab.is-open { right: min(26rem, 88vw); }
 .lookup-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 41; width: min(26rem, 88vw); box-sizing: border-box; padding: 1rem; display: flex; flex-direction: column; gap: 0.7rem; overflow-y: auto; overscroll-behavior: contain; background: var(--color-bg); border-left: 2px solid var(--color-lead); box-shadow: -12px 0 40px rgb(0 0 0 / 0.5); transform: translateX(100%); visibility: hidden; transition: transform 0.22s ease, visibility 0s linear 0.22s; }

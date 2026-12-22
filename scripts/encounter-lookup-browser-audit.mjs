@@ -175,10 +175,20 @@ try {
   await q.screenshot({ path: `${output}/player-390-during.png` });
   await q.keyboard.press("Escape");
 
+  // The tab stays in the page's margin: it does not cover a row's HP button.
+  const edge = await q.getByRole("button", { name: "Reference lookup", exact: true }).boundingBox();
+  assert.ok(edge && edge.width <= 32, `the tab is narrow: ${edge?.width}`);
   // --- The DM during the fight: unrestricted.
   await p.getByRole("button", { name: "Reference lookup", exact: true }).click();
   await p.getByRole("complementary", { name: "Reference lookup", exact: true }).getByRole("radio", { name: "All", exact: true }).click(); // it kept Spells
   assert.ok((await look(p, "goblin")).includes("Goblin"), "the DM still finds the goblin");
+  await p.keyboard.press("Escape");
+  const tabBox = await p.getByRole("button", { name: "Reference lookup", exact: true }).boundingBox();
+  for (const hp of await p.locator(".run-tracker .run-hp").all()) {
+    const b = await hp.boundingBox();
+    assert.ok(b && tabBox && b.x + b.width <= tabBox.x + 1, "the tab does not cover a row's HP");
+  }
+  await p.getByRole("button", { name: "Reference lookup", exact: true }).click();
   await p.screenshot({ path: `${output}/dm-1366.png` });
   await p.keyboard.press("Escape");
 
