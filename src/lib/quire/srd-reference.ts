@@ -17,9 +17,12 @@ import {
 
 export type SrdRow = Record<string, unknown> & { name?: string };
 type SectionFile = { rows: SrdRow[] } | { default: { rows: SrdRow[] } };
-export type SrdSection = `${Exclude<OpenKind, "conditions">}-${"srd-2014" | "srd-2024"}` | "conditions";
+export type SrdSection =
+  | `${Exclude<OpenKind, "conditions">}-${"srd-2014" | "srd-2024"}`
+  | "conditions"
+  | `${OpenKind}-third-party`;
 
-const FILES: Record<SrdSection, () => Promise<SectionFile>> = {
+const FILES: Partial<Record<SrdSection, () => Promise<SectionFile>>> = {
   "items-srd-2014": () => import("./srd/items-srd-2014.json"),
   "items-srd-2024": () => import("./srd/items-srd-2024.json"),
   "magicitems-srd-2014": () => import("./srd/magicitems-srd-2014.json"),
@@ -40,7 +43,24 @@ const FILES: Record<SrdSection, () => Promise<SectionFile>> = {
   "rules-srd-2014": () => import("./srd/rules-srd-2014.json"),
   "rules-srd-2024": () => import("./srd/rules-srd-2024.json"),
 };
+/**
+ * The third-party books (owner, 2026-12-22), one file per section with every book in it. They
+ * have no equipment and no rules, so those sections answer empty. About 10 MB (2 MB compressed),
+ * so they are not preloaded: a section loads the first time it is searched.
+ */
+const THIRD_PARTY_FILES: Partial<Record<SrdSection, () => Promise<SectionFile>>> = {
+  "creatures-third-party": () => import("./srd/creatures-third-party.json"),
+  "spells-third-party": () => import("./srd/spells-third-party.json"),
+  "magicitems-third-party": () => import("./srd/magicitems-third-party.json"),
+  "conditions-third-party": () => import("./srd/conditions-third-party.json"),
+  "classes-third-party": () => import("./srd/classes-third-party.json"),
+  "species-third-party": () => import("./srd/species-third-party.json"),
+  "backgrounds-third-party": () => import("./srd/backgrounds-third-party.json"),
+  "feats-third-party": () => import("./srd/feats-third-party.json"),
+};
+/** The two SRDs' sections (preloaded). */
 export const SRD_SECTIONS = Object.keys(FILES) as SrdSection[];
+export const THIRD_PARTY_SECTIONS = Object.keys(THIRD_PARTY_FILES) as SrdSection[];
 export const PAGE_SIZE = 12;
 
 const loaded = new Map<SrdSection, Promise<SrdRow[]>>();
@@ -48,7 +68,10 @@ const loaded = new Map<SrdSection, Promise<SrdRow[]>>();
 export function loadSrdSection(section: SrdSection): Promise<SrdRow[]> {
   let rows = loaded.get(section);
   if (!rows) {
-    rows = FILES[section]().then((file) => {
+    const file = FILES[section] ?? THIRD_PARTY_FILES[section];
+    // A third-party section no book fills (equipment, rules) is simply empty.
+    if (!file) return Promise.resolve([]);
+    rows = file().then((file) => {
       const data = "default" in file ? file.default : file;
       if (!Array.isArray(data.rows) || !data.rows.length) throw new Error("Empty SRD section.");
       return data.rows;
@@ -59,7 +82,11 @@ export function loadSrdSection(section: SrdSection): Promise<SrdRow[]> {
   return rows;
 }
 export const sectionFor = (q: Pick<OpenQuery, "kind" | "edition">): SrdSection =>
-  q.kind === "conditions" ? "conditions" : `${q.kind}-${q.edition}`;
+  q.edition === "third-party"
+    ? `${q.kind}-third-party`
+    : q.kind === "conditions"
+      ? "conditions"
+      : `${q.kind}-${q.edition}`;
 
 /**
  * The page Open5e would return for this query, from a section's rows: the same name filter
@@ -94,6 +121,9 @@ export async function preloadSrdReference() {
     }
   }
 }
+
+/** Ties on name sort the 2024 rules first, then 2014, then the third-party books. */
+const EDITION_ORDER: OpenEdition[] = ["srd-2024", "srd-2014", "third-party"];
 
 /** How well a name matches: 0 exact, 1 starts with, 2 a word starts with, 3 contains; -1 none. */
 export function srdNameRank(name: string, needle: string): number {
@@ -152,7 +182,7 @@ export async function searchSrdEverything(input: {
     (a, b) =>
       a.rank - b.rank ||
       a.entry.name.localeCompare(b.entry.name, "en") ||
-      (a.entry.edition === b.entry.edition ? 0 : a.entry.edition === "srd-2024" ? -1 : 1) ||
+      EDITION_ORDER.indexOf(a.entry.edition) - EDITION_ORDER.indexOf(b.entry.edition) ||
       a.entry.kind.localeCompare(b.entry.kind),
   );
   return { entries: found.map((x) => x.entry), missing };

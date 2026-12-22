@@ -1,3 +1,10 @@
+# Open5e: the third-party books — December 22, 2026 (owner: "Yes" to adding Open5e's third-party sources)
+
+- A third Open5e source, `third-party` (`OpenEdition`; `OPEN5E_SOURCES`, `THIRD_PARTY_DOCUMENTS` in `open5e.ts`): every non-SRD document on Open5e's Data Sources page except `core` and the icon pack, bundled as `src/lib/quire/srd/<kind>-third-party.json` (creatures 2,885, spells 1,297, magic items 1,063, classes 134, species 41, backgrounds 53, feats 73, conditions 6; about 10 MB, 2 MB compressed). Built with `node scripts/build-srd-reference.mjs --third-party`. Not preloaded: a section loads on its first search (`THIRD_PARTY_SECTIONS`); equipment and rules have no third-party rows and answer empty.
+- Library › Search in › Open5e: **Source** (All sources default, Both SRDs, SRD 5.2, SRD 5.1, Third-party books) replaces Rules edition. The Catalog's Open5e reference offers the same three sources. Equal names sort SRD 5.2, SRD 5.1, then third-party.
+- Credits: each entry's attribution names its book, publisher, licence and the book's copyright notice (`thirdPartyAttribution`, `src/lib/quire/srd/third-party-sources.ts`, generated); `public/licenses/ogl-1.0a.txt` is the OGL 1.0a with a Section 15 of every OGL book's notice; the Credits page lists every book. Black Flag SRD is credited under the ORC License, as its own notice says.
+- Tests: `srd-reference.test.ts`; audit `library-open5e-browser-audit.mjs` (a Tome of Beasts 2 creature and the Source filter).
+
 # Open5e: every category on open5e.com — December 22, 2026 (owner: "When I said to ensure all of open5e is integrated, I meant all categories listed on the website")
 
 - The bundled SRD (`src/lib/quire/srd/`) gains `classes-*` (classes and subclasses with features), `species-*`, `backgrounds-*`, `feats-*` and `rules-*` (rules plus each chapter's own text) for SRD 5.1 and 5.2, built by `node scripts/build-srd-reference.mjs classes species backgrounds feats rules` (a section list rebuilds only those). `OPEN5E_KINDS` lists them, so the Library search, its Record type and the Catalog's Open5e reference all offer them.

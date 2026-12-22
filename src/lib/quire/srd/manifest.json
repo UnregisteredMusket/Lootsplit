@@ -20,6 +20,14 @@
     "feats-srd-2014": 1,
     "feats-srd-2024": 17,
     "rules-srd-2014": 282,
-    "rules-srd-2024": 67
+    "rules-srd-2024": 67,
+    "magicitems-third-party": 1063,
+    "spells-third-party": 1297,
+    "creatures-third-party": 2885,
+    "conditions-third-party": 6,
+    "classes-third-party": 134,
+    "species-third-party": 41,
+    "backgrounds-third-party": 53,
+    "feats-third-party": 73
   }
 }

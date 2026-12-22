@@ -14,7 +14,10 @@ const q = (over: Partial<OpenQuery>): OpenQuery => ({ kind: "creatures", edition
 
 test("every section is bundled, complete and from the right SRD", () => {
   const manifest = file("manifest");
-  assert.deepEqual(Object.keys(manifest.sections).sort(), [...SRD_SECTIONS].sort());
+  assert.deepEqual(
+    Object.keys(manifest.sections).filter((k) => !k.endsWith("-third-party")).sort(),
+    [...SRD_SECTIONS].sort(),
+  );
   for (const section of SRD_SECTIONS) {
     const list = rows(section);
     assert.equal(list.length, manifest.sections[section], section);
@@ -154,4 +157,46 @@ test("rules text follows the overall lookup switch, not an index", async () => {
   assert.equal(referenceAccess("player", spellsOnly, true, referenceSection("rules")).allowed, false, "paused in an encounter");
   assert.equal(referenceAccess("player", { ...spellsOnly, enabled: false }, false, referenceSection("feats")).allowed, false);
   assert.equal(referenceAccess("player", { ...spellsOnly, sections: [] }, false, referenceSection("species")).allowed, false);
+});
+
+test("the third-party books are a third source, credited book by book (owner, 2026-12-22)", async () => {
+  const { searchSrdEverything, THIRD_PARTY_SECTIONS } = await import("./srd-reference.ts");
+  const { THIRD_PARTY_DOCUMENTS, openUrl } = await import("./open5e.ts");
+  const { THIRD_PARTY_SOURCES } = await import("./srd/third-party-sources.ts");
+  const build = await import("../../../scripts/build-srd-reference.mjs");
+  assert.deepEqual([...THIRD_PARTY_DOCUMENTS], [...build.THIRD_PARTY_DOCUMENTS], "the app and the build list the same books");
+  for (const key of THIRD_PARTY_DOCUMENTS) assert.ok(THIRD_PARTY_SOURCES[key]?.notice, `${key} has a copyright notice`);
+  const load = async (section: string) => {
+    try {
+      return rows(section);
+    } catch {
+      return [];
+    }
+  };
+  const manifest = file("manifest");
+  for (const section of THIRD_PARTY_SECTIONS) {
+    const list = rows(section);
+    assert.ok(list.length > 0, section);
+    assert.equal(list.length, manifest.sections[section], section);
+    assert.equal(new Set(list.map((r) => r.key)).size, list.length, `${section} repeats a key`);
+    for (const row of list)
+      assert.ok((THIRD_PARTY_DOCUMENTS as readonly string[]).includes(String((row.document as { key?: string })?.key)), `${section}: ${row.name} is from a listed book`);
+  }
+  const all = ["creatures", "items", "magicitems", "spells", "conditions", "classes", "species", "backgrounds", "feats", "rules"] as const;
+  const aalpamac = (await searchSrdEverything({ query: "aalpamac", kinds: all, editions: ["third-party"], load })).entries[0]!;
+  assert.equal(aalpamac.source, "Tome of Beasts 2");
+  assert.equal(aalpamac.edition, "third-party");
+  assert.match(aalpamac.attribution, /^Open Game Content from Tome of Beasts 2 by Kobold Press, used under the Open Game License v1\.0a/);
+  assert.match(aalpamac.attribution, /Tome of Beasts 2\. Copyright 2020 Open Design LLC/);
+  const goblin = (await searchSrdEverything({ query: "goblin", kinds: ["creatures"], editions: ["srd-2024", "srd-2014", "third-party"], load })).entries;
+  assert.equal(goblin[0]!.edition, "srd-2014", "on an equal name the SRD comes first");
+  assert.ok(goblin.some((e) => e.name === "Goblin" && e.edition === "third-party"));
+  const blackFlag = goblin.find((e) => e.source === "Black Flag SRD")!;
+  assert.match(blackFlag.attribution, /ORC License/);
+  const bloodied = (await searchSrdEverything({ query: "bloodied", kinds: ["conditions"], editions: ["third-party"], load })).entries;
+  assert.ok(bloodied.some((e) => e.source === "Adventurer's Guide" && /half its hit points/.test(e.description)));
+  const none = await searchSrdEverything({ query: "sword", kinds: ["items", "rules"], editions: ["third-party"], load });
+  assert.deepEqual(none, { entries: [], missing: [] }, "sections no book fills answer empty");
+  const url = new URL(openUrl({ kind: "spells", edition: "third-party", query: "fire", page: 1 }));
+  assert.equal(url.searchParams.get("document__key__in"), THIRD_PARTY_DOCUMENTS.join(","));
 });

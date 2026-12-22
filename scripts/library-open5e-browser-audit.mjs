@@ -98,7 +98,9 @@ try {
     assert.deepEqual((await recordNames()).sort(), ["Goblin Fen", "Marl the Goblin-Friend", "Wren Alder"]);
     const all = await openNames();
     assert.equal(all[0], "Goblin", all.join());
-    assert.ok(all.indexOf("Goblin Boss") < all.indexOf("Hobgoblin"), all.join());
+    // Names that start with the search come before names that only contain it (Hobgoblin is now
+    // on a later page, behind the third-party books' goblins).
+    assert.ok(all.indexOf("Goblin Boss") >= 0 && all.indexOf("Goblin Boss") < all.indexOf("Chaos-Spawn Goblin"), all.join());
     await open5e.locator("li").first().getByText(/^Creatures · System Reference Document/).waitFor();
     await noOverflow(page, `all ${width}`);
     await page.screenshot({ path: `test-results/library-open5e/all-${width}.png`, fullPage: true });
@@ -118,7 +120,11 @@ try {
     await search.fill("paladin");
     const paladin = open5e.locator("li").filter({ hasText: /^Paladin/ });
     await paladin.first().waitFor();
-    assert.equal(await paladin.count(), 2, "the Paladin class in both editions");
+    assert.equal(
+      await paladin.filter({ hasText: /Classes · System Reference Document/ }).count(),
+      2,
+      "the Paladin class in both editions",
+    );
     await paladin.first().getByText(/^Classes · System Reference Document/).waitFor();
     await paladin.first().locator("summary").click();
     await paladin.first().getByText("Hit die: D10").waitFor();
@@ -127,10 +133,24 @@ try {
     await open5e.locator("li").filter({ hasText: /^Grappler/ }).first().getByText(/^Feats · /).waitFor();
     await search.fill("cover");
     await open5e.locator("li").filter({ hasText: /^Cover/ }).first().getByText(/^Rules · /).waitFor();
+    // The third-party books (owner, 2026-12-22): a Tome of Beasts 2 creature, credited to its book
+    // under the OGL, and the Source filter keeps them apart from the SRDs.
+    await search.fill("aalpamac");
+    const aalpamac = open5e.locator("li").filter({ hasText: /^Aalpamac/ }).first();
+    await aalpamac.getByText(/^Creatures · Tome of Beasts 2$/).waitFor();
+    await aalpamac.locator("summary").click();
+    await aalpamac.getByText(/Open Game Content from Tome of Beasts 2 by Kobold Press/).first().waitFor();
+    await aalpamac.getByText(/Open Game License v1\.0a/).first().waitFor();
+    await records.getByLabel("Open5e source").selectOption("third-party");
+    await search.fill("goblin");
+    await open5e.locator("li").first().waitFor();
+    for (const fact of await open5e.locator("li summary .text-xs").allInnerTexts())
+      assert.doesNotMatch(fact, /System Reference Document/, `the SRD in third-party books: ${fact}`);
+    await records.getByLabel("Open5e source").selectOption("all");
     await search.fill("fire");
     await chooseOption(records.getByLabel("Library record type"), "open5e:spells");
     await open5e.locator("li").first().waitFor();
-    await records.getByLabel("Open5e rules edition").selectOption("srd-2014");
+    await records.getByLabel("Open5e source").selectOption("srd-2014");
     await page.waitForTimeout(400);
     const spell = open5e.locator("li").filter({ hasText: /^Fireball/ }).first();
     await spell.locator("summary").click();
@@ -163,7 +183,7 @@ try {
       const kinds = await page.evaluate(async () => {
         const { searchSrdEverything } = await import("/src/lib/quire/srd-reference.ts");
         const kinds = ["spells", "classes", "species", "backgrounds", "feats", "rules"];
-        return (await searchSrdEverything({ query: "fire", kinds, editions: ["srd-2024", "srd-2014"] })).entries.length;
+        return (await searchSrdEverything({ query: "fire", kinds, editions: ["srd-2024", "srd-2014", "third-party"] })).entries.length;
       });
       await open5e.getByText(`${kinds} Open5e entries`).waitFor();
       const options = await records.getByLabel("Library record type").evaluate((el) =>
