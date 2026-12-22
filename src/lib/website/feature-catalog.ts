@@ -1076,7 +1076,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "SRD references",
         summary:
-          "Search SRD 2014 and 2024 spells, equipment, magic items, creatures and conditions through Open5e.",
+          "Search SRD 2014 and 2024 monsters, spells, equipment, magic items, conditions, classes, species, backgrounds, feats and rules from Open5e.",
         details: [
           "Source credits kept on every import",
           "Players get read-only lookup the DM can limit",

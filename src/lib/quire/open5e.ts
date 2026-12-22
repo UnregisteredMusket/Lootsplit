@@ -5,6 +5,12 @@ export const OPEN5E_KINDS = [
   { value: "magicitems", label: "Magic items" },
   { value: "spells", label: "Spells" },
   { value: "conditions", label: "Conditions" },
+  // Every other category on open5e.com (owner, 2026-12-22: "all categories listed on the website").
+  { value: "classes", label: "Classes" },
+  { value: "species", label: "Species" },
+  { value: "backgrounds", label: "Backgrounds" },
+  { value: "feats", label: "Feats" },
+  { value: "rules", label: "Rules" },
 ] as const;
 export type OpenKind = (typeof OPEN5E_KINDS)[number]["value"];
 export type OpenEdition = "srd-2014" | "srd-2024";
@@ -84,6 +90,23 @@ export const OPEN5E_FIELDS: Record<OpenKind, Record<string, string>> = {
     fields: "key,name,document,descriptions",
     document__fields: "key,name",
   },
+  // Open5e answers 500 to other nested `__fields` on classes, and to any on rules (whose
+  // document and chapter are bare keys).
+  classes: {
+    fields:
+      "key,name,desc,hit_dice,hit_points,saving_throws,caster_type,primary_abilities,subclass_of,features,document",
+    document__fields: "key,name",
+  },
+  species: {
+    fields: "key,name,desc,is_subspecies,subspecies_of,traits,document",
+    document__fields: "key,name",
+  },
+  backgrounds: { fields: "key,name,desc,benefits,document", document__fields: "key,name" },
+  feats: {
+    fields: "key,name,desc,type,prerequisite,benefits,document",
+    document__fields: "key,name",
+  },
+  rules: { fields: "key,name,desc,index,ruleset,document" },
 };
 /** The exact Open5e request for a query; the same query always yields the same URL (cache key). */
 export function openUrl(input: OpenQuery) {
@@ -110,7 +133,14 @@ export function normalizeOpenPage(payload: unknown, q: OpenQuery): OpenPage {
     throw new Error("Open5e returned an unexpected response. Try again later.");
   const entries = data.results.flatMap((value): OpenEntry[] => {
     const r = { ...record(value) };
-    let doc = record(r.document);
+    // Rules name their document by key alone ("srd-2024"); the bundled copy gives it a name.
+    let doc =
+      typeof r.document === "string"
+        ? {
+            key: r.document,
+            name: `System Reference Document ${r.document === "srd-2014" ? "5.1" : "5.2"}`,
+          }
+        : record(r.document);
     if (q.kind === "conditions" && !text(r.name).toLowerCase().includes(q.query.toLowerCase()))
       return [];
     // Conditions are shared concepts; only their per-source descriptions belong to an edition.
@@ -200,6 +230,52 @@ export function normalizeOpenPage(payload: unknown, q: OpenQuery): OpenPage {
         )
         .join("\n\n");
     }
+    const lines = (key: string) =>
+      Array.isArray(r[key])
+        ? r[key]
+            .map(record)
+            .filter((x) => text(x.desc).trim())
+            .map((x) => (text(x.name) ? `${text(x.name)}: ${text(x.desc)}` : text(x.desc)))
+        : [];
+    let optionText = "";
+    if (q.kind === "classes") {
+      const hp = record(r.hit_points);
+      const saves = Array.isArray(r.saving_throws) ? r.saving_throws.map(name).filter(Boolean) : [];
+      const parent = name(r.subclass_of);
+      for (const [label, v] of [
+        ["Subclass of", parent],
+        ["Hit die", text(r.hit_dice)],
+        ["Hit points at 1st level", text(hp.hit_points_at_1st_level)],
+        ["Hit points at higher levels", text(hp.hit_points_at_higher_levels)],
+        ["Saving throws", saves.join(", ")],
+        ["Spellcasting", text(r.caster_type) && r.caster_type !== "NONE" ? text(r.caster_type).toLowerCase() : ""],
+      ] as const)
+        if (v) facts.push(`${label}: ${v}`);
+      // Class features in the order they are gained.
+      const level = (f: Record<string, unknown>) =>
+        Math.min(
+          ...(Array.isArray(f.gained_at) ? f.gained_at.map((g) => Number(record(g).level) || 99) : [99]),
+        );
+      // "[Column data]" marks a class-table column in Open5e, not text to read.
+      optionText = (Array.isArray(r.features) ? r.features.map(record) : [])
+        .filter((f) => text(f.desc).trim() && !/^\[column data\]$/i.test(text(f.desc).trim()))
+        .sort((a, b) => level(a) - level(b))
+        .map((f) => `${text(f.name)}${level(f) < 99 ? ` (level ${level(f)})` : ""}: ${text(f.desc)}`)
+        .join("\n\n");
+    }
+    if (q.kind === "species") {
+      if (name(r.subspecies_of)) facts.push(`Subspecies of: ${name(r.subspecies_of)}`);
+      optionText = lines("traits").join("\n\n");
+    }
+    if (q.kind === "backgrounds") optionText = lines("benefits").join("\n\n");
+    if (q.kind === "feats") {
+      if (text(r.type)) facts.push(`Type: ${text(r.type)} feat`);
+      if (text(r.prerequisite)) facts.push(`Prerequisite: ${text(r.prerequisite)}`);
+      optionText = lines("benefits").join("\n\n");
+    }
+    // The bundled copy names a rule's chapter; a live answer has only its key, which is left out.
+    const chapter = text(record(r.ruleset).name);
+    if (q.kind === "rules" && chapter && chapter !== text(r.name)) facts.push(`Chapter: ${chapter}`);
     if (r.requires_attunement)
       facts.push(
         `Requires attunement${text(r.attunement_detail) ? `: ${r.attunement_detail}` : ""}`,
@@ -222,7 +298,7 @@ export function normalizeOpenPage(payload: unknown, q: OpenQuery): OpenPage {
       {
         key: text(r.key),
         name: text(r.name),
-        description: [text(r.desc), text(r.higher_level), propertyText, creatureText]
+        description: [text(r.desc), text(r.higher_level), propertyText, creatureText, optionText]
           .filter(Boolean)
           .join("\n\n"),
         facts,

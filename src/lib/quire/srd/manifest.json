@@ -10,6 +10,16 @@
     "spells-srd-2024": 339,
     "creatures-srd-2014": 325,
     "creatures-srd-2024": 331,
-    "conditions": 15
+    "conditions": 15,
+    "classes-srd-2014": 24,
+    "classes-srd-2024": 24,
+    "species-srd-2014": 13,
+    "species-srd-2024": 9,
+    "backgrounds-srd-2014": 1,
+    "backgrounds-srd-2024": 4,
+    "feats-srd-2014": 1,
+    "feats-srd-2024": 17,
+    "rules-srd-2014": 282,
+    "rules-srd-2024": 67
   }
 }
