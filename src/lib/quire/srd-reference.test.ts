@@ -207,6 +207,9 @@ test("the encounter enemy index reads every bundled creature file, each with its
   // A creature file added to the bundle must reach the encounter builder too (owner, 2026-12-22).
   const onDisk = readdirSync(new URL("./srd/", import.meta.url)).filter((f) => /^creatures-.*\.json$/.test(f)).map((f) => f.slice(0, -5));
   assert.deepEqual(Object.keys(CREATURE_FILES).sort(), onDisk.sort());
+  // The Worker reads them from its static assets by name; the build copies the same names there.
+  const { CREATURE_FILE_NAMES } = await import("./srd/creature-file-names.mjs");
+  assert.deepEqual([...CREATURE_FILE_NAMES].sort(), onDisk.sort());
   const { creatureRows, filterCreatures } = await import("../encounters/index.mjs");
   const all = creatureRows(Object.keys(CREATURE_FILES).flatMap((name) => file(name).rows));
   for (const edition of ["srd-2014", "srd-2024", "third-party"]) assert.ok(all.some((c) => c.edition === edition), edition);
@@ -249,4 +252,21 @@ test("imported campaign creatures join the enemy index when complete", async () 
   assert.equal(importedEnemies(library, { enemy: "bestiary", environment: "swamp" }).length, 1);
   assert.equal(importedEnemies(library, { enemy: "", environment: "desert" }).length, 0);
   assert.deepEqual(importedEnemies(undefined, { enemy: "", environment: "" }), []);
+});
+
+test("the Worker's enemy index reads the creature files from its static assets", async () => {
+  const { assetCreatures } = await import("../../../cloudflare/creature-assets.mjs");
+  const asked: string[] = [];
+  const assets = {
+    fetch: async (request: Request) => {
+      const path = new URL(request.url).pathname;
+      asked.push(path);
+      const name = /^\/srd\/(creatures-[a-z0-9-]+)\.json$/.exec(path)?.[1];
+      return name === "creatures-srd-2014" ? Response.json(file(name)) : new Response(null, { status: 404 });
+    },
+  };
+  const { rows: found } = await assetCreatures(assets, "https://lootsplitter.com/api/account/encounters/index")();
+  assert.equal(found.length, file("creatures-srd-2014").rows.length, "a missing file is left out, the rest answer");
+  assert.deepEqual(asked.sort(), ["/srd/creatures-srd-2014.json", "/srd/creatures-srd-2024.json", "/srd/creatures-third-party.json"]);
+  await assert.rejects(assetCreatures({ fetch: async () => new Response(null, { status: 404 }) }, "https://lootsplitter.com/")());
 });

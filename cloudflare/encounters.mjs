@@ -178,7 +178,10 @@ async function awardXpLater(db, user, d, e, body) {
 export { creatureIndex } from "../src/lib/encounters/index.mjs";
 import { creatureIndex, filterCreatures } from "../src/lib/encounters/index.mjs";
 import { afterResponse } from "./request-context.mjs";
-export async function handleEncounters(db, user, path, body = {}) {
+/**
+ * @param {{creatures?: () => Promise<{rows: any[]}>}} [options] `creatures` reads the bundled creature files (from the static assets)
+ */
+export async function handleEncounters(db, user, path, body = {}, options = {}) {
   if (path === "encounters") {
     // Read memberships and current seats together instead of issuing two more
     // database round trips per saved campaign. Mutations retain dmMembership/CAS.
@@ -262,7 +265,10 @@ export async function handleEncounters(db, user, path, body = {}) {
     await dmMembership(db, user, text(body.code, 16));
     const g = parse(generatorSchema, body.filters);
     // A stale creature list answers at once and refreshes after the response.
-    const rows = filterCreatures(await creatureIndex({ defer: (task) => void afterResponse(task) }), g);
+    const rows = filterCreatures(
+      await creatureIndex({ defer: (task) => void afterResponse(task), bundled: options.creatures }),
+      g,
+    );
     if (path.endsWith("/generate")) return { combatants: generateEncounter(rows, g) };
     const page = body.page ?? 1;
     if (!Number.isInteger(page) || page < 1 || page > 250) fail("Invalid index page.");

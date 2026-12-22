@@ -1,7 +1,6 @@
 import { combatantSchema } from "./model.mjs";
 import { open5eErrorMessage, readOpen5e } from "../quire/open5e-fetch.mjs";
 import { thirdPartyAttribution } from "../quire/open5e.ts";
-import { CREATURE_FILES } from "../quire/srd/creature-files.mjs";
 /** @param {string} message @param {number} status @returns {never} */
 const fail = (message, status = 503) => {
   throw Object.assign(new Error(message), { status });
@@ -47,8 +46,12 @@ export function creatureIndexUrl(page) {
 }
 /**
  * Every bundled Open5e creature for encounters: SRD 5.2, SRD 5.1 and the third-party books
- * (Tome of Beasts and the rest), from the same file list the reference search reads
- * (`CREATURE_FILES`). Only if no file can be read is Open5e asked (for SRD 5.1): kept for an hour in this isolate, each page also cached by
+ * (Tome of Beasts and the rest). The caller passes `bundled`, which reads the files of
+ * `CREATURE_FILES` (the same list the reference search reads): the device imports them
+ * (`bundled-creatures.ts`), the Worker reads them from its static assets
+ * (`cloudflare/creature-assets.mjs`), so the Worker's own code does not carry a second copy
+ * (2026-12-22: that copy pushed the upload past Cloudflare's 60 MiB source-map limit). Only if
+ * no file can be read is Open5e asked (for SRD 5.1): kept for an hour in this isolate, each page also cached by
  * `readOpen5e`, and if Open5e fails the last list (up to a week old) is used instead.
  * @param {import("../quire/open5e-fetch.mjs").Open5eReadOptions & {bundled?: () => Promise<{rows: any[]}>}} [options]
  */
@@ -57,7 +60,8 @@ export async function creatureIndex(options = {}) {
   // The bundled SRD copy first (owner, 2026-12-17: no waiting on Open5e while people play).
   // It never goes stale within a release, so it is kept for the life of this isolate or tab.
   try {
-    const rows = creatureRows((await (options.bundled ?? bundledCreatures)()).rows);
+    if (!options.bundled) throw new Error("No bundled creature files were offered.");
+    const rows = creatureRows((await options.bundled()).rows);
     if (rows.length) {
       creatureCache = { at: Infinity, rows };
       return rows;
@@ -75,18 +79,6 @@ export async function creatureIndex(options = {}) {
       503,
     );
   }
-}
-/**
- * Every bundled creature file built by scripts/build-srd-reference.mjs, as one list. A file that
- * cannot be read is left out (the others still answer); only when none can be read does this
- * fail, so the caller falls back to Open5e. Plain Node cannot import the JSON; tests inject.
- * @returns {Promise<{rows: any[]}>}
- */
-async function bundledCreatures() {
-  const files = await Promise.allSettled(Object.values(CREATURE_FILES).map((load) => load()));
-  const rows = files.flatMap((f) => (f.status === "fulfilled" ? ((f.value.default ?? f.value).rows ?? []) : []));
-  if (!rows.length) throw new Error("No bundled creature file could be read.");
-  return { rows };
 }
 /** @param {import("../quire/open5e-fetch.mjs").Open5eReadOptions} options */
 async function loadCreatureIndex(options) {
@@ -210,34 +202,17 @@ export function filterCreatures(rows, g) {
 }
 
 /** @typedef {{scores: Record<string, number>, speed: string, type: string, environments: string[], traits: string[]}} CreatureStats */
-/** @type {Map<string, Promise<Map<string, CreatureStats>>>} */
-const statsCache = new Map();
 /**
- * Ability scores, walking speed, type, environments and trait names of the bundled creatures, by
- * key (the tracker and the regional loot tables read them for combatants added from the enemy
- * index). The two SRDs always; the third-party books (5.8 MB) only with `thirdParty`, which the
- * builder asks for once a combatant from one of them is in the encounter. An empty map if no file
- * can be read; the next call tries again.
- * @param {{bundled?: () => Promise<{rows: any[]}>, thirdParty?: boolean}} [options]
+ * Ability scores, walking speed, type, environments and trait names of bundled creatures, by key
+ * (the tracker and the regional loot tables read them for combatants added from the enemy index).
+ * `bundled` reads the files (the builder uses `bundledCreatures` from bundled-creatures.ts). An
+ * empty map if they cannot be read.
+ * @param {{bundled: () => Promise<{rows: any[]}>}} options
  * @returns {Promise<Map<string, CreatureStats>>}
  */
-export function creatureStats(options = {}) {
-  const variant = options.thirdParty ? "all" : "srd";
-  let cached = options.bundled ? undefined : statsCache.get(variant);
-  if (cached) return cached;
-  const load =
-    options.bundled ??
-    (async () => {
-      const files = await Promise.allSettled(
-        Object.entries(CREATURE_FILES)
-          .filter(([section]) => options.thirdParty || !section.endsWith("third-party"))
-          .map(([, file]) => file()),
-      );
-      const rows = files.flatMap((f) => (f.status === "fulfilled" ? ((f.value.default ?? f.value).rows ?? []) : []));
-      if (!rows.length) throw new Error("No bundled creature file could be read.");
-      return { rows };
-    });
-  cached = load()
+export function creatureStats(options) {
+  return options
+    .bundled()
     .then((file) => {
       /** @type {Map<string, CreatureStats>} */
       const map = new Map();
@@ -258,10 +233,5 @@ export function creatureStats(options = {}) {
       }
       return map;
     })
-    .catch(() => {
-      statsCache.delete(variant);
-      return new Map();
-    });
-  if (!options.bundled) statsCache.set(variant, cached);
-  return cached;
+    .catch(() => new Map());
 }

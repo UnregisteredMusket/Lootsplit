@@ -828,8 +828,8 @@ function EncounterEditor({
   const [needThirdPartyStats, setNeedThirdPartyStats] = useState(false);
   useEffect(() => {
     let live = true;
-    void import("@/lib/encounters/index.mjs")
-      .then((m) => m.creatureStats({ thirdParty: needThirdPartyStats }))
+    void Promise.all([import("@/lib/encounters/index.mjs"), import("@/lib/encounters/bundled-creatures")])
+      .then(([m, b]) => m.creatureStats({ bundled: () => b.bundledCreatures({ thirdParty: needThirdPartyStats }) }))
       .then((map) => live && setSrdStats(map));
     return () => {
       live = false;
