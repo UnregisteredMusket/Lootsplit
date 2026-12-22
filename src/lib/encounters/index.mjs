@@ -20,7 +20,7 @@ let creatureCache = null;
 // Only the fields the combatant conversion below reads (Open5e v2 `fields` / `<field>__fields`).
 export const CREATURE_INDEX_FIELDS = {
   fields:
-    "key,name,document,type,size,armor_class,hit_points,challenge_rating,experience_points,initiative_bonus,modifiers,traits,actions,environments",
+    "key,name,document,type,size,armor_class,hit_points,challenge_rating,experience_points,initiative_bonus,ability_scores,modifiers,traits,actions,environments",
   document__fields: "key,name",
   type__fields: "name",
   size__fields: "key,name",
@@ -115,6 +115,19 @@ export function creatureRows(results) {
         cr: Number(c.challenge_rating),
         xp: c.experience_points,
         sourceKey: c.key,
+        // Ability scores travel with the combatant, so they show wherever it does (2026-12-21).
+        ...(c.ability_scores && Number.isFinite(c.ability_scores.strength)
+          ? {
+              scores: {
+                str: c.ability_scores.strength,
+                dex: c.ability_scores.dexterity,
+                con: c.ability_scores.constitution,
+                int: c.ability_scores.intelligence,
+                wis: c.ability_scores.wisdom,
+                cha: c.ability_scores.charisma,
+              },
+            }
+          : {}),
         ...(sizeKey(c.size) ? { size: sizeKey(c.size) } : {}),
         source:
           "SRD 5.1 by Wizards of the Coast LLC · CC BY 4.0 · via Open5e · https://www.dndbeyond.com/srd · https://creativecommons.org/licenses/by/4.0/legalcode",
