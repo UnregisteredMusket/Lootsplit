@@ -40,3 +40,34 @@ export function withoutBlocked(entries: readonly OpenEntry[], blocked: ReadonlyS
 }
 /** The most results one look-up shows. */
 export const LOOKUP_LIMIT = 40;
+
+/**
+ * The bundled creature files that hold these combatants' source keys: SRD 5.1 keys start "srd_",
+ * SRD 5.2 keys "srd-2024_", anything else is a third-party book's (2026-12-22: the enemy index
+ * reads every book). Only the files needed are named, so the 5.8 MB third-party file loads only
+ * when one of its creatures is in the fight.
+ */
+export function creatureSectionsFor(
+  combatants: readonly LookupCombatant[],
+): ("creatures-srd-2014" | "creatures-srd-2024" | "creatures-third-party")[] {
+  const sections = new Set<"creatures-srd-2014" | "creatures-srd-2024" | "creatures-third-party">();
+  for (const c of combatants) {
+    const key = c.sourceKey ?? "";
+    if (!key) continue;
+    if (key.startsWith("srd-2024_")) sections.add("creatures-srd-2024");
+    else if (key.startsWith("srd_")) sections.add("creatures-srd-2014");
+    else sections.add("creatures-third-party");
+  }
+  return [...sections];
+}
+/** Source key → creature name, from the files `creatureSectionsFor` names. */
+export async function creatureNamesFor(
+  combatants: readonly LookupCombatant[],
+  load: (section: ReturnType<typeof creatureSectionsFor>[number]) => Promise<Record<string, unknown>[]>,
+): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  for (const section of creatureSectionsFor(combatants))
+    for (const row of await load(section).catch(() => []))
+      if (typeof row.key === "string" && typeof row.name === "string") names.set(row.key, row.name);
+  return names;
+}

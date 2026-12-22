@@ -176,7 +176,7 @@ async function awardXpLater(db, user, d, e, body) {
   return { award: saved, duplicate: saved.xp.id !== xpId };
 }
 export { creatureIndex } from "../src/lib/encounters/index.mjs";
-import { creatureIndex } from "../src/lib/encounters/index.mjs";
+import { creatureIndex, filterCreatures } from "../src/lib/encounters/index.mjs";
 import { afterResponse } from "./request-context.mjs";
 export async function handleEncounters(db, user, path, body = {}) {
   if (path === "encounters") {
@@ -262,14 +262,10 @@ export async function handleEncounters(db, user, path, body = {}) {
     await dmMembership(db, user, text(body.code, 16));
     const g = parse(generatorSchema, body.filters);
     // A stale creature list answers at once and refreshes after the response.
-    const rows = (await creatureIndex({ defer: (task) => void afterResponse(task) })).filter(
-      (c) =>
-        (!g.enemy || `${c.name} ${c.type}`.toLowerCase().includes(g.enemy.toLowerCase())) &&
-        (!g.environment || c.environments.toLowerCase().includes(g.environment.toLowerCase())),
-    );
+    const rows = filterCreatures(await creatureIndex({ defer: (task) => void afterResponse(task) }), g);
     if (path.endsWith("/generate")) return { combatants: generateEncounter(rows, g) };
     const page = body.page ?? 1;
-    if (!Number.isInteger(page) || page < 1 || page > 100) fail("Invalid index page.");
+    if (!Number.isInteger(page) || page < 1 || page > 250) fail("Invalid index page.");
     return {
       creatures: rows.slice((page - 1) * 20, page * 20),
       more: rows.length > page * 20,

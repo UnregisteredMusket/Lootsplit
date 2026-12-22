@@ -1,0 +1,11 @@
+{
+  "title": "Every monster book in the encounter builder",
+  "audience": "dm",
+  "summary": "The encounter builder's enemy index now holds every Open5e book that comes with Lootsplitter, plus your campaign's own imported creatures.",
+  "items": [
+    "Search and generate enemies from SRD 5.2, SRD 5.1 and the third-party books (Tome of Beasts 1 to 3, Creature Codex, Level Up, Black Flag and more); each result names its book.",
+    "Source narrows the list to one group, or to your campaign's imported creatures; typing a book's name finds its monsters.",
+    "The map's Add creatures here searches the same list, and the Reference lookup tab can search the third-party books too.",
+    "Regional loot tables can include the third-party books' magic items."
+  ]
+}

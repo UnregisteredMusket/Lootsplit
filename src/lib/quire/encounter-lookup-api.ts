@@ -6,7 +6,7 @@ const input = z
   .object({
     query: z.string().max(100),
     kinds: z.array(z.enum(OPEN5E_KINDS.map((k) => k.value) as [OpenKind, ...OpenKind[]])).max(OPEN5E_KINDS.length),
-    editions: z.array(z.enum(["srd-2014", "srd-2024"])).min(1).max(2),
+    editions: z.array(z.enum(["srd-2014", "srd-2024", "third-party"])).min(1).max(3),
     campaign: z.object({ code: z.string().min(1).max(16), token: z.string().min(1).max(200) }).strict(),
   })
   .strict();
@@ -27,15 +27,12 @@ export const searchEncounterLookup = createServerFn({ method: "POST" })
     const { encounterLookupScope } = await import("./cloud.server.ts");
     const scope = await encounterLookupScope(data.campaign);
     const { searchSrdEverything, loadSrdSection } = await import("./srd-reference.ts");
-    const { blockedCreatureNames, withoutBlocked, LOOKUP_LIMIT } = await import("../encounters/lookup-block.ts");
+    const { blockedCreatureNames, creatureNamesFor, withoutBlocked, LOOKUP_LIMIT } = await import("../encounters/lookup-block.ts");
     const kinds = data.kinds.filter((kind) => scope.allows(kind));
     const found = await searchSrdEverything({ query: data.query, kinds, editions: data.editions });
     let entries = found.entries;
     if (scope.combatants.length) {
-      const names = new Map<string, string>();
-      if (scope.combatants.some((c) => c.sourceKey))
-        for (const row of await loadSrdSection("creatures-srd-2014").catch(() => []))
-          if (typeof row.key === "string" && typeof row.name === "string") names.set(row.key, row.name);
+      const names = await creatureNamesFor(scope.combatants, loadSrdSection);
       entries = withoutBlocked(entries, blockedCreatureNames([{ combatants: scope.combatants }], { srdName: (key) => names.get(key), partyIds: scope.partyIds }));
     }
     return { entries: entries.slice(0, LOOKUP_LIMIT), more: entries.length > LOOKUP_LIMIT, missing: found.missing };

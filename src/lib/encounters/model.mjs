@@ -322,6 +322,8 @@ export function estimate(e) {
     label: ["trivial", "easy", "medium", "hard", "deadly"][tier + 1],
   };
 }
+/** The enemy index's Source choices, in the order the builder offers them. */
+export const ENEMY_SOURCES = /** @type {const} */ (["all", "srd", "srd-2024", "srd-2014", "third-party", "imported"]);
 export const generatorSchema = z.object({
   partySize: z.number().int().min(1).max(20),
   level: z.number().int().min(1).max(20),
@@ -331,6 +333,9 @@ export const generatorSchema = z.object({
   count: z.number().int().min(1).max(30),
   enemy: z.string().max(100),
   environment: z.string().max(80),
+  // Which books the enemy index and generator read (2026-12-22). Absent means all of them, so
+  // older apps get every source too. "imported" is the campaign's resource packs, on the device.
+  source: z.enum(ENEMY_SOURCES).optional(),
 });
 /** @param {z.infer<typeof combatantSchema>[]} creatures @param {z.infer<typeof generatorSchema>} input @param {()=>number} random */
 export function generateEncounter(creatures, input, random = Math.random) {

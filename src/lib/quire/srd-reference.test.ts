@@ -200,3 +200,53 @@ test("the third-party books are a third source, credited book by book (owner, 20
   const url = new URL(openUrl({ kind: "spells", edition: "third-party", query: "fire", page: 1 }));
   assert.equal(url.searchParams.get("document__key__in"), THIRD_PARTY_DOCUMENTS.join(","));
 });
+
+test("the encounter enemy index reads every bundled creature file, each with its book's credit", async () => {
+  const { readdirSync } = await import("node:fs");
+  const { CREATURE_FILES } = await import("./srd/creature-files.mjs");
+  // A creature file added to the bundle must reach the encounter builder too (owner, 2026-12-22).
+  const onDisk = readdirSync(new URL("./srd/", import.meta.url)).filter((f) => /^creatures-.*\.json$/.test(f)).map((f) => f.slice(0, -5));
+  assert.deepEqual(Object.keys(CREATURE_FILES).sort(), onDisk.sort());
+  const { creatureRows, filterCreatures } = await import("../encounters/index.mjs");
+  const all = creatureRows(Object.keys(CREATURE_FILES).flatMap((name) => file(name).rows));
+  for (const edition of ["srd-2014", "srd-2024", "third-party"]) assert.ok(all.some((c) => c.edition === edition), edition);
+  const aalpamac = all.find((c) => c.name === "Aalpamac")!;
+  assert.equal(aalpamac.book, "Tome of Beasts 2");
+  assert.match(aalpamac.source, /Open Game Content from Tome of Beasts 2 .*ogl-1\.0a\.txt/);
+  assert.ok(aalpamac.scores, "third-party ability scores travel with the combatant");
+  // Best name match first, then 2024, 2014, the books; a book's name finds its creatures.
+  const goblins = filterCreatures(all, { enemy: "goblin", environment: "" });
+  assert.equal(goblins[0]!.name, "Goblin");
+  assert.equal(goblins[0]!.edition, "srd-2014");
+  assert.ok(goblins.filter((c) => c.name === "Goblin").some((c) => c.edition === "third-party"));
+  assert.ok(filterCreatures(all, { enemy: "tome of beasts", environment: "" }).every((c) => /Tome of Beasts/.test(c.book)));
+  assert.deepEqual(new Set(filterCreatures(all, { enemy: "goblin", environment: "", source: "srd" }).map((c) => c.edition)), new Set(["srd-2014", "srd-2024"]));
+  assert.ok(filterCreatures(all, { enemy: "", environment: "", source: "third-party" }).every((c) => c.edition === "third-party"));
+  assert.deepEqual(filterCreatures(all, { enemy: "goblin", environment: "", source: "imported" }), []);
+  // Older apps send no source: every book.
+  assert.equal(filterCreatures(all, { enemy: "", environment: "" }).length, all.length);
+});
+
+test("the encounter look-up blocks a fight's creatures from whichever book they came from", async () => {
+  const { creatureSectionsFor, creatureNamesFor } = await import("../encounters/lookup-block.ts");
+  const fight = [{ sourceKey: "srd_goblin" }, { sourceKey: "srd-2024_goblin-minion" }, { sourceKey: "tob2_aalpamac", name: "The thing in the lake" }, { name: "Custom" }];
+  assert.deepEqual(creatureSectionsFor(fight).sort(), ["creatures-srd-2014", "creatures-srd-2024", "creatures-third-party"]);
+  assert.deepEqual(creatureSectionsFor([{ sourceKey: "srd_goblin" }]), ["creatures-srd-2014"]);
+  const names = await creatureNamesFor(fight, async (section) => file(section).rows);
+  assert.equal(names.get("tob2_aalpamac"), "Aalpamac");
+});
+
+test("imported campaign creatures join the enemy index when complete", async () => {
+  const { importedEnemies } = await import("../encounters/imported-enemies.ts");
+  const source = [{ pdfPage: 3, printedPage: null }];
+  const creature = (id: string, name: string, hp: number | null) => ({
+    id, name, kind: "creature" as const, text: "Bites.", sources: source, warnings: [], tags: ["swamp", "beast"],
+    stats: { ac: 12, hp, cr: 1, xp: 200, initiativeBonus: 1 },
+  });
+  const library = { packs: [{ id: "bog", revision: 1, title: "Bog Bestiary", entries: [creature("a", "Bog Hound", 11), creature("b", "Bog Wight", null)] }] } as never;
+  const found = importedEnemies(library, { enemy: "bog", environment: "" });
+  assert.deepEqual(found.map((c) => [c.name, c.book, c.imported]), [["Bog Hound", "Bog Bestiary", true]]);
+  assert.equal(importedEnemies(library, { enemy: "bestiary", environment: "swamp" }).length, 1);
+  assert.equal(importedEnemies(library, { enemy: "", environment: "desert" }).length, 0);
+  assert.deepEqual(importedEnemies(undefined, { enemy: "", environment: "" }), []);
+});

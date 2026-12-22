@@ -233,7 +233,7 @@ try {
   await p.getByLabel("Party level", { exact: true }).fill("3");
   await p.getByLabel("Enemy name or type", { exact: true }).fill("goblin");
   await p.getByRole("button", { name: "Search enemy index", exact: true }).click();
-  await p.getByRole("button", { name: "Add Goblin", exact: true }).waitFor({ timeout: 90000 });
+  await p.getByRole("button", { name: "Add Goblin", exact: true }).first().waitFor({ timeout: 90000 });
   await p.getByRole("button", { name: "Generate & add enemies", exact: true }).click();
   await p.getByText(/Added \d+ enemies\. Review/).waitFor({ timeout: 90000 });
   await p.getByRole("button", { name: "Save encounter", exact: true }).click();

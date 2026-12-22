@@ -102,10 +102,11 @@ try {
   menu = await menuAt(page, 15.5, 3.5);
   await menu.getByRole("menuitem", { name: /Add creatures here/ }).click();
   const creatures = page.getByRole("dialog", { name: "Add creatures here" });
-  await creatures.getByRole("searchbox", { name: "Search SRD creatures" }).fill("goblin");
+  await creatures.getByRole("searchbox", { name: "Search creatures" }).fill("goblin");
   await creatures.getByRole("button", { name: "Search", exact: true }).click();
-  await creatures.getByRole("button", { name: "Add Goblin", exact: true }).click();
-  await creatures.getByRole("button", { name: "Add Goblin", exact: true }).click();
+  // Several books have a Goblin (2026-12-22); SRD 5.1's leads the list.
+  await creatures.getByRole("button", { name: "Add Goblin", exact: true }).first().click();
+  await creatures.getByRole("button", { name: "Add Goblin", exact: true }).first().click();
   await page.screenshot({ path: `${out}/add-creatures-1280.png` });
   await creatures.getByRole("button", { name: "Add 2 creatures here" }).click();
   await expect.poll(async () => (await mapOf(page, "cellar")).tokens.filter((t) => t.kind === "creature" && t.visibility === "dm").length).toBe(2);

@@ -28,7 +28,8 @@ type Detail = { id: string; revision: number; code: string; status: string; body
 const SEARCH_DEFAULTS = { partySize: 4, level: 1, difficulty: "medium", mode: "difficulty", cr: 0, count: 1, environment: "" };
 
 /**
- * Add creatures here… (map tokens PR 6, map menu): search the SRD creature index, pick how many
+ * Add creatures here… (map tokens PR 6, map menu): search the enemy index (every bundled Open5e
+ * book, as in the encounter builder, 2026-12-22), pick how many
  * of each, choose the encounter (the one on this map, another saved one, or a new one) and add
  * them in one go: the tracker's revision-checked `encounters/save` first, then DM-only tokens in a
  * cluster at the clicked square with one `map-tokens-place` (ids come from the new combatants, so a
@@ -201,8 +202,8 @@ export function AddCreaturesPanel({
         <input
           ref={searchRef}
           type="search"
-          aria-label="Search SRD creatures"
-          placeholder="Search SRD creatures (goblin, undead…)"
+          aria-label="Search creatures"
+          placeholder="Search creatures (goblin, undead, Tome of Beasts…)"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -219,6 +220,7 @@ export function AddCreaturesPanel({
                 <strong>{c.name}</strong>
                 <small>
                   CR {c.cr} · {c.type} · HP {c.maxHp} · AC {c.ac}
+                  {c.edition === "srd-2024" ? " · SRD 5.2" : c.edition === "srd-2014" ? " · SRD 5.1" : typeof c.book === "string" && c.book ? ` · ${c.book}` : ""}
                 </small>
               </span>
               <span className="map-place-party-step">
