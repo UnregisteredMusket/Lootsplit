@@ -199,11 +199,23 @@ test("lasting effects come due at the start of each round and end when their rou
 });
 
 test("a lasting effect from the set-up box: conditions, turns, a die and a modifier", async () => {
-  const { buildEffect, EFFECT_DICE } = await import("./tracker.ts");
-  assert.deepEqual([...EFFECT_DICE], ["1d4", "1d6", "1d8", "1d10", "1d12", "1d20", "1d100"]);
-  assert.deepEqual(buildEffect({ conditions: ["Poisoned"], turns: 3, die: "1d6", modifier: 2 }), { name: "Poisoned", dice: "1d6+2", rounds: 3 });
+  const { buildEffect, EFFECT_DICE, EFFECT_DAMAGE_TYPES, effectTakesDice, effectDiceCount } = await import("./tracker.ts");
+  assert.deepEqual([...EFFECT_DICE], ["d4", "d6", "d8", "d10", "d12", "d20", "d100"]);
+  assert.equal(EFFECT_DAMAGE_TYPES.length, 13); // the damage types of D&D 5e
+  // A damage type takes a die; so does a damage type with a condition.
+  assert.deepEqual(buildEffect({ conditions: [], damage: ["Fire"], turns: 2, die: "d6", modifier: 0 }), { name: "Fire", dice: "1d6", rounds: 2 });
+  // How many of the die: typed when it is picked; blank is one, never more than 99.
+  assert.equal(buildEffect({ conditions: [], damage: ["Fire"], turns: 2, die: "d6", count: 3, modifier: 0 })!.dice, "3d6");
+  assert.deepEqual([effectDiceCount(""), effectDiceCount("0"), effectDiceCount("2"), effectDiceCount(500)], [1, 1, 2, 99]);
+  assert.equal(buildEffect({ conditions: [], turns: 1, die: "d100", count: 99, modifier: -999 })!.dice, "99d100-999"); // fits the 20 characters stored
+  assert.deepEqual(buildEffect({ conditions: ["Poisoned"], damage: ["Poison"], turns: 3, die: "d6", modifier: 2 }), { name: "Poison, Poisoned", dice: "1d6+2", rounds: 3 });
+  assert.deepEqual(buildEffect({ conditions: [], damage: ["Cold"], turns: 1, die: "", modifier: 0 }), { name: "Cold", rounds: 1 });
+  // A condition on its own deals no damage: the die and modifier are left out.
+  assert.deepEqual(buildEffect({ conditions: ["Poisoned"], turns: 3, die: "d6", modifier: 2 }), { name: "Poisoned", rounds: 3 });
+  assert.deepEqual([effectTakesDice({ conditions: [], damage: [] }), effectTakesDice({ conditions: ["Prone"], damage: [] }), effectTakesDice({ conditions: ["Prone"], damage: ["Fire"] })], [true, false, true]);
+  assert.equal(buildEffect({ conditions: [], damage: ["Burning"], turns: 1, die: "", modifier: 0 }), null); // not a 5e damage type
   assert.deepEqual(buildEffect({ conditions: ["Stunned", "Prone"], turns: 1, die: "", modifier: 0 }), { name: "Stunned, Prone", rounds: 1 });
-  assert.deepEqual(buildEffect({ conditions: [], turns: 2, die: "1d8", modifier: -1 }), { name: "Damage", dice: "1d8-1", rounds: 2 });
+  assert.deepEqual(buildEffect({ conditions: [], turns: 2, die: "d8", modifier: -1 }), { name: "Damage", dice: "1d8-1", rounds: 2 });
   // A modifier with no die is a fixed amount; turns stay between 1 and 20.
   assert.deepEqual(buildEffect({ conditions: [], turns: 99, die: "", modifier: 5 }), { name: "Damage", dice: "5", rounds: 20 });
   assert.equal(buildEffect({ conditions: ["Blinded"], turns: 0, die: "", modifier: 0 })!.rounds, 1);

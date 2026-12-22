@@ -283,27 +283,59 @@ export function resolveEffect(e: Encounter, id: string, effectId: string): { enc
 }
 export const dueEffects = (c: Combatant): Effect[] => (c.effects ?? []).filter((x) => x.due);
 
-/** The dice offered when a lasting effect is set up. */
-export const EFFECT_DICE = ["1d4", "1d6", "1d8", "1d10", "1d12", "1d20", "1d100"] as const;
+/** The dice offered when a lasting effect is set up; how many of one is asked when it is picked. */
+export const EFFECT_DICE = ["d4", "d6", "d8", "d10", "d12", "d20", "d100"] as const;
+export const EFFECT_MAX_DICE = 99;
+/** How many dice a typed number means: blank or less than one is 1, never more than 99. */
+export const effectDiceCount = (value: unknown): number => Math.max(1, Math.min(EFFECT_MAX_DICE, Math.floor(Number(value)) || 1));
 export const EFFECT_MAX_TURNS = 20;
+/** The thirteen damage types of D&D 5e (SRD 5.1), offered beside the conditions. */
+export const EFFECT_DAMAGE_TYPES = [
+  "Acid",
+  "Bludgeoning",
+  "Cold",
+  "Fire",
+  "Force",
+  "Lightning",
+  "Necrotic",
+  "Piercing",
+  "Poison",
+  "Psychic",
+  "Radiant",
+  "Slashing",
+  "Thunder",
+] as const;
 /**
- * A lasting effect from the set-up box (owner, 2026-12-22): the conditions picked, how many
- * turns, a die and a modifier. Its name is the conditions, or "Damage" when only an amount was
- * given; a modifier without a die is a fixed amount. Null when nothing was picked.
+ * Whether the set-up box takes a die and a modifier (owner, 2026-12-22 01:02 ET): yes with a
+ * damage type picked, alone or with a condition; no for a condition on its own, which in 5e
+ * deals no damage. With nothing picked yet both stay open.
+ */
+export const effectTakesDice = (pick: { conditions: readonly string[]; damage: readonly string[] }): boolean =>
+  pick.damage.length > 0 || pick.conditions.length === 0;
+/**
+ * A lasting effect from the set-up box (owner, 2026-12-22): the damage types and conditions
+ * picked, how many turns, a die and a modifier. Its name is the damage types then the
+ * conditions, or "Damage" when only an amount was given; a modifier without a die is a fixed
+ * amount; a condition on its own carries no amount. Null when nothing was picked.
  */
 export function buildEffect(input: {
   conditions: readonly string[];
+  damage?: readonly string[];
   turns: number;
   die: string;
+  /** How many of that die (1 when absent). */
+  count?: number;
   modifier: number;
 }): { name: string; dice?: string; rounds: number } | null {
   const modifier = Number.isSafeInteger(input.modifier) ? Math.max(-999, Math.min(999, input.modifier)) : 0;
-  const die = (EFFECT_DICE as readonly string[]).includes(input.die) ? input.die : "";
-  const dice = die ? `${die}${modifier > 0 ? `+${modifier}` : modifier < 0 ? modifier : ""}` : modifier > 0 ? String(modifier) : "";
+  const die = (EFFECT_DICE as readonly string[]).includes(input.die) ? `${effectDiceCount(input.count)}${input.die}` : "";
   const conditions = input.conditions.map((c) => c.trim()).filter(Boolean);
-  if (!conditions.length && !dice) return null;
+  const damage = (input.damage ?? []).filter((d) => (EFFECT_DAMAGE_TYPES as readonly string[]).includes(d));
+  const amount = die ? `${die}${modifier > 0 ? `+${modifier}` : modifier < 0 ? modifier : ""}` : modifier > 0 ? String(modifier) : "";
+  const dice = effectTakesDice({ conditions, damage }) ? amount : "";
+  if (!conditions.length && !damage.length && !dice) return null;
   return {
-    name: (conditions.join(", ") || "Damage").slice(0, 60),
+    name: ([...damage, ...conditions].join(", ") || "Damage").slice(0, 60),
     ...(dice ? { dice } : {}),
     rounds: Math.max(1, Math.min(EFFECT_MAX_TURNS, Math.floor(input.turns) || 1)),
   };

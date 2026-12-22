@@ -611,3 +611,18 @@
 .effect-setup-turns input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--color-lead); }
 .effect-setup-summary { color: var(--color-muted); }
 .effect-setup-buttons { display: grid; grid-template-columns: minmax(0, 1fr) 4rem; gap: 0.4rem; }
+/* Set-up box: damage types and conditions are told apart by colour (owner, 2026-12-22), in the theme's own colours. */
+.encounter-workspace .effect-setup .run-chips.is-damage button { border-color: var(--color-negative); }
+.encounter-workspace .effect-setup .run-chips.is-damage button[aria-pressed="true"] { background: var(--color-negative); border-color: var(--color-negative); color: var(--color-bg); }
+.encounter-workspace .effect-setup .run-chips.is-condition button { border-color: var(--color-lead); }
+.effect-setup-key { display: flex; gap: 1rem; margin: 0; font-size: 0.85rem; color: var(--color-muted); }
+.effect-setup-key span::before { content: ""; display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.35rem; border-radius: 50%; vertical-align: -0.05rem; }
+.effect-setup-key .is-damage::before { background: var(--color-negative); }
+.effect-setup-key .is-condition::before { background: var(--color-lead); }
+.effect-setup .is-off { opacity: 0.4; }
+.encounter-workspace .effect-setup .is-off button, .effect-setup .is-off input { cursor: not-allowed; }
+.effect-setup .effect-setup-buttons { position: sticky; bottom: -1rem; padding-block: 0.5rem 1rem; margin-bottom: -1rem; background: var(--color-elevated); }
+.effect-count .effect-setup-buttons { position: static; padding: 0; margin: 0; }
+.effect-count-backdrop { z-index: 70; }
+.effect-count { max-width: 18rem; }
+.effect-count label { display: grid; gap: 0.25rem; }

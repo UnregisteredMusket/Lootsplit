@@ -11,8 +11,11 @@ import type { combatantSchema, encounterSchema } from "@/lib/encounters/model.mj
 import {
   addEffect,
   buildEffect,
+  EFFECT_DAMAGE_TYPES,
   EFFECT_DICE,
   EFFECT_MAX_TURNS,
+  effectDiceCount,
+  effectTakesDice,
   adjustHp,
   advanceTurn,
   dueEffects,
@@ -76,8 +79,12 @@ export function RunTracker({
   // for the number of turns, dice as word blocks, a modifier, then Confirm or ✕.
   const [setupFor, setSetupFor] = useState(""),
     [setupConditions, setSetupConditions] = useState<string[]>([]),
+    [setupDamage, setSetupDamage] = useState<string[]>([]),
     [setupTurns, setSetupTurns] = useState(1),
     [setupDie, setSetupDie] = useState(""),
+    [setupCount, setSetupCount] = useState(1),
+    [countFor, setCountFor] = useState(""),
+    [countText, setCountText] = useState(""),
     [setupModifier, setSetupModifier] = useState(""),
     [popupFor, setPopupFor] = useState(""),
     [rolled, setRolled] = useState<Record<string, string>>({}),
@@ -136,16 +143,22 @@ export function RunTracker({
   };
   const openSetup = (id: string) => {
     setSetupConditions([]);
+    setSetupDamage([]);
+    setSetupCount(1);
+    setCountFor("");
     setSetupTurns(1);
     setSetupDie("");
     setSetupModifier("");
     setSetupFor(id);
   };
   const setupTarget = draft.combatants.find((c) => c.id === setupFor) ?? null;
+  const setupDice = effectTakesDice({ conditions: setupConditions, damage: setupDamage });
   const setupBuilt = buildEffect({
     conditions: setupConditions,
+    damage: setupDamage,
     turns: setupTurns,
     die: setupDie,
+    count: setupCount,
     modifier: Number(setupModifier) || 0,
   });
   const confirmSetup = () => {
@@ -449,11 +462,56 @@ export function RunTracker({
           {said}
         </p>
       )}
+      {setupTarget && countFor && (
+        <div className="effect-popup-backdrop effect-count-backdrop">
+          <form
+            className="effect-popup effect-count"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Number of ${countFor}`}
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSetupCount(effectDiceCount(countText));
+              setSetupDie(countFor);
+              setCountFor("");
+            }}
+          >
+            <label>
+              Number of {countFor}
+              <input autoFocus inputMode="numeric" placeholder="1" value={countText} onChange={(e) => setCountText(e.target.value.replace(/\D/g, "").slice(0, 2))} />
+            </label>
+            <div className="effect-setup-buttons">
+              <button type="submit" className="primary">
+                Confirm
+              </button>
+              <button type="button" aria-label="Cancel" onClick={() => setCountFor("")}>
+                ✕
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
       {setupTarget && (
         <div className="effect-popup-backdrop">
           <div className="effect-popup effect-setup" role="dialog" aria-modal="true" aria-label={`Lasting effect on ${setupTarget.name}`}>
             <h4>Lasting effect on {setupTarget.name}</h4>
-            <div className="run-chips" role="group" aria-label="Conditions">
+            <p className="effect-setup-key" aria-hidden="true">
+              <span className="is-damage">Damage types</span>
+              <span className="is-condition">Conditions</span>
+            </p>
+            <div className="run-chips is-damage" role="group" aria-label="Damage types">
+              {EFFECT_DAMAGE_TYPES.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={setupDamage.includes(name)}
+                  onClick={() => setSetupDamage((was) => (was.includes(name) ? was.filter((n) => n !== name) : [...was, name]))}
+                >
+                  {name}
+                </button>
+              ))}
+            </div>
+            <div className="run-chips is-condition" role="group" aria-label="Conditions">
               {CONDITION_CHOICES.map((name) => (
                 <button
                   key={name}
@@ -479,16 +537,27 @@ export function RunTracker({
                 onChange={(e) => setSetupTurns(Number(e.target.value))}
               />
             </label>
-            <div className="run-chips" role="group" aria-label="Dice">
+            <div className={`run-chips${setupDice ? "" : " is-off"}`} role="group" aria-label="Dice" aria-disabled={!setupDice}>
               {EFFECT_DICE.map((die) => (
-                <button key={die} type="button" aria-pressed={setupDie === die} onClick={() => setSetupDie((was) => (was === die ? "" : die))}>
-                  {die}
+                <button
+                  key={die}
+                  type="button"
+                  disabled={!setupDice}
+                  aria-pressed={setupDice && setupDie === die}
+                  onClick={() => {
+                    if (setupDie === die) return setSetupDie("");
+                    setCountText("");
+                    setCountFor(die);
+                  }}
+                >
+                  {setupDie === die ? `${setupCount}${die}` : die}
                 </button>
               ))}
             </div>
-            <label>
+            <label className={setupDice ? "" : "is-off"}>
               Modifier
               <input
+                disabled={!setupDice}
                 inputMode="numeric"
                 placeholder="0"
                 value={setupModifier}
@@ -498,7 +567,7 @@ export function RunTracker({
             <p className="effect-setup-summary" role="status">
               {setupBuilt
                 ? `${setupBuilt.dice ? `${setupBuilt.dice} ` : ""}${setupBuilt.name}, ${setupBuilt.rounds} ${setupBuilt.rounds === 1 ? "turn" : "turns"}`
-                : "Pick a condition or a die."}
+                : "Pick a damage type, a condition or a die."}
             </p>
             <div className="effect-setup-buttons">
               <button type="button" className="primary" disabled={disabled || !setupBuilt} onClick={confirmSetup}>

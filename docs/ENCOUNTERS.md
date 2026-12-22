@@ -179,3 +179,16 @@ Owner, 00:44 ET, on the first build's typed field: "Change the set up of the ini
 - "Add lasting effect" opens a dialog in that order: `CONDITION_CHOICES` as blocks (several may be picked), a range input 1 to 20 (`EFFECT_MAX_TURNS`), `EFFECT_DICE` as blocks (one or none), Modifier, a one-line summary, Confirm and ✕. `buildEffect` makes the effect: the name is the picked conditions, or "Damage" when only an amount was given; a modifier with no die is a fixed amount.
 - The typed field is gone; `parseEffect` stays for its tests and any later use. Effects are counted in "turns" in every label (the owner's word); the stored field is still `rounds`, and an effect still comes due once at the start of each round.
 - Not in the box: effects with no end ("until removed" still shows for any made before), more than one die (2d6), and names outside the condition list such as Burning. Asked of the owner.
+
+### Damage types, colours and the number of dice (2026-12-22, 01:02 to 01:05 ET)
+
+Owner, on the first set-up box:
+- "Separate word blocks by damage and condition type by color code. Refer to DND 5e for rules governing what constituents a condition or damage. If it's both, allow for the die to be selected, otherwise if it's a condition that does not cause damage, once selected grey out the damage and modifier selections."
+- "Yes, change all the die word blocks to reflect their die count instead. "D6 instead of 1d6". When selecting a die, another pop up should have a blank box that you input the number of that die. Once configured the UI should change to reflect whatever number that ends up being."
+
+Built:
+- `EFFECT_DAMAGE_TYPES`: the thirteen damage types of 5e (SRD 5.1). Shown as their own group of blocks above the conditions, in the theme's `--color-negative`; conditions in `--color-lead`; a two-dot key names the colours. The condition group is still `CONDITION_CHOICES` (the fifteen 5e conditions and the app's Concentration).
+- `effectTakesDice`: the dice and Modifier are open with a damage type picked (alone or with a condition) or with nothing picked yet, and greyed out and left out of the effect for a condition on its own. What was set comes back if a damage type is added.
+- `EFFECT_DICE` is d4 to d100. Picking one opens a second pop-up, "Number of d6", with a blank box (blank is 1, at most 99: `effectDiceCount`), Confirm and ✕; the block then reads "2d6". Pressing a picked die clears it.
+- The name of an effect is its damage types, then its conditions ("Poison, Poisoned"); "Damage" when only an amount was given.
+- One kind of die per effect; the damage itself is still rolled at the table and typed in.
