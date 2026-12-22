@@ -726,3 +726,24 @@
 .encounter-workspace .run-line { scroll-margin-top: 10rem; }
 .run-panel .turn-abilities { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.25rem; }
 .run-panel .turn-abilities dd { font-size: 0.72rem; }
+
+/* ---- Proposal 6: the Encounters start screen. ---- */
+.encounter-start { display: grid; gap: 0.6rem; margin-block: 0.6rem; }
+.encounter-start-running { display: grid; gap: 0.5rem; padding: 0.8rem; border: 2px solid var(--color-lead); border-radius: 0.8rem; background: var(--color-elevated); }
+.encounter-start-running p { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 0.75rem; margin: 0; }
+.encounter-start-running p strong { font-size: 1.1rem; overflow-wrap: anywhere; }
+.encounter-start-running p span { color: var(--color-muted); font-size: 0.8rem; }
+.encounter-workspace .encounter-start button { min-height: 48px; justify-content: center; }
+.encounter-workspace .encounter-start-running .primary { background: var(--color-lead); border-color: var(--color-lead); color: var(--color-bg); font-weight: 600; }
+.encounter-start-new { display: grid; gap: 0.5rem; }
+.encounter-workspace .encounter-start-quick { min-height: 52px; border-color: var(--color-lead); color: var(--color-lead); font-size: 1.05rem; font-weight: 600; }
+.encounter-layout.is-start { display: block; }
+.encounter-layout.is-start .encounter-library > details > summary { font-weight: 600; }
+.encounter-layout.is-start .contents { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 0.4rem; margin-bottom: 0.4rem; }
+.encounter-layout.is-start .contents > .encounter-library-row { grid-column: 1; grid-row: 1; margin: 0; }
+.encounter-layout.is-start .contents > .encounter-library-row:only-child { grid-column: 1 / -1; }
+.encounter-workspace .encounter-start-go { grid-column: 2; grid-row: 1; min-height: 44px; padding-inline: 0.8rem; white-space: nowrap; }
+@media (min-width: 1024px) {
+  .encounter-start-new { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .encounter-start, .encounter-layout.is-start { max-width: 46rem; }
+}

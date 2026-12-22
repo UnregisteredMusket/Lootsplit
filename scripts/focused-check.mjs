@@ -51,6 +51,7 @@ const featureAudits = {
   "simple-tracker": "scripts/simple-tracker-browser-audit.mjs",
   "loot-tables": "scripts/loot-tables-browser-audit.mjs",
   "player-encounter": "scripts/player-encounter-browser-audit.mjs",
+  "encounter-start": "scripts/encounter-start-browser-audit.mjs",
   "quest-log": "scripts/quest-log-browser-audit.mjs",
   "quest-import": "scripts/quest-import-browser-audit.mjs",
   "library-connections": "scripts/library-connections-browser-audit.mjs",

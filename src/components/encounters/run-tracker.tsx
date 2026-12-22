@@ -74,7 +74,8 @@ export function RunTracker({
   /** Whether the tracker is saved, shown on the turn bar where it is always in sight. */
   saveState: "saved" | "saving" | "unsaved" | "retrying";
 }) {
-  const [selected, setSelected] = useState(draft.activeId),
+  // Nobody is opened when the tracker appears: on a phone the panel would cover the lower screen.
+  const [selected, setSelected] = useState(""),
     [amount, setAmount] = useState(""),
     [also, setAlso] = useState<string[]>([]),
     [editing, setEditing] = useState(false),

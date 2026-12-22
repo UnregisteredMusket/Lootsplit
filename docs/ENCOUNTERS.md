@@ -218,3 +218,14 @@ How the drawings fit together in `run-tracker.tsx` (nothing new is stored; the p
 - **7, creature opened in place** (`CreatureInfo`): about line, scores in one row, Attacks rows (name and reach left, to hit and damage right), Actions, Features, then Damage / Heal (the pad) / Add lasting effect (the set-up box).
 
 For audits: a row's HP is `.run-line .run-hp`, not inside `.run-row`; conditions and effects on a row are one `.run-badge` each; the panel's parts are tabs; on a phone close the panel (its ✕, "Close") before pressing something lower on the page; same-named creatures on one initiative are folded (`.run-group-head`).
+
+### Proposal 6: the start screen (2026-12-22)
+
+Owner: "You may go ahead with 1 through 6" (03:21 ET); the canvas note for 6 said it moves the three other tabs under Encounter tools and needed his yes.
+
+- With no encounter opened, `EncounterWorkspace` shows `.encounter-start`: one card per running encounter of the chosen campaign (Open the Battle tracker sets `lootsplit.encounter.run-tools` to closed and opens it; Encounter tools sets it to open), then Quick encounter and New encounter. Saved encounters follows (`.encounter-layout.is-start`); a draft row has Start encounter (`startSaved`: detail, then `encounters/start` on that revision), named plainly with `aria-describedby` to its row so a row is still found by its name. "Set the scene" shows only when nothing is saved for that campaign.
+- Inside an opened encounter the toolbar has "Back to saved encounters" (asks about unsaved changes like every other way out), then New encounter and Quick encounter as before.
+- Reading taken on the tabs: Builder & generator, Loot & rewards and Roll history were never on the start screen; they are the tabs of an opened encounter, and since 2026-12-21 they sit under Encounter tools while it runs. A draft being prepared keeps them in view, because Builder & generator is how it is filled. Nothing moved out of reach.
+- A running tracker no longer opens a combatant by itself when it appears (`selected` starts empty), so the phone panel does not cover the screen after a reload.
+- Still true: with exactly one running encounter or loot review, Encounters opens it instead of the list (design D1).
+- Audits: `encounter-start-browser-audit.mjs` (`dev-encounter-start`, governance group). An audit that waited for "Set the scene" as the sign of the list now waits for `.encounter-layout.is-start`.
