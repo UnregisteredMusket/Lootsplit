@@ -145,7 +145,9 @@ try {
       assert.match(await pendingReviews(page).innerText(), /2 loot reviews/);
       // Two reviews: Encounters keeps the list, loot reviews first with a badge.
       await openApplication(page, origin + "/encounters");
-      await page.getByRole("heading", { name: "Set the scene" }).waitFor();
+      // The start screen: no encounter opened by itself ("Set the scene" now shows only when nothing is saved).
+      await page.locator(".encounter-layout.is-start").waitFor();
+      await expect(page.locator(".encounter-editor")).toHaveCount(0);
       const rows = page.locator(".encounter-library-row");
       await rows.first().waitFor();
       assert.match(await rows.nth(0).innerText(), /Loot review/);

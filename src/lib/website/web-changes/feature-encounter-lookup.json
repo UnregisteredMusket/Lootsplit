@@ -1,0 +1,9 @@
+{
+  "title": "Look things up without leaving the encounter",
+  "audience": "everyone",
+  "summary": "A Reference lookup tab on the edge of the encounter screens slides in a search of the Open5e reference.",
+  "items": [
+    "The DM can look up any creature, spell, item or condition beside the tracker.",
+    "Players have the same tab on their Encounter screen; while an encounter runs, the creatures in it are left out."
+  ]
+}

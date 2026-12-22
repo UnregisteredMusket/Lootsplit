@@ -248,6 +248,9 @@ jobs:
       - name: dev-player-encounter
         if: matrix.group == 'accounts'
         run: node scripts/recovery-step.mjs dev-player-encounter 240 node scripts/player-encounter-browser-audit.mjs
+      - name: dev-encounter-lookup
+        if: matrix.group == 'accounts'
+        run: node scripts/recovery-step.mjs dev-encounter-lookup 240 node scripts/encounter-lookup-browser-audit.mjs
       - name: dev-local-encounter
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-local-encounter 240 node scripts/local-encounter-browser-audit.mjs
@@ -353,6 +356,9 @@ jobs:
       - name: dev-simple-tracker
         if: matrix.group == 'governance'
         run: node scripts/recovery-step.mjs dev-simple-tracker 300 node scripts/simple-tracker-browser-audit.mjs
+      - name: dev-encounter-start
+        if: matrix.group == 'governance'
+        run: node scripts/recovery-step.mjs dev-encounter-start 240 node scripts/encounter-start-browser-audit.mjs
       - name: dev-loot-tables
         if: matrix.group == 'governance'
         run: node scripts/recovery-step.mjs dev-loot-tables 300 node scripts/loot-tables-browser-audit.mjs

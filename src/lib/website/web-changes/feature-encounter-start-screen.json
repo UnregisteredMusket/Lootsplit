@@ -1,0 +1,10 @@
+{
+  "title": "A clearer start to Encounters",
+  "audience": "dm",
+  "summary": "The Encounters screen opens on what is running, then Quick encounter, then your saved encounters.",
+  "items": [
+    "A running encounter comes first, with Open the Battle tracker and Encounter tools.",
+    "Each saved draft has its own Start encounter.",
+    "Back to saved encounters returns to the list from an opened encounter."
+  ]
+}
