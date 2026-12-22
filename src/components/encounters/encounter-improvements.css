@@ -601,3 +601,13 @@
 .run-reference-list small { color: var(--color-muted); }
 .encounter-scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(3.6rem, 1fr)); gap: 0.35rem; }
 .encounter-scores label { display: grid; gap: 0.15rem; font-size: 0.8rem; }
+
+/* The set-up box for a lasting effect (owner, 2026-12-22). */
+.encounter-workspace .run-lasting-add { grid-column: 1 / -1; min-height: 44px; justify-content: center; }
+.effect-setup .run-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.encounter-workspace .effect-setup .run-chips button { min-height: 44px; padding-inline: 0.7rem; flex: 1 1 auto; }
+.encounter-workspace .effect-setup .run-chips button[aria-pressed="true"] { background: var(--color-lead); color: var(--color-bg); border-color: var(--color-lead); font-weight: 600; }
+.effect-setup label { display: grid; gap: 0.25rem; }
+.effect-setup-turns input[type="range"] { width: 100%; min-height: 44px; accent-color: var(--color-lead); }
+.effect-setup-summary { color: var(--color-muted); }
+.effect-setup-buttons { display: grid; grid-template-columns: minmax(0, 1fr) 4rem; gap: 0.4rem; }
