@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { inspectRelease, waitForRelease } from "./release-readiness.mjs";
+import { inspectRelease, settleReleaseAssets, waitForRelease } from "./release-readiness.mjs";
 import { releaseResponse, serveBuildAsset } from "../cloudflare/release-assets.mjs";
 
 const js = "console.log('verified')";
@@ -177,4 +177,40 @@ test("HTML revalidates while existing no-store and cookies remain protected", ()
     );
     assert.equal(response.headers.get("set-cookie"), "session=value; HttpOnly");
   }
+});
+
+test("a browser's 404 for a release file settles only once the file answers with its verified bytes", async () => {
+  let calls = 0;
+  const late = fixture({
+    "/assets/app-new.js": () =>
+      ++calls <= 2
+        ? new Response(null, { status: 404 })
+        : new Response(js, { headers: { "content-type": "text/javascript" } }),
+  });
+  const result = await settleReleaseAssets({
+    origin,
+    manifest,
+    paths: ["/assets/app-new.js"],
+    fetchImpl: late,
+    intervalMs: 1,
+    timeoutMs: 1000,
+  });
+  assert.deepEqual(result.settled, ["/assets/app-new.js"]);
+  assert.deepEqual(result.missing, []);
+  assert.equal(calls, 5, "two misses, then three answers in a row");
+});
+test("a file outside the release, a file that stays 404 and wrong bytes never settle", async () => {
+  const result = await settleReleaseAssets({
+    origin,
+    manifest,
+    paths: ["/assets/obsolete.js", "/assets/app-new.js", "/assets/style-new.css"],
+    fetchImpl: fixture({
+      "/assets/app-new.js": () => new Response(null, { status: 404 }),
+      "/assets/style-new.css": () => new Response("body{}", { headers: { "content-type": "text/css" } }),
+    }),
+    intervalMs: 1,
+    timeoutMs: 50,
+  });
+  assert.deepEqual(result.settled, []);
+  assert.deepEqual(result.missing.sort(), ["/assets/app-new.js", "/assets/obsolete.js", "/assets/style-new.css"]);
 });

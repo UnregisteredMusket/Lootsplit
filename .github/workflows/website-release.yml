@@ -128,7 +128,7 @@ jobs:
         # rollout on the first origin left the second too little time and the step was killed
         # while the site was healthy (release run 50085271410), so the limit is 420 s.
         run: |
-          node scripts/recovery-step.mjs website-live-audit 420 node scripts/live-audit-origins.mjs scripts/live-release-audit.mjs
+          node scripts/recovery-step.mjs website-live-audit 600 node scripts/live-audit-origins.mjs scripts/live-release-audit.mjs
           node scripts/recovery-step.mjs website-browser-audit 600 node scripts/live-audit-origins.mjs scripts/website-browser-audit.mjs
       # Runs whenever this commit was deployed. Its success is the deployment marker the web
       # changelog and owner monitor read (src/lib/deployment/release-run.mjs); never rename or

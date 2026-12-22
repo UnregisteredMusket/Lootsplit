@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 import { verifyArtifact } from "./release-artifact.mjs";
-import { waitForRelease } from "./release-readiness.mjs";
+import { settleReleaseAssets, waitForRelease } from "./release-readiness.mjs";
 import {
   grokScriptAssetReferences,
   grokScriptReferences,
@@ -25,9 +25,10 @@ const fixtureHeaders = () =>
 const expected = process.env.EXPECTED_RELEASE_SHA;
 assert.match(expected || "", /^[a-f0-9]{40}$/);
 await mkdir(results, { recursive: true });
+const manifest = verifyArtifact("dist/website-release", expected);
 const readiness = await waitForRelease({
   origin,
-  manifest: verifyArtifact("dist/website-release", expected),
+  manifest,
   onReport: (report) => writeFile(`${results}/readiness.json`, JSON.stringify(report, null, 2)),
 });
 console.log(
@@ -249,6 +250,20 @@ try {
   await reduced.close();
   if (evalProbes.length)
     console.log(`Refused string-eval probes (expected fallback): ${JSON.stringify(evalProbes)}`);
+  // A 404 for one of this release's own files that then answers with its verified bytes is late
+  // spreading between Cloudflare's machines, not a broken release (run 51000375635); it is
+  // reported and kept in the results. Anything else, or a file that never settles, still fails.
+  const assetMiss = /^404 (\/assets\/[^\s?#]+\.(?:m?js|css))$/;
+  const misses = [...new Set(errors.map((e) => assetMiss.exec(e)?.[1]).filter(Boolean))];
+  if (misses.length) {
+    const settle = await settleReleaseAssets({ origin, manifest, paths: misses });
+    await writeFile(`${results}/late-assets.json`, JSON.stringify(settle, null, 2));
+    console.log(
+      `Late release files: ${settle.settled.length} of ${misses.length} answered 404 in the browser and then their verified bytes (${settle.durationMs}ms): ${settle.settled.join(", ")}`,
+    );
+    const settled = new Set(settle.settled.map((path) => `404 ${path}`));
+    errors.splice(0, errors.length, ...errors.filter((e) => !settled.has(e)));
+  }
   assert.deepEqual(errors, []);
   console.log(
     `PASS live commit ${expected}: parchment, single title fade, moving carrier/rogue, click and keyboard entry, reduced motion, desktop/mobile, script policy served with no blocked scripts, no app errors.`,
