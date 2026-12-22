@@ -29,6 +29,16 @@ const FILES: Record<SrdSection, () => Promise<SectionFile>> = {
   "creatures-srd-2014": () => import("./srd/creatures-srd-2014.json"),
   "creatures-srd-2024": () => import("./srd/creatures-srd-2024.json"),
   conditions: () => import("./srd/conditions.json"),
+  "classes-srd-2014": () => import("./srd/classes-srd-2014.json"),
+  "classes-srd-2024": () => import("./srd/classes-srd-2024.json"),
+  "species-srd-2014": () => import("./srd/species-srd-2014.json"),
+  "species-srd-2024": () => import("./srd/species-srd-2024.json"),
+  "backgrounds-srd-2014": () => import("./srd/backgrounds-srd-2014.json"),
+  "backgrounds-srd-2024": () => import("./srd/backgrounds-srd-2024.json"),
+  "feats-srd-2014": () => import("./srd/feats-srd-2014.json"),
+  "feats-srd-2024": () => import("./srd/feats-srd-2024.json"),
+  "rules-srd-2014": () => import("./srd/rules-srd-2014.json"),
+  "rules-srd-2024": () => import("./srd/rules-srd-2024.json"),
 };
 export const SRD_SECTIONS = Object.keys(FILES) as SrdSection[];
 export const PAGE_SIZE = 12;

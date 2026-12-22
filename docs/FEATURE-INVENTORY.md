@@ -4,6 +4,12 @@
 - DM: everything, searched on the device (`searchSrdEverything`).
 - Players: the sections Player reference lookup allows; the encounter pause does not apply here. While an encounter runs, creatures in it are left out (`src/lib/encounters/lookup-block.ts`): each combatant's own name without its number, and the index creature it was added as. In a shared campaign the server answers (`searchEncounterLookup`, `encounterLookupScope` in `cloud.server.ts`) so hidden or renamed combatants never reach the player's device; on a device campaign the same rule runs on the device.
 - Do not remove the block or send the blocked names to a player's device without the owner's say-so. Details: `docs/ENCOUNTERS.md`.
+# Open5e: every category on open5e.com — December 22, 2026 (owner: "When I said to ensure all of open5e is integrated, I meant all categories listed on the website")
+
+- The bundled SRD (`src/lib/quire/srd/`) gains `classes-*` (classes and subclasses with features), `species-*`, `backgrounds-*`, `feats-*` and `rules-*` (rules plus each chapter's own text) for SRD 5.1 and 5.2, built by `node scripts/build-srd-reference.mjs classes species backgrounds feats rules` (a section list rebuilds only those). `OPEN5E_KINDS` lists them, so the Library search, its Record type and the Catalog's Open5e reference all offer them.
+- `normalizeOpenPage` reads class facts (hit die, hit points, saving throws, spellcasting, subclass of) and features by level (Open5e's "[Column data]" table placeholders are left out), species traits, background benefits, feat type and prerequisite, and a rule's chapter.
+- Access: `referenceSection` gives these five no index; a player reads them when Player reference lookup is on with any index, never while an encounter pauses it. Conditions keep the Items index.
+- Tests: `srd-reference.test.ts`, `open5e-fetch.test.ts`; audit `library-open5e-browser-audit.mjs` searches "paladin", "grapple" and "cover".
 
 # Library search covers Open5e — December 22, 2026 (owner: "I want Open5e entirely searchable within the index search bar, with the ability to select between it, \"imported data/ records\", and \"all\"")
 

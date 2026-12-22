@@ -344,7 +344,7 @@ export function LibraryRecordsSection({
                 <p role="status">{openDenied}</p>
               ) : needle.length < 2 ? (
                 <p className="text-sm text-muted">
-                  Type at least two letters to search every Open5e creature, spell, item, magic item and condition (SRD 5.1 and 5.2). It works offline.
+                  Type at least two letters to search everything in Open5e: creatures, spells, equipment, magic items, conditions, classes, species, backgrounds, feats and rules (SRD 5.1 and 5.2). It works offline.
                 </p>
               ) : (
                 <p className="text-sm text-muted" role="status">
