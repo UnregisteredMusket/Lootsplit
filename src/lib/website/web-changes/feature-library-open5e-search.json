@@ -1,0 +1,11 @@
+{
+  "title": "Search Open5e from the Library search bar",
+  "audience": "everyone",
+  "summary": "The Library's search now finds every Open5e creature, spell, item, magic item and condition alongside your campaign records, with a choice of where to look.",
+  "items": [
+    "Search in: All, Records & imported data, or Open5e. Your choice is remembered on this device.",
+    "Record type also lists each Open5e section, and Rules edition keeps both editions, SRD 5.2 (2024) or SRD 5.1 (2014).",
+    "Results show the best name match first and open with their facts, description and source credit; the DM can add items to the catalog from there.",
+    "It searches the SRD copy that comes with Lootsplitter, so it works without a connection. Players see only the indices their DM allows."
+  ]
+}

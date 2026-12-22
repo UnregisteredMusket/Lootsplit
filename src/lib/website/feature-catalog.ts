@@ -1081,6 +1081,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
           "Source credits kept on every import",
           "Players get read-only lookup the DM can limit",
           "Saved results work offline",
+          "Searchable from the Library search bar too",
         ],
         help: "references",
       },
@@ -1131,7 +1132,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       },
       {
         title: "Library search",
-        text: "Search campaign records, imported entries, goods and names in one place.",
+        text: "Search campaign records, imported entries and every Open5e reference in one box, or just one of them.",
       },
       {
         title: "Themes",

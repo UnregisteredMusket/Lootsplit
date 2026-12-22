@@ -6,13 +6,17 @@
  * Connections view draws the same links as a map. Every record comes from `libraryRecords` for this
  * seat, so a player sees only entries (and links between entries) they may read.
  */
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { AppLink } from "@/components/app-link";
 import { SearchSelect } from "@/components/search-select";
 import { Button, TextArea } from "@/components/ui";
 import { LibraryConnections } from "@/components/library-connections";
+import { OpenResult } from "@/components/open5e-browser";
+import { OPEN5E_KINDS, type OpenEdition, type OpenEntry, type OpenKind } from "@/lib/quire/open5e";
+import { referenceSection } from "@/lib/quire/reference-access";
+import { useReferenceAccess } from "@/lib/quire/use-reference-access";
 import { cn } from "@/lib/cn";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { appLinkDestination } from "@/lib/quire/feature-navigation";
@@ -23,15 +27,24 @@ import {
   libraryConnections,
   libraryRecordKey,
   librarySorts,
+  librarySources,
   recordSummary,
   searchLibraryRecords,
   type LibraryRecord,
   type LibrarySort,
+  type LibrarySource,
 } from "@/lib/quire/library-records";
 import { recordMapHref } from "@/lib/quire/place-hub";
 import { locationLabel, type readMarketLocations } from "@/lib/quire/shop-locations";
 
 const PAGE = 20;
+type EditionChoice = "both" | OpenEdition;
+const editionChoices: [EditionChoice, string][] = [
+  ["both", "Both editions"],
+  ["srd-2024", "2024 · SRD 5.2"],
+  ["srd-2014", "2014 · SRD 5.1"],
+];
+const OPEN_PREFIX = "open5e:";
 const sortLabels: Record<LibrarySort, string> = { name: "Name", kind: "Type", place: "Place" };
 
 export function LibraryRecordsSection({
@@ -43,7 +56,12 @@ export function LibraryRecordsSection({
   dm,
   market,
   searchBox,
+  source = "records",
+  onSource,
 }: {
+  /** Where the search looks; Open5e is the bundled SRD reference (no connection needed). */
+  source?: LibrarySource;
+  onSource?: (source: LibrarySource) => void;
   /** The page's one Library search (UI audit L1), shown above the records it filters. */
   searchBox?: ReactNode;
   records: LibraryRecord[];
@@ -59,6 +77,11 @@ export function LibraryRecordsSection({
     const url = appLinkDestination(href, router.state.location.href);
     void router.navigate({ to: url.pathname as never, search: router.options.parseSearch!(url.search) as never, hash: url.hash.slice(1) });
   };
+  const lookup = useReferenceAccess();
+  const [edition, setEdition] = useState<EditionChoice>("both"),
+    [openPage, setOpenPage] = useState(0),
+    [open, setOpen] = useState<{ entries: OpenEntry[]; missing: number; searched: string } | null>(null),
+    [openBusy, setOpenBusy] = useState(false);
   const [kind, setKind] = useState(""),
     [page, setPage] = useState(0),
     [sort, setSort] = useState<LibrarySort>("name"),
@@ -76,10 +99,58 @@ export function LibraryRecordsSection({
   useEffect(() => setFocus(""), [recordKey]);
   const centre = focus && records.some((r) => r.key === focus) ? focus : start;
   const kinds = useMemo(() => [...new Set(records.map((r) => r.kind))].sort(), [records]);
+  // Open5e sections this seat may read: all for the DM; a player gets what the DM's
+  // Player reference lookup allows (the same rule as the Catalog's Open5e reference).
+  const openKinds = dm ? [...OPEN5E_KINDS] : OPEN5E_KINDS.filter((k) => lookup.access(referenceSection(k.value)).allowed);
+  const openDenied = dm || openKinds.length ? "" : lookup.ready ? lookup.access().reason || "Reference lookup is disabled by your DM." : "Checking reference access…";
+  const wantsRecords = source !== "open5e" && !kind.startsWith(OPEN_PREFIX);
+  const wantsOpen = source !== "records" && (!kind || kind.startsWith(OPEN_PREFIX));
+  const openKindList = useMemo(() => {
+    const chosen = kind.startsWith(OPEN_PREFIX) ? kind.slice(OPEN_PREFIX.length) : "";
+    return openKinds.map((k) => k.value).filter((k) => !chosen || k === chosen);
+    // openKinds is rebuilt each render; its values are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kind, openKinds.map((k) => k.value).join()]);
   const matching = useMemo(
-    () => arrangeLibraryRecords(searchLibraryRecords(records, query, kind), { sort, within: within || undefined, market }),
-    [records, query, kind, sort, within, market],
+    () => (wantsRecords ? arrangeLibraryRecords(searchLibraryRecords(records, query, kind), { sort, within: within || undefined, market }) : []),
+    [wantsRecords, records, query, kind, sort, within, market],
   );
+  // The Open5e search runs on this device against the bundled SRD; nothing is sent anywhere.
+  const openRequest = useRef(0);
+  const needle = query.trim();
+  useEffect(() => {
+    const id = ++openRequest.current;
+    setOpenPage(0);
+    if (!wantsOpen || needle.length < 2 || !openKindList.length) {
+      setOpen(null);
+      setOpenBusy(false);
+      return;
+    }
+    setOpenBusy(true);
+    const timer = setTimeout(() => {
+      void import("@/lib/quire/srd-reference")
+        .then(({ searchSrdEverything }) =>
+          searchSrdEverything({
+            query: needle,
+            kinds: openKindList as OpenKind[],
+            editions: edition === "both" ? ["srd-2024", "srd-2014"] : [edition],
+          }),
+        )
+        .then((result) => {
+          if (id !== openRequest.current) return;
+          setOpen({ entries: result.entries, missing: result.missing.length, searched: needle });
+        })
+        .catch(() => {
+          if (id === openRequest.current) setOpen({ entries: [], missing: 1, searched: needle });
+        })
+        .finally(() => {
+          if (id === openRequest.current) setOpenBusy(false);
+        });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [wantsOpen, needle, openKindList, edition]);
+  const openEntries = open?.entries ?? [];
+  const openCurrent = Math.min(openPage, Math.max(0, Math.ceil(openEntries.length / PAGE) - 1));
   const currentPage = Math.min(page, Math.max(0, Math.ceil(matching.length / PAGE) - 1));
   // Where an entry is: its place's path; for a place, the places it is inside.
   const place = (r: LibraryRecord) => {
@@ -91,6 +162,25 @@ export function LibraryRecordsSection({
       <h2>{dm ? "Campaign records & imported data" : "Shared campaign records"}</h2>
       <p className="text-sm text-muted">Search your saved entries, open one for its full description, or see how they connect.</p>
       {searchBox}
+      {onSource && (
+        <div className="quest-tabs library-source-tabs mt-2" role="radiogroup" aria-label="Search in">
+          {librarySources.map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={source === value}
+              onClick={() => {
+                onSource(value);
+                setKind("");
+                setPage(0);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       {recordKey && !ready ? (
         <p role="status">Loading entry…</p>
       ) : recordKey && !record ? (
@@ -136,14 +226,34 @@ export function LibraryRecordsSection({
                   setPage(0);
                 }}
               >
-                <option value="">All records</option>
-                {kinds.map((k) => (
-                  <option key={k} value={k}>
-                    {k}
-                  </option>
-                ))}
+                <option value="">{source === "open5e" ? "All Open5e sections" : "All records"}</option>
+                {source !== "open5e" &&
+                  kinds.map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                {source !== "records" &&
+                  openKinds.map((k) => (
+                    <option key={k.value} value={OPEN_PREFIX + k.value}>
+                      {`Open5e · ${k.label}`}
+                    </option>
+                  ))}
               </SearchSelect>
             </label>
+            {source !== "records" && (
+              <label className="block">
+                Rules edition
+                <select className="library-sort" aria-label="Open5e rules edition" value={edition} onChange={(e) => setEdition(e.target.value as EditionChoice)}>
+                  {editionChoices.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {wantsRecords && (
             <label className="block">
               In a place
               <SearchSelect
@@ -165,6 +275,8 @@ export function LibraryRecordsSection({
                   ))}
               </SearchSelect>
             </label>
+            )}
+            {wantsRecords && (
             <label className="block">
               Sort by
               <select className="library-sort" aria-label="Sort records by" value={sort} onChange={(e) => setSort(e.target.value as LibrarySort)}>
@@ -175,7 +287,10 @@ export function LibraryRecordsSection({
                 ))}
               </select>
             </label>
+            )}
           </div>
+          {wantsRecords && (
+          <>
           <p className="text-sm text-muted mt-2" role="status">
             {matching.length} matching entries
           </p>
@@ -219,6 +334,56 @@ export function LibraryRecordsSection({
                 More entries
               </Button>
             </div>
+          )}
+          </>
+          )}
+          {wantsOpen && (
+            <section className="library-open5e mt-4" aria-label="Open5e reference results">
+              <h3>Open5e reference</h3>
+              {openDenied ? (
+                <p role="status">{openDenied}</p>
+              ) : needle.length < 2 ? (
+                <p className="text-sm text-muted">
+                  Type at least two letters to search every Open5e creature, spell, item, magic item and condition (SRD 5.1 and 5.2). It works offline.
+                </p>
+              ) : (
+                <p className="text-sm text-muted" role="status">
+                  {openBusy && !open ? "Searching Open5e…" : `${openEntries.length} Open5e ${openEntries.length === 1 ? "entry" : "entries"}`}
+                </p>
+              )}
+              {open && open.missing > 0 && (
+                <p className="text-sm" role="alert">
+                  Part of the Open5e index has not loaded on this device yet. Connect once and search again.
+                </p>
+              )}
+              {!openDenied && open && open.searched === needle && !openEntries.length && needle.length >= 2 && (
+                <p className="mt-2">No Open5e entries match. Try a shorter name.</p>
+              )}
+              <ul className="mt-3 grid gap-3">
+                {!openDenied &&
+                  openEntries.slice(openCurrent * PAGE, (openCurrent + 1) * PAGE).map((entry) => (
+                    <OpenResult key={`${entry.edition}:${entry.kind}:${entry.key}`} entry={entry} showKind />
+                  ))}
+              </ul>
+              {openEntries.length > PAGE && (
+                <div className="flex items-center justify-between gap-2 mt-3">
+                  <Button variant="ghost" disabled={!openCurrent} onClick={() => setOpenPage(openCurrent - 1)}>
+                    Previous Open5e entries
+                  </Button>
+                  <span>
+                    {openCurrent + 1} / {Math.ceil(openEntries.length / PAGE)}
+                  </span>
+                  <Button variant="ghost" disabled={(openCurrent + 1) * PAGE >= openEntries.length} onClick={() => setOpenPage(openCurrent + 1)}>
+                    More Open5e entries
+                  </Button>
+                </div>
+              )}
+              {openEntries.length > 0 && (
+                <p className="mt-3 text-xs text-muted">
+                  Content via Open5e. SRD 5.1 / 5.2 by Wizards of the Coast LLC, CC BY 4.0; each entry carries its full attribution.
+                </p>
+              )}
+            </section>
           )}
         </>
       )}

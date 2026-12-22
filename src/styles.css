@@ -3352,6 +3352,10 @@ input,select,textarea { max-width: 100%; }
 .library-web-kinds { display: flex; flex-wrap: wrap; gap: .35rem; }
 .library-web-kind { display: inline-flex; align-items: center; gap: .3rem; min-height: 36px; padding: 0 .55rem; border: 1px solid var(--color-border); border-left: 4px solid var(--library-tone, var(--color-muted)); border-radius: 999px; font-size: .82rem; }
 .library-view-tabs { margin-bottom: .5rem; }
+/* Open5e results in the Library search (2026-12-22): one column that never widens the page. */
+.library-open5e > ul { grid-template-columns: minmax(0, 1fr); }
+.library-open5e > ul > li { min-width: 0; overflow-wrap: anywhere; }
+.library-open5e select, .library-open5e input { max-width: 100%; }
 
 
 /* Approved trading workspace: dense quotes, chart-led exchanges, central barter slots. */
@@ -4829,7 +4833,7 @@ input,select,textarea { max-width: 100%; }
 .quest-list-column, .quest-detail-column { display: grid; gap: .75rem; min-width: 0; }
 .quest-tabs { display: flex; flex-wrap: wrap; gap: .5rem; }
 .quest-tabs button { min-height: 44px; padding: .35rem 1rem; border: 1px solid var(--color-border); border-radius: 999px; font-weight: 600; }
-.quest-tabs button[aria-selected="true"] { border: 2px solid var(--color-lead); color: var(--color-lead); }
+.quest-tabs button[aria-selected="true"], .quest-tabs button[aria-checked="true"] { border: 2px solid var(--color-lead); color: var(--color-lead); }
 .quest-tabs button span { margin-left: .35rem; color: var(--color-muted); font-weight: 500; }
 .quest-list { display: grid; }
 .quest-row-pickable { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid color-mix(in srgb, var(--color-lead) 22%, transparent); }

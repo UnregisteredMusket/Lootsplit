@@ -1,3 +1,10 @@
+# Library search covers Open5e — December 22, 2026 (owner: "I want Open5e entirely searchable within the index search bar, with the ability to select between it, \"imported data/ records\", and \"all\"")
+
+- Library › Campaign records › Search in (`src/components/library-records-section.tsx`): All (records and Open5e), Records & imported data (the campaign's records only, as before), Open5e (the bundled SRD only). Remembered per device in `quire.library.source.v1`; All is the default.
+- With Open5e in the search: Record type adds `Open5e · <section>` options, Rules edition (Both / 2024 · SRD 5.2 / 2014 · SRD 5.1); In a place and Sort by apply to records only. Results are `OpenResult` cards (the Catalog's Open5e reference card, with Add to catalog for the DM), ranked by `searchSrdEverything` / `srdNameRank` in `srd-reference.ts`: exact, starts with, a word starts with, contains.
+- Runs on the device against the bundled SRD (`src/lib/quire/srd/`); no Worker or Open5e request. Players get only the sections `useReferenceAccess` allows (Player reference lookup, encounter pause); the DM gets all. The Catalog's Open5e reference and the Creatures/Spells tiles are unchanged.
+- Audit: `scripts/library-open5e-browser-audit.mjs` (`dev-library-open5e`). Test: `src/lib/quire/srd-reference.test.ts`.
+
 # Owner link key — December 19, 2026 (owner: "Build a key into Lootsplitter. This should only be used for my account and not available for public use.")
 
 - My account › Site owner › Link key (`src/components/account/owner-link-key.tsx`, site owner only): Make a key, Replace the key, Revoke the key. The key is shown once; only its SHA-256 hash is stored (`owner_link_key`, one row at most, migration 0035).

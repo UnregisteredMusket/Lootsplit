@@ -4,7 +4,7 @@ import { IndexWorkbookUpdate } from "@/components/index-workbook-update";
 import { ImportFiles } from "@/components/import-files";
 import { BlankFiles } from "@/components/blank-files";
 import { useWorldTable } from "@/lib/quire/use-world-table";
-import { libraryRecords } from "@/lib/quire/library-records";
+import { libraryRecords, librarySources, type LibrarySource } from "@/lib/quire/library-records";
 import { LibraryRecordsSection } from "@/components/library-records-section";
 import { readMarketLocations } from "@/lib/quire/shop-locations";
 import { FantasyIcon } from "@/components/fantasy-icon";
@@ -25,13 +25,32 @@ export const Route = createFileRoute("/library")({
   component: LibraryHub,
 });
 const TOOLS_KEY = "quire.library.tools.v1";
+// Where the search looks, remembered on this device (owner, 2026-12-22).
+const SOURCE_KEY = "quire.library.source.v1";
 const TOOL_ANCHORS = ["#library-tools", "#import-files", "#blank-files", "#reference-access", "#index-workbook", "#resource-packs"];
 function LibraryHub() {
   const seat = useSeat(),
     dm = seat.role === "dm",
     [query, setQuery] = useState(""),
     [handouts, setHandouts] = useState<Handout[]>([]),
-    [toolsOpen, setToolsOpen] = useState(false);
+    [toolsOpen, setToolsOpen] = useState(false),
+    [source, setSource] = useState<LibrarySource>("all");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(SOURCE_KEY);
+      if (librarySources.some(([value]) => value === saved)) setSource(saved as LibrarySource);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  const chooseSource = (next: LibrarySource) => {
+    setSource(next);
+    try {
+      localStorage.setItem(SOURCE_KEY, next);
+    } catch {
+      /* storage unavailable */
+    }
+  };
   // A link to one of the tools (#resource-packs, #reference-access…) opens the fold first.
   useEffect(() => {
     // The fold remembers being open on this device.
@@ -164,9 +183,11 @@ function LibraryHub() {
             <input
               aria-label="Search library destinations and catalog"
               placeholder={
-                dm
-                  ? "Search locations, NPCs, monsters, items…"
-                  : "Search shared locations, people and references…"
+                source === "open5e"
+                  ? "Search Open5e creatures, spells, items, conditions…"
+                  : dm
+                    ? "Search locations, NPCs, monsters, spells, items…"
+                    : "Search shared locations, people and references…"
               }
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -180,6 +201,8 @@ function LibraryHub() {
         query={query}
         dm={dm}
         market={readMarketLocations(journal?.market)}
+        source={source}
+        onSource={chooseSource}
       />
       <section className="mt-6" id="handouts">
         <h2>Shared handouts</h2>
