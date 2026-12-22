@@ -170,7 +170,6 @@ export function LibraryRecordsSection({
               type="button"
               role="radio"
               aria-checked={source === value}
-              aria-selected={source === value}
               onClick={() => {
                 onSource(value);
                 setKind("");
