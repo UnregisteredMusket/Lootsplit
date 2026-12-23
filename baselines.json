@@ -74556,5 +74556,39 @@
     "finishedAt": "2026-12-22T16:28:13Z",
     "durationMs": 35000,
     "trendId": "51106266111:1:6b2d9ded3624da928ca6b528c9e734d2913d75902de89e4767b05b685954357b"
+  },
+  "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"queue\",\"npm_and_yarn in /. for semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1813887899 / initial queue\",\"ubuntu-latest\",\"full\"]": {
+    "schema": 1,
+    "id": "51162375955:1:08f924943d9ca08fc884d0833b80f76ee98fe7490186f770cbddd4dcf0838cff",
+    "scope": "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"queue\",\"npm_and_yarn in /. for semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1813887899 / initial queue\",\"ubuntu-latest\",\"full\"]",
+    "kind": "queue",
+    "name": "npm_and_yarn in /. for semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1813887899 / initial queue",
+    "environment": "ubuntu-latest",
+    "commit": "d16b5a366a38289b42896d088fee2bb000fe28b5",
+    "runId": 51162375955,
+    "attempt": 1,
+    "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51162375955",
+    "outcome": "success",
+    "startedAt": "2026-12-22T20:30:34Z",
+    "finishedAt": "2026-12-22T20:30:41.000Z",
+    "durationMs": 7000,
+    "trendId": "51162375955:1:08f924943d9ca08fc884d0833b80f76ee98fe7490186f770cbddd4dcf0838cff"
+  },
+  "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"workflow\",\"npm_and_yarn in /. for semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1813887899\",\"ubuntu-latest\",\"full\"]": {
+    "schema": 1,
+    "id": "51162375955:1:e218ffe4a6c230136c2295a0896c502bcabfb3314e27506383b85c54bf6b183c",
+    "scope": "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"workflow\",\"npm_and_yarn in /. for semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1813887899\",\"ubuntu-latest\",\"full\"]",
+    "kind": "workflow",
+    "name": "npm_and_yarn in /. for semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1813887899",
+    "environment": "ubuntu-latest",
+    "commit": "d16b5a366a38289b42896d088fee2bb000fe28b5",
+    "runId": 51162375955,
+    "attempt": 1,
+    "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51162375955",
+    "outcome": "success",
+    "startedAt": "2026-12-22T20:30:41.000Z",
+    "finishedAt": "2026-12-22T20:31:27.000Z",
+    "durationMs": 46000,
+    "trendId": "51162375955:1:e218ffe4a6c230136c2295a0896c502bcabfb3314e27506383b85c54bf6b183c"
   }
 }
