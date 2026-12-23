@@ -16,8 +16,13 @@ import { readXlsx } from "@/lib/quire/quest-import";
 import { planIndexUpdate, type IndexChange, type IndexPlan } from "@/lib/quire/index-workbook-update";
 import { useDraftGuard } from "@/lib/quire/use-draft-guard";
 import type { CommandRequest } from "@/lib/quire/commands";
+import { BOOK_CATEGORIES, bookPacks } from "@/lib/quire/index-book-entries";
+import { resourceFingerprint } from "@/lib/quire/resource-packs";
 
-const labels: Record<IndexChange["kind"], string> = {
+type Group = Exclude<IndexChange["kind"], "book-entry"> | (typeof BOOK_CATEGORIES)[number];
+const groupOf = (c: IndexChange): Group => (c.kind === "book-entry" ? c.group : c.kind);
+const labels: Record<Group, string> = {
+  ...(Object.fromEntries(BOOK_CATEGORIES.map((c) => [c, c])) as Record<(typeof BOOK_CATEGORIES)[number], string>),
   "new-place": "New places",
   "new-npc": "New NPCs",
   "new-shop": "New shops",
@@ -27,11 +32,13 @@ const labels: Record<IndexChange["kind"], string> = {
   shop: "Shops",
   quest: "Quests",
 };
-const hints: Partial<Record<IndexChange["kind"], string>> = {
+const BOOK_HINT = "Added to one resource pack, Index workbook: book entries. Only you see it: Library search (Records & imported data) and, for monsters, the encounter builder's Imported campaign creatures.";
+const hints: Partial<Record<Group, string>> = {
   "new-npc": "Hidden from players until you reveal them.",
   "new-quest": "Only you see them until you share them.",
+  ...Object.fromEntries(BOOK_CATEGORIES.map((c) => [c, BOOK_HINT])),
 };
-type Saved = Exclude<IndexChange, { kind: "shop" } | { kind: "new-shop" }>;
+type Saved = Exclude<IndexChange, { kind: "shop" } | { kind: "new-shop" } | { kind: "book-entry" }>;
 /** New records a change points at: a place's parent, an NPC's or shop's place, a quest's giver, places and earlier quests. */
 function needs(c: IndexChange): string[] {
   if (c.kind === "new-place" || c.kind === "place") return c.after.parentId ? [c.after.parentId] : [];
@@ -55,8 +62,8 @@ export function IndexWorkbookUpdate({ file, onDone }: { file?: File; onDone?: ()
   useDraftGuard(!!plan || !!busy, "index workbook update");
   const key = (c: IndexChange) => `${c.kind}:${c.id}`;
   const groups = useMemo(() => {
-    const out = new Map<IndexChange["kind"], IndexChange[]>();
-    for (const c of plan?.changes ?? []) out.set(c.kind, [...(out.get(c.kind) ?? []), c]);
+    const out = new Map<Group, IndexChange[]>();
+    for (const c of plan?.changes ?? []) out.set(groupOf(c), [...(out.get(groupOf(c)) ?? []), c]);
     return [...out];
   }, [plan]);
   const chosen = (plan?.changes ?? []).filter((c) => !off.has(key(c)));
@@ -77,8 +84,12 @@ export function IndexWorkbookUpdate({ file, onDone }: { file?: File; onDone?: ()
         shops: t.shops,
         quests: questsOf(t),
         draftOf: questDraft,
+        library: t.journal?.resourceLibrary,
       });
-      if (!next.sheets.length) throw Error("This workbook has no Places, NPCs, Shops or Quests sheet with a heading row (Place, NPC, Shop, Quest).");
+      if (!next.sheets.length)
+        throw Error(
+          `This workbook has no Places, NPCs, Shops or Quests sheet with a heading row (Place, NPC, Shop, Quest), and no ${BOOK_CATEGORIES.join(", ")} sheet.`,
+        );
       setPlan(next);
     } catch (e) {
       setError(e instanceof Error ? e.message : "The workbook could not be read.");
@@ -123,7 +134,7 @@ export function IndexWorkbookUpdate({ file, onDone }: { file?: File; onDone?: ()
                 : [{ id: crypto.randomUUID(), kind: "quest-save", questId: c.id, revision: c.revision, quest: c.draft }]) as never;
     try {
       // A new shop's place and a new quest's giver may be new too: places, NPCs and quests go first.
-      const commands = chosen.filter((c): c is Saved => c.kind !== "shop" && c.kind !== "new-shop");
+      const commands = chosen.filter((c): c is Saved => c.kind !== "shop" && c.kind !== "new-shop" && c.kind !== "book-entry");
       for (let at = 0; at < commands.length; ) {
         const batch: Saved[] = [];
         let bytes = 0;
@@ -161,6 +172,14 @@ export function IndexWorkbookUpdate({ file, onDone }: { file?: File; onDone?: ()
         if (saved?.keeper !== c.after.keeper || saved?.notes !== c.after.notes) throw Error(`${c.name} was not saved`);
         done++;
       }
+      // Category-sheet rows: one DM-only resource pack (split only past the pack limits).
+      const book = chosen.flatMap((c) => (c.kind === "book-entry" ? [c.entry] : []));
+      for (const pack of book.length ? bookPacks(book) : []) {
+        setBusy(`Adding ${done + 1}–${done + pack.entries.length} of ${chosen.length}: book entries`);
+        const before = resourceFingerprint((await economySnapshot()).journal?.resourceLibrary);
+        await commandOutcome({ kind: "resource-pack-import", before, pack });
+        done += pack.entries.length;
+      }
       toast.success(`${done} ${done === 1 ? "entry" : "entries"} added or updated from the workbook.`);
       setPlan(null);
       onDone?.();
@@ -179,7 +198,7 @@ export function IndexWorkbookUpdate({ file, onDone }: { file?: File; onDone?: ()
         <>
           <h2>Update from an index workbook</h2>
           <p className="text-sm text-muted">
-            Bring back a filled-in campaign index (sheets Places, NPCs, Shops and Quests). Names the campaign doesn't have yet are added: new NPCs stay hidden from players and new quests stay with you. For names it has, only what is missing is added: empty descriptions, keepers and quest text are
+            Bring back a filled-in campaign index (sheets Places, NPCs, Shops and Quests, and any of the book sheets Monsters, Magic Items, Classes, Species, Spells, Backgrounds, Feats, Equipment, Rules and Conditions). Names the campaign doesn't have yet are added: new NPCs stay hidden from players and new quests stay with you. For names it has, only what is missing is added: empty descriptions, keepers and quest text are
             filled, and new notes, sources and quest details go into DM notes. Nothing you wrote is replaced. Lines marked "players read this" (place descriptions, NPC descriptions and lines, shop keepers and notes, quest text and a quest's places) are seen by players once they can see that place, NPC, shop or quest; NPC and quest DM notes stay with you. Review every change before it is saved.
           </p>
           <label className="block text-sm">
@@ -238,7 +257,7 @@ export function IndexWorkbookUpdate({ file, onDone }: { file?: File; onDone?: ()
                     <label className="flex items-start gap-2">
                       <input
                         type="checkbox"
-                        aria-label={`${c.kind.startsWith("new-") ? "Add" : "Update"} ${c.name}`}
+                        aria-label={`${c.kind.startsWith("new-") || c.kind === "book-entry" ? "Add" : "Update"} ${c.name}`}
                         checked={!off.has(key(c))}
                         onChange={(e) => {
                           const next = new Set(off);

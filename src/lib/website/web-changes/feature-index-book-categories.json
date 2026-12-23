@@ -1,0 +1,10 @@
+{
+  "title": "Index workbooks take your books' monsters, spells and more",
+  "audience": "dm",
+  "summary": "An index workbook can now carry sheets for the open5e.com categories (Monsters, Magic Items, Classes, Species, Spells, Backgrounds, Feats, Equipment, Rules and Conditions), and Import files brings them in.",
+  "items": [
+    "Their rows go into one resource pack only you see, so Library search finds them with their book and page.",
+    "Monsters with full stats can be added from the encounter builder's imported creatures; magic items keep their rarity and equipment its price.",
+    "Rows a resource pack already has are left out, and the blank index workbook includes the new sheets."
+  ]
+}

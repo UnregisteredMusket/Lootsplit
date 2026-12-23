@@ -1,6 +1,7 @@
+import { BOOK_CATEGORIES } from "./index-book-entries.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blankCommodities, blankIndexWorkbook, blankQuestList, INDEX_COLUMNS, INDEX_MARKER, QUEST_LIST_COLUMNS } from "./blank-files.ts";
+import { blankCommodities, blankIndexWorkbook, blankQuestList, INDEX_COLUMNS, INDEX_SHEETS, INDEX_MARKER, QUEST_LIST_COLUMNS } from "./blank-files.ts";
 import { guessRole, readDelimited, readXlsx } from "./quest-import.ts";
 import { planIndexUpdate } from "./index-workbook-update.ts";
 import { parseCommodityImport } from "./commodity-import.ts";
@@ -12,13 +13,13 @@ test("column names run A…Z, AA…", () => {
 
 test("the blank index workbook reads back with the importer's headings and a marker", async () => {
   const tables = await readXlsx(blankIndexWorkbook());
-  assert.deepEqual(tables.map((t) => t.name), ["Read me", "Places", "NPCs", "Shops", "Quests", "Lootsplitter"]);
-  for (const s of ["Places", "NPCs", "Shops", "Quests"] as const)
+  assert.deepEqual(tables.map((t) => t.name), ["Read me", "Places", "NPCs", "Shops", "Quests", ...BOOK_CATEGORIES, "Lootsplitter"]);
+  for (const s of INDEX_SHEETS)
     assert.deepEqual(tables.find((t) => t.name === s)!.rows[0], INDEX_COLUMNS[s].map((c) => c.name));
   assert.equal(tables.at(-1)!.rows[0]![0], INDEX_MARKER);
   // Blank: the importer finds the sheets and nothing to do.
   const plan = planIndexUpdate(tables, { market: { currentLocationId: null, locations: [] }, npcs: [], shops: [], quests: [], draftOf: () => ({}) as never });
-  assert.deepEqual([plan.sheets, plan.changes, plan.skipped], [["Places", "NPCs", "Shops", "Quests"], [], []]);
+  assert.deepEqual([plan.sheets, plan.changes, plan.skipped], [["Places", "NPCs", "Shops", "Quests", ...BOOK_CATEGORIES], [], []]);
 });
 
 test("only the chosen sheets, and names to start from, with awkward text kept", async () => {

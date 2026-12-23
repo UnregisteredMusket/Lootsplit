@@ -53,7 +53,12 @@ try {
       const { readXlsx } = await import("/src/lib/quire/quest-import.ts");
       return (await readXlsx(new Uint8Array(b))).map((t) => `${t.name}:${t.rows[0]?.[0] ?? ""}`);
     }, bytes);
-    assert.deepEqual(names, ["Read me:Lootsplitter campaign index", "Places:Place", "NPCs:NPC", "Shops:Shop", "Quests:Quest", "Lootsplitter:lootsplit.index-workbook"]);
+    // With the book sheets named after the open5e.com categories (2026-12-23).
+    assert.deepEqual(names, [
+      "Read me:Lootsplitter campaign index", "Places:Place", "NPCs:NPC", "Shops:Shop", "Quests:Quest",
+      "Monsters:Creature", "Magic Items:Item", "Classes:Option", "Species:Species", "Spells:Spell", "Backgrounds:Background",
+      "Feats:Feat", "Equipment:Item", "Rules:Rule", "Conditions:Condition", "Lootsplitter:lootsplit.index-workbook",
+    ]);
 
     // A filled-in copy of that workbook (the generator's own rows stand in for what a DM types).
     const filled = await page.evaluate(async () => {
@@ -64,6 +69,8 @@ try {
           NPCs: [["Old Marrow", "Fenwick", "A tar boiler.", "Knows the smugglers.", "", "shrewd"]],
           Shops: [["Pitch & Pine", "Fenwick", "Old Marrow", "General", "Tar by the barrel."]],
           Quests: [["Seal the Hull", "Act 1", "Side", "Active", "Old Marrow", "Fenwick", "The boat leaks."]],
+          Monsters: [["Frost Wisp", "Creature", "Small elemental, neutral", "1/2", "100", "13", "18", "3", "My Bestiary p.12", "14", "A drifting cold light."]],
+          Spells: [["Rime Lance", "Spell", "2nd-level evocation · Sorcerer, Wizard", "My Grimoire p.40", "", "A spear of ice."]],
         }),
       ];
     });
@@ -75,7 +82,7 @@ try {
     ]);
     const list = imports.getByRole("list", { name: "Files to import" });
     const card = (name) => list.getByRole("listitem", { name });
-    await card("Fenwick index.xlsx").getByText("Index workbook · 1 places, 1 NPCs, 1 shops, 1 quests").waitFor();
+    await card("Fenwick index.xlsx").getByText("Index workbook · 1 places, 1 NPCs, 1 shops, 1 quests, 1 monsters, 1 spells").waitFor();
     await card("side quests.csv").getByText("Quest list · 1 row").waitFor();
     await card("harbour folk.json").getByText("Imported from NPCs › Import NPCs.", { exact: false }).waitFor();
     const pdf = card("Session notes.pdf");
@@ -96,12 +103,15 @@ try {
     // The index: new names are listed, then added.
     await card("Fenwick index.xlsx").getByRole("button", { name: "Review changes" }).click();
     const review = card("Fenwick index.xlsx").getByLabel("Index workbook review");
-    await review.getByText("4 of 4 entries to add or update").waitFor();
+    await review.getByText("6 of 6 entries to add or update").waitFor();
+    // Book sheets: one group per category, kept with the DM.
+    await review.getByText("Monsters: 1 of 1").click();
+    await review.getByText("Only you see it", { exact: false }).first().waitFor();
     await review.getByText("New NPCs: 1 of 1").click();
     await review.getByText("Hidden from players until you reveal them.").waitFor();
     await noOverflow(page, `review ${width}`);
     await page.screenshot({ path: `test-results/import-files/review-${width}.png`, fullPage: true });
-    await review.getByRole("button", { name: "Apply 4 updates" }).click();
+    await review.getByRole("button", { name: "Apply 6 updates" }).click();
     await review.waitFor({ state: "detached" });
     const stored = await page.evaluate(async () => {
       const { economySnapshot } = await import("/src/lib/quire/economy.ts");
@@ -113,6 +123,7 @@ try {
         marrow: marrow && [marrow.locationId === fenwick?.id, marrow.visible, marrow.dmNotes, marrow.barter?.stance],
         shop: t.shops.filter((s) => s.name === "Pitch & Pine").map((s) => [s.keeper, s.locationId === fenwick?.id, s.notes]),
         quest: t.journal.quests.quests.filter((q) => q.title === "Seal the Hull").map((q) => [q.audience.kind, q.giverNpcId === marrow?.id, q.summary, q.arc]),
+        book: (t.journal.resourceLibrary?.packs ?? []).filter((p) => p.id === "index-workbook-book-entries").map((p) => p.entries.map((e) => [e.kind, e.name, e.kind === "creature" ? e.stats.cr : null, e.sources[0].pdfPage])),
       };
     });
     assert.deepEqual(stored, {
@@ -120,6 +131,7 @@ try {
       marrow: [true, false, "Knows the smugglers.", "shrewd"],
       shop: [["Old Marrow", true, "Type: General\n\nTar by the barrel."]],
       quest: [["none", true, "The boat leaks.", "Act 1"]],
+      book: [[["creature", "Frost Wisp", 0.5, 14], ["reference", "Rime Lance", null, 40]]],
     });
     assert.deepEqual(errors, [], `page errors at ${width}`);
     await context.close();
