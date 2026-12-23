@@ -4,6 +4,7 @@
 // know which screen takes it. A file that could be several things asks; a file that belongs to its
 // own screen (backups, maps, character sheets, books) says where to take it.
 
+import { bookSheets } from "./index-book-entries.ts";
 import { INDEX_MARKER } from "./blank-files.ts";
 import { guessRole, headerRow, type SheetTable } from "./quest-import.ts";
 
@@ -57,13 +58,14 @@ const INDEX_KEYS: [string, string][] = [
 const NAME_COLUMNS = ["region", "city", "town", "area", "shop"];
 const COMMODITY_REQUIRED = ["id", "name", "unit", "category", "baseCopper", "weight"];
 
-/** An .xlsx whose sheets are the index's (or that carries the blank file's marker sheet). */
+/** An .xlsx whose sheets are the index's (or that carries the blank file's marker sheet), book sheets included. */
 export function indexSheets(tables: readonly SheetTable[]): string[] {
   const marker = tables.some((t) => t.rows[0]?.[0] === INDEX_MARKER);
   const found = INDEX_KEYS.filter(([sheet, key]) =>
     tables.some((t) => fold(t.name) === sheet && t.rows.slice(0, 10).some((r) => r.some((c) => fold(c ?? "") === key))),
   ).map(([sheet]) => tables.find((t) => fold(t.name) === sheet)!.name);
-  return found.length || marker ? found : [];
+  const book = bookSheets(tables).map((b) => b.sheet);
+  return found.length || book.length || marker ? [...found, ...book] : [];
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -89,12 +91,15 @@ function fromTable(t: SheetTable): Detected | undefined {
 export function detectWorkbook(tables: readonly SheetTable[]): Detected {
   const index = indexSheets(tables);
   if (index.length || tables.some((t) => t.rows[0]?.[0] === INDEX_MARKER)) {
+    const books = new Map(bookSheets(tables).map((b) => [b.sheet, b]));
     const counts = index.map((name) => {
+      const b = books.get(name);
+      if (b) return b.rows.length ? `${b.rows.length} ${b.category.toLowerCase()}` : "";
       const t = tables.find((x) => x.name === name)!;
       const head = t.rows.findIndex((r) => r.some((c) => INDEX_KEYS.some(([, key]) => fold(c ?? "") === key)));
       return `${dataRows(t.rows, head)} ${name === "NPCs" ? "NPCs" : name.toLowerCase()}`;
     });
-    return { kind: "index", what: `Index workbook · ${counts.join(", ") || "no rows yet"}` };
+    return { kind: "index", what: `Index workbook · ${counts.filter(Boolean).join(", ") || "no rows yet"}` };
   }
   for (const t of tables) {
     const found = fromTable(t);

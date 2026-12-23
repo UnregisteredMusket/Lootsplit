@@ -8,16 +8,18 @@
 import { NPC_LINE_COLUMNS } from "./index-workbook-update.ts";
 import { columnRoleLabels as ROLE_LABELS } from "./quest-import.ts";
 import { writeXlsx, type XlsxSheet, type XlsxValidation } from "./xlsx-write.ts";
+import { BOOK_CATEGORIES, BOOK_NAME_COLUMN, type BookCategory } from "./index-book-entries.ts";
 
 export const INDEX_MARKER = "lootsplit.index-workbook";
-export const INDEX_SHEETS = ["Places", "NPCs", "Shops", "Quests"] as const;
+// The book sheets (owner, 2026-12-23) are the open5e.com categories; index-book-entries.ts reads them.
+export const INDEX_SHEETS = ["Places", "NPCs", "Shops", "Quests", ...BOOK_CATEGORIES] as const;
 export type IndexSheet = (typeof INDEX_SHEETS)[number];
 
 type Column = { name: string; width: number; about: string; players?: true; list?: readonly string[]; names?: IndexSheet; strict?: boolean; max?: number; wrap?: true };
 const PLACE_TYPES = ["Region", "City", "Town", "Area", "Room"];
 const STATUSES = ["Not started", "Active", "Completed", "Failed"];
 
-export const INDEX_COLUMNS: Record<IndexSheet, readonly Column[]> = {
+export const INDEX_COLUMNS = {
   Places: [
     { name: "Place", width: 28, about: "The place's name." },
     { name: "Type", width: 12, about: "Region, City, Town, Area or Room. Left empty: a region at the top, a town in a region, an area in a city or town, otherwise a room.", list: PLACE_TYPES },
@@ -62,7 +64,52 @@ export const INDEX_COLUMNS: Record<IndexSheet, readonly Column[]> = {
     { name: "Book page", width: 14, about: "DM notes." },
     { name: "Promised reward", width: 30, about: "What players were promised.", players: true, max: 1000 },
   ],
+} as unknown as Record<IndexSheet, readonly Column[]>;
+
+const SOURCE: Column = { name: "Source", width: 34, about: "Book and printed page, like Saga of the Seasons p.203. Several: separate them with semicolons." };
+const PDF_PAGE: Column = { name: "PDF page", width: 10, about: "The page in your PDF, if it differs from the printed page (several: separate with semicolons)." };
+const SUMMARY: Column = { name: "Summary", width: 70, about: "A line or two, in your own words or a short quote. Only you see it.", max: 4000, wrap: true };
+const BOOK_TYPES: Record<BookCategory, string> = {
+  Monsters: "Creature or Companion stat block.",
+  "Magic Items": "Wondrous item, Weapon (longsword), Potion, Rune…",
+  Classes: "Subclass or Transformation.",
+  Species: "Species, Subrace, Clan affiliation…",
+  Spells: "Spell or Curse.",
+  Backgrounds: "Background, Advanced background or Profession.",
+  Feats: "Feat, Talent, Rune feat…",
+  Equipment: "Advanced weapon (melee), Armor, Adventuring gear…",
+  Rules: "Optional rule, Downtime activity, Raids…",
+  Conditions: "Condition or Disease.",
 };
+const BOOK_DETAIL: Partial<Record<BookCategory, string>> = {
+  "Magic Items": "The item line, like Wondrous item, rare (requires attunement). Its rarity is read from here.",
+  Spells: "Level, school and the classes that offer it.",
+  Equipment: "Cost first, like 500 gp · 1d8 slashing · 3 lb. The cost becomes the item's price.",
+};
+for (const c of BOOK_CATEGORIES)
+  INDEX_COLUMNS[c] =
+    c === "Monsters"
+      ? [
+          { name: "Creature", width: 30, about: "The creature's name." },
+          { name: "Kind", width: 14, about: BOOK_TYPES.Monsters },
+          { name: "Size, type, alignment", width: 34, about: "Medium humanoid, neutral evil…" },
+          { name: "CR", width: 6, about: "Challenge rating: 0, 1/8, 1/4, 1/2 or 1 to 30." },
+          { name: "XP", width: 8, about: "Experience points." },
+          { name: "AC", width: 6, about: "Armor Class." },
+          { name: "HP", width: 6, about: "Average hit points." },
+          { name: "Initiative", width: 9, about: "Initiative bonus (the Dexterity modifier). CR, XP, AC, HP and Initiative are needed to add it to an encounter." },
+          SOURCE,
+          PDF_PAGE,
+          SUMMARY,
+        ]
+      : [
+          { name: BOOK_NAME_COLUMN[c], width: 30, about: `The ${c === "Classes" ? "subclass or transformation" : c.toLowerCase().replace(/s$/, "").replace(/ie$/, "y")}'s name.` },
+          { name: "Type", width: 20, about: BOOK_TYPES[c] },
+          { name: "Detail", width: 44, about: BOOK_DETAIL[c] ?? "Anything to note: what it belongs to, prerequisites, level…", wrap: true },
+          SOURCE,
+          PDF_PAGE,
+          SUMMARY,
+        ];
 
 /** Names already in the campaign, to start from ("Start from this campaign"). */
 export type CampaignNames = Partial<Record<IndexSheet, readonly (readonly string[])[]>>;
@@ -75,6 +122,7 @@ const READ_ME: readonly (readonly string[])[] = [
   ["Use the same names", "Write each name the same way everywhere: a quest giver as on the NPCs sheet, a Where or Inside as on the Places sheet. Drop-down lists offer the names you have typed. A place can also be written with the places above it, like Grey Coast › Saltmere."],
   ["New and existing", "A name the campaign doesn't have is added: new NPCs stay hidden from players and new quests stay with you until you share them. A name it has only gets what it is missing; nothing you wrote in Lootsplitter is replaced."],
   ["Empty cells", "Empty, None and a dash all count as empty."],
+  ["Book sheets", "Monsters, Magic Items, Classes, Species, Spells, Backgrounds, Feats, Equipment, Rules and Conditions (the categories on open5e.com) hold what your books add. Their rows go into one resource pack only you see: Library search finds them, monsters can be added to encounters, and items carry their price or rarity. A row a resource pack already has (same name) is not added again."],
 ];
 const EXAMPLES: readonly (readonly string[])[] = [
   [],
@@ -84,6 +132,8 @@ const EXAMPLES: readonly (readonly string[])[] = [
   ["NPCs", "Ida Brack · Saltmere · A netmaker · fair · Line: greeting: Mind the nets."],
   ["Shops", "Netmakers' Hall · Saltmere · Ida Brack · General · Rope, tar and nets."],
   ["Quests", "Mend the Wall · Act 1 · Side · Active · Ida Brack · Saltmere · The sea wall is failing."],
+  ["Monsters", "Frost Wisp · Creature · Small elemental, neutral · 1/2 · 100 · 13 · 18 · 3 · My Bestiary p.12"],
+  ["Spells", "Rime Lance · Spell · 2nd-level evocation · Sorcerer, Wizard · My Grimoire p.40"],
 ];
 
 /** The blank index workbook (.xlsx): a Read me, the chosen sheets, and a hidden marker sheet. */

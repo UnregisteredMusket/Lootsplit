@@ -25,6 +25,8 @@ import type { Npc } from "./world-schema.ts";
 import { barterStances, type BarterLineKey, type BarterStance } from "./npc-barter-schema.ts";
 import type { Shop } from "./types.ts";
 import type { SheetTable } from "./quest-import.ts";
+import { planBookEntries, type BookChange } from "./index-book-entries.ts";
+import type { ResourceLibrary } from "./resource-packs.ts";
 
 /** `players`: text players read once they can see the place, shop or quest. */
 export type IndexLine = { field: string; was: string; now: string; players?: true };
@@ -38,7 +40,10 @@ export type IndexChange =
   | { kind: "new-place"; id: string; name: string; lines: IndexLine[]; after: MarketLocation }
   | { kind: "new-npc"; id: string; name: string; lines: IndexLine[]; npc: Npc }
   | { kind: "new-shop"; id: string; name: string; lines: IndexLine[]; shop: Pick<Shop, "name" | "keeper" | "notes" | "place"> & { locationId?: string } }
-  | { kind: "new-quest"; id: string; name: string; lines: IndexLine[]; draft: QuestDraft; close?: "completed" | "failed" };
+  | { kind: "new-quest"; id: string; name: string; lines: IndexLine[]; draft: QuestDraft; close?: "completed" | "failed" }
+  // A row of a category sheet (Monsters, Spells, Magic Items…; index-book-entries.ts, owner
+  // 2026-12-23). The chosen ones go into one DM-only resource pack.
+  | BookChange;
 export type IndexSkip = { sheet: string; name: string; reason: string };
 export type IndexPlan = { changes: IndexChange[]; skipped: IndexSkip[]; sheets: string[] };
 export type IndexCampaign = {
@@ -50,6 +55,8 @@ export type IndexCampaign = {
   draftOf: (q: Quest) => QuestDraft;
   /** A new record's ID (tests pass a counter). */
   newId?: () => string;
+  /** The campaign's resource packs: category-sheet rows a pack already holds are not added again. */
+  library?: ResourceLibrary;
 };
 
 const NPC_NOTES = 2000;
@@ -552,5 +559,10 @@ export function planIndexUpdate(tables: readonly SheetTable[], c: IndexCampaign)
       if (lines.length) changes.push({ kind: "quest", id: q.id, name: q.title, lines, revision: q.revision, draft });
     }
   }
+  // --- Category sheets (Monsters, Spells, Magic Items…) ---
+  const book = planBookEntries(tables, c.library);
+  changes.push(...book.changes);
+  skipped.push(...book.skipped);
+  sheets.push(...book.sheets);
   return { changes, skipped, sheets };
 }
