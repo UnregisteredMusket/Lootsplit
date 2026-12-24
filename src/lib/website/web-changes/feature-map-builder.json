@@ -1,0 +1,11 @@
+{
+  "title": "Map builder",
+  "audience": "dm",
+  "summary": "Build battle maps and world maps inside Lootsplitter: paint terrain, draw rooms, walls and doors, rivers and roads, place stamps and write labels, then save the picture to a map and keep editing it later.",
+  "items": [
+    "Maps → map settings → Build a map, for a battle map on squares or a world or region map.",
+    "Drawn textures (floors, terrain, water, lava, biomes) and stamps (trees, rocks, furniture, light sources, mountains, forests, towns, castles), plus symbols from game-icons.net.",
+    "On a battle map, walls, doors and windows become the map's walls for fog and vision, and torches and campfires become lights.",
+    "The layers are saved with the map: Edit in map builder opens it again. Players only ever see the picture."
+  ]
+}

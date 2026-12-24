@@ -14,6 +14,16 @@ export type Resource = {
 
 export const resources: Resource[] = [
   {
+    name: "game-icons.net (Lorc, Delapouite and contributors)",
+    description:
+      "Maps → Build a map offers 77 symbols from game-icons.net (castles, towers, ships, chests, beasts and more) as stamps, taken from the @iconify-json/game-icons package and drawn in one ink colour. Every other texture and stamp in the map builder is drawn by Lootsplitter.",
+    license: "CC BY 3.0.",
+    links: [
+      { label: "game-icons.net", url: "https://game-icons.net" },
+      { label: "Licence", url: "https://creativecommons.org/licenses/by/3.0/" },
+    ],
+  },
+  {
     name: "The Lazy GM's Resource Document (Sly Flourish)",
     description:
       "Journal → Prepare a session follows the eight prep steps of \"Return of the Lazy Dungeon Master\" by Michael E. Shea (Sly Flourish), as released in the Lazy GM's Resource Document. Only the step names and their order are used; every suggestion table is Lootsplitter's own.",
