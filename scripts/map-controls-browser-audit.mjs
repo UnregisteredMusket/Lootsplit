@@ -143,8 +143,14 @@ async function checkChrome(page, { role, appearance, width, height }) {
   const tag = `${role}-${width}x${height}-${appearance}`;
   await page.setViewportSize({ width, height });
   await expect(page.locator(".map-title-capsule")).toBeVisible();
-  // Phones: the DM's setup strip opens from its Map setup tools button (UI audit M1).
-  if (role === "dm") await openSetupToolbar(page);
+  // Phones: the DM's setup tools open from the Setup switch at the toolbar and take the play tools'
+  // place at the bottom (map review round 3); the play tools are measured with it off.
+  const phoneDm = role === "dm" && width <= 650 && height > 550;
+  if (role === "dm" && !phoneDm) await openSetupToolbar(page);
+  if (phoneDm) {
+    const toggle = page.getByRole("button", { name: "Map setup tools", exact: true });
+    if ((await toggle.getAttribute("aria-expanded")) === "true") await toggle.click();
+  }
   await page.waitForTimeout(150);
   const facts = await page.evaluate(() => {
     const box = (selector) => {
@@ -213,6 +219,23 @@ async function checkChrome(page, { role, appearance, width, height }) {
     assert.ok(facts.search.left >= facts.title.right + 4, `${tag}: search clears the title`);
     assert.ok(facts.search.right <= facts.actions.left - 4, `${tag}: search clears Settings/X`);
   }
+  if (phoneDm) {
+    await openSetupToolbar(page);
+    await page.waitForTimeout(150);
+    Object.assign(
+      facts,
+      await page.evaluate(() => {
+        const bar = document.querySelector('[role="toolbar"][aria-label="Map setup"]');
+        const r = bar?.getBoundingClientRect();
+        return {
+          setup: r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height } : null,
+          setupOrientation: bar?.getAttribute("aria-orientation"),
+          playToolsShown: !!document.querySelector('[role="toolbar"][aria-label="Map tools"]')?.getClientRects().length,
+          setupLabels: [...(bar?.querySelectorAll(".map-tool-label") ?? [])].filter((l) => l.getClientRects().length).length,
+        };
+      }),
+    );
+  }
   within(facts.toolbar, "Map tools toolbar");
   within(facts.zoom, "zoom pill");
   // Quests (quest log map stage): the DM always has the tool (in the rail or its More menu, to add
@@ -241,10 +264,15 @@ async function checkChrome(page, { role, appearance, width, height }) {
   if (role === "player") assert.equal(facts.setup, null, `${tag}: players get no setup rail`);
   else {
     within(facts.setup, "Map setup toolbar");
-    if (width <= 650 && height > 550) {
+    if (phoneDm) {
       assert.equal(facts.setupOrientation, "horizontal", `${tag}: phone setup bar is horizontal`);
-      assert.ok(facts.setup.top >= facts.title.bottom + 4, `${tag}: setup bar sits under row 1`);
-      assert.ok(facts.setup.bottom <= facts.toolbar.top, `${tag}: setup bar above the tools bar`);
+      assert.ok(facts.setup.bottom >= height - 20, `${tag}: setup tools sit along the bottom`);
+      assert.ok(facts.setup.top >= facts.title.bottom + 4, `${tag}: setup tools clear row 1`);
+      assert.equal(facts.playToolsShown, false, `${tag}: Setup swaps out the play tools`);
+      assert.ok(facts.setupLabels >= 12, `${tag}: every setup tool shows its name (${facts.setupLabels})`);
+      // Back to the play tools (the switch now reads Play) for the checks below.
+      await page.getByRole("button", { name: "Map setup tools", exact: true }).click();
+      await expect(page.getByRole("toolbar", { name: "Map tools", exact: true })).toBeVisible();
     } else {
       assert.equal(facts.setupOrientation, "vertical", `${tag}: setup rail is vertical`);
       assert.ok(facts.setup.left <= 24, `${tag}: setup rail hugs the left edge`);
