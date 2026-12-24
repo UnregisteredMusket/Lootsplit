@@ -565,9 +565,9 @@ test("share cards, manifest and install page ignore Host and X-Forwarded-Host; p
   assert.doesNotMatch(app, /evil\.example|og:url|rel="canonical"/);
   assert.doesNotMatch(await run("/__grok/manifest.webmanifest", ""), /evil/);
   assert.doesNotMatch(await run("/welcome?install=1&platform=ios", ""), /evil/);
-  for (const path of ["/welcome", "/features", "/features/ships", "/downloads", "/updates", "/help", "/resources", "/donate", "/privacy", "/help/"])
+  for (const path of ["/welcome", "/features", "/downloads", "/updates", "/help", "/resources", "/donate", "/privacy", "/help/"])
     assert.ok(canonicalPublicUrl(path).startsWith(deploymentOrigins.website + "/"), path);
-  for (const path of ["/", "/account", "/share", "/characters", "/api/account/library", "/features/../account", "/download/android"])
+  for (const path of ["/", "/account", "/share", "/characters", "/features/ships", "/features/$feature", "/api/account/library", "/features/../account", "/download/android"])
     assert.equal(canonicalPublicUrl(path), "", path);
   const middleware = readFileSync(join(TEMPLATE_ROOT, "server/middleware/grok-pwa.ts"), "utf8");
   assert.doesNotMatch(middleware, /headers\.get\("(x-forwarded-host|host)"\)|event\.url\.host\b/i);
