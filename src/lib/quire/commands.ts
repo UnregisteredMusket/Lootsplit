@@ -45,6 +45,7 @@ import { lootCommands, lootKinds, type LootCommand } from "./loot-claims-schema.
 import { applyLootCommand, validateLootPool } from "./loot-claims.ts";
 import { applyLootReturn, lootReturnCommand } from "./loot-return.ts";
 import { questCommands, questKinds, type QuestCommand } from "./quests-schema.ts";
+import { applyMapBuildCommand, mapBuildCommands, mapBuildKinds, type MapBuildCommand } from "../map-builder/builds.ts";
 import { applyXpAward, keepPurseAdvancement, xpAwardCommand, xpAwardSummary } from "./xp.ts";
 import { applyQuestCommand, questReadable, questsOf } from "./quests.ts";
 import {
@@ -394,6 +395,8 @@ export const commandSchema = z.discriminatedUnion("kind", [
   ...questCommands,
   // The running encounter as shared with players, and their initiative (encounter-view.ts).
   ...encounterViewCommands,
+  // Map builder builds (map-builder/builds.ts): the DM's editable layers of a built map.
+  ...mapBuildCommands,
   // Attunement (loot phase 5, attunement.ts): attune or end it, and the DM's per-character limit.
   ...attunementCommands,
   // Charges and consumables (loot phase 5, item-uses.ts): Use and the DM's Recharge.
@@ -583,6 +586,8 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     applyQuestCommand(t, seat, cmd as QuestCommand, at);
   } else if (encounterViewKinds.has(cmd.kind)) {
     applyEncounterViewCommand(t, seat, cmd as EncounterViewCommand, at);
+  } else if (mapBuildKinds.has(cmd.kind)) {
+    applyMapBuildCommand(journal as never, seat, cmd as MapBuildCommand, at);
   } else if (journeyKinds.has(cmd.kind)) {
     journal.world = readWorld(journal.world);
     applyJourneyCommand(t, seat, cmd as JourneyCommand, at, (summary, purseId, subject) =>

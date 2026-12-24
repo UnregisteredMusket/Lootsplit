@@ -237,6 +237,8 @@ export function projectRecord(
         );
       t.journal.propertyOperations = estate;
     }
+    // Map builds are the DM's working files (map-builder/builds.ts): players get the picture only.
+    if (seat.role !== "dm") delete (t.journal as { mapBuilds?: unknown }).mapBuilds;
     // The shared encounter: names, and HP only where this seat may see it (encounter-view.ts).
     {
       const projected = projectEncounterView((t.journal as { encounterView?: unknown }).encounterView, seat);

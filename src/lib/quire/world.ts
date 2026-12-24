@@ -28,6 +28,7 @@ import { fogSnapshotMap, legacyDiagonals, legacyTabletopMap, legacyTabletopToken
 import { compactTabletopHistory } from "./fog-history.ts";
 import { snapshotText } from "./item-identity.ts";
 import { recipientListed } from "./recipient-listed.ts";
+import { dropMapBuild } from "../map-builder/builds.ts";
 import { itemDetailsFor } from "./item-details.ts";
 import { markupDisplay } from "./market-markup.ts";
 import { actingGroups, groupPlace, groupRefs, MAIN_GROUP, resolveGroup } from "./party-groups.ts";
@@ -662,6 +663,8 @@ export function applyWorldCommand(t: CloudTable, seat: CloudSeat, cmd: WorldComm
     if (cmd.map) keepMovement(cmd.map, current?.tabletop);
     w.maps = w.maps.filter((m) => m.id !== cmd.mapId);
     if (cmd.map) w.maps.push(cmd.map);
+    // A removed map takes its builder layers with it (map-builder/builds.ts).
+    if (!cmd.map) dropMapBuild(t.journal as never, cmd.mapId);
     event(cmd.map ? "Campaign map saved" : "Campaign map removed");
   } else if (cmd.kind === "map-marker") {
     dm();

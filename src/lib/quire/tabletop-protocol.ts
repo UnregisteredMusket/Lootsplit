@@ -1719,6 +1719,8 @@ export function tabletopResponse<T extends { table: CloudTable; draft: string }>
       // and the player's Encounter screen send these only in a live room, so they are never
       // staged; this is a guard only: no released app parses the kinds.
       if (typeof c.kind === "string" && c.kind.startsWith("encounter-")) return true;
+      // Map builder builds (2026-12-24, map-builder/builds.ts): no released app parses the kinds.
+      if (typeof c.kind === "string" && c.kind.startsWith("map-build-")) return true;
       if (protocol && protocol >= NPC_NOTES_PROTOCOL) return false;
       // Protocol 37: an NPC's DM notes.
       if ((c.kind === "npc-save" || c.kind === "npc-create") && [c.npc, c.before].some((n) => hasNotes(n)))

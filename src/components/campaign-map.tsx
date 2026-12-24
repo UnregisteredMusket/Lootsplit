@@ -161,6 +161,7 @@ import { mapActions, radialOuterSlices, radialSlices, shortMapName } from "@/lib
 import { matFit, readCameraSettings, saveCameraSettings } from "@/lib/table-camera/settings";
 import { CameraAreaTool, GridSquareTool } from "./map-grid-tools";
 import { CameraSession } from "./table-camera";
+import { mapBuildFor } from "@/lib/map-builder/builds";
 import {
   partyDestinations,
   partyEntry,
@@ -915,6 +916,15 @@ function CampaignMapWorkspace({ viewScope }: { viewScope: { key: string; ephemer
             <Button variant="secondary" onClick={() => setGeneratingDungeon(true)}>
               Generate a dungeon
             </Button>
+            {/* Map builder (2026-12-24): a new map, or this map's saved build. */}
+            <Button variant="secondary" onClick={() => void navigate({ href: "/map-builder" })}>
+              Build a map
+            </Button>
+            {map && mapBuildFor(t.journal, map.id) && (
+              <Button variant="secondary" onClick={() => void navigate({ href: `/map-builder?map=${encodeURIComponent(map.id)}` })}>
+                Edit in map builder
+              </Button>
+            )}
             {map && <Button onClick={() => setEditing(map)}>Edit map & anchors</Button>}
           </>
         )}
