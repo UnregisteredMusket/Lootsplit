@@ -5549,3 +5549,22 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
 .map-door-settings { display:flex; flex-direction:column; gap:6px; margin-top:6px; font-size:13px; }
 .map-door-settings select { min-height:40px; border-radius:10px; border:1px solid var(--map-edge); background:var(--color-bg); color:var(--color-fg); padding:0 8px; }
 .map-door-settings .map-door-row { display:flex; flex-wrap:wrap; gap:6px; }
+/* Map review round 2: Show players in the top bar, New map / This map in the title menu. */
+.map-show-players { position:relative; }
+.map-show-players > button[data-showing] { color:var(--color-accent); outline:1px solid var(--color-accent); }
+.map-show-players-panel { position:absolute; right:0; top:calc(100% + 8px); width:min(280px, calc(100vw - 24px)); padding:12px; border-radius:14px; display:flex; flex-direction:column; gap:6px; font-size:13px; z-index:60; }
+.map-show-players-panel p { margin:0; color:var(--color-muted); font-size:12.5px; }
+.map-app-menu .map-menu-dm h3 + .map-menu-row { margin-top:0; }
+.map-app-menu .map-menu-new { grid-template-columns:repeat(3, 1fr); }
+/* One more 44 px button (Show players, DM only) in the top bar: leave it room. */
+@media(max-width:1000px) and (min-width:651px) {
+ .map-workspace:has(.map-show-players) .map-top-controls { right:230px; width:calc(100% - 492px); }
+}
+@media(max-width:650px) {
+ .map-workspace:has(.map-show-players) .map-title-capsule { max-width:calc(100% - 176px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+ .map-workspace:has(.map-show-players) .map-title-capsule[data-compact] { max-width:calc(100% - 226px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+}
+@media(max-width:340px) {
+ .map-workspace:has(.map-show-players) .map-title-capsule,
+ .map-workspace:has(.map-show-players) .map-title-capsule[data-compact] { max-width:calc(100% - 176px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+}

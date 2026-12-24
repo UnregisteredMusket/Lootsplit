@@ -1,3 +1,10 @@
+# Map title menu and Show players — December 24, 2026 (map review round 2; owner: "Go with your proposals for any questions")
+
+- Title menu (`map-workspace-chrome.tsx` `dmMenu`, DM only): group "Make and edit maps" with This map › Edit this map… (the existing map editor) and Edit in map builder (built maps), and New map › Import, Generate a dungeon, Build. Map settings › This map keeps the same buttons.
+- Map editor: Inside map (parent) and Default map for its place (when the map has a place), beside the map's basics; Map settings › Connected maps & places keeps both fields. Parent choices leave out maps that would make a loop (`canNest`).
+- Show players (`src/components/map-show-players.tsx`, top bar, DM only): state (players see this map / don't / hidden), Show <map> to players (the `tabletop-session` command of Activate for players), Share and show for a hidden map (`map-save` visible, then the same), Stop showing. Activate for players stays in Players & display.
+- Audit `scripts/map-title-menu-browser-audit.mjs`.
+
 # Link maps from the map wheel — December 24, 2026 (map review round 1; owner: "linking one map to another map is done through multiple settings menus and can be cumbersome/ confusing. I would suggest using the radial wheel UI or a toolbar"; proposals approved: "Go with your proposals")
 
 - Map menu (`map-actions.ts`): Link a map here… and Pin a record here… in the Place group, and first on the DM wheel's outer ring (Link map, Pin here). Link map is disabled with "no other maps" when the campaign has one map.

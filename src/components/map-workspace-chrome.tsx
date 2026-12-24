@@ -49,7 +49,13 @@ export function MapWorkspaceChrome({
   closePanel,
   compactSearch = false,
   subtitle,
+  showPlayers,
+  dmMenu,
 }: {
+  /** The DM's Show players control in the top bar (map review round 2). */
+  showPlayers?: ReactNode;
+  /** The DM's New map and This map group in the title menu (map review round 2). */
+  dmMenu?: (close: () => void) => ReactNode;
   map?: CampaignMap;
   /** Context under the title capsule's name (mockups: the map's place, e.g. "Testville"). */
   subtitle?: string;
@@ -276,6 +282,7 @@ export function MapWorkspaceChrome({
                 <SlidersHorizontal size={16} aria-hidden="true" />
                 Map settings
               </button>
+              {dmMenu?.(() => setMenu(false))}
               <div className="map-menu-group" role="group" aria-label="This map">
                 <h3>Maps</h3>
                 {navigation}
@@ -483,6 +490,7 @@ export function MapWorkspaceChrome({
             </div>
           </div>
           <div className="map-top-actions">
+            {showPlayers}
             {compactSearch && (
               <button
                 className="map-search-toggle map-glass map-icon-button"

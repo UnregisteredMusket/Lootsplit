@@ -245,6 +245,9 @@ jobs:
       - name: dev-map-link-wheel
         if: matrix.group == 'accounts-2'
         run: node scripts/recovery-step.mjs dev-map-link-wheel 240 node scripts/map-link-wheel-browser-audit.mjs
+      - name: dev-map-title-menu
+        if: matrix.group == 'accounts-2'
+        run: node scripts/recovery-step.mjs dev-map-title-menu 240 node scripts/map-title-menu-browser-audit.mjs
       - name: dev-bug-edge-cases
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-bug-edge-cases 240 node scripts/bug-audit-edge-cases.mjs

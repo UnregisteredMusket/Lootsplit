@@ -1,0 +1,10 @@
+{
+  "title": "Map menu: new maps, this map, and Show players",
+  "audience": "dm",
+  "summary": "Make and edit maps from the map's title menu, and show a map to players from the top bar in one step.",
+  "items": [
+    "The map's title menu has Edit this map… and New map (Import, Generate a dungeon, Build).",
+    "The map editor now also sets the map's parent and whether it is the default map for its place.",
+    "Show players, in the top bar, says whether players see this map and shows it to them; a hidden map is shared first."
+  ]
+}
