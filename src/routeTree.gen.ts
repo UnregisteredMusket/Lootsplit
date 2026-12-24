@@ -21,6 +21,7 @@ import { Route as EncountersRouteImport } from './routes/encounters'
 import { Route as FavoritesRouteImport } from './routes/favorites'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as LibraryRouteImport } from './routes/library'
+import { Route as MapBuilderRouteImport } from './routes/map-builder'
 import { Route as MapsRouteImport } from './routes/maps'
 import { Route as MarketRouteImport } from './routes/market'
 import { Route as PartyRouteImport } from './routes/party'
@@ -100,6 +101,11 @@ const HelpRoute = HelpRouteImport.update({
 const LibraryRoute = LibraryRouteImport.update({
   id: '/library',
   path: '/library',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MapBuilderRoute = MapBuilderRouteImport.update({
+  id: '/map-builder',
+  path: '/map-builder',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MapsRoute = MapsRouteImport.update({
@@ -216,6 +222,7 @@ export interface FileRoutesByFullPath {
   '/favorites': typeof FavoritesRoute
   '/help': typeof HelpRoute
   '/library': typeof LibraryRoute
+  '/map-builder': typeof MapBuilderRoute
   '/maps': typeof MapsRoute
   '/market': typeof MarketRoute
   '/party': typeof PartyRoute
@@ -250,6 +257,7 @@ export interface FileRoutesByTo {
   '/favorites': typeof FavoritesRoute
   '/help': typeof HelpRoute
   '/library': typeof LibraryRoute
+  '/map-builder': typeof MapBuilderRoute
   '/maps': typeof MapsRoute
   '/market': typeof MarketRoute
   '/party': typeof PartyRoute
@@ -285,6 +293,7 @@ export interface FileRoutesById {
   '/favorites': typeof FavoritesRoute
   '/help': typeof HelpRoute
   '/library': typeof LibraryRoute
+  '/map-builder': typeof MapBuilderRoute
   '/maps': typeof MapsRoute
   '/market': typeof MarketRoute
   '/party': typeof PartyRoute
@@ -321,6 +330,7 @@ export interface FileRouteTypes {
     | '/favorites'
     | '/help'
     | '/library'
+    | '/map-builder'
     | '/maps'
     | '/market'
     | '/party'
@@ -355,6 +365,7 @@ export interface FileRouteTypes {
     | '/favorites'
     | '/help'
     | '/library'
+    | '/map-builder'
     | '/maps'
     | '/market'
     | '/party'
@@ -389,6 +400,7 @@ export interface FileRouteTypes {
     | '/favorites'
     | '/help'
     | '/library'
+    | '/map-builder'
     | '/maps'
     | '/market'
     | '/party'
@@ -424,6 +436,7 @@ export interface RootRouteChildren {
   FavoritesRoute: typeof FavoritesRoute
   HelpRoute: typeof HelpRoute
   LibraryRoute: typeof LibraryRoute
+  MapBuilderRoute: typeof MapBuilderRoute
   MapsRoute: typeof MapsRoute
   MarketRoute: typeof MarketRoute
   PartyRoute: typeof PartyRoute
@@ -530,6 +543,13 @@ declare module '@tanstack/react-router' {
       path: '/library'
       fullPath: '/library'
       preLoaderRoute: typeof LibraryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/map-builder': {
+      id: '/map-builder'
+      path: '/map-builder'
+      fullPath: '/map-builder'
+      preLoaderRoute: typeof MapBuilderRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/maps': {
@@ -688,6 +708,7 @@ const rootRouteChildren: RootRouteChildren = {
   FavoritesRoute: FavoritesRoute,
   HelpRoute: HelpRoute,
   LibraryRoute: LibraryRoute,
+  MapBuilderRoute: MapBuilderRoute,
   MapsRoute: MapsRoute,
   MarketRoute: MarketRoute,
   PartyRoute: PartyRoute,
