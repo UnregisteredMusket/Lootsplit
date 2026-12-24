@@ -113,7 +113,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Packaged standby / Run actions/upload-artifact@v4 | open | 3 | 1s → 4s | +3s | +300% |
 | publish / Run actions/checkout@v4 | open | 2 | 1s → 3s | +2s | +200% |
 | publish / Run actions/setup-node@v4 | open | 2 | 1s → 4s | +3s | +300% |
-| publish / Verify and publish the audited bytes without rebuilding | open | 5 | 5s → 22s | +17s | +340% |
+| publish / Verify and publish the audited bytes without rebuilding | open | 6 | 5s → 29s | +24s | +480% |
 | deploy / Set up job | open | 2 | 1s → 4s | +3s | +300% |
 | deploy / Install locked deploy and verification tools (no application build) | open | 4 | 13s → 51s | +38s | +292.31% |
 | deploy / Run npx playwright install --with-deps chromium | open | 3 | 23s → 784s | +761s | +3308.7% |
@@ -1053,7 +1053,9 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / world / dev-quest-generator | open | 2 | 10s → 29s | +19s | +190% |
 | Development / world / dev-npc-generator | open | 2 | 9s → 26s | +17s | +188.89% |
 | Development / world / dev-quest-generator | open | 2 | 10s → 29s | +19s | +190% |
+| Development / world / dev-generator-foundation | open | 2 | 15s → 22s | +7s | +46.67% |
 | Development / world / dev-npc-generator | open | 2 | 8s → 25s | +17s | +212.5% |
+| Development / world / dev-dungeon-generator | open | 2 | 7s → 12s | +5s | +71.43% |
 | Development / world / dev-npc-lifecycle | open | 2 | 12s → 17s | +5s | +41.67% |
 | Development / world / dev-campaign-export | open | 2 | 10s → 15s | +5s | +50% |
 | Development / world / dev-index-workbook | open | 2 | 8s → 12s | +4s | +50% |
@@ -1074,11 +1076,22 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / governance / dev-simple-tracker | open | 2 | 24s → 37s | +13s | +54.17% |
 | Development / accounts / dev-library-open5e | open | 2 | 26s → 47s | +21s | +80.77% |
 | Development / governance / dev-encounter-start | open | 2 | 11s → 16s | +5s | +45.45% |
+| Development / accounts / dev-encounter-lookup | open | 2 | 25s → 35s | +10s | +40% |
+| Development / accounts / dev-table-camera | open | 2 | 7s → 11s | +4s | +57.14% |
 
 ## Recorded slowdowns
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-24T22:32:48Z | step: Development / accounts / dev-table-camera | 9s → 11s | +2s | +22.22% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51559271770/job/159350279963) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51678425072/job/159748054517) |
+| 2026-12-24T22:25:34Z | step: Development / accounts / dev-encounter-lookup | 29s → 35s | +6s | +20.69% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51087058492/job/157747133573) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51676367507/job/159740958379) |
+| 2026-12-24T22:23:38Z | step: Development / accounts-2 / dev-map-link-wheel | 14s → 21s | +7s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51670888216/job/159722784921) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51676404094/job/159740996814) |
+| 2026-12-24T22:23:17Z | step: Development / accounts-2 / dev-map-builder | 15s → 19s | +4s | +26.67% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51661585176/job/159692061977) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51676404094/job/159740996814) |
+| 2026-12-24T22:11:05Z | step: Development / world / dev-dungeon-generator | 10s → 12s | +2s | +20% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48121490296/job/147673151384) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51673170752/job/159730466323) |
+| 2026-12-24T22:10:28Z | step: Development / world / dev-generator-foundation | 19s → 22s | +3s | +15.79% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48121490296/job/147673151384) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51673170752/job/159730466323) |
+| 2026-12-24T21:15:12Z | step: publish / Verify and publish the audited bytes without rebuilding | 22s → 29s | +7s | +31.82% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51566709788/job/159375027273) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51668118212/job/159713502066) |
+| 2026-12-24T20:56:08Z | step: Development / accounts / dev-map-grid-tools | 8s → 12s | +4s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51583597916/job/159431579378) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51665045249/job/159703401924) |
+| 2026-12-24T20:31:37Z | step: Development / accounts / dev-map-grid-tools | 9s → 12s | +3s | +33.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51579924750/job/159419394982) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51661585176/job/159692061933) |
 | 2026-12-24T10:35:05Z | step: publish / Verify and publish the audited bytes without rebuilding | 15s → 22s | +7s | +46.67% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51091979487/job/157764119641) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51566709788/job/159375027273) |
 | 2026-12-24T10:26:03Z | step: Development / world / dev-map-party-move | 25s → 32s | +7s | +28% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40949280884/job/123712852682) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51562901148/job/159362388799) |
 | 2026-12-24T10:15:11Z | step: Development / accounts / dev-table-camera | 8s → 10s | +2s | +25% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51542472533/job/159294599486) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51562901148/job/159362388764) |
