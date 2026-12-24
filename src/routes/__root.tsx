@@ -26,7 +26,7 @@ import { MenuAudioBridge } from "@/components/menu-audio-bridge";
 import { installMobileApi } from "@/lib/mobile/boot";
 import { AppPreload } from "@/components/app-preload";
 import { useEffect } from "react";
-import { APP_VISITOR_COOKIE } from "@/lib/deployment/public-urls.mjs";
+import { APP_VISITOR_COOKIE, pageRobots } from "@/lib/deployment/public-urls.mjs";
 import { SplitViewProvider, usePane } from "@/components/split-view";
 import { retainBeside } from "@/lib/quire/split-view";
 import { NotFoundPage } from "@/components/website/not-found";
@@ -47,7 +47,11 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       // An unknown address gets its own tab title (W-1); every page route sets its own.
       { title: isUnmatchedRoute(matches) ? NOT_FOUND_TITLE : APP_NAME },
-      ...(isUnmatchedRoute(matches) ? [{ name: "robots", content: "noindex" }] : []),
+      // Search engines list the public website pages only; every app screen and unknown address
+      // says noindex (a route that sets its own robots tag, as a community profile does, wins).
+      ...(isUnmatchedRoute(matches) || pageRobots(matches[matches.length - 1]?.pathname ?? "/")
+        ? [{ name: "robots", content: "noindex" }]
+        : []),
       {
         name: "description",
         content: APP_DESCRIPTION,
