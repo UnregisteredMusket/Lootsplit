@@ -4,6 +4,10 @@
 - Rules engine (`src/lib/character-builder/rules.ts`): reads each class's Core Traits table (hit die, saves, skill choice, proficiencies, starting equipment), species traits, background benefits; armour class from the starting armour (SRD table), Unarmored Defense for Barbarian and Monk; `play-sheet.ts` `toPlaySheet` writes a normal `PlaySheet` (scores, ranks, HP, AC, equipment items, gold) and keeps the build in `source` (`lootsplitter-build:v1:` + JSON) for Edit build later; no new storage.
 - Create goes through the Characters screen's own `create(sheet)` (a DM's campaign character, a player's account sheet), the same as Import a new character.
 - Tests `src/lib/character-builder/rules.test.ts`; audit `scripts/character-builder-browser-audit.mjs`.
+# Phone Setup switch — December 24, 2026 (map review round 3; owner: "Go with your proposals for any questions")
+
+- Phones (DM): the Map setup tools button (was a wrench under the title row) is a Setup switch just above the bottom tools bar (accessible name unchanged, "Map setup tools", `aria-expanded`). On, the setup tools replace the play tools at the bottom as a 4-column grid with every tool's name (Place, Reveal, Combat and Objects tools, Place party), headed by the switch, which reads Play; the zoom pill rides above them (`--map-phone-setup-h`). Desktop, tablets and landscape keep the left setup rail.
+- Audits: `closeSetupToolbar` (`scripts/map-workspace-browser.mjs`) switches a phone back to the play tools; `map-controls` checks the new layout (setup along the bottom, names shown, play tools swapped out).
 
 # Map title menu and Show players — December 24, 2026 (map review round 2; owner: "Go with your proposals for any questions")
 

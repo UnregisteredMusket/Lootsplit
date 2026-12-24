@@ -32,6 +32,13 @@ export async function openSetupToolbar(page) {
   }
   return page.getByRole("toolbar", { name: "Map setup", exact: true });
 }
+/** Phones: the Setup switch swaps the play tools for the setup tools (map review round 3); this
+ * switches back to the play tools. Nothing happens on wider screens, where both show. */
+export async function closeSetupToolbar(page) {
+  const toggle = page.getByRole("button", { name: "Map setup tools", exact: true });
+  if ((await toggle.isVisible().catch(() => false)) && (await toggle.getAttribute("aria-expanded").catch(() => null)) === "true")
+    await toggle.click({ timeout: 5000 });
+}
 /** DM fog tools live in the setup rail; arming (or re-choosing) one opens its options beside
  * the rail, including Undo fog, Redo fog and the other fog actions. */
 export async function openFogOptions(page, tool = "Fog rectangle") {
