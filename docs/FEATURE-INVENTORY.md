@@ -1,3 +1,10 @@
+# Character builder, phase 1 — December 24, 2026 (owner: "a character builder similar in functionality to DND beyond with full integration with open5e …"; plan https://claude.ai/artifact/HkxB8VLJBoL2GEBuuVHyXA)
+
+- Characters › Build a new character (`src/components/characters/character-builder.tsx`): level 1, SRD 5.2 (2024), from the bundled `classes-`, `species-`, `backgrounds-srd-2024` rows (`loadSrdSection`); name, species, class and class skills, background and its ability bonuses (+2/+1 or +1/+1/+1), ability scores (standard array, 27-point buy, entered), starting equipment, review (AC, HP, initiative, speed, proficiency, passive Perception, still to choose, check these). Nothing is refused (warnings only).
+- Rules engine (`src/lib/character-builder/rules.ts`): reads each class's Core Traits table (hit die, saves, skill choice, proficiencies, starting equipment), species traits, background benefits; armour class from the starting armour (SRD table), Unarmored Defense for Barbarian and Monk; `play-sheet.ts` `toPlaySheet` writes a normal `PlaySheet` (scores, ranks, HP, AC, equipment items, gold) and keeps the build in `source` (`lootsplitter-build:v1:` + JSON) for Edit build later; no new storage.
+- Create goes through the Characters screen's own `create(sheet)` (a DM's campaign character, a player's account sheet), the same as Import a new character.
+- Tests `src/lib/character-builder/rules.test.ts`; audit `scripts/character-builder-browser-audit.mjs`.
+
 # Map title menu and Show players — December 24, 2026 (map review round 2; owner: "Go with your proposals for any questions")
 
 - Title menu (`map-workspace-chrome.tsx` `dmMenu`, DM only): group "Make and edit maps" with This map › Edit this map… (the existing map editor) and Edit in map builder (built maps), and New map › Import, Generate a dungeon, Build. Map settings › This map keeps the same buttons.
