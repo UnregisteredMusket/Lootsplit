@@ -18,14 +18,51 @@ export function publicShareHost() {
   return new URL(deploymentOrigins.website).host;
 }
 
+/** True for the public website pages: the only addresses search engines should list. Every other
+ * page is a screen of the app (including /features/<name>, which are in-app screens, not the
+ * public feature tour at /features).
+ * @param {string} pathname */
+export function isPublicPage(pathname) {
+  const path = String(pathname ?? "").replace(/\/+$/, "") || "/";
+  return PUBLIC_PAGES.includes(path);
+}
+
 /** Canonical website URL for a public page, or "" for app, account, share and API paths.
  * @param {string} pathname */
 export function canonicalPublicUrl(pathname) {
   const path = String(pathname ?? "").replace(/\/+$/, "") || "/";
-  const page =
-    PUBLIC_PAGES.includes(path) ||
-    (path.startsWith("/features/") && /^\/features\/[a-z0-9-]+$/i.test(path));
-  return page ? new URL(path, deploymentOrigins.website).href : "";
+  return isPublicPage(path) ? new URL(path, deploymentOrigins.website).href : "";
+}
+
+/**
+ * The robots meta value for a page: "noindex" for every app screen, so search engines list the
+ * public pages only and not dozens of app screens that all read alike to a crawler (Search
+ * Console, 2026-12-24: 42 duplicates and 22 crawled-not-indexed, with /favorites, /characters and
+ * /catalog?… shown in results). "" for a public page. Nothing changes for people using the app.
+ * @param {string} pathname */
+export function pageRobots(pathname) {
+  return isPublicPage(pathname) ? "" : "noindex";
+}
+
+/** Plain-text credit files that sit beside the audio they describe. They are for people who
+ * open the Credits page, and are kept out of search results with an X-Robots-Tag header.
+ * @param {string} pathname */
+export function fileRobots(pathname) {
+  return /^\/audio\/.+\.txt$/i.test(String(pathname ?? "")) ? "noindex" : "";
+}
+
+/**
+ * Plain http on one of the site's own hosts is sent to https with a permanent redirect, so search
+ * engines stop listing http:// copies. Loopback and any other host (tests, the dev server) are
+ * left alone. Returns the https address, or null.
+ * @param {string} url */
+export function httpsRedirect(url) {
+  const parsed = new URL(url);
+  if (parsed.protocol !== "http:") return null;
+  const hosts = [deploymentOrigins.website, deploymentOrigins.nativeApi, ...deploymentOrigins.legacy].map((o) => new URL(o).host);
+  if (!hosts.includes(parsed.host)) return null;
+  parsed.protocol = "https:";
+  return parsed.href;
 }
 
 /** Paths crawlers should skip: APIs, server functions, accounts and private share links. */
