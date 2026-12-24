@@ -1,0 +1,11 @@
+{
+  "title": "Link maps from the map wheel",
+  "audience": "dm",
+  "summary": "Link one map to another in one step: hold the map where the door goes, choose Link map, pick the map. Doors are two-way by default, and any record can be pinned from one search.",
+  "items": [
+    "Link map on the wheel's outer ring (Link a map here… in the right-click menu) places a door to the map you pick, and a door back on that map.",
+    "Mark the other map as inside this one, or keep the doors to yourself with DM only.",
+    "Hold a door (or right-click it) for Door settings: where it leads, its name, who sees it, or Remove.",
+    "Pin here finds any place, shop, NPC or other record in one search and pins it where you held."
+  ]
+}

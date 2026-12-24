@@ -151,7 +151,7 @@ try {
     await page.waitForTimeout(400);
     await expect(radial(page)).toBeVisible();
     // The inner ring, then the outer ring (owner, 2026-12-24): grid tools, Ping and Reveal.
-    assert.deepEqual(await slices(page), ["Encounter", "Creatures", "NPCs", "Characters", "Place party", "Move party ▸", "Grid", "More", "Square size", "Grid lines", "Grid mode", "Ping", "Reveal"]);
+    assert.deepEqual(await slices(page), ["Encounter", "Creatures", "NPCs", "Characters", "Place party", "Move party ▸", "Grid", "More", "Link map", "Pin here", "Square size", "Grid lines", "Grid mode", "Ping", "Reveal"]);
     await expect(page.locator(".map-radial-hubtext")).toContainText(`Col ${at.column} · Row ${at.row}`);
     assert.ok((await page.evaluate(() => window.__vibrations)) >= 1, "a tick when it opens");
     // Every slice is at least 48 px and inside the screen.

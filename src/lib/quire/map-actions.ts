@@ -28,6 +28,8 @@ export type MapActionId =
   | "place-record"
   | "marker"
   | "entrance"
+  | "link-map"
+  | "pin-here"
   | "ping"
   | "measure"
   | "share-view"
@@ -91,6 +93,8 @@ export type MapMenuContext = {
   mapVisible: boolean;
   /** There are maps to send tokens to or move the party to. */
   destinations: boolean;
+  /** The campaign has another map to link to (Link a map here). Absent counts as yes. */
+  otherMaps?: boolean;
   /** The signed-in account is the site owner (Table camera prototype, owner-only). */
   owner?: boolean;
   /** Grid display and grid mode are on (their items say which way they switch). */
@@ -160,6 +164,9 @@ export function mapActions(target: MapMenuTarget, c: MapMenuContext): MapActionL
       {
         label: "Place",
         items: [
+          // One-step linking and pinning (map review round 1, owner 2026-12-24).
+          { id: "link-map", label: "Link a map here…", ...(c.otherMaps !== false ? {} : { disabled: true, hint: "no other maps" }) },
+          { id: "pin-here", label: "Pin a record here…" },
           { id: "place-record", label: "Place record here…", shortcut: "⇧R", keys: "Shift+R" },
           { id: "marker", label: "Marker here", shortcut: "⇧M", keys: "Shift+M" },
           { id: "entrance", label: "Entrance here", shortcut: "⇧E", keys: "Shift+E" },
@@ -298,6 +305,8 @@ const SHORT: Partial<Record<MapActionId, string>> = {
   "camera-area": "Camera area",
   "camera-snap": "Snap table",
   "place-party": "Place party",
+  "link-map": "Link map",
+  "pin-here": "Pin here",
   "move-party": "Move party ▸",
   ping: "Ping",
   reveal: "Reveal",
@@ -360,13 +369,14 @@ export function radialSlices(
 
 /**
  * The DM map wheel's outer ring (owner, 2026-12-24: "divide the wheel with an outer wheel
- * similar to the home screen UI"): the grid tools, the table camera and the actions that moved
- * out of the inner ring (Ping, Reveal). Empty for tokens and players.
+ * similar to the home screen UI"): building the map at a spot — Link a map and Pin here (map review
+ * round 1) — then the grid tools, the table camera and the actions that moved out of the inner ring
+ * (Ping, Reveal). Empty for tokens and players.
  */
 export function radialOuterSlices(list: MapActionList, { dm, tokens }: { dm: boolean; tokens: boolean }): RadialSlice[] {
   if (!dm || tokens) return [];
   const items = list.sections.flatMap((s) => s.items);
-  return (["grid-square", "grid-toggle", "grid-snap", "camera-area", "camera-snap", "ping", "reveal"] as const).flatMap((id): RadialSlice[] => {
+  return (["link-map", "pin-here", "grid-square", "grid-toggle", "grid-snap", "camera-area", "camera-snap", "ping", "reveal"] as const).flatMap((id): RadialSlice[] => {
     const item = items.find((i) => i.id === id);
     if (!item) return [];
     const base = item.label.replace(/…$/, ""),
