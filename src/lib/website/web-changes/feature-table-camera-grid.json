@@ -1,0 +1,10 @@
+{
+  "title": "Map wheel outer ring and grid from a square",
+  "audience": "dm",
+  "summary": "The map's press-and-hold wheel has an outer ring with the grid tools, Ping and Reveal, and a battle map's grid can now be set by fitting one square over it.",
+  "items": [
+    "Size grid from a square: drag a square onto one square of the map and size it; the grid for the whole map follows, and Apply grid shows it with grid mode on.",
+    "The wheel's outer ring holds Square size, Grid lines, Grid mode, Ping and Reveal; the inner ring is unchanged.",
+    "Grid display and Grid mode are also in the right-click menu's Grid group."
+  ]
+}

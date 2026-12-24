@@ -14,6 +14,11 @@ export type RadialGeometry = {
   /** Slice count and the angle (degrees, 0 = right, clockwise) of slice 0's centre. */
   count: number;
   start: number;
+  /**
+   * An outer ring of more slices around the first (owner, 2026-12-24: "divide the wheel with an
+   * outer wheel similar to the home screen UI"). Its slices come after the inner ones.
+   */
+  outer?: { count: number; start: number; inner: number; radius: number };
 };
 
 /** The hold before the radial opens, when the progress ring starts, and the pan threshold. */
@@ -29,13 +34,15 @@ export function radialGeometry(
   press: { x: number; y: number },
   count: number,
   bounds: RadialBounds,
-  { player = false, moreLast = false }: { player?: boolean; moreLast?: boolean } = {},
+  { player = false, moreLast = false, outer = 0 }: { player?: boolean; moreLast?: boolean; outer?: number } = {},
 ): RadialGeometry {
-  // 248 px across at 390 px wide, 216 px at 320; players' short wheel is a little smaller.
+  // 248 px across at 390 px wide, 216 px at 320; players' short wheel is a little smaller. With
+  // an outer ring the inner one shrinks a little so both fit a phone's width.
   const wide = bounds.width >= 360;
-  const radius = (wide ? 124 : 108) - (player ? 16 : 0),
-    inner = wide ? 44 : 40;
-  const reach = radius + 6;
+  const radius = (outer ? (wide ? 108 : 90) : wide ? 124 : 108) - (player ? 16 : 0),
+    inner = wide ? 42 : 38,
+    ring = outer ? { inner: radius + 4, radius: radius + (wide ? 64 : 52) } : undefined;
+  const reach = (ring?.radius ?? radius) + 6;
   // Landscape phones keep their tools in side rails, so only the gutter is kept at the bottom.
   const bottom = bounds.height < 500 ? GUTTER : BOTTOM;
   const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
@@ -46,41 +53,64 @@ export function radialGeometry(
   const step = 360 / count;
   const start = moreLast && topThird ? 90 - (count - 1) * step : -90;
   const moved = Math.hypot(cx - press.x, cy - press.y) > 8;
-  return { cx, cy, radius, inner, count, start, ...(moved ? { anchor: press } : {}) };
+  return {
+    cx,
+    cy,
+    radius,
+    inner,
+    count,
+    start,
+    ...(moved ? { anchor: press } : {}),
+    ...(ring ? { outer: { count: outer, start: -90, ...ring } } : {}),
+  };
+}
+
+/** The ring a slice is on: its count, start, radii and index within it. */
+function ringOf(g: RadialGeometry, i: number) {
+  if (i >= g.count && g.outer) return { count: g.outer.count, start: g.outer.start, inner: g.outer.inner, radius: g.outer.radius, j: i - g.count };
+  return { count: g.count, start: g.start, inner: g.inner, radius: g.radius, j: i };
 }
 
 /** The slice centre angle (degrees). */
-export const sliceAngle = (g: RadialGeometry, i: number) => g.start + (i * 360) / g.count;
+export const sliceAngle = (g: RadialGeometry, i: number) => {
+  const r = ringOf(g, i);
+  return r.start + (r.j * 360) / r.count;
+};
 
 /** What is under a point: a slice index, the hub, or outside the wheel. */
 export function radialHit(g: RadialGeometry, x: number, y: number): number | "hub" | "outside" {
   const d = Math.hypot(x - g.cx, y - g.cy);
   if (d < g.inner - 4) return "hub";
-  if (d > g.radius + 6) return "outside";
   const angle = (Math.atan2(y - g.cy, x - g.cx) * 180) / Math.PI;
-  const step = 360 / g.count;
-  const relative = (((angle - g.start + step / 2) % 360) + 360) % 360;
-  return Math.floor(relative / step) % g.count;
+  const index = (count: number, start: number) => {
+    const step = 360 / count;
+    return Math.floor(((((angle - start + step / 2) % 360) + 360) % 360) / step) % count;
+  };
+  if (g.outer && d > g.radius + 2) return d > g.outer.radius + 6 ? "outside" : g.count + index(g.outer.count, g.outer.start);
+  if (d > g.radius + 6) return "outside";
+  return index(g.count, g.start);
 }
 
 /** The SVG path of slice i (an annular sector with a small gap). */
 export function slicePath(g: RadialGeometry, i: number) {
-  const step = 360 / g.count,
+  const ring = ringOf(g, i),
+    step = 360 / ring.count,
     a0 = sliceAngle(g, i) - step / 2 + 1.2,
     a1 = a0 + step - 2.4;
   const pt = (a: number, r: number) => [g.cx + r * Math.cos((a * Math.PI) / 180), g.cy + r * Math.sin((a * Math.PI) / 180)];
-  const [x1, y1] = pt(a0, g.radius),
-    [x2, y2] = pt(a1, g.radius),
-    [x3, y3] = pt(a1, g.inner),
-    [x4, y4] = pt(a0, g.inner);
+  const [x1, y1] = pt(a0, ring.radius),
+    [x2, y2] = pt(a1, ring.radius),
+    [x3, y3] = pt(a1, ring.inner),
+    [x4, y4] = pt(a0, ring.inner);
   const large = step - 2.4 > 180 ? 1 : 0;
-  return `M${x1} ${y1} A${g.radius} ${g.radius} 0 ${large} 1 ${x2} ${y2} L${x3} ${y3} A${g.inner} ${g.inner} 0 ${large} 0 ${x4} ${y4}Z`;
+  return `M${x1} ${y1} A${ring.radius} ${ring.radius} 0 ${large} 1 ${x2} ${y2} L${x3} ${y3} A${ring.inner} ${ring.inner} 0 ${large} 0 ${x4} ${y4}Z`;
 }
 
 /** Where slice i's icon and label sit. */
 export function sliceLabelPoint(g: RadialGeometry, i: number) {
-  const a = (sliceAngle(g, i) * Math.PI) / 180,
-    r = (g.radius + g.inner) / 2;
+  const ring = ringOf(g, i),
+    a = (sliceAngle(g, i) * Math.PI) / 180,
+    r = (ring.radius + ring.inner) / 2;
   return { x: g.cx + r * Math.cos(a), y: g.cy + r * Math.sin(a) };
 }
 

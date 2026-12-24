@@ -16,6 +16,11 @@ export type MapActionId =
   | "add-grid"
   | "grid-settings"
   | "table-camera"
+  | "grid-square"
+  | "grid-toggle"
+  | "grid-snap"
+  | "camera-area"
+  | "camera-snap"
   | "place-party"
   | "place-selected"
   | "move-party"
@@ -88,6 +93,9 @@ export type MapMenuContext = {
   destinations: boolean;
   /** The signed-in account is the site owner (Table camera prototype, owner-only). */
   owner?: boolean;
+  /** Grid display and grid mode are on (their items say which way they switch). */
+  gridDisplay?: boolean;
+  gridMode?: boolean;
 };
 
 /** The tracker id a token plays as: a character's purse, else its combatant or the token. */
@@ -178,6 +186,19 @@ export function mapActions(target: MapMenuTarget, c: MapMenuContext): MapActionL
           c.grid
             ? { id: "grid-settings", label: "Grid & scale…" }
             : { id: "add-grid", label: "Add a grid", hint: "hidden, 5 ft squares" },
+          { id: "grid-square", label: "Size grid from a square…" },
+          ...(c.grid
+            ? [
+                { id: "grid-toggle" as const, label: "Grid display", hint: c.gridDisplay ? "on" : "off" },
+                { id: "grid-snap" as const, label: "Grid mode", hint: c.gridMode ? "on" : "off" },
+              ]
+            : []),
+          ...(c.owner && c.grid
+            ? [
+                { id: "camera-area" as const, label: "Camera area…" },
+                { id: "camera-snap" as const, label: "Snap the table", shortcut: "C", keys: "C" },
+              ]
+            : []),
           ...(c.owner ? [{ id: "table-camera" as const, label: "Table camera…", hint: "prototype" }] : []),
         ],
       },
@@ -271,6 +292,11 @@ const SHORT: Partial<Record<MapActionId, string>> = {
   "add-grid": "Add grid",
   "grid-settings": "Grid",
   "table-camera": "Camera",
+  "grid-square": "Square size",
+  "grid-toggle": "Grid lines",
+  "grid-snap": "Grid mode",
+  "camera-area": "Camera area",
+  "camera-snap": "Snap table",
   "place-party": "Place party",
   "move-party": "Move party ▸",
   ping: "Ping",
@@ -330,6 +356,23 @@ export function radialSlices(
     ];
   });
   return dm ? [...slices, { id: "more", label: "More", pill: "Every map action" }] : slices;
+}
+
+/**
+ * The DM map wheel's outer ring (owner, 2026-12-24: "divide the wheel with an outer wheel
+ * similar to the home screen UI"): the grid tools, the table camera and the actions that moved
+ * out of the inner ring (Ping, Reveal). Empty for tokens and players.
+ */
+export function radialOuterSlices(list: MapActionList, { dm, tokens }: { dm: boolean; tokens: boolean }): RadialSlice[] {
+  if (!dm || tokens) return [];
+  const items = list.sections.flatMap((s) => s.items);
+  return (["grid-square", "grid-toggle", "grid-snap", "camera-area", "camera-snap", "ping", "reveal"] as const).flatMap((id): RadialSlice[] => {
+    const item = items.find((i) => i.id === id);
+    if (!item) return [];
+    const base = item.label.replace(/…$/, ""),
+      detail = item.hint ?? (item.shortcut && id === "camera-snap" ? `key ${item.shortcut}` : undefined);
+    return [{ id, label: SHORT[id] ?? base, pill: detail ? `${base} · ${detail}` : base, ...(item.disabled ? { disabled: true } : {}) }];
+  });
 }
 
 /** A short name for a ring slice: "Keep — Upper floor" → "Upper floor", "City-Testville" → "Testville". */
