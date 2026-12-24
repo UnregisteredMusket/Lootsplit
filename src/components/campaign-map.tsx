@@ -179,7 +179,7 @@ import { FollowViewSettings } from "./map-follow-view";
 import { useTokenFollow } from "@/lib/quire/use-token-follow";
 import { MapZoneRequests } from "./map-zone-requests";
 import { MoveRequestChips } from "./map-move-requests";
-import { SplitRuleSetting, ZonesEditor } from "./map-zones-editor";
+import { ZonesEditor } from "./map-zones-editor";
 import { zoneName, zoneOf } from "@/lib/quire/zones";
 import { mapEncounterId, removeFromInitiative } from "@/lib/quire/map-initiative-link";
 import { encounterDetailPoller } from "@/lib/encounters/detail-poller";
@@ -199,6 +199,7 @@ import { RecordIcon } from "./map-record-icon";
 import { canNest } from "@/lib/quire/map-links";
 import { connectedMapSchema } from "@/lib/quire/connected-maps-schema";
 import { MapShowPlayers } from "./map-show-players";
+import { openTableRules } from "./table-rules";
 import { LinkMapPanel, PinHerePanel } from "./map-link-panels";
 import { MapPlaceCard } from "./map-place-card";
 import { MapPlaceBar } from "./map-place-bar";
@@ -4415,13 +4416,20 @@ function MapViewport({
           </SettingsGroup>
           <SettingsGroup id="players" title="Players & display">
             {useDm && <MovementNotice map={map} />}
-            {useDm && <SplitRuleSetting table={recordTable} />}
-            <FollowViewSettings
-              table={recordTable}
-              dm={useDm}
-              scope={followScope}
-              character={recordTable.purses.find((p) => p.kind === "character" && seatNow.purseIds.includes(p.id))?.name}
-            />
+            {/* The split rule and Tokens follow apply to every map: Settings & Management › Table
+                rules (map review round 4). Players keep their own follow switch here. */}
+            {useDm ? (
+              <button type="button" className="settings-link" onClick={openTableRules}>
+                Table rules: party split and tokens follow (Settings & Management)<span aria-hidden="true"> ›</span>
+              </button>
+            ) : (
+              <FollowViewSettings
+                table={recordTable}
+                dm={false}
+                scope={followScope}
+                character={recordTable.purses.find((p) => p.kind === "character" && seatNow.purseIds.includes(p.id))?.name}
+              />
+            )}
             {setupSettings.players}
             <div className="map-tile-control-area">{controls.session}</div>
             {tools.sceneControls}

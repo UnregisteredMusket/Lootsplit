@@ -1,3 +1,4 @@
+import { OPEN_MANAGEMENT } from "./table-rules";
 import { ShellMapActions } from "./shell-map-actions";
 import { FeatureCards } from "./feature-navigation";
 import { WorkspaceWindows } from "./workspace-windows";
@@ -124,6 +125,16 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
   const [switching, setSwitching] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [management, setManagement] = useState(false);
+  // "Open Settings & Management at a group" (map settings › Table rules, map review round 4).
+  const [managementGroup, setManagementGroup] = useState("");
+  useEffect(() => {
+    const open = (e: Event) => {
+      setManagementGroup((e as CustomEvent<{ group?: string }>).detail?.group ?? "");
+      setManagement(true);
+    };
+    window.addEventListener(OPEN_MANAGEMENT, open);
+    return () => window.removeEventListener(OPEN_MANAGEMENT, open);
+  }, []);
   const [campaignOpen, setCampaignOpen] = useState(false);
   const campaignName = useCampaignDisplayName();
   const overlayRef = useRef(false);
@@ -458,7 +469,11 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
       </div>
       <ManagementPanel
         open={management}
-        onOpenChange={setManagement}
+        onOpenChange={(v) => {
+          setManagement(v);
+          if (!v) setManagementGroup("");
+        }}
+        focusGroup={managementGroup}
         dm={dm}
         campaign={campaignName}
         onRoleChange={() => void requestRoleChange()}
