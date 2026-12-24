@@ -33,6 +33,14 @@ const inside = (a: SheetArea, c: Cell) =>
   c.column >= a.column && c.row >= a.row && c.column < a.column + a.columns && c.row < a.row + a.rows;
 const distance = (a: Cell, b: Cell) => Math.hypot(a.column - b.column, a.row - b.row);
 
+/** The DM's own say on a picture (owner, 2026-12-24: select the square and assign the token). */
+export type CameraOverrides = {
+  /** A token the DM said is on this square: it moves there, whatever the matching thinks. */
+  fixed?: ReadonlyArray<{ tokenId: string; cell: Cell }>;
+  /** Squares the DM said hold nothing (a shadow, a cup): never read as a mini. */
+  ignore?: readonly Cell[];
+};
+
 /**
  * `occupied` are map squares (sheet squares already shifted by the sheet's position).
  * `prefer` lists token ids matched first, such as the creature whose turn it is.
@@ -42,12 +50,27 @@ export function proposeMoves(
   occupied: readonly Cell[],
   area: SheetArea,
   prefer: readonly string[] = [],
+  { fixed = [], ignore = [] }: CameraOverrides = {},
 ): Proposal {
-  const filled = new Set(occupied.filter((c) => inside(area, c)).map(key)),
+  const ignored = new Set(ignore.map(key)),
+    filled = new Set(occupied.filter((c) => inside(area, c) && !ignored.has(key(c))).map(key)),
     claimed = new Set<string>(),
     result: Proposal = { unchanged: [], moves: [], unassigned: [], missing: [], skipped: [] },
-    vacated: CameraToken[] = [];
+    vacated: CameraToken[] = [],
+    fixedIds = new Set<string>();
+  // The DM's assignments first: their squares count as filled and taken.
+  for (const f of fixed) {
+    const token = tokens.find((t) => t.id === f.tokenId);
+    if (!token || fixedIds.has(token.id) || claimed.has(key(f.cell))) continue;
+    fixedIds.add(token.id);
+    claimed.add(key(f.cell));
+    filled.add(key(f.cell));
+    if (token.column === f.cell.column && token.row === f.cell.row) result.unchanged.push(token.id);
+    else
+      result.moves.push({ tokenId: token.id, label: token.label, from: { column: token.column, row: token.row }, to: f.cell, distance: distance(token, f.cell) });
+  }
   for (const token of tokens) {
+    if (fixedIds.has(token.id)) continue;
     if (!inside(area, token)) continue;
     if (token.size > 1) {
       result.skipped.push(token.id);
