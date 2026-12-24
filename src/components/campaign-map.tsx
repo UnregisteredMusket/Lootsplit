@@ -121,6 +121,9 @@ import {
   Ruler,
   Shapes,
   Pencil,
+  Brush,
+  Upload,
+  Dices,
   Grid3X3,
   Crosshair,
   Maximize,
@@ -193,6 +196,9 @@ import {
 import { frameRoute, freeArea } from "@/lib/quire/journey-ui";
 import { MapFrame } from "./map-frame";
 import { RecordIcon } from "./map-record-icon";
+import { canNest } from "@/lib/quire/map-links";
+import { connectedMapSchema } from "@/lib/quire/connected-maps-schema";
+import { MapShowPlayers } from "./map-show-players";
 import { LinkMapPanel, PinHerePanel } from "./map-link-panels";
 import { MapPlaceCard } from "./map-place-card";
 import { MapPlaceBar } from "./map-place-bar";
@@ -1402,6 +1408,19 @@ function CampaignMapWorkspace({ viewScope }: { viewScope: { key: string; ephemer
             dismissNotice={() => setPlaceNotice("")}
             onRecordMissing={() => setPlaceNotice(PLACE_UNAVAILABLE)}
             selectMap={selectMap}
+            create={
+              dm
+                ? {
+                    importMap: () => setEditing(null),
+                    generate: () => setGeneratingDungeon(true),
+                    build: () => void navigate({ href: "/map-builder" }),
+                    edit: () => setEditing(map),
+                    editBuild: mapBuildFor(t.journal, map.id)
+                      ? () => void navigate({ href: `/map-builder?map=${encodeURIComponent(map.id)}` })
+                      : undefined,
+                  }
+                : undefined
+            }
             parentMap={parentMap}
             goParent={
               parentMap
@@ -1735,6 +1754,53 @@ function MapEditor({
               {LocationOptions({ market: market })}
             </SearchSelect>
           </label>
+          {/* Map review round 2: a map's connections beside its basics (Map settings › Connected
+              maps & places keeps the same two fields). */}
+          <label>
+            Inside map (parent)
+            <SearchSelect
+              aria-label="Inside map (parent)"
+              value={draft.connected?.parentMapId ?? ""}
+              onValueChange={(id) =>
+                setDraft((current) => ({
+                  ...current,
+                  connected: { ...(current.connected ?? connectedMapSchema.parse({})), parentMapId: id || undefined },
+                }))
+              }
+            >
+              <option value="">No parent</option>
+              {(table.journal?.world?.maps ?? [])
+                .filter((m) => m.id === draft.connected?.parentMapId || canNest(table.journal?.world?.maps ?? [], m, { ...draft, connected: { ...(draft.connected ?? connectedMapSchema.parse({})), parentMapId: undefined } }))
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+            </SearchSelect>
+          </label>
+          {draft.locationId && (
+            <label>
+              Default map for its place
+              <select
+                aria-label="Default map for its place"
+                value={draft.connected?.defaultForLocation ?? ""}
+                onChange={(e) =>
+                  setDraft((current) => ({
+                    ...current,
+                    connected: {
+                      ...(current.connected ?? connectedMapSchema.parse({})),
+                      defaultForLocation: (e.target.value || undefined) as "regional" | "local" | "battle" | undefined,
+                    },
+                  }))
+                }
+              >
+                <option value="">Not a default</option>
+                <option value="regional">Regional map</option>
+                <option value="local">Local map</option>
+                <option value="battle">Battle map</option>
+              </select>
+            </label>
+          )}
           <label>
             <input
               type="checkbox"
@@ -1981,6 +2047,7 @@ function MapViewport({
   dismissNotice,
   onRecordMissing,
   selectMap,
+  create,
   setup,
   entryPick,
   quests,
@@ -2029,6 +2096,8 @@ function MapViewport({
   dismissNotice?: () => void;
   onRecordMissing?: () => void;
   selectMap: (id: string, entry?: { x: number; y: number; zoom: number }) => void;
+  /** The DM's New map and This map items in the title menu (map review round 2). */
+  create?: { importMap: () => void; generate: () => void; build: () => void; edit: () => void; editBuild?: () => void };
   /** DM map setup rail (map controls): the armed tool, its panel once placed. */
   setup?: {
     tool: SetupTool | "";
@@ -4153,6 +4222,47 @@ function MapViewport({
           });
         }}
         compactSearch={!!setup}
+        showPlayers={useDm ? <MapShowPlayers key={map.id} map={map} /> : undefined}
+        dmMenu={
+          create
+            ? (close) => (
+                <div className="map-menu-group map-menu-dm" role="group" aria-label="Make and edit maps">
+                  <h3>This map</h3>
+                  <button className="map-menu-row" onClick={() => (close(), create.edit())}>
+                    <Pencil size={18} aria-hidden="true" />
+                    <span>
+                      <strong>Edit this map…</strong>
+                      <small>Name, type, place, parent, picture, grid</small>
+                    </span>
+                  </button>
+                  {create.editBuild && (
+                    <button className="map-menu-row" onClick={() => (close(), create.editBuild!())}>
+                      <Brush size={18} aria-hidden="true" />
+                      <span>
+                        <strong>Edit in map builder</strong>
+                        <small>Its layers, walls and lights</small>
+                      </span>
+                    </button>
+                  )}
+                  <h3>New map</h3>
+                  <div className="map-menu-pair map-menu-new">
+                    <button onClick={() => (close(), create.importMap())}>
+                      <Upload size={16} aria-hidden="true" />
+                      Import
+                    </button>
+                    <button onClick={() => (close(), create.generate())}>
+                      <Dices size={16} aria-hidden="true" />
+                      Generate a dungeon
+                    </button>
+                    <button onClick={() => (close(), create.build())}>
+                      <Brush size={16} aria-hidden="true" />
+                      Build
+                    </button>
+                  </div>
+                </div>
+              )
+            : undefined
+        }
         subtitle={
           (useDm ? combatOnMap(recordTable, map.id) : movement.combat)
             ? "Combat"
