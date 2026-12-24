@@ -50,7 +50,13 @@ export function MapCombatWorkspace({
   const [rows, setRows] = useState<{ id: string; name: string; status: string; code: string }[]>(
       [],
     ),
-    [encounterId, setEncounterId] = useState(binding?.encounterId ?? map.encounterId ?? ""),
+    // Creatures added with "Add creatures here" belong to an encounter: start that one by default.
+    [encounterId, setEncounterId] = useState(
+      binding?.encounterId ??
+        map.encounterId ??
+        (map.tokens ?? []).find((t) => t.kind === "creature" && t.encounterId)?.encounterId ??
+        "",
+    ),
     [target, setTarget] = useState(
       binding?.mapId ??
         (here ? map.id : undefined) ??
@@ -151,8 +157,9 @@ export function MapCombatWorkspace({
     setPendingNavigation({ id: prepared.mapId });
     setTracker(true);
   }
-  async function start() {
+  async function start(id = encounterId) {
     await execute(async () => {
+      const encounterId = id;
       if (!encounterId || !selected) throw Error("Choose a saved encounter and map.");
       if (mode === "grid" && (!selected.grid || !scale))
         throw Error("Review and confirm this map’s calibrated grid scale.");
@@ -195,6 +202,31 @@ export function MapCombatWorkspace({
       }
       await finish(prepared);
     });
+  }
+  /**
+   * Quick encounter here (owner, 2026-12-24, matching the Encounters screen's Quick encounter):
+   * a quick encounter, discarded when ended unless kept, started on this map at once with the
+   * presentation chosen above. Creatures join from the tracker or with Add creatures here.
+   */
+  async function quickEncounter() {
+    if (locked) return;
+    let id = "";
+    await execute(async () => {
+      if (mode === "grid" && (!selected?.grid || !scale))
+        throw Error("Review and confirm this map’s calibrated grid scale, or choose theatre of the mind.");
+      const scope = captureMutationScope();
+      id = (
+        await encounterRequest<{ id: string }>("encounters/create", {
+          code,
+          id: crypto.randomUUID(),
+          encounter: { ...blankEncounter(), name: `${map.name} quick encounter`.slice(0, 120), quick: true },
+        })
+      ).id;
+      assertMutationScope(scope);
+      setRows((r) => [{ id, name: `${map.name} quick encounter`, status: "draft", code }, ...r]);
+      setEncounterId(id);
+    });
+    if (id) await start(id);
   }
   /** New encounter… (map tokens PR 6): a blank saved encounter for this campaign, selected here. */
   async function createEncounter() {
@@ -355,6 +387,9 @@ export function MapCombatWorkspace({
           <Button disabled={locked} onClick={() => void start()}>
             Start saved encounter here
           </Button>
+          <Button disabled={locked} onClick={() => void quickEncounter()}>
+            Quick encounter here
+          </Button>
           <Button disabled={locked} onClick={() => void createEncounter()}>
             New encounter…
           </Button>
@@ -365,6 +400,9 @@ export function MapCombatWorkspace({
       {notice && <p role="status">{notice}</p>}
       {cloud.pending > 0 && (
         <p>Resolve or submit pending campaign actions before continuing the transition.</p>
+      )}
+      {binding && (
+        <AppLink href={`/encounters?encounter=${encodeURIComponent(binding.encounterId)}`}>Open in Encounters →</AppLink>
       )}
       {tracker && binding && (
         <Suspense fallback={<p>Opening tracker…</p>}>

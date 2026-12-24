@@ -7,9 +7,9 @@ import { continueIntoApp } from "./title-screen-navigation.mjs";
 export const KEEP = { columns: 28, rows: 18, cell: 44 };
 
 /** Seed the campaign; `tokens` and `tabletop` override the defaults for one audit. */
-export async function seedKeep(page, { tokens, tabletop, extraMaps = [], world = {}, sheets = [], keep = {} } = {}) {
+export async function seedKeep(page, { tokens, tabletop, extraMaps = [], world = {}, sheets = [], keep = {}, npcs = [] } = {}) {
   await page.evaluate(
-    async ({ KEEP, tokens, tabletop, extraMaps, world, sheets, keep }) => {
+    async ({ KEEP, tokens, tabletop, extraMaps, world, sheets, keep, npcs }) => {
       const { applyCloudTable } = await import("/src/lib/quire/economy.ts");
       const { readJournal } = await import("/src/lib/quire/journal.ts");
       const { fromCopper } = await import("/src/lib/quire/money.ts");
@@ -55,6 +55,8 @@ export async function seedKeep(page, { tokens, tabletop, extraMaps = [], world =
           person("sela", "Sela"),
           person("bram", "Bram"),
           person("kett", "Kett"),
+          // NPCs (`npcs`: [{ id, name }]) each have a purse and a world record.
+          ...npcs.map((n) => ({ id: n.id, name: n.name, kind: "character", control: "npc", nonParty: true, coins: fromCopper(0) })),
         ],
         holdings: [],
         shops: [],
@@ -95,12 +97,13 @@ export async function seedKeep(page, { tokens, tabletop, extraMaps = [], world =
               },
               ...extraMaps.map((m) => ({ ...m, image: m.image ?? image })),
             ],
+            npcs: npcs.map((n) => ({ id: n.id, name: n.name, description: "", locationId: "testville", visible: true, barterAllowed: false, controllerPurseId: null })),
             ...world,
           },
         }),
       });
     },
-    { KEEP, tokens, tabletop, extraMaps, world, sheets, keep },
+    { KEEP, tokens, tabletop, extraMaps, world, sheets, keep, npcs },
   );
 }
 

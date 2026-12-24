@@ -165,7 +165,8 @@ import {
   type PartyDestination,
   type PartyMoveOptions,
 } from "@/lib/quire/party-move";
-import { AddCharactersPanel, AddCreaturesPanel } from "./map-quick-flows";
+import { AddCharactersPanel, AddCreaturesPanel, AddNpcsPanel } from "./map-quick-flows";
+import { useSiteOwner } from "@/lib/account/use-site-owner";
 import { FollowViewSettings } from "./map-follow-view";
 import { useTokenFollow } from "@/lib/quire/use-token-follow";
 import { MapZoneRequests } from "./map-zone-requests";
@@ -3426,7 +3427,10 @@ function MapViewport({
     [holding, setHolding] = useState<{ x: number; y: number }>(),
     // Map menu quick flows (map tokens PR 6): Add creatures / Add characters at a point, and
     // Start encounter here (this map as the encounter map, the point as the return camera).
-    [quickPanel, setQuickPanel] = useState<{ kind: "creatures" | "characters"; point: { x: number; y: number } }>(),
+    [quickPanel, setQuickPanel] = useState<{ kind: "creatures" | "characters" | "npcs"; point: { x: number; y: number } }>(),
+    // An action chosen on a map without a grid waits here until the automatic grid has landed.
+    [afterGrid, setAfterGrid] = useState<{ kind: "creatures" | "characters" | "npcs" | "party"; point: { x: number; y: number } }>(),
+    siteOwner = useSiteOwner(useDm),
     [encounterHere, setEncounterHere] = useState<{ nonce: string; camera: { x: number; y: number; zoom: number } }>(),
     cloudNow = useSyncExternalStore(subscribeCloudTable, getCloudTable, getServerCloudTable),
     cloudCode = cloudNow.joined ? cloudNow.code : "device",
@@ -3552,9 +3556,53 @@ function MapViewport({
           combatants: combatantIds?.id === encounterId ? combatantIds?.ids : undefined,
           mapVisible: map.visible,
           destinations: destinations.submaps.length + destinations.connected.length + sendTargets.length > 0,
+          owner: !!siteOwner,
         },
       )
     : undefined;
+  /**
+   * Run a token action here; on a map without a grid, first add the automatic hidden grid of
+   * 5 ft squares (as Settings › Combat token does), then run it once the grid has arrived.
+   */
+  const withGrid = (next?: { kind: "creatures" | "characters" | "npcs" | "party"; point: { x: number; y: number } }) => {
+    if (map.grid) {
+      if (next) setAfterGrid(next);
+      return;
+    }
+    void (async () => {
+      let size;
+      try {
+        size = await imageSize(map.image);
+      } catch {
+        resultToast("The map image couldn't be measured for a grid. Add one in Grid & scale.");
+        return;
+      }
+      await tools.group.act(
+        {
+          kind: "map-save",
+          mapId: map.id,
+          before: map,
+          map: { ...map, grid: automaticGrid(size, map.scale), tabletop: { ...readMapTabletop(map), snap: false, gridHidden: true } },
+        },
+        () => {
+          resultToast("Added a hidden grid of 5 ft squares. Show or adjust it in Grid & scale.");
+          if (next) setAfterGrid(next);
+        },
+      );
+    })();
+  };
+  useEffect(() => {
+    if (!afterGrid || !map.grid) return;
+    const { kind, point } = afterGrid;
+    setAfterGrid(undefined);
+    if (kind === "party") tools.menu.placeAt({ members: partyMembers(), mode: "formation", label: "party" }, point);
+    else {
+      closeSidePanels();
+      setQuickPanel({ kind, point });
+    }
+    // Runs once the grid is on the map; the handlers read the current map.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [afterGrid, map.grid]);
   useEffect(() => {
     if (actionList) setPlaceAnnouncement(actionList.announce);
     // Announced once per opened menu.
@@ -3581,11 +3629,13 @@ function MapViewport({
           centreOn(at);
           openCombat();
         },
-        "add-creatures": map.grid ? () => (closeSidePanels(), setQuickPanel({ kind: "creatures", point: at })) : undefined,
-        "add-characters": map.grid ? () => (closeSidePanels(), setQuickPanel({ kind: "characters", point: at })) : undefined,
-        "place-party": map.grid
-          ? () => tools.menu.placeAt({ members: partyMembers(), mode: "formation", label: "party" }, at)
-          : undefined,
+        "add-creatures": () => withGrid({ kind: "creatures", point: at }),
+        "add-characters": () => withGrid({ kind: "characters", point: at }),
+        "add-npcs": () => withGrid({ kind: "npcs", point: at }),
+        "place-party": () => withGrid({ kind: "party", point: at }),
+        "add-grid": () => withGrid(),
+        "grid-settings": setup ? () => armSetup("grid") : undefined,
+        "table-camera": siteOwner ? () => void navigate({ href: `/table-camera?map=${encodeURIComponent(map.id)}` }) : undefined,
         "place-selected": () =>
           tools.menu.placeAt(
             { members: tools.group.selectedTokens.map((token) => ({ token, before: token })), mode: "formation", label: "selection" },
@@ -4642,6 +4692,21 @@ function MapViewport({
               map={map}
               table={recordTable}
               code={cloudCode}
+              point={quickPanel.point}
+              act={tools.group.act}
+              close={() => (setQuickPanel(undefined), root.current?.focus({ preventScroll: true }))}
+            />
+          )}
+          {quickPanel?.kind === "npcs" && useDm && (
+            <AddNpcsPanel
+              map={map}
+              table={recordTable}
+              npcs={readWorld(recordTable.journal?.world).npcs.map((n) => ({
+                id: n.id,
+                name: n.name,
+                deceased: !!n.deceased,
+                hidden: !n.visible,
+              }))}
               point={quickPanel.point}
               act={tools.group.act}
               close={() => (setQuickPanel(undefined), root.current?.focus({ preventScroll: true }))}

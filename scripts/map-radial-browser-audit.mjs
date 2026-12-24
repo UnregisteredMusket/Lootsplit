@@ -150,7 +150,7 @@ try {
     await expect(page.locator(".map-radial-progress")).toBeVisible();
     await page.waitForTimeout(400);
     await expect(radial(page)).toBeVisible();
-    assert.deepEqual(await slices(page), ["Encounter", "Creatures", "Characters", "Place party", "Move party ▸", "Ping", "Reveal", "More"]);
+    assert.deepEqual(await slices(page), ["Encounter", "Creatures", "NPCs", "Characters", "Place party", "Move party ▸", "Grid", "More"]);
     await expect(page.locator(".map-radial-hubtext")).toContainText(`Col ${at.column} · Row ${at.row}`);
     assert.ok((await page.evaluate(() => window.__vibrations)) >= 1, "a tick when it opens");
     // Every slice is at least 48 px and inside the screen.

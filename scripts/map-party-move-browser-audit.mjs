@@ -27,6 +27,7 @@ const seed = (page) =>
   seedKeep(page, {
     tokens: [character("mira", "Mira", 12, 7), character("torvald", "Torvald", 13, 7), character("sela", "Sela", 12, 8), character("bram", "Bram", 13, 8)],
     world: { characterPositions: [{ purseId: "kett", inParty: false, locationId: null, visible: true, sheetVisible: true }] },
+    npcs: [{ id: "gate-guard", name: "Gate guard" }],
     keep: { connected: { parentMapId: "city", links: [link("l1", "cellar", "trapdoor", 0.2, 0.8)], placements: [] } },
     extraMaps: [
       { id: "cellar", name: "The Cellar", type: "dungeon", locationId: "testville", visible: true, anchors: [], markers: [], grid, tokens: [], connected: { parentMapId: "keep", links: [link("l2", "keep", "ladder", 0.5, 0.5)], placements: [] } },
@@ -123,6 +124,34 @@ try {
   await page.getByLabel("Encounter name").fill("Cellar ambush");
   await page.getByRole("button", { name: "Create encounter" }).click();
   await expect(workspace).toContainText("Created Cellar ambush.");
+  // Quick encounter here: created and started on this map at once, with a link to Encounters.
+  await workspace.getByRole("checkbox", { name: /I reviewed 5 ft per tile/ }).check();
+  await workspace.getByRole("button", { name: "Quick encounter here" }).click();
+  await expect(page.getByRole("link", { name: "Open in Encounters →" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText("Preparation saved.", { exact: false })).toHaveCount(0, { timeout: 15000 });
+  assert.equal((await journalOf(page)).world.tabletop.combat?.mapId ?? (await journalOf(page)).world.tabletop.activeMapId, "cellar");
+  await page.screenshot({ path: `${out}/quick-encounter-1280.png` });
+
+  // A map with no grid (owner, 2026-12-24): Add NPCs here adds a hidden grid first, then places
+  // the NPC hidden from players; Add a grid is offered until there is one. No encounter needed.
+  await openKeep(page, origin, "city");
+  const region = page.getByRole("region", { name: "Interactive campaign map", exact: true });
+  const box = await region.boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
+  menu = page.locator(".map-context-menu");
+  await expect(menu.getByRole("menuitem", { name: /Add a grid/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /Add NPCs here/ })).not.toHaveAttribute("aria-disabled", "true");
+  await expect(menu.getByRole("menuitem", { name: /Add creatures here/ })).not.toHaveAttribute("aria-disabled", "true");
+  await menu.getByRole("menuitem", { name: /Add NPCs here/ }).click();
+  const npcs = page.getByRole("dialog", { name: "Add NPCs here" });
+  await expect(npcs).toBeVisible();
+  const city = await mapOf(page, "city");
+  assert.ok(city.grid, "a grid was added");
+  assert.equal(city.tabletop?.gridHidden, true, "the added grid is hidden");
+  await npcs.getByRole("checkbox", { name: /Gate guard/ }).check();
+  await page.screenshot({ path: `${out}/add-npcs-1280.png` });
+  await npcs.getByRole("button", { name: "Place 1 here" }).click();
+  await expect.poll(async () => (await mapOf(page, "city")).tokens?.filter((t) => t.entityId === "gate-guard" && t.visibility === "dm").length).toBe(1);
   await context.close();
 
   // A split party: only the chosen group moves.

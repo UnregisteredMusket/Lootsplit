@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { signedInAccountRequest, type AccountLibrary } from "@/lib/account/client";
+import { useSiteOwner } from "@/lib/account/use-site-owner";
 import { useSeat } from "@/lib/quire/seat";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { readWorld, type CampaignMap } from "@/lib/quire/world-schema";
@@ -45,33 +45,20 @@ function pixelsUrl(p: Pixels) {
 const cellKey = (c: Cell) => `${c.column},${c.row}`;
 const whole = (value: string, min: number, max: number) => Math.min(max, Math.max(min, Math.round(Number(value) || 0)));
 
-/** Whether the signed-in account is the site owner (null while checking). */
-function useSiteOwner() {
-  const [owner, setOwner] = useState<boolean | null>(null);
-  useEffect(() => {
-    const c = new AbortController();
-    signedInAccountRequest<AccountLibrary>("library", undefined, c.signal)
-      .then((r) => setOwner(r.user.role === "owner"))
-      .catch(() => setOwner(false));
-    return () => c.abort();
-  }, []);
-  return owner;
-}
-
-export function TableCamera() {
+export function TableCamera({ mapId }: { mapId?: string }) {
   const owner = useSiteOwner(),
     seat = useSeat();
   if (owner === null) return <p className="text-muted">Checking access…</p>;
   if (!owner)
     return <p className="max-w-prose text-muted">Table camera is being tested and is open only to the site owner for now.</p>;
   if (seat.role !== "dm") return <p className="max-w-prose text-muted">Open a campaign as its DM to use the table camera.</p>;
-  return <TableCameraWorkspace />;
+  return <TableCameraWorkspace initialMap={mapId} />;
 }
 
-function TableCameraWorkspace() {
+function TableCameraWorkspace({ initialMap }: { initialMap?: string }) {
   const { journal, commandOutcome } = useEconomy(),
     maps = useMemo(() => readWorld(journal?.world).maps.filter((m) => m.grid), [journal?.world]),
-    [mapId, setMapId] = useState(""),
+    [mapId, setMapId] = useState(initialMap ?? ""),
     map = maps.find((m) => m.id === mapId) ?? maps[0];
   if (!map)
     return (

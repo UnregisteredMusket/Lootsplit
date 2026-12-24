@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
 import { TableCamera } from "@/components/table-camera";
 
@@ -6,6 +6,8 @@ import { TableCamera } from "@/components/table-camera";
 export const Route = createFileRoute("/table-camera")({ component: TableCameraPage });
 
 function TableCameraPage() {
+  // The map menu's Table camera… opens on that map (/table-camera?map=<id>).
+  const map = useRouterState({ select: (s) => (s.location.search as { map?: unknown }).map });
   return (
     <Shell>
       <h1 className="font-display text-4xl tracking-tight">Table camera</h1>
@@ -13,7 +15,7 @@ function TableCameraPage() {
         Prototype. Take a photo of your table, line it up with a map's grid, and approve the token moves it finds.
       </p>
       <div className="mt-6">
-        <TableCamera />
+        <TableCamera mapId={typeof map === "string" ? map : undefined} />
       </div>
     </Shell>
   );
