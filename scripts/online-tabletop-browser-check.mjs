@@ -4,6 +4,7 @@ import {
   selectWorkspaceMap,
   selectMapType,
   openFogOptions,
+  closeSetupToolbar,
   openSetupToolbar,
 } from "./map-workspace-browser.mjs";
 import assert from "node:assert/strict";
@@ -274,6 +275,8 @@ export async function checkOnlineTabletop(dm, player, origin, width, output, jou
   );
   // Import a real embedded raster and reviewed geometry through the production file control.
   await closeMapSettings(dm);
+  // Phones: back to the play tools (the Setup switch swapped them out, map review round 3).
+  await closeSetupToolbar(dm);
   await dm.getByRole("button", { name: "Pan", exact: true }).click();
   await openMapSettings(dm);
   await dm.getByRole("button", { name: "Import map", exact: true }).click();

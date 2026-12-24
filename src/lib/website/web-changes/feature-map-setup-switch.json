@@ -1,0 +1,10 @@
+{
+  "title": "Map setup tools on phones, with names",
+  "audience": "dm",
+  "summary": "On a phone, the Setup switch above the map's toolbar swaps the play tools for the setup tools, and every setup tool now shows its name.",
+  "items": [
+    "Setup sits just above the tools bar (it was a wrench under the title).",
+    "All the setup tools show at once, with their names, where the play tools were; Play brings the play tools back.",
+    "The zoom controls move up above the setup tools so they stay in reach."
+  ]
+}

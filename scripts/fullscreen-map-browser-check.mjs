@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { expect } from "playwright/test";
-import { openSetupToolbar } from "./map-workspace-browser.mjs";
+import { closeSetupToolbar, openSetupToolbar } from "./map-workspace-browser.mjs";
 
 export function mapMarkerColor(marker) {
   return marker.evaluate((el) => {
@@ -96,6 +96,7 @@ export async function checkMobileMapControls(page) {
       boxes.settings.top >= boxes.camera.bottom,
     "Top actions and camera controls do not overlap in narrow landscape",
   );
+  await closeSetupToolbar(page);
   const toolbar = page.getByRole("toolbar", { name: "Map tools", exact: true });
   const unobstructed = (button) =>
     button.evaluate((el) => {
@@ -116,6 +117,8 @@ export async function checkMobileMapControls(page) {
   }
   for (const button of await page.locator(".map-navigation").getByRole("button").all())
     await expect.poll(() => unobstructed(button)).toBe(true);
+  // Back to the play tools for the checks that follow.
+  await closeSetupToolbar(page);
 }
 
 /** Retained viewport/camera/panel preservation checks for the default Maps workspace. */
@@ -129,6 +132,7 @@ export async function checkFullscreenMap(page, output, width) {
   await expect(
     page.getByRole("button", { name: /^(Fullscreen map|Enter fullscreen|Exit fullscreen)$/ }),
   ).toHaveCount(0);
+  await closeSetupToolbar(page);
   await expect(page.getByRole("toolbar", { name: "Map tools", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Zoom in", exact: true }).click();
   await region.focus();

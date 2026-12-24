@@ -2165,6 +2165,22 @@ function MapViewport({
     rail = isRailLayout(layout),
     toolNames = useToolNames(),
     railNames = rail && layout !== "landscape" && toolNamesVisible(toolNames);
+  // Phones: the setup tools sit at the bottom; the zoom pill rides above them (map review round 3).
+  const setupAnchorRef = useRef<HTMLDivElement>(null),
+    hasSetup = !!setup;
+  useEffect(() => {
+    const el = setupAnchorRef.current,
+      frame = el?.closest<HTMLElement>(".map-workspace");
+    if (!el || !frame || !phoneSetupOpen) return;
+    const set = () => frame.style.setProperty("--map-phone-setup-h", `${Math.round(el.getBoundingClientRect().height)}px`);
+    set();
+    const watch = new ResizeObserver(set);
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+      frame.style.removeProperty("--map-phone-setup-h");
+    };
+  }, [phoneSetupOpen, layout, hasSetup]);
   // Panels beside the rail (Settings, inspector, tool options) clear its current width.
   useLayoutEffect(() => {
     const frame = root.current?.closest<HTMLElement>(".map-workspace");
@@ -4536,6 +4552,8 @@ function MapViewport({
             className="map-hotbar-anchor"
             data-layout={layout}
             data-tool-names={railNames ? "" : undefined}
+            // Phones: the Setup switch swaps these play tools for the setup tools (map review round 3).
+            hidden={!!setup && layout === "phone" && phoneSetupOpen}
           >
             {hotbarOpen && (
               <MapToolbar
@@ -4653,25 +4671,43 @@ function MapViewport({
             </button>
           </div>
           {railNames && <ToolNamesHint />}
-          {setup && layout === "phone" && (
+          {setup && layout === "phone" && !phoneSetupOpen && (
+            // Map review round 3: a Setup switch at the toolbar (was a wrench under the title). On,
+            // the setup tools take the play tools' place at the bottom, with their names, and the
+            // switch (now "Play") heads them.
             <button
-              className="map-setup-toggle map-glass map-icon-button"
+              className="map-setup-toggle map-setup-switch map-glass"
               aria-label="Map setup tools"
               aria-expanded={phoneSetupOpen}
               aria-controls="map-setup-tools"
-              title={phoneSetupOpen ? "Hide map setup tools" : "Show map setup tools"}
+              title={phoneSetupOpen ? "Back to the play tools" : "Show map setup tools"}
               onClick={() => setPhoneSetupOpen((open) => !open)}
             >
-              <Wrench size={20} aria-hidden="true" />
+              <Wrench size={18} aria-hidden="true" />
+              <span>{phoneSetupOpen ? "Play" : "Setup"}</span>
             </button>
           )}
           {setup && (layout !== "phone" || phoneSetupOpen) && (
             <div
               id="map-setup-tools"
+              ref={setupAnchorRef}
               className="map-hotbar-anchor map-setup-anchor"
               data-layout={layout}
               data-tool-names={railNames ? "" : undefined}
             >
+              {layout === "phone" && (
+              <button
+                className="map-setup-toggle map-setup-switch map-glass"
+                aria-label="Map setup tools"
+                aria-expanded={phoneSetupOpen}
+                aria-controls="map-setup-tools"
+                title={phoneSetupOpen ? "Back to the play tools" : "Show map setup tools"}
+                onClick={() => setPhoneSetupOpen((open) => !open)}
+              >
+                <Wrench size={18} aria-hidden="true" />
+                <span>{phoneSetupOpen ? "Play" : "Setup"}</span>
+              </button>
+              )}
               <MapToolbar
                 className="map-hotbar map-setup-bar map-glass"
                 label="Map setup"
