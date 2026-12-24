@@ -5529,3 +5529,23 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
   .map-builder-actions button { padding:0 8px; }
   .map-builder-back { font-size:14px; }
 }
+/* Map review round 1: Link a map and Pin here panels (map-link-panels.tsx). */
+.map-link-choices { margin:0; padding:0; list-style:none; max-height:min(38dvh, 300px); overflow:auto; }
+.map-link-choices label { display:flex; align-items:center; gap:10px; min-height:48px; padding:4px 6px; border-radius:10px; cursor:pointer; }
+.map-link-choices label.is-chosen { background:color-mix(in srgb, var(--color-accent) 18%, transparent); outline:1px solid var(--color-accent); }
+.map-link-choices input[type="radio"] { position:absolute; opacity:0; pointer-events:none; }
+.map-link-choices label:has(input:focus-visible) { outline:2px solid var(--color-accent); }
+.map-link-choices img, .map-link-thumb { flex:none; width:44px; height:32px; border-radius:6px; object-fit:cover; background:var(--map-edge); display:grid; place-items:center; font-weight:600; }
+.map-link-choices span { display:flex; flex-direction:column; min-width:0; font-size:13.5px; }
+.map-link-choices small { color:var(--color-muted); font-size:11.5px; }
+.map-link-groups { max-height:min(42dvh, 340px); overflow:auto; }
+.map-link-groups h3 { margin:8px 0 2px; font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--color-muted); }
+.map-link-groups .map-link-choices { max-height:none; overflow:visible; }
+.map-link-options { display:flex; flex-direction:column; gap:6px; margin-top:8px; font-size:13px; }
+.map-link-options input:not([type]) , .map-link-options input[type="text"] { min-height:40px; border-radius:10px; border:1px solid var(--map-edge); background:var(--color-bg); color:var(--color-fg); padding:0 10px; }
+.map-link-options p { margin:0; color:var(--color-muted); font-size:12px; }
+.map-link-actions { display:flex; flex-direction:column; gap:6px; }
+.map-quick-secondary { width:100%; min-height:40px; border:1px solid var(--map-edge); border-radius:12px; background:transparent; color:var(--color-fg); }
+.map-door-settings { display:flex; flex-direction:column; gap:6px; margin-top:6px; font-size:13px; }
+.map-door-settings select { min-height:40px; border-radius:10px; border:1px solid var(--map-edge); background:var(--color-bg); color:var(--color-fg); padding:0 8px; }
+.map-door-settings .map-door-row { display:flex; flex-wrap:wrap; gap:6px; }

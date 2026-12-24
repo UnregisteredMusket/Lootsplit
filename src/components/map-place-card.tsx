@@ -23,6 +23,7 @@ import {
   sameRecord,
 } from "@/lib/quire/place-hub";
 import { CommandButton } from "./world-tools";
+import { DoorSettings } from "./map-door-settings";
 import { AppLink } from "./app-link";
 import { Button } from "./ui";
 import { RecordIcon } from "./map-record-icon";
@@ -51,6 +52,7 @@ export function MapPlaceCard({
   locationMaps,
   focusKey,
   deepLinked,
+  maps = [],
 }: {
   records: MapRecord[];
   map: CampaignMap;
@@ -66,6 +68,8 @@ export function MapPlaceCard({
   focusKey?: string;
   /** Opened from a `record=` link: offer Back to where the viewer came from. */
   deepLinked?: boolean;
+  /** Every map (the DM's door settings choose a destination from them). */
+  maps?: CampaignMap[];
 }) {
   const seat = useSeat(),
     dm = seat.role === "dm",
@@ -324,6 +328,9 @@ export function MapPlaceCard({
               )}
               {r.targetMapId && (
                 <Button onClick={() => selectMap(r.targetMapId!, r.entry)}>Open map</Button>
+              )}
+              {dm && r.targetMapId && map.connected?.links.some((l) => l.id === r.id) && (
+                <DoorSettings key={r.id} map={map} maps={maps} linkId={r.id} close={close} />
               )}
               {r.reference?.kind === "location" &&
                 locationMaps(r.reference.id)

@@ -28,6 +28,8 @@ const DM_ONLY = new Set([
   "place-record",
   "marker",
   "entrance",
+  "link-map",
+  "pin-here",
   "share-view",
   "reveal",
   "light",
@@ -55,7 +57,7 @@ test("DM on the empty map: the mockup's groups, items, order and shortcuts", () 
     [
       ["Encounter", ["Start encounter here…", "Add creatures here…", "Add NPCs here…", "Add characters here…"]],
       ["Party", ["Place party here ⇧A", "Place selected here", "Move party to", "Set party position here"]],
-      ["Place", ["Place record here… ⇧R", "Marker here ⇧M", "Entrance here ⇧E"]],
+      ["Place", ["Link a map here…", "Pin a record here…", "Place record here… ⇧R", "Marker here ⇧M", "Entrance here ⇧E"]],
       ["Table", ["Ping here P", "Measure from here M", "Share this view with players"]],
       ["Reveal", ["Reveal around here", "Add light here ⇧I"]],
       ["Grid", ["Grid & scale…", "Size grid from a square…", "Grid display", "Grid mode"]],
@@ -163,10 +165,14 @@ test("radial: the mockup's DM, token and player slices, clockwise from the top",
   // The outer ring (owner, 2026-12-24): grid tools, the camera for the owner, Ping and Reveal.
   const { radialOuterSlices } = await import("./map-actions.ts");
   const outer = radialOuterSlices(mapActions({ kind: "map" }, { ...base, owner: true, gridDisplay: true }), { dm: true, tokens: false });
-  assert.deepEqual(outer.map((s) => s.label), ["Square size", "Grid lines", "Grid mode", "Camera area", "Snap table", "Ping", "Reveal"]);
-  assert.equal(outer[1].pill, "Grid display · on");
-  assert.equal(outer[4].pill, "Snap the table · key C");
-  assert.deepEqual(radialOuterSlices(mapActions({ kind: "map" }, { ...base, grid: false }), { dm: true, tokens: false }).map((s) => s.label), ["Square size", "Ping", "Reveal"]);
+  assert.deepEqual(outer.map((s) => s.label), ["Link map", "Pin here", "Square size", "Grid lines", "Grid mode", "Camera area", "Snap table", "Ping", "Reveal"]);
+  assert.equal(outer[0].pill, "Link a map here");
+  assert.equal(outer[3].pill, "Grid display · on");
+  assert.equal(outer[6].pill, "Snap the table · key C");
+  assert.deepEqual(radialOuterSlices(mapActions({ kind: "map" }, { ...base, grid: false }), { dm: true, tokens: false }).map((s) => s.label), ["Link map", "Pin here", "Square size", "Ping", "Reveal"]);
+  // With no other map, Link map stays in its place, disabled, with the reason.
+  const lone = radialOuterSlices(mapActions({ kind: "map" }, { ...base, otherMaps: false }), { dm: true, tokens: false });
+  assert.deepEqual([lone[0].disabled, lone[0].pill], [true, "Link a map here · no other maps"]);
   assert.deepEqual(radialOuterSlices(mapActions({ kind: "tokens", tokens: [ogre] }, base), { dm: true, tokens: true }), []);
   assert.deepEqual(radialOuterSlices(mapActions({ kind: "map" }, player), { dm: false, tokens: false }), []);
   assert.deepEqual(["The Cellar", "Keep — Upper floor", "City-Testville", "Forest outside of Testville"].map(shortMapName), ["The Cellar", "Upper floor", "Testville", "Forest"]);

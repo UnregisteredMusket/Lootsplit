@@ -193,6 +193,7 @@ import {
 import { frameRoute, freeArea } from "@/lib/quire/journey-ui";
 import { MapFrame } from "./map-frame";
 import { RecordIcon } from "./map-record-icon";
+import { LinkMapPanel, PinHerePanel } from "./map-link-panels";
 import { MapPlaceCard } from "./map-place-card";
 import { MapPlaceBar } from "./map-place-bar";
 import { MapHereSheet } from "./map-here-sheet";
@@ -2363,10 +2364,21 @@ function MapViewport({
     visible,
   );
   // Pin taps read the latest state through a ref; the memoised pin layer keeps one stable callback.
-  const pinClick = useRef<(group: PinGroup, type: PinType, event: ReactMouseEvent) => void>(
+  const pinClick = useRef<(group: PinGroup, type: PinType, event: ReactMouseEvent, hold?: boolean) => void>(
     () => undefined,
   );
-  pinClick.current = (group, type, event) => {
+  pinClick.current = (group, type, event, hold = false) => {
+    // Holding (or right-clicking) a door shows its card with Door settings for the DM instead of
+    // going through it (map review round 1).
+    if (hold) {
+      if (useDm && !placing && type.records.some((r) => r.targetMapId)) {
+        setService(undefined);
+        setCombatOpen(false);
+        setHereOpen(false);
+        setDetails(type.records);
+      }
+      return;
+    }
     // While planning a route, a pin adds a waypoint at its place.
     if (planner.active && !moved.current && !placing && !pinging) {
       if (!planner.calibrating) planner.addAt(group.point);
@@ -2413,7 +2425,7 @@ function MapViewport({
     }
   };
   const onPin = useCallback(
-    (group: PinGroup, type: PinType, event: ReactMouseEvent) => pinClick.current(group, type, event),
+    (group: PinGroup, type: PinType, event: ReactMouseEvent, hold?: boolean) => pinClick.current(group, type, event, hold),
     [],
   );
   const ratio = map.tabletop?.media
@@ -3463,6 +3475,7 @@ function MapViewport({
     // Map menu quick flows (map tokens PR 6): Add creatures / Add characters at a point, and
     // Start encounter here (this map as the encounter map, the point as the return camera).
     [quickPanel, setQuickPanel] = useState<{ kind: "creatures" | "characters" | "npcs"; point: { x: number; y: number } }>(),
+    [linkPanel, setLinkPanel] = useState<{ kind: "link" | "pin"; point: { x: number; y: number } }>(),
     // An action chosen on a map without a grid waits here until the automatic grid has landed.
     [afterGrid, setAfterGrid] = useState<{ kind: "creatures" | "characters" | "npcs" | "party"; point: { x: number; y: number } }>(),
     // Grid tools drawn over the map: Size from a square, Camera area.
@@ -3490,11 +3503,14 @@ function MapViewport({
     return [{ token: at, fogged: false, pending: true }];
   });
   const menuTokenCount = (mapMenu ?? radial)?.tokenIds.length ?? 0;
+  // Link a map and Pin here belong to the map they were opened on.
+  useEffect(() => setLinkPanel(undefined), [map.id]);
   // "Start encounter here" applies to the panel it opened; the next opening starts plain.
   useEffect(() => {
     if (!combatOpen) setEncounterHere(undefined);
   }, [combatOpen]);
   const closeSidePanels = () => {
+    setLinkPanel(undefined);
     setPartyPanel(false);
     if (tools.group.placing) tools.group.setPlacing(null);
     setCombatOpen(false);
@@ -3592,6 +3608,7 @@ function MapViewport({
           combatants: combatantIds?.id === encounterId ? combatantIds?.ids : undefined,
           mapVisible: map.visible,
           destinations: destinations.submaps.length + destinations.connected.length + sendTargets.length > 0,
+          otherMaps: maps.some((m) => m.id !== map.id),
           owner: !!siteOwner,
           gridDisplay: tileMode && (gridLocked || (gridVisible && !map.tabletop?.gridHidden && tools.gridMode.on)),
           gridMode: tools.gridMode.on,
@@ -3758,6 +3775,8 @@ function MapViewport({
         "place-record": setup ? () => armSetup("record", at) : undefined,
         marker: setup ? () => armSetup("marker", at) : undefined,
         entrance: setup ? () => armSetup("entrance", at) : undefined,
+        "link-map": useDm ? () => (closeSidePanels(), setQuickPanel(undefined), setLinkPanel({ kind: "link", point: at })) : undefined,
+        "pin-here": useDm ? () => (closeSidePanels(), setQuickPanel(undefined), setLinkPanel({ kind: "pin", point: at })) : undefined,
         ping: () => void signals.send(at, color),
         measure: () => {
           chooseTool("measure");
@@ -4013,7 +4032,9 @@ function MapViewport({
     down(e: React.PointerEvent) {
       if (e.pointerType === "mouse") return;
       lastTouch.current = Date.now();
-      const eligible = radialEligible() && (e.pointerType === "touch" || e.pointerType === "pen");
+      // Holding a door pin opens its card, not the wheel.
+      const eligible =
+        radialEligible() && (e.pointerType === "touch" || e.pointerType === "pen") && !(e.target as Element).closest("[data-door-pin]");
       if (eligible && !press.current!.pending)
         pressAt.current = {
           x: e.clientX,
@@ -4806,6 +4827,25 @@ function MapViewport({
             </aside>
           )}
           {tools.gridMode.dialog}
+          {linkPanel?.kind === "link" && useDm && (
+            <LinkMapPanel
+              key={`link-${map.id}`}
+              map={map}
+              maps={maps}
+              point={linkPanel.point}
+              open={(id) => (setLinkPanel(undefined), selectMap(id))}
+              close={() => (setLinkPanel(undefined), root.current?.focus({ preventScroll: true }))}
+            />
+          )}
+          {linkPanel?.kind === "pin" && useDm && (
+            <PinHerePanel
+              key={`pin-${map.id}`}
+              map={map}
+              table={recordTable}
+              point={linkPanel.point}
+              close={() => (setLinkPanel(undefined), root.current?.focus({ preventScroll: true }))}
+            />
+          )}
           {quickPanel?.kind === "creatures" && useDm && (
             <AddCreaturesPanel
               map={map}
@@ -5878,6 +5918,7 @@ function MapViewport({
             <MapPlaceCard
               records={currentDetails}
               map={map}
+              maps={maps}
               table={serviceTable}
               service={service}
               openService={(r) => {
@@ -5940,8 +5981,13 @@ const MapPinGroups = memo(
     pressed: Set<string>;
     highlighted: Set<string>;
     selected: Set<string>;
-    onPin: (group: PinGroup, type: PinType, event: ReactMouseEvent) => void;
+    onPin: (group: PinGroup, type: PinType, event: ReactMouseEvent, hold?: boolean) => void;
   }) {
+    // Press and hold a pin (touch), or right-click it: its card without following a door.
+    const holdTimer = useRef<number>(undefined),
+      held = useRef(false),
+      holdFrom = useRef({ x: 0, y: 0 });
+    const endHold = () => window.clearTimeout(holdTimer.current);
     return groups.map((group) => (
       <div
         key={group.id}
@@ -5965,7 +6011,36 @@ const MapPinGroups = memo(
               title={`${type.kind}: ${type.records.map((r) => r.label).join(", ")}`}
               aria-label={`${type.kind}: ${type.records.length} ${type.records.length === 1 ? "record" : "records"}`}
               aria-pressed={pressed.has(key)}
-              onClick={(event) => onPin(group, type, event)}
+              onClick={(event) => {
+                if (held.current) {
+                  held.current = false;
+                  return;
+                }
+                onPin(group, type, event);
+              }}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                onPin(group, type, event, true);
+              }}
+              data-door-pin={type.records.some((r) => r.targetMapId) ? "" : undefined}
+              onPointerDown={(event) => {
+                held.current = false;
+                if (event.pointerType !== "touch" || !type.records.some((r) => r.targetMapId)) return;
+                endHold();
+                holdFrom.current = { x: event.clientX, y: event.clientY };
+                holdTimer.current = window.setTimeout(() => {
+                  held.current = true;
+                  onPin(group, type, event as unknown as ReactMouseEvent, true);
+                }, 500);
+              }}
+              onPointerMove={(event) => {
+                // A drag that starts on a door pans the map, as before.
+                if (Math.hypot(event.clientX - holdFrom.current.x, event.clientY - holdFrom.current.y) > 8) endHold();
+              }}
+              onPointerUp={endHold}
+              onPointerCancel={endHold}
+              onPointerLeave={endHold}
             >
               <MapRecordGlyph
                 kind={type.kind}
