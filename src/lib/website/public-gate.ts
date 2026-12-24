@@ -17,6 +17,7 @@ export const GATE_PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/donate",
   "/privacy",
   "/community",
+  "/items",
   "/account",
 ]);
 
@@ -33,7 +34,7 @@ function exactPath(path: string) {
 
 /** Whether the gate lets this address through without campaign access. */
 export function isGatePublicPath(path: string) {
-  return GATE_PUBLIC_PATHS.has(exactPath(path)) || path.startsWith("/community/");
+  return GATE_PUBLIC_PATHS.has(exactPath(path)) || path.startsWith("/community/") || path.startsWith("/items/");
 }
 
 /** Whether this address can be drawn before the account check finishes (and on the server). */

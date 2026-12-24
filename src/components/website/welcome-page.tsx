@@ -4,6 +4,7 @@ import { SiteAnnouncement } from "./announcement";
 import { AreasCarousel, type Area } from "./areas-carousel";
 import { PromoVideo } from "./promo-video";
 import { Kicker, Shot } from "./parts";
+import { ItemLookupSection } from "./items";
 import { Website } from "./site";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Dices, Link2, UserRound } from "lucide-react";
@@ -151,6 +152,8 @@ export function WelcomePage() {
           <Shot name="loot" tone="paper" />
         </div>
       </section>
+
+      <ItemLookupSection />
 
       <section className="ls-ink ls-section" aria-labelledby="why">
         <div className="ls-wrap ls-measure ls-stack ls-gap-lg ls-why">

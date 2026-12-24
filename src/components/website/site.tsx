@@ -16,6 +16,7 @@ import "./website.css";
  * (owner decision 2026-10-23: Changelog and Resources live in the footer). */
 const siteLinks = [
   ["/features", "Features"],
+  ["/items", "Item prices"],
   ["/downloads", "Downloads"],
   ["/updates", "Changelog"],
   ["/help", "Help"],
@@ -25,7 +26,8 @@ const siteLinks = [
   ["/privacy", "Privacy"],
 ] as const;
 /** Changelog, Resources and Privacy live in the footer only (owner decision 2026-10-23). */
-const footerOnly = new Set<string>(["/updates", "/resources", "/privacy"]);
+/** Item prices (the public look-up, 2026-12-24) is reached from the home page and the footer. */
+const footerOnly = new Set<string>(["/updates", "/resources", "/privacy", "/items"]);
 const headerLinks = siteLinks.filter(([to]) => !footerOnly.has(to));
 
 export function Website({

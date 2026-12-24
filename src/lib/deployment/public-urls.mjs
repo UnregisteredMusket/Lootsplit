@@ -11,7 +11,11 @@ const PUBLIC_PAGES = [
   "/donate",
   "/privacy",
   "/community",
+  "/items",
 ];
+
+/** An item page of the public item look-up (`/items/<name>`): lowercase words joined by hyphens. */
+const ITEM_PAGE = /^\/items\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** Host used for absolute share-card URLs. Never taken from Host or X-Forwarded-Host. */
 export function publicShareHost() {
@@ -24,7 +28,7 @@ export function publicShareHost() {
  * @param {string} pathname */
 export function isPublicPage(pathname) {
   const path = String(pathname ?? "").replace(/\/+$/, "") || "/";
-  return PUBLIC_PAGES.includes(path);
+  return PUBLIC_PAGES.includes(path) || ITEM_PAGE.test(path);
 }
 
 /** Canonical website URL for a public page, or "" for app, account, share and API paths.
@@ -87,6 +91,8 @@ export function crawlerFile(request) {
         ...CRAWLER_DISALLOW.map((p) => `Disallow: ${p}`),
         "",
         `Sitemap: ${new URL("/sitemap.xml", website).href}`,
+        // The item look-up's pages, one address each: a static file built with the item index.
+        `Sitemap: ${new URL("/sitemap-items.xml", website).href}`,
         "",
       ].join("\n"),
     };
@@ -173,6 +179,11 @@ export const PUBLIC_PAGE_META = Object.freeze({
     title: "Find a D&D group or players \u00b7 Lootsplitter",
     description:
       "The Lootsplitter Looking for Group directory: Dungeon Masters looking for players and players looking for a table, by game, role and time zone.",
+  },
+  "/items": {
+    title: "D&D 5e item prices for your world \u00b7 Lootsplitter",
+    description:
+      "Look up the price of any D&D 5e SRD item, then see what a shop would charge in your world: shop wealth, season, shortage, war and what 1 gp is worth.",
   },
   "/privacy": {
     title: "Privacy \u00b7 Lootsplitter",
