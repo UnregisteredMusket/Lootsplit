@@ -5468,3 +5468,20 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
 .map-workspace .map-hotbar-anchor.map-setup-anchor[data-layout="phone"] { left:calc(max(10px,env(safe-area-inset-left)) + 52px); }
 /* Record pins pan with the layer's transform; each pin scales its offset by --map-scale. */
 .map-pin-layer { position:absolute; inset:0 auto auto 0; width:0; height:0; pointer-events:none; }
+
+/* Grid tools over the map (owner, 2026-12-24): Size from a square and the camera area. */
+.map-workspace .map-grid-tool-lines { position:absolute; inset:0; width:100%; height:100%; z-index:5; pointer-events:none; overflow:visible; }
+.map-workspace .map-grid-tool-lines line { stroke:color-mix(in srgb, var(--color-accent) 70%, white); stroke-width:1; opacity:.75; }
+.map-workspace .map-grid-square, .map-workspace .map-camera-area { position:absolute; z-index:6; touch-action:none; cursor:move; box-sizing:border-box; }
+.map-workspace .map-grid-square { border:2px solid var(--color-accent); background:color-mix(in srgb, var(--color-accent) 18%, transparent); outline-offset:3px; }
+.map-workspace .map-camera-area { border:2px dashed var(--color-accent); background:color-mix(in srgb, var(--color-accent) 10%, transparent); }
+.map-workspace .map-camera-area-label { position:absolute; left:6px; top:4px; font-size:12px; font-weight:600; color:var(--color-fg); text-shadow:0 1px 2px black; pointer-events:none; }
+.map-workspace .map-grid-square-corner { position:absolute; right:-14px; bottom:-14px; width:28px; height:28px; border-radius:50%; background:var(--color-accent); border:2px solid white; touch-action:none; cursor:nwse-resize; }
+.map-workspace .map-grid-tool-bar { position:absolute; z-index:7; left:50%; bottom:calc(96px + env(safe-area-inset-bottom)); transform:translateX(-50%); width:min(560px, calc(100% - 24px)); padding:10px 14px; font-size:13px; }
+.map-workspace .map-grid-tool-bar p { margin:0 0 8px; }
+.map-workspace .map-grid-tool-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+.map-workspace .map-grid-tool-row button { min-height:40px; min-width:40px; padding:0 12px; border-radius:12px; border:1px solid var(--map-edge); background:var(--color-subtle); color:var(--color-fg); font-weight:600; }
+.map-workspace .map-grid-tool-row button.primary { background:var(--color-lead); color:var(--color-bg); border-color:transparent; }
+.map-workspace .map-grid-tool-row button:disabled { opacity:.45; }
+.map-workspace .map-grid-tool-row input { width:56px; min-height:36px; padding:0 8px; border-radius:10px; border:1px solid var(--map-edge); background:var(--color-bg); color:var(--color-fg); }
+.map-workspace .map-camera-panel { width:min(480px, calc(100vw - 24px)); max-height:calc(100% - 24px); overflow:auto; }

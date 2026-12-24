@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
 import {
+  Aperture,
   Crosshair,
+  Magnet,
+  Scan,
+  SquareDashed,
   DoorOpen,
   Eye,
   EyeOff,
@@ -44,6 +48,11 @@ export const MAP_ACTION_ICONS: Record<MapActionId, ReactNode> = {
   "add-grid": icon(Grid3X3),
   "grid-settings": icon(Grid3X3),
   "table-camera": icon(Camera),
+  "grid-square": icon(SquareDashed),
+  "grid-toggle": icon(Grid3X3),
+  "grid-snap": icon(Magnet),
+  "camera-area": icon(Scan),
+  "camera-snap": icon(Aperture),
   "place-party": icon(Shapes),
   "place-selected": icon(MousePointer2),
   "move-party": icon(Send),

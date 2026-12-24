@@ -221,8 +221,11 @@ export function CameraSession({ map, compact = false, snapRequest = 0 }: { map: 
     const next = grab();
     if (!next) return;
     setPhoto(next);
-    analyse(next, mesh);
+    analyse(next, mesh ?? defaultMesh(area, next.width / next.height));
   }
+  // The latest snap, for the camera's own callbacks (they outlive the render that made them).
+  const snapNow = useRef(snap);
+  snapNow.current = snap;
   // Snap from the map (wheel, C key): start the camera first if it isn't running.
   useEffect(() => {
     if (!snapRequest) return;
@@ -365,7 +368,7 @@ export function CameraSession({ map, compact = false, snapRequest = 0 }: { map: 
         onLoadedData={() => {
           if (pendingSnap.current) {
             pendingSnap.current = false;
-            setTimeout(snap, 300);
+            setTimeout(() => snapNow.current(), 300);
           }
         }}
       />

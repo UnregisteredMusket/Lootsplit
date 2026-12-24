@@ -92,7 +92,7 @@ try {
   const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
   assert.match(await focused(), /^Start encounter here/);
   await page.keyboard.press("End");
-  assert.match(await focused(), /^(Grid & scale|Add a grid)/);
+  assert.match(await focused(), /^Grid mode/);
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowDown");
   assert.match(await focused(), /^Add creatures here/);

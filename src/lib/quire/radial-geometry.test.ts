@@ -68,3 +68,19 @@ test("long press: fires after 500 ms; moving 6 px, a second finger or lifting ca
   press.down(6, 100, 100, false);
   assert.equal(press.pending, false, "not while another tool is armed");
 });
+
+test("an outer ring: its slices follow the inner ones, and both fit a 390 px phone", () => {
+  const g = radialGeometry({ x: 195, y: 430 }, 8, phone, { outer: 8 });
+  assert.ok(g.outer && g.outer.inner > g.radius && g.cx - g.outer.radius >= 0 && g.cx + g.outer.radius <= 390);
+  const at = (deg: number, r: number) => radialHit(g, g.cx + r * Math.cos((deg * Math.PI) / 180), g.cy + r * Math.sin((deg * Math.PI) / 180));
+  const mid = (g.outer!.inner + g.outer!.radius) / 2;
+  assert.equal(at(-90, 70), 0);
+  assert.equal(at(-90, mid), 8);
+  assert.equal(at(-45, mid), 9);
+  assert.equal(at(-135, mid), 15);
+  assert.equal(at(0, g.outer!.radius + 20), "outside");
+  // Outer labels sit on the outer ring, 48 px apart at least.
+  const a = sliceLabelPoint(g, 8),
+    b = sliceLabelPoint(g, 9);
+  assert.ok(Math.hypot(a.x - g.cx, a.y - g.cy) > g.radius && Math.hypot(a.x - b.x, a.y - b.y) >= 48);
+});

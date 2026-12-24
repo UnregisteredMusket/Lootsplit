@@ -57,7 +57,7 @@ export function MapRadial({
     event.preventDefault();
     event.stopPropagation();
   };
-  const top = g.cy - g.radius - 56;
+  const top = g.cy - (g.outer?.radius ?? g.radius) - 56;
   return (
     <div
       ref={root}
@@ -68,7 +68,7 @@ export function MapRadial({
       onContextMenu={(e) => e.preventDefault()}
     >
       <svg className="map-radial-wheel" aria-hidden="true">
-        <circle cx={g.cx} cy={g.cy} r={g.radius + 6} className="map-radial-ring" />
+        <circle cx={g.cx} cy={g.cy} r={(g.outer?.radius ?? g.radius) + 6} className="map-radial-ring" />
         {g.anchor && (
           <>
             <line x1={g.cx} y1={g.cy} x2={g.anchor.x} y2={g.anchor.y} className="map-radial-pointer" />

@@ -58,13 +58,13 @@ test("DM on the empty map: the mockup's groups, items, order and shortcuts", () 
       ["Place", ["Place record here… ⇧R", "Marker here ⇧M", "Entrance here ⇧E"]],
       ["Table", ["Ping here P", "Measure from here M", "Share this view with players"]],
       ["Reveal", ["Reveal around here", "Add light here ⇧I"]],
-      ["Grid", ["Grid & scale…"]],
+      ["Grid", ["Grid & scale…", "Size grid from a square…", "Grid display", "Grid mode"]],
     ],
   );
-  // The owner also gets the Table camera prototype here.
+  // The owner also gets the table camera here (C snaps the table).
   assert.deepEqual(
-    mapActions({ kind: "map" }, { ...base, owner: true }).sections.at(-1)!.items.map((i) => i.label),
-    ["Grid & scale…", "Table camera…"],
+    mapActions({ kind: "map" }, { ...base, owner: true }).sections.at(-1)!.items.map((i) => i.label + (i.shortcut ? ` ${i.shortcut}` : "")),
+    ["Grid & scale…", "Size grid from a square…", "Grid display", "Grid mode", "Camera area…", "Snap the table C", "Table camera…"],
   );
   const selected = list.sections[1].items[1];
   assert.equal(selected.disabled, true);
@@ -160,5 +160,14 @@ test("radial: the mockup's DM, token and player slices, clockwise from the top",
   assert.ok(p.every((s) => !DM_ONLY.has(s.id)));
   assert.deepEqual(radialSlices(mapActions({ kind: "map" }, { ...player, canPlaceOwn: false }), { dm: false, tokens: false, purseIds: ["mira"] }).map((s) => s.label), ["Ping", "Measure", "My sheet"]);
   assert.deepEqual(radialSlices(mapActions({ kind: "tokens", tokens: [mira] }, player), { dm: false, tokens: true, purseIds: ["mira"] }).map((s) => s.label), ["My sheet", "Ping", "Centre"]);
+  // The outer ring (owner, 2026-12-24): grid tools, the camera for the owner, Ping and Reveal.
+  const { radialOuterSlices } = await import("./map-actions.ts");
+  const outer = radialOuterSlices(mapActions({ kind: "map" }, { ...base, owner: true, gridDisplay: true }), { dm: true, tokens: false });
+  assert.deepEqual(outer.map((s) => s.label), ["Square size", "Grid lines", "Grid mode", "Camera area", "Snap table", "Ping", "Reveal"]);
+  assert.equal(outer[1].pill, "Grid display · on");
+  assert.equal(outer[4].pill, "Snap the table · key C");
+  assert.deepEqual(radialOuterSlices(mapActions({ kind: "map" }, { ...base, grid: false }), { dm: true, tokens: false }).map((s) => s.label), ["Square size", "Ping", "Reveal"]);
+  assert.deepEqual(radialOuterSlices(mapActions({ kind: "tokens", tokens: [ogre] }, base), { dm: true, tokens: true }), []);
+  assert.deepEqual(radialOuterSlices(mapActions({ kind: "map" }, player), { dm: false, tokens: false }), []);
   assert.deepEqual(["The Cellar", "Keep — Upper floor", "City-Testville", "Forest outside of Testville"].map(shortMapName), ["The Cellar", "Upper floor", "Testville", "Forest"]);
 });

@@ -150,13 +150,17 @@ import {
   MousePointerClick,
   Ellipsis,
   ChevronLeft,
+  Camera,
 } from "lucide-react";
 import { MapRadial, RadialProgress, type RadialItem } from "./map-radial";
 import { longPress, RADIAL_SLOP_PX, radialGeometry, radialHit } from "@/lib/quire/radial-geometry";
 import { toast } from "sonner";
 import { MapContextMenu } from "./map-context-menu";
 import { MAP_ACTION_ICONS, menuFromActions } from "./map-action-items";
-import { mapActions, radialSlices, shortMapName } from "@/lib/quire/map-actions";
+import { mapActions, radialOuterSlices, radialSlices, shortMapName } from "@/lib/quire/map-actions";
+import { matFit, readCameraSettings, saveCameraSettings } from "@/lib/table-camera/settings";
+import { CameraAreaTool, GridSquareTool } from "./map-grid-tools";
+import { CameraSession } from "./table-camera";
 import {
   partyDestinations,
   partyEntry,
@@ -2120,6 +2124,11 @@ function MapViewport({
     turnOrder = useMapTurnOrder(map, useDm),
     movement = playerMovement(map, turnOrder),
     tools = useMapTabletopTools(map, selectedToken, onTokenSelect, useDm ? undefined : movement);
+  const siteOwner = useSiteOwner(useDm),
+    // Table camera over the map (owner): the panel, and a counter each Snap request bumps.
+    [cameraOpen, setCameraOpen] = useState(false),
+    [snapRequest, setSnapRequest] = useState(0),
+    cameraReady = !!siteOwner && useDm && !!map.grid;
   const ownToken = useDm
     ? undefined
     : map.tokens?.find(
@@ -3168,6 +3177,12 @@ function MapViewport({
           ping();
         }
       }
+      // C snaps the table (owner's table camera), opening its panel if needed.
+      if (e.key.toLowerCase() === "c" && !e.shiftKey && cameraReady && !drawerOpen && !service) {
+        e.preventDefault();
+        snapTable();
+        return;
+      }
       if (tool && !drawerOpen && !service && !combatOpen) {
         e.preventDefault();
         chooseTool(tool);
@@ -3260,6 +3275,16 @@ function MapViewport({
             expanded={initiativeOpen}
             controls="map-initiative"
             onClick={toggleInitiative}
+          />
+        )}
+        {cameraReady && (
+          <MapTool
+            icon={<Camera size={19} />}
+            label="Table camera"
+            shortcut="C"
+            keys="C"
+            expanded={cameraOpen}
+            onClick={() => setCameraOpen((o) => !o)}
           />
         )}
         {quests && (
@@ -3430,7 +3455,8 @@ function MapViewport({
     [quickPanel, setQuickPanel] = useState<{ kind: "creatures" | "characters" | "npcs"; point: { x: number; y: number } }>(),
     // An action chosen on a map without a grid waits here until the automatic grid has landed.
     [afterGrid, setAfterGrid] = useState<{ kind: "creatures" | "characters" | "npcs" | "party"; point: { x: number; y: number } }>(),
-    siteOwner = useSiteOwner(useDm),
+    // Grid tools drawn over the map: Size from a square, Camera area.
+    [gridTool, setGridTool] = useState<{ kind: "square"; point: { x: number; y: number }; imageWidth: number } | { kind: "area" }>(),
     [encounterHere, setEncounterHere] = useState<{ nonce: string; camera: { x: number; y: number; zoom: number } }>(),
     cloudNow = useSyncExternalStore(subscribeCloudTable, getCloudTable, getServerCloudTable),
     cloudCode = cloudNow.joined ? cloudNow.code : "device",
@@ -3557,9 +3583,81 @@ function MapViewport({
           mapVisible: map.visible,
           destinations: destinations.submaps.length + destinations.connected.length + sendTargets.length > 0,
           owner: !!siteOwner,
+          gridDisplay: tileMode && (gridLocked || (gridVisible && !map.tabletop?.gridHidden && tools.gridMode.on)),
+          gridMode: tools.gridMode.on,
         },
       )
     : undefined;
+  /** Snap the table: opens the camera panel over the map and takes the picture. */
+  const snapTable = () => {
+    if (!cameraReady) return;
+    setCameraOpen(true);
+    setSnapRequest((n) => n + 1);
+  };
+  const openSquareTool = (point: { x: number; y: number }) =>
+    void imageSize(map.image)
+      .then((size) => {
+        closeSidePanels();
+        setGridTool({ kind: "square", point, imageWidth: size.width });
+      })
+      .catch(() => resultToast("The map image couldn't be measured. Try again once it has loaded."));
+  /** Grid display from the wheel: as Layers › Grid display, and a hidden automatic grid is shown. */
+  const toggleGridDisplay = () => {
+    const showing = tileMode && (gridLocked || (gridVisible && !map.tabletop?.gridHidden && tools.gridMode.on));
+    if (showing) return setGridVisible(false);
+    // Lines are drawn in grid mode (map tokens 1b), so showing them turns grid mode on too.
+    const turnOn = () => {
+      if (!tools.gridMode.on) tools.gridMode.set(true);
+    };
+    if (map.tabletop?.gridHidden) {
+      // One save: shown, and in grid mode when every token already sits on a square.
+      const snapped = !(map.tokens ?? []).some((t) => t.offsetX !== undefined || t.offsetY !== undefined);
+      void tools.group.act(
+        { kind: "map-save", mapId: map.id, before: map, map: { ...map, tabletop: { ...readMapTabletop(map), gridHidden: false, ...(snapped ? { snap: true } : {}) } } },
+        () => !snapped && resultToast("Grid shown. Turn on Grid mode to draw its lines."),
+      );
+    } else turnOn();
+    if (!tileMode) toggleGrid();
+    setGridVisible(true);
+  };
+  /** Apply the grid worked out from the marker square; tokens keep their squares inside it. */
+  const applySquareGrid = (grid: NonNullable<typeof map.grid>) => {
+    // Tokens keep their squares (inside the new grid) and sit square on them, so grid mode can
+    // be on and the new grid's lines drawn.
+    const tokens = map.tokens?.map((t) => {
+      const n = Math.max(1, Math.ceil(t.footprint ?? 1));
+      const { offsetX: _x, offsetY: _y, ...rest } = t;
+      return { ...rest, column: Math.max(0, Math.min(grid.columns - n, t.column)), row: Math.max(0, Math.min(grid.rows - n, t.row)) };
+    });
+    void tools.group.act(
+      {
+        kind: "map-save",
+        mapId: map.id,
+        before: map,
+        map: { ...map, grid, ...(tokens ? { tokens } : {}), tabletop: { ...readMapTabletop(map), gridHidden: false, snap: true } },
+      },
+      () => {
+        setGridTool(undefined);
+        // Tile mode reads off on a map with no grid yet; only switch it when it really is off.
+        if (!tileMode && map.grid) toggleGrid();
+        setGridVisible(true);
+        if (siteOwner) {
+          const camera = readCameraSettings(map.id, grid),
+            fit = matFit(grid, camera.mat);
+          if (fit !== "fits") {
+            resultToast(
+              fit === "map-smaller"
+                ? `Grid set: ${grid.columns} × ${grid.rows} squares, smaller than your ${camera.mat.columns} × ${camera.mat.rows} mat. Check the camera area.`
+                : `Grid set: ${grid.columns} × ${grid.rows} squares, bigger than your ${camera.mat.columns} × ${camera.mat.rows} mat. Place the camera area on the part that's on your table.`,
+            );
+            setGridTool({ kind: "area" });
+            return;
+          }
+        }
+        resultToast(`Grid set: ${grid.columns} × ${grid.rows} squares of ${grid.feetPerTile} ft.`);
+      },
+    );
+  };
   /**
    * Run a token action here; on a map without a grid, first add the automatic hidden grid of
    * 5 ft squares (as Settings › Combat token does), then run it once the grid has arrived.
@@ -3636,6 +3734,11 @@ function MapViewport({
         "add-grid": () => withGrid(),
         "grid-settings": setup ? () => armSetup("grid") : undefined,
         "table-camera": siteOwner ? () => void navigate({ href: `/table-camera?map=${encodeURIComponent(map.id)}` }) : undefined,
+        "grid-square": useDm ? () => openSquareTool(at) : undefined,
+        "grid-toggle": map.grid && !gridLocked ? toggleGridDisplay : undefined,
+        "grid-snap": map.grid && useDm && !tools.busy ? () => tools.gridMode.set(!tools.gridMode.on) : undefined,
+        "camera-area": cameraReady ? () => (closeSidePanels(), setGridTool({ kind: "area" })) : undefined,
+        "camera-snap": cameraReady ? snapTable : undefined,
         "place-selected": () =>
           tools.menu.placeAt(
             { members: tools.group.selectedTokens.map((token) => ({ token, before: token })), mode: "formation", label: "selection" },
@@ -3794,6 +3897,7 @@ function MapViewport({
     const all = builtMenu.groups.flatMap((g) => g.items);
     type Item = RadialItem & { run?: () => void; submenu?: boolean };
     let items: Item[],
+      outerCount = 0,
       hub: ReactNode,
       hubLabel = "Close map actions",
       ringLabel = "Map actions";
@@ -3830,7 +3934,10 @@ function MapViewport({
           ...(claimable ? { "place-mine": claimable.name } : {}),
         },
       });
-      items = slices.map((slice) => {
+      // The DM map wheel's outer ring: grid tools, the camera, Ping and Reveal.
+      const outerSlices = radialOuterSlices(actionList, { dm: useDm, tokens: menuTokens.length > 0 });
+      outerCount = outerSlices.length;
+      items = [...slices, ...outerSlices].map((slice) => {
         const item = all.find((i) => i.id === slice.id);
         const run =
           slice.id === "my-sheet" && !item
@@ -3855,9 +3962,10 @@ function MapViewport({
         </>
       );
     }
-    const geometry = radialGeometry(radial.press, items.length, viewportBox(), {
+    const geometry = radialGeometry(radial.press, items.length - outerCount, viewportBox(), {
       player: !useDm,
-      moreLast: !radial.ring && items.at(-1)?.id === "more",
+      moreLast: !radial.ring && items[items.length - 1 - outerCount]?.id === "more",
+      outer: outerCount,
     });
     return { items, hub, hubLabel, ringLabel, geometry };
   })();
@@ -4259,6 +4367,7 @@ function MapViewport({
               {[
                 ...MAP_SHORTCUTS,
                 ...(quests ? ([["Q", "Quests", false]] as [string, string, boolean][]) : []),
+                ...(cameraReady ? ([["C", "Snap the table (table camera)", true]] as [string, string, boolean][]) : []),
               ]
                 .filter(([, , dmOnly]) => useDm || !dmOnly)
                 .map(([keys, action]) => (
@@ -4697,6 +4806,20 @@ function MapViewport({
               close={() => (setQuickPanel(undefined), root.current?.focus({ preventScroll: true }))}
             />
           )}
+          {cameraOpen && cameraReady && (
+            <aside className="map-side-panel map-setup-panel map-quick-panel map-camera-panel map-glass" role="dialog" aria-modal="false" aria-labelledby="map-camera-heading">
+              <div className="map-panel-heading">
+                <h2 id="map-camera-heading">Table camera</h2>
+                <button className="map-icon-button" aria-label="Close Table camera" onClick={() => (setCameraOpen(false), root.current?.focus({ preventScroll: true }))}>
+                  <X size={16} />
+                </button>
+              </div>
+              <CameraSession key={map.id} map={map} compact snapRequest={snapRequest} />
+              <p>
+                <AppLink href={`/table-camera?map=${encodeURIComponent(map.id)}`}>Open the full Table camera page →</AppLink>
+              </p>
+            </aside>
+          )}
           {quickPanel?.kind === "npcs" && useDm && (
             <AddNpcsPanel
               map={map}
@@ -5091,6 +5214,11 @@ function MapViewport({
                   togglePing();
                   return;
                 }
+                if (e.key.toLowerCase() === "c" && cameraReady) {
+                  e.preventDefault();
+                  snapTable();
+                  return;
+                }
                 if (!e.shiftKey && panelShortcut(e.key)) {
                   e.preventDefault();
                   return;
@@ -5370,6 +5498,46 @@ function MapViewport({
               {tools.overlay}
             </div>
             {planner.handles}
+            {gridTool && useDm && (() => {
+              const convert = {
+                toScreen: (p: { x: number; y: number }) => ({ x: view.x + p.x * w * view.scale, y: view.y + p.y * h * view.scale }),
+                toMap: mapPoint,
+              };
+              const done = () => (setGridTool(undefined), root.current?.focus({ preventScroll: true }));
+              if (gridTool.kind === "square")
+                return (
+                  <GridSquareTool
+                    key={`square-${map.id}`}
+                    map={map}
+                    aspect={ratio}
+                    imageWidth={gridTool.imageWidth}
+                    start={gridTool.point}
+                    convert={convert}
+                    onApply={applySquareGrid}
+                    onCancel={done}
+                  />
+                );
+              if (!map.grid) return null;
+              const camera = readCameraSettings(map.id, map.grid);
+              return (
+                <CameraAreaTool
+                  key={`area-${map.id}`}
+                  grid={map.grid}
+                  area={camera.area}
+                  mat={camera.mat}
+                  convert={convert}
+                  onSave={(area, mat) => {
+                    const sameSize = area.columns === camera.area.columns && area.rows === camera.area.rows;
+                    saveCameraSettings(map.id, { ...camera, area, mat, ...(sameSize ? {} : { mesh: undefined }) });
+                    resultToast(
+                      `Camera area saved: ${area.columns} × ${area.rows} squares from column ${area.column + 1}, row ${area.row + 1}.${sameSize ? "" : " Line the camera's grid up again."}`,
+                    );
+                    done();
+                  }}
+                  onCancel={done}
+                />
+              );
+            })()}
             <MapTokenLayer
               map={map}
               tokens={discTokens}

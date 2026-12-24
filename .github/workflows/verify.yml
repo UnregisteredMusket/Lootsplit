@@ -184,6 +184,9 @@ jobs:
       - name: dev-table-camera
         if: matrix.group == 'accounts'
         run: node scripts/recovery-step.mjs dev-table-camera 240 node scripts/table-camera-browser-audit.mjs
+      - name: dev-map-grid-tools
+        if: matrix.group == 'accounts'
+        run: node scripts/recovery-step.mjs dev-map-grid-tools 240 node scripts/map-grid-tools-browser-audit.mjs
       - name: dev-member
         if: matrix.group == 'accounts'
         run: node scripts/recovery-step.mjs dev-member 240 node scripts/member-browser-audit.mjs
