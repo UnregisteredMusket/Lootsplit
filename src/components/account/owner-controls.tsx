@@ -3,6 +3,7 @@ import { accountRequest } from "@/lib/account/client";
 import { useDraftGuard } from "@/lib/quire/use-draft-guard";
 import { OwnerAnalytics } from "./owner-analytics";
 import { OwnerLinkKey } from "./owner-link-key";
+import { AppLink } from "../app-link";
 import { requestConfirm } from "@/lib/quire/confirm-store";
 
 type OwnerData = {
@@ -260,8 +261,27 @@ export function OwnerControls() {
             </div>
           </form>
           <OwnerLinkKey />
+          <TableCameraLink />
         </>
       )}
     </section>
+  );
+}
+
+/** Owner-only entry to the table camera prototype (owner, 2026-12-24). */
+function TableCameraLink() {
+  return (
+    <div className="owner-form" id="table-camera">
+      <h3>Table camera (prototype)</h3>
+      <p>
+        Photograph your table, line it up with a map's grid and approve the token moves it finds. Open a campaign as its DM
+        first. Only your account sees it.
+      </p>
+      <div className="portal-actions">
+        <AppLink className="portal-button" href="/table-camera">
+          Open the table camera
+        </AppLink>
+      </div>
+    </div>
   );
 }

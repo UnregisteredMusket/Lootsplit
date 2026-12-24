@@ -29,6 +29,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ResourcesRouteImport } from './routes/resources'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ShareRouteImport } from './routes/share'
+import { Route as TableCameraRouteImport } from './routes/table-camera'
 import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as WelcomeRouteImport } from './routes/welcome'
 import { Route as BookBookIdRouteImport } from './routes/book.$bookId'
@@ -141,6 +142,11 @@ const ShareRoute = ShareRouteImport.update({
   path: '/share',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TableCameraRoute = TableCameraRouteImport.update({
+  id: '/table-camera',
+  path: '/table-camera',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UpdatesRoute = UpdatesRouteImport.update({
   id: '/updates',
   path: '/updates',
@@ -218,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/resources': typeof ResourcesRoute
   '/settings': typeof SettingsRoute
   '/share': typeof ShareRoute
+  '/table-camera': typeof TableCameraRoute
   '/updates': typeof UpdatesRoute
   '/welcome': typeof WelcomeRoute
   '/book/$bookId': typeof BookBookIdRoute
@@ -251,6 +258,7 @@ export interface FileRoutesByTo {
   '/resources': typeof ResourcesRoute
   '/settings': typeof SettingsRoute
   '/share': typeof ShareRoute
+  '/table-camera': typeof TableCameraRoute
   '/updates': typeof UpdatesRoute
   '/welcome': typeof WelcomeRoute
   '/book/$bookId': typeof BookBookIdRoute
@@ -285,6 +293,7 @@ export interface FileRoutesById {
   '/resources': typeof ResourcesRoute
   '/settings': typeof SettingsRoute
   '/share': typeof ShareRoute
+  '/table-camera': typeof TableCameraRoute
   '/updates': typeof UpdatesRoute
   '/welcome': typeof WelcomeRoute
   '/book/$bookId': typeof BookBookIdRoute
@@ -320,6 +329,7 @@ export interface FileRouteTypes {
     | '/resources'
     | '/settings'
     | '/share'
+    | '/table-camera'
     | '/updates'
     | '/welcome'
     | '/book/$bookId'
@@ -353,6 +363,7 @@ export interface FileRouteTypes {
     | '/resources'
     | '/settings'
     | '/share'
+    | '/table-camera'
     | '/updates'
     | '/welcome'
     | '/book/$bookId'
@@ -386,6 +397,7 @@ export interface FileRouteTypes {
     | '/resources'
     | '/settings'
     | '/share'
+    | '/table-camera'
     | '/updates'
     | '/welcome'
     | '/book/$bookId'
@@ -420,6 +432,7 @@ export interface RootRouteChildren {
   ResourcesRoute: typeof ResourcesRoute
   SettingsRoute: typeof SettingsRoute
   ShareRoute: typeof ShareRoute
+  TableCameraRoute: typeof TableCameraRoute
   UpdatesRoute: typeof UpdatesRoute
   WelcomeRoute: typeof WelcomeRoute
   BookBookIdRoute: typeof BookBookIdRoute
@@ -575,6 +588,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShareRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/table-camera': {
+      id: '/table-camera'
+      path: '/table-camera'
+      fullPath: '/table-camera'
+      preLoaderRoute: typeof TableCameraRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/updates': {
       id: '/updates'
       path: '/updates'
@@ -676,6 +696,7 @@ const rootRouteChildren: RootRouteChildren = {
   ResourcesRoute: ResourcesRoute,
   SettingsRoute: SettingsRoute,
   ShareRoute: ShareRoute,
+  TableCameraRoute: TableCameraRoute,
   UpdatesRoute: UpdatesRoute,
   WelcomeRoute: WelcomeRoute,
   BookBookIdRoute: BookBookIdRoute,
