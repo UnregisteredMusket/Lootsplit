@@ -53,12 +53,18 @@ test("DM on the empty map: the mockup's groups, items, order and shortcuts", () 
   assert.deepEqual(
     list.sections.map((s) => [s.label, s.items.map((i) => i.label + (i.shortcut ? ` ${i.shortcut}` : ""))]),
     [
-      ["Encounter", ["Start encounter here…", "Add creatures here…", "Add characters here…"]],
+      ["Encounter", ["Start encounter here…", "Add creatures here…", "Add NPCs here…", "Add characters here…"]],
       ["Party", ["Place party here ⇧A", "Place selected here", "Move party to", "Set party position here"]],
       ["Place", ["Place record here… ⇧R", "Marker here ⇧M", "Entrance here ⇧E"]],
       ["Table", ["Ping here P", "Measure from here M", "Share this view with players"]],
       ["Reveal", ["Reveal around here", "Add light here ⇧I"]],
+      ["Grid", ["Grid & scale…"]],
     ],
+  );
+  // The owner also gets the Table camera prototype here.
+  assert.deepEqual(
+    mapActions({ kind: "map" }, { ...base, owner: true }).sections.at(-1)!.items.map((i) => i.label),
+    ["Grid & scale…", "Table camera…"],
   );
   const selected = list.sections[1].items[1];
   assert.equal(selected.disabled, true);
@@ -68,10 +74,13 @@ test("DM on the empty map: the mockup's groups, items, order and shortcuts", () 
   assert.equal(mapActions({ kind: "map" }, { ...base, selected: 3 }).sections[1].items[1].disabled, undefined);
 });
 
-test("DM without a grid: token items are unavailable, places and reveals stay", () => {
+test("DM without a grid: placing tokens adds a grid first; Add a grid is offered", () => {
   const list = mapActions({ kind: "map" }, { ...base, grid: false });
   const ids = enabledActions(list).map((i) => i.id);
-  assert.ok(!ids.includes("place-party") && !ids.includes("place-selected") && !ids.includes("add-characters"));
+  // Owner, 2026-12-24: a grid, creatures, NPCs and party members all from the map menu.
+  for (const id of ["add-creatures", "add-npcs", "add-characters", "place-party", "add-grid"] as const) assert.ok(ids.includes(id), id);
+  assert.ok(!ids.includes("place-selected") && !ids.includes("grid-settings"));
+  assert.equal(list.sections[0].items[2].hint, "adds a grid");
   assert.ok(ids.includes("marker") && ids.includes("reveal") && ids.includes("party-position"));
   assert.equal(list.subtitle, "Here");
 });
@@ -134,9 +143,12 @@ test("size hints name the footprint", () => {
 test("radial: the mockup's DM, token and player slices, clockwise from the top", async () => {
   const { radialSlices, shortMapName } = await import("./map-actions.ts");
   const dmMap = radialSlices(mapActions({ kind: "map", square: { column: 11, row: 9 } }, base), { dm: true, tokens: false, purseIds: [], pills: { "place-party": "cluster, 4 tokens" } });
-  assert.deepEqual(dmMap.map((s) => s.label), ["Encounter", "Creatures", "Characters", "Place party", "Move party ▸", "Ping", "Reveal", "More"]);
-  assert.equal(dmMap[3].pill, "Place party here · cluster, 4 tokens");
-  assert.equal(dmMap[4].submenu, true);
+  assert.deepEqual(dmMap.map((s) => s.label), ["Encounter", "Creatures", "NPCs", "Characters", "Place party", "Move party ▸", "Grid", "More"]);
+  assert.equal(dmMap[4].pill, "Place party here · cluster, 4 tokens");
+  assert.equal(dmMap[5].submenu, true);
+  const bare = radialSlices(mapActions({ kind: "map" }, { ...base, grid: false }), { dm: true, tokens: false, purseIds: [] });
+  assert.deepEqual(bare.map((s) => s.label), ["Encounter", "Creatures", "NPCs", "Characters", "Place party", "Move party ▸", "Add grid", "More"]);
+  assert.ok(bare.every((s) => !s.disabled));
   const token = radialSlices(mapActions({ kind: "tokens", tokens: [ogre] }, { ...base, encounterId: "fight", combatants: new Set() }), { dm: true, tokens: true, purseIds: [] });
   assert.deepEqual(token.map((s) => s.label), ["Tracker", "Hide", "Lock", "Initiative", "Size ▸", "Send to ▸", "Remove", "More"]);
   assert.equal(token[3].id, "add-initiative");

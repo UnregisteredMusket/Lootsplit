@@ -320,3 +320,139 @@ export function AddCharactersPanel({
     </aside>
   );
 }
+
+type NpcRow = { id: string; name: string; deceased: boolean; hidden: boolean };
+
+/**
+ * Add NPCs here… (owner, 2026-12-24): tick campaign NPCs and place them at the clicked square in
+ * the party's formation with one `map-tokens-place`. NPC tokens are "other" tokens that name the
+ * NPC (`entityId`), hidden from players until the DM shows them; an NPC already on this map moves
+ * here. No encounter is needed.
+ */
+export function AddNpcsPanel({
+  map,
+  table,
+  npcs,
+  point,
+  act,
+  close,
+}: {
+  map: CampaignMap;
+  table: Pick<CloudTable, "journal">;
+  npcs: NpcRow[];
+  point: { x: number; y: number };
+  act: (input: CommandInput, done?: () => void) => Promise<void>;
+  close: () => void;
+}) {
+  const [query, setQuery] = useState(""),
+    [checked, setChecked] = useState<string[]>([]),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(false),
+    searchRef = useRef<HTMLInputElement>(null),
+    // New token ids per NPC, kept for a retry so nothing is placed twice.
+    ids = useRef(new Map<string, string>());
+  useEffect(() => searchRef.current?.focus(), []);
+  const onMap = (npcId: string) => (map.tokens ?? []).find((t) => t.kind === "other" && t.entityId === npcId);
+  const shown = npcs.filter((n) => n.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 60);
+  async function place() {
+    if (!checked.length || !map.grid) return;
+    setBusy(true);
+    setError("");
+    try {
+      const chosen = npcs.filter((n) => checked.includes(n.id));
+      const members: MapToken[] = chosen.map((n) => {
+        const existing = onMap(n.id);
+        if (existing) return existing;
+        if (!ids.current.has(n.id)) ids.current.set(n.id, crypto.randomUUID());
+        return { id: ids.current.get(n.id)!, kind: "other", entityId: n.id, label: n.name.slice(0, 120), column: 0, row: 0, visibility: "dm" };
+      });
+      const moving = new Set(members.map((m) => m.id));
+      const anchor = snapTokenPosition(map.grid, {}, point) ?? { column: 0, row: 0 };
+      const plan = planFormation(
+        map.grid,
+        (map.tokens ?? []).filter((t) => !moving.has(t.id)),
+        members,
+        { column: anchor.column, row: anchor.row },
+        readTabletopSession(table).partyFormation ?? DEFAULT_FORMATION,
+        readMapTabletop(map).walls,
+      );
+      if (plan.unplaced) throw Error("There is no room here for every NPC. Choose another spot.");
+      await act(
+        {
+          kind: "map-tokens-place",
+          mapId: map.id,
+          grid: map.grid,
+          place: plan.places.map((p) => {
+            const { offsetX: _x, offsetY: _y, ...token } = members.find((m) => m.id === p.id)!,
+              before = (map.tokens ?? []).find((t) => t.id === p.id) ?? null;
+            return { tokenId: p.id, before, token: { ...token, column: p.column, row: p.row } };
+          }),
+        },
+        () => {
+          ids.current.clear();
+          resultToast(`Placed ${chosen.length} ${chosen.length === 1 ? "NPC" : "NPCs"} here, hidden from players`);
+          close();
+        },
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The NPCs could not be placed. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <aside
+      className="map-side-panel map-setup-panel map-quick-panel map-glass"
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby="map-add-npcs-heading"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          close();
+        }
+      }}
+    >
+      <div className="map-panel-heading">
+        <h2 id="map-add-npcs-heading">Add NPCs here</h2>
+        <button className="map-icon-button" aria-label="Close Add NPCs here" onClick={close}>
+          <X size={16} />
+        </button>
+      </div>
+      <input
+        ref={searchRef}
+        className="map-quick-search"
+        type="search"
+        aria-label="Search NPCs"
+        placeholder="Search NPCs"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {!npcs.length && <p>This campaign has no NPCs yet. Add them in the Library or Party.</p>}
+      <ul className="map-place-party-list" aria-label="NPCs">
+        {shown.map((n) => (
+          <li key={n.id} className={checked.includes(n.id) ? undefined : "off"}>
+            <label>
+              <input
+                type="checkbox"
+                checked={checked.includes(n.id)}
+                onChange={() => setChecked((c) => (c.includes(n.id) ? c.filter((x) => x !== n.id) : [...c, n.id]))}
+              />
+              <span className="map-place-party-avatar" aria-hidden="true">
+                {n.name.slice(0, 1).toUpperCase()}
+              </span>
+              {n.name}
+              <small>{[onMap(n.id) ? "on map · will move" : "", n.hidden ? "hidden NPC" : "", n.deceased ? "deceased" : ""].filter(Boolean).join(" · ")}</small>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {npcs.length > shown.length && !query && <p>Showing 60 of {npcs.length}. Search to find the rest.</p>}
+      <p>NPC tokens are hidden from players until you show them (press and hold the token › Show).</p>
+      {error && <p role="alert">{error}</p>}
+      <button type="button" className="map-quick-primary" disabled={!checked.length || busy || !map.grid} onClick={() => void place()}>
+        {checked.length ? `Place ${checked.length} here` : "Choose NPCs"}
+      </button>
+    </aside>
+  );
+}

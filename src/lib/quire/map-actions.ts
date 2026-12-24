@@ -12,6 +12,10 @@ export type MapActionId =
   | "start-encounter"
   | "add-creatures"
   | "add-characters"
+  | "add-npcs"
+  | "add-grid"
+  | "grid-settings"
+  | "table-camera"
   | "place-party"
   | "place-selected"
   | "move-party"
@@ -82,6 +86,8 @@ export type MapMenuContext = {
   mapVisible: boolean;
   /** There are maps to send tokens to or move the party to. */
   destinations: boolean;
+  /** The signed-in account is the site owner (Table camera prototype, owner-only). */
+  owner?: boolean;
 };
 
 /** The tracker id a token plays as: a character's purse, else its combatant or the token. */
@@ -112,7 +118,10 @@ export function mapActions(target: MapMenuTarget, c: MapMenuContext): MapActionL
     items.push({ id: "measure", label: "Measure from here", shortcut: "M", keys: "M" });
     return { title: "Map actions", subtitle: squareText(square), announce, sections: [{ items }] };
   }
-  const noGrid = c.grid ? {} : { disabled: true, hint: "no grid" };
+  // Without a grid, placing tokens first adds the automatic hidden grid (owner, 2026-12-24:
+  // "By holding down the wheel I should be able to add a grid, place creature tokens, NPC tokens,
+  // and party member tokens all through that menu").
+  const addsGrid = c.grid ? {} : { hint: "adds a grid" };
   return {
     title: "Map actions",
     subtitle: squareText(square),
@@ -122,14 +131,15 @@ export function mapActions(target: MapMenuTarget, c: MapMenuContext): MapActionL
         label: "Encounter",
         items: [
           { id: "start-encounter", label: "Start encounter here…" },
-          { id: "add-creatures", label: "Add creatures here…", hint: "SRD" },
-          { id: "add-characters", label: "Add characters here…", ...noGrid },
+          { id: "add-creatures", label: "Add creatures here…", ...(c.grid ? { hint: "SRD" } : addsGrid) },
+          { id: "add-npcs", label: "Add NPCs here…", ...addsGrid },
+          { id: "add-characters", label: "Add characters here…", ...addsGrid },
         ],
       },
       {
         label: "Party",
         items: [
-          { id: "place-party", label: "Place party here", shortcut: "⇧A", keys: "Shift+A", ...noGrid },
+          { id: "place-party", label: "Place party here", shortcut: "⇧A", keys: "Shift+A", ...addsGrid },
           {
             id: "place-selected",
             label: "Place selected here",
@@ -160,6 +170,15 @@ export function mapActions(target: MapMenuTarget, c: MapMenuContext): MapActionL
         items: [
           { id: "reveal", label: "Reveal around here" },
           { id: "light", label: "Add light here", shortcut: "⇧I", keys: "Shift+I" },
+        ],
+      },
+      {
+        label: "Grid",
+        items: [
+          c.grid
+            ? { id: "grid-settings", label: "Grid & scale…" }
+            : { id: "add-grid", label: "Add a grid", hint: "hidden, 5 ft squares" },
+          ...(c.owner ? [{ id: "table-camera" as const, label: "Table camera…", hint: "prototype" }] : []),
         ],
       },
     ],
@@ -248,6 +267,10 @@ const SHORT: Partial<Record<MapActionId, string>> = {
   "start-encounter": "Encounter",
   "add-creatures": "Creatures",
   "add-characters": "Characters",
+  "add-npcs": "NPCs",
+  "add-grid": "Add grid",
+  "grid-settings": "Grid",
+  "table-camera": "Camera",
   "place-party": "Place party",
   "move-party": "Move party ▸",
   ping: "Ping",
@@ -270,7 +293,8 @@ const SHORT: Partial<Record<MapActionId, string>> = {
 };
 /** Slice order, clockwise from the top (the mockup's): alternatives share a position. */
 const RADIAL_ORDER: { dmMap: MapActionId[][]; dmToken: MapActionId[][]; playerMap: MapActionId[][]; playerToken: MapActionId[][] } = {
-  dmMap: [["start-encounter"], ["add-creatures"], ["add-characters"], ["place-party"], ["move-party"], ["ping"], ["reveal"]],
+  // Ping and Reveal stay in More (and on their keys) to make room for NPCs and the grid.
+  dmMap: [["start-encounter"], ["add-creatures"], ["add-npcs"], ["add-characters"], ["place-party"], ["move-party"], ["add-grid", "grid-settings"]],
   dmToken: [["open-tracker", "open-sheet"], ["hide", "show"], ["lock", "unlock"], ["add-initiative", "remove-combat"], ["size"], ["send-to"], ["remove"]],
   playerMap: [["place-mine"], ["ping"], ["measure"], ["my-sheet"]],
   playerToken: [["my-sheet"], ["ping"], ["centre"]],

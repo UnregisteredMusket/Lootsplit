@@ -1,3 +1,10 @@
+# Map menu: grid, NPCs and tokens without an encounter — December 24, 2026 (owner: "By holding down the wheel I should be able to add a grid, place creature tokens, NPC tokens, and party member tokens all through that menu. I should not need to start an encounter to edit anything.")
+
+- `mapActions` (`src/lib/quire/map-actions.ts`): on a map without a grid, Add creatures, Add NPCs (new), Add characters and Place party stay enabled ("adds a grid"); a Grid section has Add a grid (no grid) or Grid & scale…, and Table camera… for the site owner (opens `/table-camera?map=<id>`). DM wheel: Encounter, Creatures, NPCs, Characters, Place party, Move party ▸, Grid / Add grid, More (Ping and Reveal moved into More; their keys are unchanged).
+- Adding the grid is one `map-save` with `automaticGrid` (as Grid & scale's automatic grid), `gridHidden: true` and snap off; the queued action then opens. Add NPCs here (`AddNpcsPanel`, `map-quick-flows.tsx`) places "other" tokens for campaign NPCs with `map-tokens-place`, DM-only visibility; an NPC already on the map moves.
+- Map encounter controls (`map-combat-workspace.tsx`): Quick encounter here (a quick encounter created and started on this map with the chosen presentation), the encounter that this map's creature tokens belong to is preselected, and Open in Encounters links the running encounter to `/encounters`.
+- Audits: `map-party-move` (no-grid map → Add NPCs here adds the hidden grid and a DM-only NPC token; Quick encounter here present), `map-radial` and `map-context-menu` updated for the new slices and Grid section.
+
 # Table camera prototype — December 24, 2026 (owner: "Let's build a prototype and I'll test it on my phone camera for now with hand drawn squares on a blank sheet of paper")
 
 - Owner-only page `/table-camera` (`src/routes/table-camera.tsx`, `src/components/table-camera.tsx`), linked from My account › Site owner › Table camera. Other accounts see only a notice; it needs the DM seat and a map with a combat grid. Design document: https://claude.ai/artifact/K7tXcx45NMh5W7cF8NXpLn (phase 1).

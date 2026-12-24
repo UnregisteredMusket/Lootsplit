@@ -73,7 +73,7 @@ try {
   await expect(menu).toHaveAttribute("aria-label", "Map actions · Col 11 · Row 3");
   await expect(page.getByText("Map actions at column 11, row 3", { exact: true })).toBeAttached();
   const groups = await menu.locator(':scope > [role="group"]').evaluateAll((els) => els.map((g) => g.getAttribute("aria-label")));
-  assert.deepEqual(groups, ["Encounter", "Party", "Place", "Table", "Reveal"]);
+  assert.deepEqual(groups, ["Encounter", "Party", "Place", "Table", "Reveal", "Grid"]);
   await expect(menu.getByRole("menuitem", { name: /Place selected here/ })).toHaveAttribute("aria-disabled", "true");
   await expect(menu.getByRole("menuitem", { name: /Place party here/ })).toHaveAttribute("aria-keyshortcuts", "Shift+A");
   await menu.getByRole("menuitem", { name: /Move party to/ }).hover();
@@ -92,7 +92,7 @@ try {
   const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
   assert.match(await focused(), /^Start encounter here/);
   await page.keyboard.press("End");
-  assert.match(await focused(), /^Add light here/);
+  assert.match(await focused(), /^(Grid & scale|Add a grid)/);
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowDown");
   assert.match(await focused(), /^Add creatures here/);

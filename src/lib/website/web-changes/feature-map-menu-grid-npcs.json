@@ -1,0 +1,11 @@
+{
+  "title": "Map menu: add a grid, NPCs and tokens on any map",
+  "audience": "dm",
+  "summary": "On a map without a grid, such as an exploration map, the map menu and the press-and-hold wheel can now add a grid and place creatures, NPCs, characters and the party without starting an encounter. The map's encounter controls gained Quick encounter here.",
+  "items": [
+    "Add a grid lays a hidden grid of 5 ft squares over the map; Add creatures, Add NPCs, Add characters and Place party add it first on a map without one.",
+    "Add NPCs here places the campaign NPCs you tick, hidden from players until you show them.",
+    "The wheel now reads Encounter, Creatures, NPCs, Characters, Place party, Move party, Grid and More; Ping and Reveal are under More and keep their keys.",
+    "Encounter controls on the map: Quick encounter here starts one straight away, the encounter holding this map's creatures is chosen for you, and Open in Encounters opens the running encounter on the Encounters screen."
+  ]
+}
