@@ -29,11 +29,21 @@ try {
     ["updates", "Changelog"],
     ["resources", "Resources &amp; credits"],
     ["donate", "Support Lootsplitter"],
+    // The public item look-up (2026-12-24): the list and an item page arrive whole, price included.
+    ["items", "Item prices,"],
+    ["items/longsword", "A shop charges"],
   ]) {
     const html = await (await fetch(`${origin}/${path}`, { headers: { accept: "text/html" } })).text();
     // The gate's placeholder (a status <main>), not the words: the Updates page may quote them.
     assert.ok(!/role="status"[^>]*>\s*Checking campaign access/.test(html), `${path} server HTML waits for the account check`);
     assert.ok(html.includes(heading), `${path} server HTML lacks its heading`);
+  }
+  {
+    // An item page names its own address to search engines (the tag is written into the server
+    // HTML, so it is read there and not after an in-app move from another page).
+    const html = await (await fetch(`${origin}/items/gauntlets-of-ogre-power`, { headers: { accept: "text/html" } })).text();
+    assert.ok(html.includes('<link rel="canonical" href="https://lootsplitter.com/items/gauntlets-of-ogre-power">'), "item page canonical");
+    assert.ok(!/<meta name="robots"/.test(html), "item page is not noindex");
   }
   // Phones (320, 390), tablet (768) and desktop: no horizontal page scroll anywhere.
   const widths = [1280, 768, 390, 320];
@@ -453,6 +463,36 @@ try {
       );
       await page.screenshot({ path: `${output}/${path}-${width}.png`, fullPage: true });
     }
+    // The public item look-up: from the home page's box to an item page, where the price
+    // modifiers move the shop's price; an unknown item is a 404, never a made-up page.
+    await page.goto(`${origin}/welcome`, { waitUntil: "networkidle" });
+    await waitForHydration(page);
+    await page.getByLabel("Look up an item", { exact: true }).fill("ogre pow");
+    const found = page.locator(".ls-item-results a").first();
+    await found.waitFor();
+    assert.match(await found.innerText(), /Gauntlets of Ogre Power[\s\S]*400 gp/);
+    await found.click();
+    await page.getByRole("heading", { level: 1, name: "Gauntlets of Ogre Power", exact: true }).waitFor();
+    assert.match(await page.title(), /^Gauntlets of Ogre Power price \(D&D 5e\): Uncommon, 400 gp/);
+    assert.equal(await page.locator("meta[name=robots]").count(), 0, "an item page is offered to search engines");
+    assert.equal(await page.locator(".loot-opening").count(), 0, "an item page shows no title screen");
+    const shopPrice = page.locator(".ls-item-big");
+    assert.equal(await shopPrice.innerText(), "500 gp");
+    await page.getByRole("button", { name: "Princely", exact: true }).click();
+    await page.getByLabel("Sold on the black market").check();
+    assert.equal(await shopPrice.innerText(), "2,062 gp, 5 sp");
+    assert.match(await page.locator(".ls-item-why").innerText(), /Princely shop\s+\+175%[\s\S]*Black market\s+\+50%/);
+    assert.equal(await page.locator(".ls-item-seasons li").count(), 5);
+    await page.getByRole("button", { name: "Reset the modifiers", exact: true }).click();
+    assert.equal(await shopPrice.innerText(), "500 gp");
+    assert.match(await page.locator(".ls-item-credit").innerText(), /System Reference Document 5\.2 .*Creative Commons Attribution 4\.0/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `item page overflows ${width}`);
+    await page.screenshot({ path: `${output}/item-${width}.png`, fullPage: true });
+    await page.getByRole("link", { name: "← Every item", exact: true }).click();
+    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Item prices," }).waitFor();
+    assert.ok((await page.locator(".ls-item-group a").count()) > 1000);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `item list overflows ${width}`);
+    assert.equal((await page.goto(`${origin}/items/no-such-item`, { waitUntil: "networkidle" })).status(), 404);
     // W-1: an unknown address shows the website's not-found page with a way on, never the
     // app's title screen or sign-in gate.
     const missing = await page.goto(`${origin}${NOT_FOUND_AUDIT_PATH}`, { waitUntil: "networkidle" });

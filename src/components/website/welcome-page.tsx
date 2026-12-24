@@ -153,8 +153,6 @@ export function WelcomePage() {
         </div>
       </section>
 
-      <ItemLookupSection />
-
       <section className="ls-ink ls-section" aria-labelledby="why">
         <div className="ls-wrap ls-measure ls-stack ls-gap-lg ls-why">
           <img
@@ -196,6 +194,9 @@ export function WelcomePage() {
           <p className="ls-why-signature">— UnregisteredMusket</p>
         </div>
       </section>
+
+      {/* After the maker's note, which stays right under the loot section (owner, 2026-10-23). */}
+      <ItemLookupSection />
 
       <section className="ls-paper ls-section" aria-labelledby="areas">
         <div className="ls-wrap ls-stack ls-gap-xl">
