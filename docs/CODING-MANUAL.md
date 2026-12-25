@@ -133,3 +133,7 @@ Feature-specific development rules (accounts, monitoring, maps, ships, trade, pr
 ## Bundled SRD reference
 
 The SRD data the app searches is committed in `src/lib/quire/srd/` (owner, 2026-12-17). Refresh it with `node scripts/build-srd-reference.mjs` (it reads Open5e and refuses to write a short section), review the diff, run `node --experimental-strip-types --test src/lib/quire/srd-reference.test.ts`, and ship it as its own pull request. If the app starts reading a new Open5e field, add it to `SRD_SECTION_FIELDS` in that script and rebuild; the test compares the lists. Browser audits must not depend on Open5e answering.
+
+## Worker bundle size (owner, 2026-12-24)
+
+Cloudflare refuses a release whose Worker source map is over 60 MiB or whose script is over 10 MiB after gzip; the site then stays on its previous build (this happened on 2026-12-22, #583). `scripts/worker-size.mjs` measures the bundle that `release-artifact.mjs prepare` makes, in the build job of every pull request and of main: it prints the sizes, raises a GitHub warning above 58 MiB / 9 MiB, and fails the build above 59 MiB / 9.5 MiB. On 2026-12-24 main measured 57.52 MiB and 6.91 MiB. Most of the bundle is the bundled Open5e reference data. New data for server code is served as static assets and read through `env.ASSETS` (see `cloudflare/creature-assets.mjs`), never imported into `cloudflare/` code. Raising the lines needs the owner's say-so.
