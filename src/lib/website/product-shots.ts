@@ -17,7 +17,7 @@ export const productShots = {
     alt: "A character sheet in Play view with HP, AC and speed, longbow and shortsword attacks, a dice tray and the character roll log",
   },
   market: {
-    alt: "The Brass Lantern shop counter: paying from the party purse, stock totals and shop items with Buy buttons",
+    alt: "The Brass Lantern shop: its Buy, Sell and Services tabs, paying from the party purse, and the shop inventory by category with prices",
   },
   trade: {
     alt: "A Trade Exchange with commodity quotes, stock and wanted levels, and a seasonal price-history chart for building timber",
@@ -29,7 +29,7 @@ export const productShots = {
     alt: "A battle map of a smugglers’ cove with labeled rooms, combatant tokens, markers and the map toolbar",
   },
   encounter: {
-    alt: "The initiative tracker in round 3: combatants in initiative order with HP, AC and a condition, plus damage and heal controls",
+    alt: "The Battle tracker in round 3: the turn order across the top, then one list of combatants with initiative, HP, AC and conditions, and Next turn",
   },
   downtime: {
     alt: "A downtime preview awaiting DM approval: seven in-game days of revenue, loan installments, interest, expenses and hourly activities",
@@ -47,7 +47,10 @@ export const productShots = {
     alt: "A shared room’s party chat between players and the DM, beside connection, device backup and manual sharing panels",
   },
   "phone-home": {
-    alt: "Player Home on a phone: the player’s character summary, links to the sheet, campaign and downtime, and services such as Bank and Party chat",
+    alt: "Player Home on a phone: a two-ring compass with a twenty-sided die at its centre and the areas Character, Gear, Money, World, Story and Campaign, above the player’s character summary",
+  },
+  "phone-desk": {
+    alt: "The DM’s Desk on a phone: a compass with the areas Session, Encounters, Party, People, Market, Treasury, Story, World and Campaign, above the active encounter and the Review Inbox",
   },
 } as const;
 
@@ -83,5 +86,5 @@ export function phoneShotFor(name: ProductShot) {
 }
 
 export function productShotSize(name: ProductShot) {
-  return name === "phone-home" ? { width: 780, height: 1688 } : { width: 1280, height: 800 };
+  return name === "phone-home" || name === "phone-desk" ? { width: 780, height: 1688 } : { width: 1280, height: 800 };
 }

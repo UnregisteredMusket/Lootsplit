@@ -7,7 +7,8 @@ import { Kicker, Shot } from "./parts";
 import { ItemLookupSection } from "./items";
 import { Website } from "./site";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Dices, Link2, UserRound } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import release from "@/lib/website/release.json";
 import { OPEN_APP } from "@/lib/website/labels";
 
@@ -62,33 +63,21 @@ const areas: Area[] = [
   ],
 ];
 
-/** "How joining works", shown in place on the home page (Q35): three steps, no detour to Help. */
-const JOIN_STEPS = [
-  [Link2, "Get the link", "Your DM sends an invitation link or code."],
-  [UserRound, "Pick your character", "Open it, type your name and choose the character your DM set up."],
-  [Dices, "Play", "Your sheet, coins and party chat are ready. No account needed."],
-] as const;
-
-function JoinSteps() {
+/**
+ * The end of the maker's note. On a phone it stays folded behind "Read the whole note" so the
+ * note does not fill two screens (owner's phone-first refresh, 2026-12-25); on wider screens the
+ * whole note always shows and the button is not drawn.
+ */
+function WhyRest({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
-    <div className="ls-join">
-      <h4 id="join-steps" className="ls-sc">
-        How joining works
-      </h4>
-      <ol className="ls-join-steps" aria-labelledby="join-steps">
-        {JOIN_STEPS.map(([Icon, title, text], index) => (
-          <li key={title}>
-            <span className="ls-join-icon" aria-hidden="true">
-              <Icon size={22} />
-              <span className="ls-join-no">{index + 1}</span>
-            </span>
-            <span className="ls-join-text">
-              <strong>{title}</strong>
-              <span>{text}</span>
-            </span>
-          </li>
-        ))}
-      </ol>
+    <div className="ls-why-rest" data-open={open || undefined}>
+      <div className="ls-why-rest-text">{children}</div>
+      {!open && (
+        <button type="button" className="ls-why-more" onClick={() => setOpen(true)}>
+          Read the whole note
+        </button>
+      )}
     </div>
   );
 }
@@ -106,13 +95,12 @@ export function WelcomePage() {
               <span className="ls-sc">New</span> Android {release.version} is here{" "}
               <ArrowRight size={14} aria-hidden="true" />
             </Link>
-            <Kicker>The party ledger for tabletop campaigns</Kicker>
+            <Kicker>Free campaign manager for D&amp;D and other tabletop RPGs</Kicker>
             <h1 id="welcome-title" className="ls-display ls-display-hero">
               Split the loot. <em>Run the whole campaign.</em>
             </h1>
             <p className="ls-lead">
-              Every coin, item and purchase lands in one shared ledger. Around it: character
-              sheets, shops and trade, maps, encounters, downtime and live rooms for the whole
+              Loot, shops, characters, maps and encounters in one place, shared with your whole
               party.
             </p>
             <div className="ls-actions">
@@ -141,12 +129,9 @@ export function WelcomePage() {
               coins evenly across the party. Every coin is recorded, down to the copper.
             </p>
             <ul className="ls-ticks">
-              <li>Five coin denominations with conversion, payments and transfers</li>
-              <li>Guaranteed items and weighted loot tables per encounter</li>
               <li>Even coin splits to the copper, with the leftover sent where you choose</li>
               <li>A party treasure pool: claim Need, Greed or Pass, and the DM resolves fairly</li>
               <li>A review step before the one-time transfer, so nothing is paid twice</li>
-              <li>Character purses, party funds and a full activity ledger with voiding</li>
             </ul>
           </div>
           <Shot name="loot" tone="paper" />
@@ -182,15 +167,17 @@ export function WelcomePage() {
             Manage your party, build encounters and assign loot, and set up shops for your players
             to interact with, eliminating paper inventory sheets in your campaign.
           </p>
-          <p>
-            Plus… Open5e integration, service features such as blacksmithing, a bartering system,
-            property listings, a fully integrated map system with fog of war, and so much more!
-          </p>
-          <p>
-            Free to use, with no ads of any kind.{" "}
-            <AppLink href="/">Open the app</AppLink> or{" "}
-            <Link to="/downloads">download it for Android</Link>.
-          </p>
+          <WhyRest>
+            <p>
+              Plus… Open5e integration, service features such as blacksmithing, a bartering system,
+              property listings, a fully integrated map system with fog of war, and so much more!
+            </p>
+            <p>
+              Free to use, with no ads of any kind.{" "}
+              <AppLink href="/">Open the app</AppLink> or{" "}
+              <Link to="/downloads">download it for Android</Link>.
+            </p>
+          </WhyRest>
           <p className="ls-why-signature">— UnregisteredMusket</p>
         </div>
       </section>
@@ -230,34 +217,21 @@ export function WelcomePage() {
                 I
               </p>
               <h3>Prepare</h3>
-              <p>
-                Create an account to host a campaign. Add characters and party funds, build
-                locations, shops and maps, place NPCs, and stock encounters with loot tables.
-              </p>
+              <p>Create an account to host a campaign.</p>
             </article>
             <article className="ls-step">
               <p className="ls-numeral" aria-hidden="true">
                 II
               </p>
               <h3>Play</h3>
-              <p>
-                Invite players into a Live or Turn-based room; guests can join without an account.
-                Run initiative, show the map on a TV, roll and chat, then award loot and shop at
-                the market. Use physical dice with permitted manual results, or virtual rolls with
-                recorded outcomes.
-              </p>
+              <p>Invite players into a Live or Turn-based room; guests can join without an account.</p>
             </article>
             <article className="ls-step">
               <p className="ls-numeral" aria-hidden="true">
                 III
               </p>
               <h3>Between sessions</h3>
-              <p>
-                End the session to close access and keep the campaign with its DM, or keep the room
-                online. Review loan interest, recurring revenue and expenses before settlement;
-                property plans and shop schedules follow in-game days, with DM approval. The
-                Journal keeps the story.
-              </p>
+              <p>End the session to close access and keep the campaign with its DM, or keep the room online.</p>
             </article>
           </div>
           <p className="ls-fine ls-center">
@@ -273,15 +247,23 @@ export function WelcomePage() {
           <h2 id="roles" className="ls-display ls-center">
             One app, two seats at the table
           </h2>
+          <div className="ls-seats">
+            <figure>
+              <Shot name="phone-desk" tone="paper" />
+              <figcaption>Desk, for the Dungeon Master</figcaption>
+            </figure>
+            <figure>
+              <Shot name="phone-home" tone="paper" />
+              <figcaption>Home, for players</figcaption>
+            </figure>
+          </div>
           <div className="ls-cols2">
             <div className="ls-card">
               <Kicker>For Dungeon Masters</Kicker>
               <h3>Shops, combat and approvals</h3>
               <ul className="ls-ticks">
                 <li>Review Inbox for payments, loans, imports and training</li>
-                <li>Shops, exchanges, black markets and blacksmith commissions</li>
                 <li>Encounter builder, initiative tracker and player display</li>
-                <li>Permissions per character field, room and scene</li>
               </ul>
               <Link className="ls-btn ls-btn-ink ls-self-start" to="/account">
                 Start a campaign
@@ -293,10 +275,7 @@ export function WelcomePage() {
               <ul className="ls-ticks">
                 <li>Join from an invitation link, no account needed</li>
                 <li>Character sheet with dice and roll history</li>
-                <li>Bank, finances, properties and your own journal</li>
-                <li>Barter with the party and chat in private</li>
               </ul>
-              <JoinSteps />
               <Link
                 className="ls-btn ls-btn-ink ls-self-start"
                 to="/help"
@@ -313,21 +292,6 @@ export function WelcomePage() {
       <section className="ls-paper" aria-label="At a glance">
         <div className="ls-wrap ls-ledger">
           <TreasuryEntry />
-          <div className="ls-ledger-entry">
-            <p className="ls-sc ls-entry-no">At the table</p>
-            <p className="ls-ledger-title">Three ways to play</p>
-            <p className="ls-ledger-note">
-              Local at one table, Turn-based between sessions, or Live online. One party, a shared
-              ledger.
-            </p>
-          </div>
-          <div className="ls-ledger-entry">
-            <p className="ls-sc ls-entry-no">Behind the screen</p>
-            <p className="ls-ledger-title">The DM keeps the keys</p>
-            <p className="ls-ledger-note">
-              The DM controls access and permissions, and approves anything that needs a ruling.
-            </p>
-          </div>
         </div>
       </section>
 
@@ -362,18 +326,6 @@ export function WelcomePage() {
                 Download for Android
               </Link>
             </div>
-          </div>
-          <div className="ls-band">
-            <div>
-              <Kicker>With an account</Kicker>
-              <p>
-                Sign in to save memberships, reusable character profiles, and private cloud
-                backups when you choose. Guest play stays available.
-              </p>
-            </div>
-            <Link className="ls-btn ls-btn-ghost" to="/account">
-              My campaign library
-            </Link>
           </div>
           <p className="ls-fine ls-center">
             Comparing the browser and Android apps?{" "}

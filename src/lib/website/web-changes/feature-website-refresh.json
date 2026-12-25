@@ -1,0 +1,12 @@
+{
+  "title": "A refreshed website, built for phones first",
+  "audience": "everyone",
+  "summary": "The home page is shorter and clearer on a phone, every picture and the video show Lootsplitter as it is today, and item pages put the prices first.",
+  "items": [
+    "The home page now says what Lootsplitter is in its first line, and shows the compass Desk for the Dungeon Master beside the compass Home for players.",
+    "On a phone the eight areas are a grid you can see at once, and the maker's note opens in full with one tap.",
+    "Every screenshot and the 30-second video were remade from the current app.",
+    "Item pages show the book price and what a shop charges side by side at the top, with the price modifiers grouped as The shop, The world and Your gold piece.",
+    "How joining works is in the player guide, one tap from the For players card."
+  ]
+}

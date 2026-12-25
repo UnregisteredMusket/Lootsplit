@@ -1182,6 +1182,21 @@
     display: block;
     margin-bottom: -16px;
   }
+  /* Phone-first refresh (owner, 2026-12-25). Base rules are elsewhere in the file, so these
+     carry .ls-site to win. The eight areas are a grid seen whole, not a sideways strip. */
+  .ls-site .ls-carousel { margin-left: 0; margin-right: 0; }
+  .ls-site .ls-carousel-track { display: block; overflow: visible; padding: 0; scroll-snap-type: none; }
+  .ls-site .ls-areas.ls-areas-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ls-site .ls-areas-row > li { width: auto; }
+  .ls-site .ls-areas-row .ls-area { display: flex; flex-direction: column; gap: 4px; height: 100%; box-sizing: border-box; padding: 12px; background: var(--paper-card); border: 1px solid var(--rule-soft); }
+  .ls-site .ls-areas-row .ls-area h3 { font-size: 21px; line-height: 1.15; margin-top: 0; color: var(--paper-link); }
+  .ls-site .ls-areas-row .ls-area p { font-size: 14px; line-height: 1.35; }
+  .ls-site .ls-areas-row .ls-frame, .ls-site .ls-carousel-controls { display: none; }
+  /* The maker's note shows its opening; the rest is one tap away. */
+  .ls-site .ls-why-rest:not([data-open]) .ls-why-rest-text { display: none; }
+  .ls-site .ls-why-more { display: inline-flex; }
+  /* Desk and Home side by side stay two columns on a phone. */
+  .ls-site .ls-seats { gap: 10px; }
 }
 .ls-compare {
   width: 100%;
@@ -2515,98 +2530,6 @@
   letter-spacing: 0.12em;
 }
 
-/* ---------- Home, For players: "How joining works" in three steps (Q35) ---------- */
-.ls-join {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--rule-soft);
-}
-.ls-join h4 {
-  font-size: 15px;
-}
-.ls-join-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-  counter-reset: none;
-}
-.ls-join-steps li {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-/* A thin rule joins each step to the next. */
-.ls-join-steps li:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  top: 23px;
-  left: 56px;
-  right: -8px;
-  border-top: 2px dotted var(--paper-link);
-  opacity: 0.55;
-}
-.ls-join-icon {
-  flex: none;
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border: 1px solid var(--paper-link);
-  border-radius: 50%;
-  background: var(--paper);
-  color: var(--paper-link);
-}
-.ls-join-no {
-  position: absolute;
-  right: -6px;
-  bottom: -4px;
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--paper-link);
-  color: var(--paper-card);
-  font: 700 12px/1 var(--sc);
-}
-.ls-join-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 15px;
-  color: var(--paper-muted-2);
-}
-.ls-join-text strong {
-  color: var(--paper-ink);
-  font-size: 16px;
-}
-@media (max-width: 1100px) {
-  .ls-join-steps {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ls-join-steps li {
-    flex-direction: row;
-    align-items: flex-start;
-    gap: 14px;
-  }
-  .ls-join-steps li:not(:last-child)::after {
-    top: 50px;
-    bottom: -12px;
-    left: 22px;
-    right: auto;
-    border-top: none;
-    border-left: 2px dotted var(--paper-link);
-  }
-}
-
 /* Public item look-up (/items, /items/<name>, and the home page's box). */
 .ls-item-lookup { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .ls-item-lookup > label { font-family: var(--sc); font-size: 18px; letter-spacing: 0.04em; color: var(--paper-link); }
@@ -2670,3 +2593,24 @@
 .ls-item-seasons li[aria-current] span, .ls-item-seasons li[aria-current] em { font-weight: 700; color: var(--paper-link); }
 .ls-item-seasons li[aria-current] i b { background: var(--paper-link); }
 .ls-item-seasons em { font-style: normal; white-space: nowrap; font-size: 15px; }
+
+/* Home page refresh (2026-12-25). */
+.ls-why-rest, .ls-why-rest-text { display: contents; }
+.ls-why-more { display: none; align-self: flex-start; align-items: center; min-height: 44px; padding: 0; background: none; border: 0; color: var(--gold); font: 600 1.05rem var(--sans); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.ls-seats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; max-width: 620px; width: 100%; margin-inline: auto; }
+.ls-seats figure { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ls-seats figcaption { text-align: center; font-size: 15px; color: var(--paper-muted); }
+.ls-seats .ls-frame { margin: 0; }
+.ls-ledger:empty { display: none; }
+
+/* Item page refresh (2026-12-25): both prices at the top; the modifiers in three groups. */
+.ls-item-tiles { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 560px; }
+.ls-item-tiles > div { border: 1px solid var(--ink-line-strong); background: var(--ink-card); padding: 12px 14px; }
+.ls-item-tiles > div.is-shop { border-color: var(--gold); }
+.ls-item-tiles dt { font-size: 14px; color: var(--on-ink-4); }
+.ls-item-tiles dd { margin: 0; font-family: var(--serif); font-weight: 700; font-size: clamp(26px, 6vw, 40px); line-height: 1.1; color: var(--on-ink); }
+.ls-site .ls-item-tiles dd.ls-item-hero-price { font-size: clamp(26px, 6vw, 40px); }
+.ls-item-group-box { border: 1px solid var(--rule-soft); margin: 0; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.ls-item-group-box legend { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 0; font-weight: 700; color: var(--paper-ink); float: left; margin-bottom: 4px; }
+.ls-item-group-box legend output { color: var(--paper-link); }
+.ls-item-group-box legend + * { clear: both; }

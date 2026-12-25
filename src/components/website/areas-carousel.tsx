@@ -50,7 +50,7 @@ export function AreasCarousel({ areas }: { areas: Area[] }) {
         ref={track}
         className="ls-carousel-track"
         role="region"
-        aria-label="Lootsplitter's eight areas; scroll sideways to see them all"
+        aria-label="Lootsplitter's eight areas"
         tabIndex={0}
       >
         <ul className="ls-areas ls-areas-row">

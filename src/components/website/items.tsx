@@ -173,13 +173,17 @@ function Choice<T extends string | number>({ label, options, value, onChange }: 
 const SEASONS = SEASON_NAMES.map((label, value) => ({ value, label }));
 
 /** "Price it for your world": the app's price modifiers on one item. */
-export function ItemEconomy({ item }: { item: PublicItem }) {
+/** The modifiers a visitor chose follow them from item to item on this device (nothing is sent anywhere). */
+function useEconomy() {
   const [s, setS] = useState<EconomySettings>(DEFAULT_ECONOMY);
-  const set = <K extends keyof EconomySettings>(key: K, value: EconomySettings[K]) => setS((old) => ({ ...old, [key]: value }));
-  const sim = simulate(item, s);
-  // The modifiers a visitor chose follow them from item to item on this device (nothing is sent anywhere).
   useEffect(() => { try { const saved = JSON.parse(sessionStorage.getItem("lootsplit.items.economy") ?? "null"); if (saved && typeof saved === "object") setS({ ...DEFAULT_ECONOMY, ...saved }); } catch { /* defaults */ } }, []);
   useEffect(() => { try { sessionStorage.setItem("lootsplit.items.economy", JSON.stringify(s)); } catch { /* not kept */ } }, [s]);
+  return [s, setS] as const;
+}
+
+export function ItemEconomy({ item, s, setS }: { item: PublicItem; s: EconomySettings; setS: (next: EconomySettings | ((old: EconomySettings) => EconomySettings)) => void }) {
+  const set = <K extends keyof EconomySettings>(key: K, value: EconomySettings[K]) => setS((old) => ({ ...old, [key]: value }));
+  const sim = simulate(item, s);
   if (!sim) return null;
   const now = priceText(sim.copper, s.gpDollars), top = Math.max(...sim.seasons.map((x) => x.copper));
   const changed = JSON.stringify(s) !== JSON.stringify(DEFAULT_ECONOMY);
@@ -193,17 +197,26 @@ export function ItemEconomy({ item }: { item: PublicItem }) {
         </div>
         <div className="ls-item-sim">
           <form className="ls-card ls-item-controls" onSubmit={(e) => e.preventDefault()} aria-label="Price modifiers">
-            <Slider label="What is 1 gp worth?" low="$25" high="$2,000" min={25} max={2000} step={25} value={s.gpDollars} display={`$${Math.round(s.gpDollars).toLocaleString("en-US")}`} onChange={(v) => set("gpDollars", v)} />
-            <label className="ls-item-check"><input type="checkbox" checked={s.keepRealValue} onChange={(e) => set("keepRealValue", e.target.checked)} /> Re-price in gold so the item keeps its real value (list prices assume 1 gp is $250)</label>
-            <Choice label="Shop wealth" options={WEALTHS} value={s.wealth} onChange={(v) => set("wealth", v)} />
-            <Choice label="Season" options={SEASONS} value={s.season} onChange={(v) => set("season", v)} />
-            <Slider label="Shortage" low="None" high="Severe" min={0} max={2} step={0.25} value={s.shortage} onChange={(v) => set("shortage", v)} />
-            <Slider label="War" low="Peace" high="Open war" min={0} max={2} step={0.25} value={s.war} onChange={(v) => set("war", v)} />
-            <Slider label="Plague" low="Clear" high="Plague" min={0} max={2} step={0.25} value={s.plague} onChange={(v) => set("plague", v)} />
-            <Slider label="Roads" low="Shut" high="Busy" min={0} max={2} step={0.25} value={s.roads} onChange={(v) => set("roads", v)} />
-            <Slider label="Scarcity" low="Flat" high="Severe" min={0} max={2} step={0.25} value={s.scarcity} onChange={(v) => set("scarcity", v)} />
-            <Slider label="Inflation" low="50%" high="250%" min={0.5} max={2.5} step={0.05} value={s.inflation} display={`${Math.round(s.inflation * 100)}%`} onChange={(v) => set("inflation", v)} />
-            <label className="ls-item-check"><input type="checkbox" checked={s.blackMarket} onChange={(e) => set("blackMarket", e.target.checked)} /> Sold on the black market</label>
+            <fieldset className="ls-item-group-box">
+              <legend><span>The shop</span><output>{WEALTHS.find((w) => w.value === s.wealth)?.label}{s.blackMarket ? " · black market" : ""}</output></legend>
+              <Choice label="Shop wealth" options={WEALTHS} value={s.wealth} onChange={(v) => set("wealth", v)} />
+              <label className="ls-item-check"><input type="checkbox" checked={s.blackMarket} onChange={(e) => set("blackMarket", e.target.checked)} /> Sold on the black market</label>
+            </fieldset>
+            <fieldset className="ls-item-group-box">
+              <legend><span>The world</span><output>{SEASON_NAMES[s.season]}</output></legend>
+              <Choice label="Season" options={SEASONS} value={s.season} onChange={(v) => set("season", v)} />
+              <Slider label="Shortage" low="None" high="Severe" min={0} max={2} step={0.25} value={s.shortage} onChange={(v) => set("shortage", v)} />
+              <Slider label="War" low="Peace" high="Open war" min={0} max={2} step={0.25} value={s.war} onChange={(v) => set("war", v)} />
+              <Slider label="Plague" low="Clear" high="Plague" min={0} max={2} step={0.25} value={s.plague} onChange={(v) => set("plague", v)} />
+              <Slider label="Roads" low="Shut" high="Busy" min={0} max={2} step={0.25} value={s.roads} onChange={(v) => set("roads", v)} />
+              <Slider label="Scarcity" low="Flat" high="Severe" min={0} max={2} step={0.25} value={s.scarcity} onChange={(v) => set("scarcity", v)} />
+              <Slider label="Inflation" low="50%" high="250%" min={0.5} max={2.5} step={0.05} value={s.inflation} display={`${Math.round(s.inflation * 100)}%`} onChange={(v) => set("inflation", v)} />
+            </fieldset>
+            <fieldset className="ls-item-group-box">
+              <legend><span>Your gold piece</span><output>{`1 gp = $${Math.round(s.gpDollars).toLocaleString("en-US")}`}</output></legend>
+              <Slider label="What is 1 gp worth?" low="$25" high="$2,000" min={25} max={2000} step={25} value={s.gpDollars} display={`$${Math.round(s.gpDollars).toLocaleString("en-US")}`} onChange={(v) => set("gpDollars", v)} />
+              <label className="ls-item-check"><input type="checkbox" checked={s.keepRealValue} onChange={(e) => set("keepRealValue", e.target.checked)} /> Re-price in gold so the item keeps its real value (list prices assume 1 gp is $250)</label>
+            </fieldset>
             <button type="button" className="ls-btn ls-btn-ink ls-btn-small" disabled={!changed} onClick={() => setS(DEFAULT_ECONOMY)}>Reset the modifiers</button>
           </form>
           <div className="ls-stack ls-item-out" aria-live="polite">
@@ -244,6 +257,8 @@ export function ItemEconomy({ item }: { item: PublicItem }) {
 export function ItemPage({ detail }: { detail: PublicItemDetail }) {
   const { item, sources } = detail;
   const lead = sources[0];
+  const [s, setS] = useEconomy();
+  const sim = simulate(item, s);
   const facts: [string, ReactNode][] = [
     ["Book price", <>{bookPrice(item)}{item.other ? ` (${formatCopper(item.other)} in SRD ${sources[1]?.edition ?? "5.1"})` : ""}</>],
     ...(item.rarity ? ([["Rarity", title(item.rarity)]] as [string, ReactNode][]) : []),
@@ -253,10 +268,18 @@ export function ItemPage({ detail }: { detail: PublicItemDetail }) {
   return (
     <Website>
       <PageHero kicker={`D&D 5e item · ${itemKind(item)}`} title={item.name}>
-        <p className="ls-item-hero-price">{bookPrice(item)}</p>
+        {sim ? (
+          <dl className="ls-item-tiles">
+            <div><dt>Book price</dt><dd className="ls-item-hero-price">{bookPrice(item)}</dd></div>
+            <div className="is-shop"><dt>A shop charges</dt><dd aria-live="polite">{formatCopper(sim.copper)}</dd></div>
+          </dl>
+        ) : (
+          <p className="ls-item-hero-price">{bookPrice(item)}</p>
+        )}
         <p className="ls-lead ls-measure">{priceBasis(item)}{item.basis === "rarity" ? " Halve it for an item that is used up." : ""}</p>
         <p><AppLink href="/items">← Every item</AppLink></p>
       </PageHero>
+      <ItemEconomy item={item} s={s} setS={setS} />
       <section className="ls-paper ls-section ls-section-tight" aria-labelledby="item-facts">
         <div className="ls-wrap ls-item-about">
           <div className="ls-card">
@@ -273,7 +296,6 @@ export function ItemPage({ detail }: { detail: PublicItemDetail }) {
           </div>
         </div>
       </section>
-      <ItemEconomy item={item} />
       <section className="ls-paper ls-section ls-section-tight" aria-label="Sources">
         <div className="ls-wrap ls-stack">
           <div className="ls-card ls-item-lookup-wide"><ItemLookup label="Look up another item" /></div>
