@@ -1,0 +1,63 @@
+// Character builder phase 1 (owner, 2026-12-24: "a character builder similar in functionality to
+// DND beyond with full integration with open5e"): in a disposable device campaign the DM opens
+// Characters › Build a new character, builds a level 1 Human Soldier Fighter from the bundled
+// SRD 5.2 rows (standard array, +2 Str / +1 Con, Perception and Survival, chain mail), sees the
+// review numbers, and creates the character; the sheet opens with them. A phone fits it with no
+// sideways scroll. Never touches a real campaign.
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { expect } from "playwright/test";
+import { openApplication } from "./title-screen-navigation.mjs";
+
+const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
+const out = (process.env.AUDIT_RESULTS_DIR || "test-results") + "/character-builder";
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, args: ["--no-sandbox"] });
+const errors = [];
+
+async function build(viewport) {
+  const context = await browser.newContext({ viewport });
+  await context.addInitScript(() => localStorage.setItem("quire.guide.offer.v3", "seen"));
+  const page = await context.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openApplication(page, origin + "/characters");
+  await page.getByRole("button", { name: "Build a new character", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Build a character" });
+  await expect(dialog.getByRole("region", { name: "Species" })).toBeVisible({ timeout: 20000 });
+  await dialog.getByLabel("Character name", { exact: true }).fill("Mira Ashfall");
+  await dialog.getByRole("combobox", { name: "Species", exact: true }).selectOption({ label: "Human" });
+  await dialog.getByRole("combobox", { name: "Class", exact: true }).selectOption({ label: "Fighter" });
+  await dialog.getByRole("combobox", { name: "Background", exact: true }).selectOption({ label: "Soldier" });
+  // Standard array: Str 15, Dex 14, Con 13, Int 8, Wis 12, Cha 10.
+  for (const [ability, value] of [["Strength", 15], ["Dexterity", 14], ["Constitution", 13], ["Intelligence", 8], ["Wisdom", 12], ["Charisma", 10]])
+    await dialog.getByLabel(`${ability} score`, { exact: true }).selectOption(String(value));
+  const bonuses = dialog.getByRole("group", { name: /Ability bonuses/ });
+  await bonuses.getByLabel("+2 to", { exact: true }).selectOption({ label: "Strength" });
+  await bonuses.getByLabel("+1 to", { exact: true }).selectOption({ label: "Constitution" });
+  await dialog.getByRole("checkbox", { name: "Perception", exact: true }).check();
+  await dialog.getByRole("checkbox", { name: "Survival", exact: true }).check();
+  await dialog.getByRole("radio", { name: /^Fighter A: Chain Mail/ }).check();
+  const review = dialog.getByRole("region", { name: "Review" });
+  await expect(review.getByRole("list", { name: "Still to choose" })).toHaveCount(0);
+  const stat = (name) => review.locator("dl > div").filter({ has: page.getByText(name, { exact: true }) }).locator("dd");
+  await expect(stat("AC")).toHaveText("16");
+  await expect(stat("HP")).toHaveText("12");
+  await expect(stat("Passive Perception")).toHaveText("13");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${viewport.width}: no sideways scroll`);
+  await page.screenshot({ path: `${out}/builder-${viewport.width}.png` });
+  await dialog.getByRole("button", { name: "Create character", exact: true }).click();
+  await expect(dialog).toHaveCount(0, { timeout: 20000 });
+  await expect(page.getByRole("heading", { name: "Mira Ashfall", exact: true })).toBeVisible({ timeout: 20000 });
+  await page.screenshot({ path: `${out}/sheet-${viewport.width}.png` });
+  await context.close();
+}
+
+try {
+  await build({ width: 1280, height: 900 });
+  await build({ width: 390, height: 844 });
+  assert.deepEqual(errors, []);
+  console.log("character-builder: passed");
+} finally {
+  await browser.close();
+}

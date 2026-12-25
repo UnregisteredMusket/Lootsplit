@@ -242,6 +242,9 @@ jobs:
       - name: dev-map-builder
         if: matrix.group == 'accounts-2'
         run: node scripts/recovery-step.mjs dev-map-builder 240 node scripts/map-builder-browser-audit.mjs
+      - name: dev-character-builder
+        if: matrix.group == 'accounts-2'
+        run: node scripts/recovery-step.mjs dev-character-builder 240 node scripts/character-builder-browser-audit.mjs
       - name: dev-map-link-wheel
         if: matrix.group == 'accounts-2'
         run: node scripts/recovery-step.mjs dev-map-link-wheel 240 node scripts/map-link-wheel-browser-audit.mjs

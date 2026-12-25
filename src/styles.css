@@ -5564,6 +5564,30 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
  .map-workspace:has(.map-show-players) .map-title-capsule { max-width:calc(100% - 176px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
  .map-workspace:has(.map-show-players) .map-title-capsule[data-compact] { max-width:calc(100% - 226px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
 }
+/* Character builder (phase 1). */
+.character-builder { display:flex; flex-direction:column; gap:14px; max-height:min(78dvh, 900px); overflow:auto; padding-right:4px; }
+.character-builder section { display:flex; flex-direction:column; gap:6px; padding-bottom:10px; border-bottom:1px solid var(--color-border, var(--map-edge)); }
+.character-builder h3 { margin:0; font-size:15px; }
+.character-builder label { display:flex; flex-direction:column; gap:4px; font-size:13px; }
+.character-builder input:not([type="checkbox"]):not([type="radio"]), .character-builder select { min-height:40px; border-radius:10px; border:1px solid var(--color-border, var(--map-edge)); background:var(--color-bg); color:var(--color-fg); padding:0 10px; }
+.character-builder fieldset { border:0; padding:0; margin:0; display:flex; flex-direction:column; gap:6px; }
+.character-builder legend { font-size:13px; font-weight:600; margin-bottom:4px; }
+.character-builder fieldset > label, .character-builder-option, .character-builder-checks label { flex-direction:row; align-items:center; gap:8px; min-height:32px; }
+.character-builder-checks { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:2px 10px; }
+.character-builder-row { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.character-builder-scores { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
+.character-builder-scores small { color:var(--color-muted); }
+.character-builder-summary { margin:0; font-size:12.5px; color:var(--color-muted); }
+.character-builder-review dl { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px; margin:0; }
+.character-builder-review dl div { border:1px solid var(--color-border, var(--map-edge)); border-radius:10px; padding:6px 8px; }
+.character-builder-review dt { font-size:11px; color:var(--color-muted); }
+.character-builder-review dd { margin:0; font-size:18px; font-weight:600; }
+.character-builder-review ul { margin:0; padding-left:18px; font-size:13px; }
+.character-builder-warnings { color:var(--color-danger, crimson); }
+.character-builder-actions { display:flex; justify-content:flex-end; gap:8px; position:sticky; bottom:0; padding-top:8px; background:var(--color-bg); }
+@media (max-width: theme(--bp-phone)) {
+ .character-builder-scores, .character-builder-review dl { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+}
 /* Map review round 3: on phones the setup tools sit where the play tools are, with names; the
    Setup switch (was a wrench under the title) sits just above the toolbar on the left. */
 .map-workspace .map-setup-toggle.map-setup-switch.map-glass { top:auto; bottom:calc(max(10px,env(safe-area-inset-bottom)) + 62px); width:auto; min-width:44px; padding:0 12px; display:inline-flex; align-items:center; gap:6px; font-size:13px; font-weight:600; }

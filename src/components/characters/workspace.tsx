@@ -10,6 +10,7 @@ import { usePrefs } from "@/lib/quire/prefs";
 import { FantasyIcon } from "@/components/fantasy-icon";
 import { LedgerArt } from "@/components/ledger-art";
 import { Modal } from "@/components/ui";
+import { CharacterBuilder } from "./character-builder";
 import { AttunementLine } from "./attunement-line";
 
 function CampaignInventoryArt({
@@ -165,6 +166,7 @@ export function CharacterWorkspace({
     [loading, setLoading] = useState(true),
     [reload, setReload] = useState(0),
     [creating, setCreating] = useState(false),
+    [building, setBuilding] = useState(false),
     [libraryOpen, setLibraryOpen] = useState(false);
   const campaignRows: Row[] = economy.purses
     .filter(
@@ -380,6 +382,16 @@ export function CharacterWorkspace({
               disabled={creating || (!data.userId && seat.role !== "dm")}
               onImport={(sheet) => create(sheet)}
             />
+          {/* Character builder (phase 1, 2026-12-24): the same create path as an import. */}
+          <button
+            type="button"
+            className="quick-action"
+            disabled={creating || (!data.userId && seat.role !== "dm")}
+            onClick={() => setBuilding(true)}
+          >
+            Build a new character
+          </button>
+          <CharacterBuilder open={building} onOpenChange={setBuilding} onCreate={(sheet) => create(sheet)} />
             <details
               className="character-library-controls"
               id="character-library"

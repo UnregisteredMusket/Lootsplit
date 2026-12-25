@@ -1,0 +1,11 @@
+{
+  "title": "Character builder",
+  "audience": "everyone",
+  "summary": "Build a level 1 character step by step from the 2024 rules: species, class, background, ability scores, skills and starting equipment, with the numbers worked out for you.",
+  "items": [
+    "Characters → Build a new character, beside Import a new character.",
+    "Standard array, point buy or your own rolled scores, with the background's ability bonuses.",
+    "The review shows AC, HP, initiative and passive Perception, and anything still to choose.",
+    "Uses the rules bundled with Lootsplitter from Open5e, so it works offline."
+  ]
+}
