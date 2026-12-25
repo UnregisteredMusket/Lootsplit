@@ -11,6 +11,7 @@ import { FantasyIcon } from "@/components/fantasy-icon";
 import { LedgerArt } from "@/components/ledger-art";
 import { Modal } from "@/components/ui";
 import { CharacterBuilder } from "./character-builder";
+import { readBuild } from "@/lib/character-builder/play-sheet";
 import { AttunementLine } from "./attunement-line";
 
 function CampaignInventoryArt({
@@ -541,6 +542,7 @@ function CharacterEditor({
     panelId: `${editPrefix}-panel`,
   };
   const [headerHeight, setHeaderHeight] = useState(80);
+  const [rebuilding, setRebuilding] = useState(false);
   useEffect(() => {
     const header = document.querySelector(".loot-shell header");
     if (!header) {
@@ -995,6 +997,23 @@ function CharacterEditor({
           >
             <Lock size={16} aria-hidden="true" />
           </span>
+        )}
+        {/* Character builder phase 2: a sheet the builder made can be levelled and edited there. */}
+        {readBuild(sheet.source) && canEdit("level") && (
+          <button type="button" className="sheet-tools-button" disabled={dirty || busy} title={dirty ? "Save or discard your edits first" : undefined} onClick={() => setRebuilding(true)}>
+            Level up / Edit build
+          </button>
+        )}
+        {rebuilding && (
+          <CharacterBuilder
+            open={rebuilding}
+            onOpenChange={setRebuilding}
+            editing={sheet}
+            onSave={async (next) => {
+              setSheet(next);
+              await save(undefined, next);
+            }}
+          />
         )}
         <button
           id={`${playPrefix}-tools`}

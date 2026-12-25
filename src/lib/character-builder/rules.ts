@@ -1,5 +1,5 @@
 /**
- * Character builder rules engine (phase 1: level 1, SRD 5.2 / 2024). Pure: it reads the bundled
+ * Character builder rules engine (phase 2: levels 1–20, subclasses, improvements, feats, spells and multiclassing; SRD 5.2 / 2024). Pure: it reads the bundled
  * Open5e rows the caller loads (`loadSrdSection`) and a build's choices, and works out the sheet.
  * Lootsplitter is a tool, not a game (owner, 2026-12-08): nothing here refuses a choice; problems
  * come back as `warnings` for the DM to accept or fix.
@@ -61,6 +61,13 @@ function coreTraits(row: Row): Record<string, string> {
   return out;
 }
 
+type Feature = { name: string; desc: string; level: number };
+const levelFeatures = (row: Row): Feature[] =>
+  ((row.features as { name: string; desc: string; feature_type?: string; gained_at?: { level: number }[] }[] | undefined) ?? [])
+    .filter((f) => f.feature_type === "CLASS_LEVEL_FEATURE")
+    .flatMap((f) => (f.gained_at?.length ? f.gained_at : [{ level: 0 }]).map((g) => ({ name: f.name, desc: f.desc, level: g.level })))
+    .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+
 export type ClassRules = {
   key: string;
   name: string;
@@ -68,12 +75,20 @@ export type ClassRules = {
   saves: AbilityKey[];
   skills: { count: number; from: string[] };
   primary: string;
+  /** The abilities a multiclass needs 13 in (any one of them when the text says "or"). */
+  primaryAbilities: { any: boolean; abilities: AbilityKey[] };
   weapons: string;
   armor: string;
   equipment: string;
+  /** FULL, HALF, PACT or NONE (Open5e's caster_type). */
   caster: string;
-  /** Level-1 features (name and text), core tables left out. */
+  /** Level-1 features (kept for phase 1 callers). */
   features: { name: string; desc: string }[];
+  /** Every class feature with the level it arrives at. */
+  allFeatures: Feature[];
+  /** Class levels that grant Ability Score Improvement, and the Epic Boon level. */
+  asiLevels: number[];
+  epicBoonLevel: number | null;
   subclassLevel: number | null;
 };
 
@@ -83,22 +98,73 @@ export function classRules(row: Row): ClassRules {
   const saveText = t["Saving Throw Proficiencies"] ?? "";
   const skillText = t["Skill Proficiencies"] ?? "";
   const count = Number(/choose (?:any )?(\d+)/i.exec(skillText)?.[1] ?? 0);
-  const features = ((row.features as { name: string; desc: string; feature_type?: string; gained_at?: { level: number }[] }[] | undefined) ?? [])
-    .filter((f) => f.feature_type === "CLASS_LEVEL_FEATURE");
-  const subclass = features.find((f) => /subclass/i.test(f.name));
+  const all = levelFeatures(row);
+  const primary = t["Primary Ability"] ?? "";
+  const subclass = all.filter((f) => /subclass/i.test(f.name));
   return {
     key: String(row.key ?? row.name),
     name: String(row.name ?? ""),
     hitDie: die ? Number(die[1]) : 8,
     saves: saveText.split(/,|\band\b/).map((s) => abilityByName(s.trim())).filter((k): k is AbilityKey => !!k),
     skills: { count, from: /any/i.test(skillText) ? SKILLS.map((s) => s.name) : skillsIn(skillText.replace(/^choose[^:]*:/i, "")) },
-    primary: t["Primary Ability"] ?? "",
+    primary,
+    primaryAbilities: {
+      any: /\bor\b/i.test(primary),
+      abilities: primary.split(/,|\band\b|\bor\b/).map((s) => abilityByName(s.trim())).filter((k): k is AbilityKey => !!k),
+    },
     weapons: t["Weapon Proficiencies"] ?? "",
     armor: t["Armor Training"] ?? "",
     equipment: t["Starting Equipment"] ?? "",
     caster: String(row.caster_type ?? "NONE"),
-    features: features.filter((f) => (f.gained_at ?? []).some((g) => g.level === 1)).map((f) => ({ name: f.name, desc: f.desc })),
-    subclassLevel: subclass ? Math.min(...(subclass.gained_at ?? [{ level: 3 }]).map((g) => g.level)) : null,
+    features: all.filter((f) => f.level === 1).map((f) => ({ name: f.name, desc: f.desc })),
+    allFeatures: all.filter((f) => f.level > 0),
+    asiLevels: all.filter((f) => f.name === "Ability Score Improvement").map((f) => f.level).sort((a, b) => a - b),
+    epicBoonLevel: all.find((f) => f.name === "Epic Boon")?.level ?? null,
+    // Open5e leaves some subclass features without a level (Bard); every 2024 class picks at 3.
+    subclassLevel: subclass.length ? Math.min(...subclass.map((f) => f.level || 3)) : null,
+  };
+}
+
+export type SubclassRules = { key: string; name: string; classKey: string; features: Feature[] };
+export function subclassRules(row: Row): SubclassRules {
+  const parent = row.subclass_of as { key?: string } | string | undefined;
+  return {
+    key: String(row.key ?? row.name),
+    name: String(row.name ?? ""),
+    classKey: typeof parent === "string" ? parent : String(parent?.key ?? ""),
+    features: levelFeatures(row),
+  };
+}
+
+export type FeatRules = { key: string; name: string; type: string; prerequisite: string; abilityChoice: AbilityKey[]; repeatable: boolean; desc: string };
+export function featRules(row: Row): FeatRules {
+  const benefits = ((row.benefits as { desc: string }[] | undefined) ?? []).map((b) => b.desc);
+  const increase = benefits.find((b) => /^Increase (?:your|one)/i.test(b)) ?? "";
+  return {
+    key: String(row.key ?? row.name),
+    name: String(row.name ?? ""),
+    type: String(row.type ?? ""),
+    prerequisite: String(row.prerequisite ?? ""),
+    // "Increase your Strength or Dexterity score by 1" → str, dex (one of them).
+    abilityChoice: /score of your choice/i.test(increase)
+      ? ABILITIES.map((a) => a.key)
+      : ABILITIES.filter((a) => new RegExp(`\\b${a.name}\\b`).test(increase)).map((a) => a.key),
+    repeatable: benefits.some((b) => /more than once/i.test(b)),
+    desc: benefits.join(" "),
+  };
+}
+
+export type SpellRules = { key: string; name: string; level: number; school: string; classes: string[]; desc: string; ritual: boolean; concentration: boolean };
+export function spellRules(row: Row): SpellRules {
+  return {
+    key: String(row.key ?? row.name),
+    name: String(row.name ?? ""),
+    level: Number(row.level ?? 0),
+    school: String((row.school as { name?: string } | undefined)?.name ?? ""),
+    classes: ((row.classes as { name: string }[] | undefined) ?? []).map((c) => c.name),
+    desc: [String(row.desc ?? ""), row.higher_level ? `At higher levels: ${String(row.higher_level)}` : ""].filter(Boolean).join("\n\n"),
+    ritual: !!row.ritual,
+    concentration: !!row.concentration,
   };
 }
 
@@ -131,38 +197,127 @@ export function backgroundRules(row: Row): BackgroundRules {
   };
 }
 
-/** A build's choices (phase 1: level 1). Stored with the sheet so it can be edited later. */
+/** One class in the build: the first is the starting class (its saves, skills and kit). */
+export type BuildClass = { key: string; levels: number; subclass?: string };
+/** An Ability Score Improvement or Epic Boon slot's choice. */
+export type Improvement = {
+  /** `${classKey}@${classLevel}`. */
+  slot: string;
+  kind: "asi" | "feat";
+  /** +2 to one ability or +1 to two (asi). */
+  asi?: Partial<Record<AbilityKey, number>>;
+  feat?: string;
+  /** The ability a feat's +1 goes to, when it offers a choice. */
+  featAbility?: AbilityKey;
+};
+
+/** A build's choices, stored with the sheet so it can be edited and levelled later. */
 export type CharacterBuild = {
-  v: 1;
+  v: 2;
   edition: "2024";
   name: string;
-  level: 1;
   species: string;
-  classKey: string;
   background: string;
+  classes: BuildClass[];
   scores: { method: "standard" | "point-buy" | "rolled" | "manual"; base: Record<AbilityKey, number> };
   /** Background bonuses: +2 to one and +1 to another, or +1 to three (2024). */
   bonuses: Partial<Record<AbilityKey, number>>;
   classSkills: string[];
-  /** "A", "B", "C"…: the class's starting equipment option; the background's likewise. */
+  /** "A", "B", "C"…: the starting class's equipment option; the background's likewise. */
   classEquipment: string;
   backgroundEquipment: string;
+  /** Hit points after 1st level: the average, or the rolls (one per level after the first). */
+  hp: { method: "average" | "rolled"; rolls: number[] };
+  improvements: Improvement[];
+  /** Spell keys chosen, per class key. */
+  spells: Record<string, string[]>;
 };
 
+/** Phase 1's level-1 build (v1). */
+type BuildV1 = Omit<CharacterBuild, "v" | "classes" | "hp" | "improvements" | "spells"> & { v: 1; level: 1; classKey: string };
+
 export const blankBuild = (): CharacterBuild => ({
-  v: 1,
+  v: 2,
   edition: "2024",
   name: "",
-  level: 1,
   species: "",
-  classKey: "",
   background: "",
+  classes: [{ key: "", levels: 1 }],
   scores: { method: "standard", base: { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 } },
   bonuses: {},
   classSkills: [],
   classEquipment: "A",
   backgroundEquipment: "A",
+  hp: { method: "average", rolls: [] },
+  improvements: [],
+  spells: {},
 });
+
+/** Read any saved build (v1 or v2) as the current shape. */
+export function upgradeBuild(build: CharacterBuild | BuildV1): CharacterBuild {
+  if (build.v === 2) return { ...blankBuild(), ...build };
+  const { classKey, level: _level, v: _v, ...rest } = build;
+  return { ...blankBuild(), ...rest, classes: [{ key: classKey, levels: 1 }] };
+}
+
+export const totalLevel = (build: CharacterBuild) => Math.max(1, build.classes.reduce((n, c) => n + Math.max(0, c.levels), 0));
+
+/** Full caster spell slots by caster level (SRD 5.2, also the multiclass table). */
+export const FULL_SLOTS: number[][] = [
+  [],
+  [2],
+  [3],
+  [4, 2],
+  [4, 3],
+  [4, 3, 2],
+  [4, 3, 3],
+  [4, 3, 3, 1],
+  [4, 3, 3, 2],
+  [4, 3, 3, 3, 1],
+  [4, 3, 3, 3, 2],
+  [4, 3, 3, 3, 2, 1],
+  [4, 3, 3, 3, 2, 1],
+  [4, 3, 3, 3, 2, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 2, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 1, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 1, 1, 1],
+  [4, 3, 3, 3, 3, 2, 2, 1, 1],
+];
+/** Warlock Pact Magic by Warlock level: slots and their level. */
+export function pactSlots(level: number) {
+  if (level <= 0) return { count: 0, level: 0 };
+  const count = level === 1 ? 1 : level < 11 ? 2 : level < 17 ? 3 : 4;
+  return { count, level: Math.min(5, Math.ceil(level / 2)) };
+}
+/** Cantrips known and spells prepared by class level (SRD 5.2 class tables). */
+const SPELL_COUNTS: Record<string, { cantrips: number[]; prepared: number[] }> = {
+  Bard: { cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], prepared: [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22] },
+  Cleric: { cantrips: [3, 3, 3, 4, 4, 4, 4, 4, 4, 5], prepared: [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22] },
+  Druid: { cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], prepared: [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22] },
+  Paladin: { cantrips: [0], prepared: [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15] },
+  Ranger: { cantrips: [0], prepared: [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15] },
+  Sorcerer: { cantrips: [4, 4, 4, 5, 5, 5, 5, 5, 5, 6], prepared: [2, 4, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22] },
+  Warlock: { cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], prepared: [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15] },
+  Wizard: { cantrips: [3, 3, 3, 4, 4, 4, 4, 4, 4, 5], prepared: [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 18, 19, 21, 22, 23, 24, 25] },
+};
+const at = (list: number[], level: number) => list[Math.min(list.length, Math.max(1, level)) - 1] ?? 0;
+/** How many cantrips and prepared spells a class has at a class level, and its highest spell level. */
+export function spellAllowance(cls: ClassRules, level: number) {
+  const counts = SPELL_COUNTS[cls.name];
+  const maxLevel =
+    cls.caster === "FULL" ? Math.min(9, Math.ceil(level / 2)) : cls.caster === "HALF" ? Math.min(5, Math.ceil(level / 4)) : cls.caster === "PACT" ? pactSlots(level).level : 0;
+  return counts ? { cantrips: at(counts.cantrips, level), prepared: at(counts.prepared, level), maxLevel } : { cantrips: 0, prepared: 0, maxLevel };
+}
+/** Spell slots for a set of classes (2024 multiclass rule: full levels, plus half of each half caster's rounded up). */
+export function spellSlots(classes: { cls: ClassRules; levels: number }[]) {
+  const casterLevel = classes.reduce((n, c) => n + (c.cls.caster === "FULL" ? c.levels : c.cls.caster === "HALF" ? Math.ceil(c.levels / 2) : 0), 0);
+  const slots = (FULL_SLOTS[Math.min(20, casterLevel)] ?? []).map((max, i) => ({ level: i + 1, max }));
+  const warlock = classes.find((c) => c.cls.caster === "PACT");
+  return { casterLevel, slots, pact: warlock ? pactSlots(warlock.levels) : { count: 0, level: 0 } };
+}
 
 export function pointBuySpent(base: Record<AbilityKey, number>) {
   return ABILITIES.reduce((sum, a) => sum + (POINT_COST[base[a.key]] ?? Infinity), 0);
@@ -192,6 +347,17 @@ const ARMOR: { name: RegExp; ac: number; dexCap: number | null }[] = [
   { name: /\bpadded armor\b/i, ac: 11, dexCap: null },
 ];
 
+/** Every ASI / Epic Boon slot the build's class levels grant, in character order. */
+export function improvementSlots(build: CharacterBuild, classes: Map<string, ClassRules>) {
+  return build.classes.flatMap((bc) => {
+    const cls = classes.get(bc.key);
+    if (!cls) return [];
+    const slots = cls.asiLevels.filter((l) => l <= bc.levels).map((l) => ({ slot: `${cls.key}@${l}`, cls, level: l, epic: false }));
+    if (cls.epicBoonLevel && cls.epicBoonLevel <= bc.levels) slots.push({ slot: `${cls.key}@${cls.epicBoonLevel}`, cls, level: cls.epicBoonLevel, epic: true });
+    return slots.sort((a, b) => a.level - b.level);
+  });
+}
+
 export type BuiltSheet = {
   name: string;
   race: string;
@@ -212,21 +378,52 @@ export type BuiltSheet = {
   equipment: string;
 };
 
-export type BuildResult = { sheet: BuiltSheet; scores: Record<AbilityKey, number>; warnings: string[]; todo: string[] };
+export type BuildData = {
+  classes: Map<string, ClassRules>;
+  subclasses?: Map<string, SubclassRules>;
+  feats?: Map<string, FeatRules>;
+  spells?: Map<string, SpellRules>;
+  species?: SpeciesRules;
+  background?: BackgroundRules;
+};
 
-export function buildSheet(build: CharacterBuild, data: { cls?: ClassRules; species?: SpeciesRules; background?: BackgroundRules }): BuildResult {
-  const { cls, species, background } = data;
+export type BuildResult = {
+  sheet: BuiltSheet;
+  scores: Record<AbilityKey, number>;
+  level: number;
+  slots: { level: number; max: number }[];
+  pact: { count: number; level: number };
+  spells: SpellRules[];
+  feats: FeatRules[];
+  warnings: string[];
+  todo: string[];
+};
+
+const abilityName = (k: AbilityKey) => ABILITIES.find((a) => a.key === k)!.name;
+
+export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult {
+  const { species, background } = data;
   const warnings: string[] = [],
     todo: string[] = [];
+  const level = totalLevel(build);
+  const entries = build.classes.filter((c) => c.key).map((c) => ({ ...c, cls: data.classes.get(c.key) }));
+  const first = entries[0]?.cls;
   if (!build.name.trim()) todo.push("Name the character.");
   if (!species) todo.push("Choose a species.");
-  if (!cls) todo.push("Choose a class.");
+  if (!first) todo.push("Choose a class.");
   if (!background) todo.push("Choose a background.");
-  // Ability scores: base plus the background's bonuses.
+  if (level > 20) warnings.push(`${level} levels in all: the rules stop at 20.`);
+  const seen = new Set<string>();
+  for (const e of entries) {
+    if (seen.has(e.key)) warnings.push(`${e.cls?.name ?? "A class"} is listed twice; give it one row.`);
+    seen.add(e.key);
+    if (e.levels < 1) todo.push(`Give ${e.cls?.name ?? "each class"} at least one level.`);
+  }
+  // Ability scores: base, the background's bonuses, then improvements and feats.
   const bonusTotal = Object.values(build.bonuses).reduce((a, b) => a + (b ?? 0), 0);
   if (background && bonusTotal !== 3) todo.push("Spend the background's ability bonuses (+2 and +1, or +1 three times).");
   for (const [k, v] of Object.entries(build.bonuses) as [AbilityKey, number][])
-    if (v && background && !background.abilities.includes(k)) warnings.push(`${background.name} doesn't list ${ABILITIES.find((a) => a.key === k)!.name} for its bonus.`);
+    if (v && background && !background.abilities.includes(k)) warnings.push(`${background.name} doesn't list ${abilityName(k)} for its bonus.`);
   if (Object.values(build.bonuses).some((v) => (v ?? 0) > 2)) warnings.push("A background bonus is +2 at most.");
   if (build.scores.method === "point-buy") {
     const spent = pointBuySpent(build.scores.base);
@@ -238,60 +435,158 @@ export function buildSheet(build: CharacterBuild, data: { cls?: ClassRules; spec
     if (sorted.join() !== [...STANDARD_ARRAY].join()) todo.push("Assign the standard array (15, 14, 13, 12, 10, 8), each once.");
   }
   const scores = Object.fromEntries(ABILITIES.map((a) => [a.key, build.scores.base[a.key] + (build.bonuses[a.key] ?? 0)])) as Record<AbilityKey, number>;
-  if (ABILITIES.some((a) => scores[a.key] > 20)) warnings.push("A score above 20 at level 1.");
+  // Multiclassing needs 13 in each class's primary ability (2024), checked before improvements.
+  if (entries.length > 1)
+    for (const e of entries) {
+      const p = e.cls?.primaryAbilities;
+      if (!p?.abilities.length) continue;
+      const ok = p.any ? p.abilities.some((k) => scores[k] >= 13) : p.abilities.every((k) => scores[k] >= 13);
+      if (!ok) warnings.push(`Multiclassing into or out of ${e.cls!.name} needs ${p.abilities.map(abilityName).join(p.any ? " or " : " and ")} 13.`);
+    }
+  const slots = improvementSlots(build, data.classes);
+  const feats: FeatRules[] = [];
+  for (const s of slots) {
+    const choice = build.improvements.find((i) => i.slot === s.slot);
+    const label = `${s.cls.name} ${s.level} (${s.epic ? "Epic Boon" : "Ability Score Improvement"})`;
+    if (!choice) {
+      todo.push(`Choose ${label}.`);
+      continue;
+    }
+    if (choice.kind === "asi" && !s.epic) {
+      const total = Object.values(choice.asi ?? {}).reduce((a, b) => a + (b ?? 0), 0);
+      if (total !== 2) todo.push(`${label}: +2 to one ability or +1 to two.`);
+      for (const [k, v] of Object.entries(choice.asi ?? {}) as [AbilityKey, number][]) scores[k] += v ?? 0;
+    } else {
+      const feat = choice.feat ? data.feats?.get(choice.feat) : undefined;
+      if (!feat) {
+        todo.push(`${label}: choose a feat.`);
+        continue;
+      }
+      if (s.epic && feat.type !== "Epic Boon") warnings.push(`${feat.name} isn't an Epic Boon.`);
+      if (!s.epic && feat.type === "Epic Boon") warnings.push(`${feat.name} is an Epic Boon (level 19).`);
+      if (!feat.repeatable && feats.some((f) => f.key === feat.key)) warnings.push(`${feat.name} is taken twice.`);
+      feats.push(feat);
+      if (feat.abilityChoice.length) {
+        const k = choice.featAbility && feat.abilityChoice.includes(choice.featAbility) ? choice.featAbility : feat.abilityChoice.length === 1 ? feat.abilityChoice[0] : undefined;
+        if (k) scores[k] += 1;
+        else todo.push(`${label}: choose the ability ${feat.name} raises.`);
+      }
+    }
+  }
+  // 20 is the usual ceiling; an Epic Boon raises it to 30.
+  const ceiling = feats.some((f) => f.type === "Epic Boon") ? 30 : 20;
+  for (const a of ABILITIES) if (scores[a.key] > ceiling) warnings.push(`${a.name} ${scores[a.key]} is over ${ceiling}.`);
   const mod = (k: AbilityKey) => modifier(scores[k]);
-  const prof = proficiencyBonus(build.level);
-  // Skills: the background's two and the class's chosen ones (a repeat is a wasted pick).
+  const prof = proficiencyBonus(level);
+  // Skills: the background's two and the starting class's chosen ones.
   const skillSet = new Set([...(background?.skills ?? []), ...build.classSkills]);
-  if (cls) {
-    if (build.classSkills.length !== cls.skills.count) todo.push(`Choose ${cls.skills.count} class skills (${build.classSkills.length} chosen).`);
-    for (const s of build.classSkills) if (!cls.skills.from.includes(s)) warnings.push(`${s} isn't on the ${cls.name} skill list.`);
+  if (first) {
+    if (build.classSkills.length !== first.skills.count) todo.push(`Choose ${first.skills.count} class skills (${build.classSkills.length} chosen).`);
+    for (const s of build.classSkills) if (!first.skills.from.includes(s)) warnings.push(`${s} isn't on the ${first.name} skill list.`);
     for (const s of build.classSkills) if (background?.skills.includes(s)) warnings.push(`${s} comes from the background already; pick another.`);
   }
-  // Equipment and armour class.
-  const classKit = cls ? (equipmentOptions(cls.equipment)[build.classEquipment] ?? "") : "";
+  // Subclasses.
+  const subclassOf = new Map<string, SubclassRules>();
+  for (const e of entries) {
+    if (!e.cls?.subclassLevel || e.levels < e.cls.subclassLevel) continue;
+    const sub = e.subclass ? data.subclasses?.get(e.subclass) : undefined;
+    if (!sub) todo.push(`Choose a ${e.cls.name} subclass.`);
+    else {
+      if (sub.classKey !== e.cls.key) warnings.push(`${sub.name} belongs to another class.`);
+      subclassOf.set(e.key, sub);
+    }
+  }
+  // Equipment and armour class (starting kit of the first class).
+  const classKit = first ? (equipmentOptions(first.equipment)[build.classEquipment] ?? "") : "";
   const backgroundKit = background ? (equipmentOptions(background.equipment)[build.backgroundEquipment] ?? "") : "";
   const kit = [classKit, backgroundKit].filter(Boolean).join("; ");
   const armor = ARMOR.find((a) => a.name.test(classKit));
   const shield = /\bshield\b/i.test(classKit);
   let ac = armor ? armor.ac + (armor.dexCap === null ? mod("dex") : Math.min(armor.dexCap, mod("dex"))) : 10 + mod("dex");
-  // Unarmoured Defense (Barbarian: Con, Monk: Wis) when no armour is worn.
-  if (!armor && cls && /barbarian/i.test(cls.name)) ac += mod("con");
-  if (!armor && cls && /monk/i.test(cls.name)) ac += mod("wis");
+  const has = (name: string) => entries.some((e) => e.cls && new RegExp(name, "i").test(e.cls.name));
+  if (!armor && has("barbarian")) ac += mod("con");
+  else if (!armor && !shield && has("monk")) ac += mod("wis");
   if (shield) ac += 2;
-  const hp = cls ? cls.hitDie + mod("con") : 0;
+  // Hit points: the first class's die in full at level 1, then the average (or the rolls), plus Con each level.
+  let hp = 0;
+  if (first) {
+    hp = first.hitDie;
+    let rolled = 0;
+    for (const e of entries)
+      for (let l = e === entries[0] ? 2 : 1; l <= e.levels; l++) {
+        const die = e.cls?.hitDie ?? 8;
+        const roll = build.hp.method === "rolled" ? build.hp.rolls[rolled] : undefined;
+        if (build.hp.method === "rolled" && (roll === undefined || roll < 1 || roll > die)) todo.push(`Enter roll ${rolled + 1} (1 to ${die}).`);
+        hp += build.hp.method === "rolled" && roll ? roll : die / 2 + 1;
+        rolled++;
+      }
+    hp += mod("con") * level;
+    if (species?.traits.some((t) => /dwarven toughness/i.test(t.name))) hp += level;
+  }
+  // Spells: each casting class's choices, counted against its allowance.
+  const spells: SpellRules[] = [];
+  for (const e of entries) {
+    if (!e.cls) continue;
+    const allowed = spellAllowance(e.cls, e.levels);
+    const chosen = (build.spells[e.key] ?? []).map((k) => data.spells?.get(k)).filter((s): s is SpellRules => !!s);
+    if (!allowed.maxLevel && !allowed.cantrips) {
+      if (chosen.length) warnings.push(`${e.cls.name} has no spellcasting at level ${e.levels}.`);
+      continue;
+    }
+    const cantrips = chosen.filter((s) => s.level === 0).length,
+      prepared = chosen.length - cantrips;
+    if (cantrips !== allowed.cantrips) (cantrips > allowed.cantrips ? warnings : todo).push(`${e.cls.name}: ${cantrips} of ${allowed.cantrips} cantrips.`);
+    if (prepared !== allowed.prepared) (prepared > allowed.prepared ? warnings : todo).push(`${e.cls.name}: ${prepared} of ${allowed.prepared} prepared spells.`);
+    for (const s of chosen) {
+      if (!s.classes.includes(e.cls.name)) warnings.push(`${s.name} isn't on the ${e.cls.name} spell list.`);
+      if (s.level > allowed.maxLevel) warnings.push(`${s.name} is level ${s.level}; ${e.cls.name} ${e.levels} casts up to level ${allowed.maxLevel}.`);
+      if (!spells.some((x) => x.key === s.key)) spells.push(s);
+    }
+  }
+  const magic = spellSlots(entries.filter((e) => e.cls).map((e) => ({ cls: e.cls!, levels: e.levels })));
   const perception = 10 + mod("wis") + (skillSet.has("Perception") ? prof : 0);
+  const classFeatures = entries.flatMap((e) =>
+    e.cls
+      ? [
+          ...e.cls.allFeatures.filter((f) => f.level <= e.levels && f.name !== "Ability Score Improvement" && f.name !== "Epic Boon" && !/subclass/i.test(f.name)),
+          ...(subclassOf.get(e.key)?.features.filter((f) => f.level <= e.levels) ?? []),
+        ].map((f) => `${f.name} (${subclassOf.get(e.key)?.features.includes(f) ? subclassOf.get(e.key)!.name : e.cls!.name} ${f.level || 3}). ${f.desc}`)
+      : [],
+  );
   const sheet: BuiltSheet = {
     name: build.name.trim(),
     race: species?.name ?? "",
-    classLevel: cls ? `${cls.name} ${build.level}` : "",
+    classLevel: entries.map((e) => `${e.cls?.name ?? "?"}${subclassOf.get(e.key) ? ` (${subclassOf.get(e.key)!.name})` : ""} ${e.levels}`).join(" / "),
     background: background?.name ?? "",
     abilities: Object.fromEntries(ABILITIES.map((a) => [a.key, { score: String(scores[a.key]), modifier: signed(mod(a.key)) }])) as BuiltSheet["abilities"],
-    saves: Object.fromEntries(ABILITIES.map((a) => [a.key, signed(mod(a.key) + (cls?.saves.includes(a.key) ? prof : 0))])) as BuiltSheet["saves"],
+    saves: Object.fromEntries(ABILITIES.map((a) => [a.key, signed(mod(a.key) + (first?.saves.includes(a.key) ? prof : 0))])) as BuiltSheet["saves"],
     skills: SKILLS.map((s) => ({ name: s.name, bonus: signed(mod(s.ability) + (skillSet.has(s.name) ? prof : 0)) })),
     armorClass: String(ac),
     initiative: signed(mod("dex")),
     speed: species ? `${species.speed} ft` : "30 ft",
-    hitPoints: hp ? String(Math.max(1, hp)) : "",
-    hitDice: cls ? `1d${cls.hitDie}` : "",
+    hitPoints: first ? String(Math.max(1, Math.floor(hp))) : "",
+    hitDice: entries.filter((e) => e.cls).map((e) => `${e.levels}d${e.cls!.hitDie}`).join(" + "),
     proficiency: signed(prof),
     passivePerception: String(perception),
     features: [
       ...(species?.traits ?? []).map((t) => `${t.name} (${species!.name}). ${t.desc}`),
-      ...(cls?.features ?? []).map((f) => `${f.name} (${cls!.name} 1). ${f.desc}`),
+      ...classFeatures,
       ...(background?.feat ? [`Feat: ${background.feat} (${background.name}).`] : []),
+      ...feats.map((f) => `Feat: ${f.name}. ${f.desc}`),
+      ...(magic.pact.count ? [`Pact Magic: ${magic.pact.count} slot${magic.pact.count > 1 ? "s" : ""} of level ${magic.pact.level}, back on a short rest.`] : []),
     ].join("\n\n"),
     proficiencies: [
-      cls && `Saving throws: ${cls.saves.map((k) => ABILITIES.find((a) => a.key === k)!.name).join(", ")}`,
+      first && `Saving throws: ${first.saves.map(abilityName).join(", ")}`,
       skillSet.size ? `Skills: ${[...skillSet].sort().join(", ")}` : "",
-      cls?.weapons && `Weapons: ${cls.weapons}`,
-      cls?.armor && `Armor: ${cls.armor}`,
+      first?.weapons && `Weapons: ${first.weapons}`,
+      first?.armor && `Armor: ${first.armor}`,
       background?.tools && `Tools: ${background.tools}`,
       species?.darkvision ? `Darkvision ${species.darkvision} ft` : "",
+      entries.length > 1 ? "Multiclass proficiencies: see each class's Multiclassing rules for what a new class adds." : "",
     ]
       .filter(Boolean)
       .join("\n"),
     equipment: kit,
   };
-  return { sheet, scores, warnings, todo };
+  return { sheet, scores, level, slots: magic.slots, pact: magic.pact, spells, feats, warnings, todo };
 }
