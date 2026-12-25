@@ -13,6 +13,8 @@ const website = [
   "/privacy",
   "/community",
   "/community/some-table",
+  "/items",
+  "/items/longsword",
 ];
 
 test("public website pages draw before the account check (QA pass 2026-11)", () => {

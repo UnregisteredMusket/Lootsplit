@@ -1762,6 +1762,12 @@
   .ls-site {
     --gutter: 20px;
   }
+  /* Item look-up (base rules are at the end of the file, so these carry .ls-site to win). */
+  .ls-site .ls-item-about, .ls-site .ls-item-sim { grid-template-columns: minmax(0, 1fr); }
+  /* On a phone the price stays in view above the modifiers while they are moved. */
+  .ls-site .ls-item-out { display: contents; }
+  .ls-site .ls-item-price { order: -1; position: sticky; top: 72px; z-index: 2; padding: 14px 18px; box-shadow: 0 6px 14px rgb(0 0 0 / 18%); }
+  .ls-site .ls-item-price .ls-item-big { font-size: 30px; }
   .ls-hero-grid,
   .ls-split,
   .ls-cols2,
@@ -2600,3 +2606,67 @@
     border-left: 2px dotted var(--paper-link);
   }
 }
+
+/* Public item look-up (/items, /items/<name>, and the home page's box). */
+.ls-item-lookup { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ls-item-lookup > label { font-family: var(--sc); font-size: 18px; letter-spacing: 0.04em; color: var(--paper-link); }
+.ls-item-lookup input { min-height: 48px; padding: 8px 12px; border: 1px solid var(--rule-soft); border-radius: 2px; background: var(--paper-card); color: var(--paper-ink); font: inherit; font-size: 18px; width: 100%; box-sizing: border-box; }
+.ls-item-lookup input:focus-visible { outline: 2px solid var(--paper-link); outline-offset: 2px; }
+.ls-site .ls-item-status { margin: 0; font-size: 15px; color: var(--paper-muted); }
+.ls-item-results { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule-soft); }
+.ls-item-results a { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 4px; border-bottom: 1px solid var(--rule-soft); color: var(--paper-ink); text-decoration: none; min-height: 44px; }
+.ls-item-results a:hover, .ls-item-results a:focus-visible { background: var(--paper-shade); }
+.ls-item-results b { font-size: 18px; color: var(--paper-link); }
+.ls-item-results span { grid-column: 1; font-size: 14px; color: var(--paper-muted); }
+.ls-item-results em { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-style: normal; font-weight: 700; white-space: nowrap; }
+.ls-item-home { align-items: center; }
+.ls-item-lookup-wide { max-width: 720px; width: 100%; margin-inline: auto; box-sizing: border-box; }
+.ls-cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.ls-item-jump { display: flex; flex-wrap: wrap; gap: 8px; }
+.ls-site .ls-item-jump a { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px; border: 1px solid var(--rule-soft); background: var(--paper-card); color: var(--paper-link); text-decoration: none; font-size: 15px; }
+.ls-item-jump a span { color: var(--paper-muted); font-size: 13px; }
+.ls-item-group h2 { font-family: var(--sc); font-size: 24px; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); color: var(--paper-ink); scroll-margin-top: 90px; }
+.ls-item-group ul { list-style: none; margin: 0; padding: 0; columns: 280px 4; column-gap: 28px; }
+.ls-item-group li { break-inside: avoid; padding: 5px 0; display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dotted var(--rule-soft); font-size: 16px; }
+.ls-item-group li span { color: var(--paper-muted); white-space: nowrap; font-size: 14px; align-self: center; }
+.ls-site .ls-item-credit { font-size: 13.5px; line-height: 1.5; color: var(--paper-muted); max-width: 100ch; overflow-wrap: anywhere; }
+.ls-site .ls-item-hero-price { margin: 0; font-family: var(--serif); font-size: clamp(34px, 6vw, 56px); font-weight: 700; color: var(--gold); line-height: 1.1; }
+.ls-item-about { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); gap: clamp(20px, 4vw, 48px); align-items: start; }
+.ls-item-about h2 { margin: 0; font-family: var(--sc); font-size: 26px; color: var(--paper-ink); }
+.ls-item-about h2 small { font-family: var(--sans); font-size: 14px; font-weight: 400; color: var(--paper-muted); margin-left: 6px; }
+.ls-item-facts, .ls-item-why { margin: 0; display: flex; flex-direction: column; }
+.ls-item-facts > div, .ls-item-why > div { display: flex; justify-content: space-between; gap: 14px; padding: 7px 0; border-bottom: 1px dotted var(--rule-soft); }
+.ls-item-facts dt, .ls-item-why dt { color: var(--paper-muted); }
+.ls-item-facts dd, .ls-item-why dd { margin: 0; text-align: right; font-weight: 600; color: var(--paper-ink); }
+.ls-item-why .ls-item-why-total { border-bottom: 0; border-top: 2px solid var(--rule); margin-top: 4px; font-size: 19px; }
+.ls-item-text { display: flex; flex-direction: column; gap: 12px; font-size: 18px; line-height: 1.6; color: var(--paper-ink); max-width: 75ch; }
+.ls-item-text p, .ls-item-text ul { margin: 0; }
+.ls-item-table { overflow-x: auto; }
+.ls-item-table table { border-collapse: collapse; font-size: 16px; min-width: 60%; }
+.ls-item-table th, .ls-item-table td { border: 1px solid var(--rule-soft); padding: 6px 10px; text-align: left; vertical-align: top; }
+.ls-item-table th { background: var(--paper-shade); }
+.ls-item-sim { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(18px, 3vw, 36px); align-items: start; }
+.ls-item-controls { gap: 18px; }
+.ls-item-slider { display: flex; flex-direction: column; gap: 4px; }
+.ls-item-slider label, .ls-item-choice legend { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; color: var(--paper-ink); padding: 0; }
+.ls-item-slider output { font-weight: 700; color: var(--paper-link); }
+.ls-item-slider input[type="range"] { width: 100%; min-height: 32px; accent-color: var(--paper-link); }
+.ls-item-slider > div { display: flex; justify-content: space-between; font-size: 13px; color: var(--paper-muted); }
+.ls-item-choice { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ls-item-choice > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.ls-site .ls-item-choice button { min-height: 44px; padding: 6px 14px; border: 1px solid var(--rule-soft); border-radius: 2px; background: var(--paper-card); color: var(--paper-ink); font: inherit; cursor: pointer; }
+.ls-site .ls-item-choice button[aria-pressed="true"] { background: var(--paper-link); border-color: var(--paper-link); color: var(--paper-card); font-weight: 700; }
+.ls-item-check { display: flex; gap: 10px; align-items: flex-start; color: var(--paper-ink); line-height: 1.4; }
+.ls-item-check input { width: 22px; height: 22px; flex: none; accent-color: var(--paper-link); margin: 0; }
+.ls-item-out { position: sticky; top: 90px; }
+.ls-item-price { gap: 6px; }
+.ls-site .ls-item-price p { margin: 0; }
+.ls-site .ls-item-big { font-family: var(--serif); font-size: clamp(34px, 5vw, 50px); font-weight: 700; color: var(--paper-link); line-height: 1.1; }
+.ls-item-out h3 { margin: 0; }
+.ls-item-seasons { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ls-item-seasons li { display: grid; grid-template-columns: 5.2em 1fr auto; gap: 10px; align-items: center; }
+.ls-item-seasons i { display: block; height: 14px; background: var(--paper-shade); }
+.ls-item-seasons i b { display: block; height: 100%; background: var(--rule); }
+.ls-item-seasons li[aria-current] span, .ls-item-seasons li[aria-current] em { font-weight: 700; color: var(--paper-link); }
+.ls-item-seasons li[aria-current] i b { background: var(--paper-link); }
+.ls-item-seasons em { font-style: normal; white-space: nowrap; font-size: 15px; }
