@@ -9,6 +9,7 @@ import {
   backgroundRules,
   blankBuild,
   buildSheet,
+  castingAbility,
   classRules,
   equipmentOptions,
   featRules,
@@ -32,6 +33,9 @@ import {
   type SubclassRules,
 } from "@/lib/character-builder/rules";
 import { applyBuild, readBuild, toPlaySheet } from "@/lib/character-builder/play-sheet";
+import { campaignContent, CAMPAIGN_BOOK, type CampaignContent } from "@/lib/character-builder/custom";
+import { thirdPartyCredit } from "@/lib/quire/open5e";
+import { useWorldTable } from "@/lib/quire/use-world-table";
 import { Button, Modal } from "@/components/ui";
 
 type Data = {
@@ -46,21 +50,47 @@ type Row = Record<string, unknown>;
 const byKey = <T extends { key: string }>(list: T[]) => new Map(list.map((x) => [x.key, x]));
 const abilityName = (k: AbilityKey) => ABILITIES.find((a) => a.key === k)!.name;
 
-/** The SRD 5.2 rows the builder reads, loaded once per visit from the bundle (offline). */
-let cache: Promise<Data> | undefined;
-function loadData(): Promise<Data> {
-  cache ??= Promise.all(
-    (["classes-srd-2024", "species-srd-2024", "backgrounds-srd-2024", "feats-srd-2024", "spells-srd-2024"] as const).map((s) => loadSrdSection(s) as Promise<Row[]>),
-  ).then(([c, s, b, f, sp]) => ({
-    classes: byKey(c.filter((r) => !r.subclass_of).map((r) => classRules(r))),
-    subclasses: byKey(c.filter((r) => r.subclass_of).map((r) => subclassRules(r))),
-    feats: byKey(f.map((r) => featRules(r))),
-    spells: byKey(sp.map((r) => spellRules(r)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))),
-    species: s.filter((r) => !r.is_subspecies).map((r) => speciesRules(r)),
-    backgrounds: b.map((r) => backgroundRules(r)),
-  }));
-  cache.catch(() => (cache = undefined));
-  return cache;
+/**
+ * The rows the builder reads, loaded once per visit from the bundle (offline): one edition's SRD,
+ * plus the third-party books when asked for.
+ */
+const cache = new Map<string, Promise<Data>>();
+function loadData(edition: "2024" | "2014", thirdParty: boolean): Promise<Data> {
+  const id = `${edition}:${thirdParty}`;
+  let p = cache.get(id);
+  if (!p) {
+    const kinds = ["classes", "species", "backgrounds", "feats", "spells"] as const;
+    const load = (kind: (typeof kinds)[number]) =>
+      Promise.all([
+        loadSrdSection(`${kind}-srd-${edition}` as never) as Promise<Row[]>,
+        thirdParty ? (loadSrdSection(`${kind}-third-party` as never) as Promise<Row[]>).catch(() => [] as Row[]) : Promise.resolve([] as Row[]),
+      ]).then(([a, b]) => [...a, ...b]);
+    p = Promise.all(kinds.map(load)).then(([c, s, b, f, sp]) => ({
+      classes: byKey(c.filter((r) => !r.subclass_of).map((r) => classRules(r))),
+      subclasses: byKey(c.filter((r) => r.subclass_of).map((r) => subclassRules(r))),
+      feats: byKey(f.map((r) => featRules(r))),
+      spells: byKey(sp.map((r) => spellRules(r)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))),
+      species: s.map((r) => speciesRules(r)),
+      backgrounds: b.map((r) => backgroundRules(r)),
+    }));
+    p.catch(() => cache.delete(id));
+    cache.set(id, p);
+  }
+  return p;
+}
+/** "Name (Book)" for anything that isn't an SRD. */
+const label = (x: { name: string; book: string }) => (x.book ? `${x.name} (${x.book})` : x.name);
+/** Add the campaign's own content to the loaded rules (campaign keys never clash with Open5e's). */
+function withCampaign(data: Data, content: CampaignContent | undefined): Data {
+  if (!content) return data;
+  return {
+    classes: new Map([...data.classes, ...byKey(content.classes)]),
+    subclasses: new Map([...data.subclasses, ...byKey(content.subclasses)]),
+    feats: new Map([...data.feats, ...byKey(content.feats)]),
+    spells: new Map([...data.spells, ...byKey(content.spells)]),
+    species: [...data.species, ...content.species],
+    backgrounds: [...data.backgrounds, ...content.backgrounds],
+  };
 }
 
 /**
@@ -85,28 +115,41 @@ export function CharacterBuilder({
   onSave?: (sheet: PlaySheet) => Promise<void> | void;
 }) {
   const original = useMemo(() => (editing ? readBuild(editing.source) : null), [editing]);
-  const [data, setData] = useState<Data>(),
+  const table = useWorldTable();
+  const [loaded, setLoaded] = useState<Data>(),
     [error, setError] = useState(""),
     [build, setBuild] = useState<CharacterBuild>(() => original ?? blankBuild()),
     [busy, setBusy] = useState(false),
     [spellQuery, setSpellQuery] = useState("");
   useEffect(() => {
+    if (open && original) setBuild(original);
+  }, [open, original]);
+  const thirdParty = !!build.sources?.thirdParty,
+    useCampaign = !!build.sources?.campaign;
+  useEffect(() => {
     if (!open) return;
-    if (original) setBuild(original);
     let live = true;
-    loadData()
-      .then((d) => live && setData(d))
+    setLoaded(undefined);
+    loadData(build.edition, thirdParty)
+      .then((d) => live && setLoaded(d))
       .catch(() => live && setError("The rules couldn't load. Try again."));
     return () => {
       live = false;
     };
-  }, [open, original]);
+  }, [open, build.edition, thirdParty]);
+  // The campaign's own classes, feats and spells (its resource packs, which only the DM's seat
+  // receives), offered when the DM ticks "This campaign's index".
+  const library = table.journal?.resourceLibrary;
+  const content = useMemo(() => (loaded && library ? campaignContent(library, [...loaded.classes.values()]) : undefined), [loaded, library]);
+  const hasCampaign = !!content && (content.classes.length + content.subclasses.length + content.species.length + content.backgrounds.length + content.feats.length + content.spells.length > 0 || content.incomplete.length > 0);
+  const data = useMemo(() => (loaded ? withCampaign(loaded, useCampaign ? content : undefined) : undefined), [loaded, content, useCampaign]);
+  const lineage = build.lineage ? data?.species.find((s) => s.key === build.lineage) : undefined;
   const species = data?.species.find((s) => s.key === build.species),
     background = data?.backgrounds.find((b) => b.key === build.background),
     first = data?.classes.get(build.classes[0]?.key ?? "");
   const buildData = useMemo<BuildData | undefined>(
-    () => data && { classes: data.classes, subclasses: data.subclasses, feats: data.feats, spells: data.spells, species, background },
-    [data, species, background],
+    () => data && { classes: data.classes, subclasses: data.subclasses, feats: data.feats, spells: data.spells, species, lineage, background },
+    [data, species, lineage, background],
   );
   const result = useMemo(() => (buildData ? buildSheet(build, buildData) : undefined), [build, buildData]);
   const set = (patch: Partial<CharacterBuild>) => setBuild((b) => ({ ...b, ...patch }));
@@ -129,10 +172,17 @@ export function CharacterBuilder({
     ? build.classes.flatMap((c) => {
         const cls = data.classes.get(c.key);
         if (!cls) return [];
-        const allowance = spellAllowance(cls, c.levels);
+        const cast = castingAbility(cls);
+        const allowance = spellAllowance(cls, c.levels, cast && result ? modifier(result.scores[cast]) : 0);
         return allowance.maxLevel || allowance.cantrips ? [{ cls, levels: c.levels, allowance }] : [];
       })
     : [];
+  const credits = () => [
+    ...(result?.books ?? []).map((k) => thirdPartyCredit(k)),
+    ...([species, lineage, background, ...build.classes.map((c) => data?.classes.get(c.key)), ...(result?.spells ?? []), ...(result?.feats ?? [])].some((x) => x?.book === CAMPAIGN_BOOK)
+      ? [`Some options come from ${CAMPAIGN_BOOK} (the DM's own workbook).`]
+      : []),
+  ];
   async function finish() {
     if (!first || !result || busy) return;
     setBusy(true);
@@ -141,9 +191,9 @@ export function CharacterBuilder({
       if (editing && onSave) {
         // The features text the builder wrote last time, so the player's own additions stay.
         const before = original && buildData ? buildSheet(original, buildData).sheet : undefined;
-        await onSave(applyBuild(editing, build, result, { cls: first, background }, before ? [before.features, before.proficiencies].filter(Boolean).join("\n\n") : ""));
+        await onSave(applyBuild(editing, build, result, { cls: first, background, credits: credits() }, before ? [before.features, before.proficiencies].filter(Boolean).join("\n\n") : ""));
       } else {
-        await onCreate?.(toPlaySheet(build, result, { cls: first, background }));
+        await onCreate?.(toPlaySheet(build, result, { cls: first, background, credits: credits() }));
         setBuild(blankBuild());
       }
       onOpenChange(false);
@@ -159,8 +209,32 @@ export function CharacterBuilder({
         {!data && !error && <p role="status">Loading the rules…</p>}
         {data && result && (
           <>
+            <section aria-label="Rules">
+              <h3>Rules</h3>
+              <div className="character-builder-row">
+                <label className="character-builder-option">
+                  <input type="radio" name="edition" checked={build.edition === "2024"} onChange={() => set({ edition: "2024", species: "", lineage: undefined, background: "", bonuses: {}, classes: [{ key: "", levels: build.classes[0]?.levels ?? 1 }], classSkills: [], improvements: [], spells: {} })} /> 2024 rules (SRD 5.2)
+                </label>
+                <label className="character-builder-option">
+                  <input type="radio" name="edition" checked={build.edition === "2014"} onChange={() => set({ edition: "2014", species: "", lineage: undefined, background: "", bonuses: {}, classes: [{ key: "", levels: build.classes[0]?.levels ?? 1 }], classSkills: [], improvements: [], spells: {} })} /> 2014 rules (SRD 5.1)
+                </label>
+              </div>
+              <label className="character-builder-option">
+                <input type="checkbox" checked={thirdParty} onChange={(e) => set({ sources: { ...build.sources, thirdParty: e.target.checked } })} /> Also offer the third-party books (Black Flag, Tome of Heroes and the others Open5e carries)
+              </label>
+              {hasCampaign && (
+                <label className="character-builder-option">
+                  <input type="checkbox" checked={useCampaign} onChange={(e) => set({ sources: { ...build.sources, campaign: e.target.checked } })} /> Also offer {CAMPAIGN_BOOK}
+                </label>
+              )}
+              {useCampaign && content && content.incomplete.length > 0 && (
+                <p className="character-builder-summary">
+                  Not usable yet: {content.incomplete.map((i) => `${i.name} (${i.category}: needs ${i.missing})`).join("; ")}. Add the builder columns in your index workbook and import it again.
+                </p>
+              )}
+            </section>
             <p className="text-sm text-muted">
-              System Reference Document 5.2 (2024 rules). Nothing is refused: anything off the rules is listed under Check these.
+              Nothing is refused: anything off the rules is listed under Check these. Third-party options name their book and are credited on the sheet.
               {editing && " Saving keeps damage taken, equipment, coins, AC, attacks and your own notes and spells."}
             </p>
             <section aria-label="Basics">
@@ -174,19 +248,69 @@ export function CharacterBuilder({
               <h3>2 · Species</h3>
               <label>
                 Species
-                <select value={build.species} onChange={(e) => set({ species: e.target.value })}>
+                <select value={build.species} onChange={(e) => set({ species: e.target.value, lineage: undefined, ...(build.edition === "2014" ? { bonuses: {} } : {}) })}>
                   <option value="">Choose a species</option>
-                  {data.species.map((s) => (
-                    <option key={s.key} value={s.key}>
-                      {s.name}
-                    </option>
-                  ))}
+                  {data.species
+                    .filter((s) => !s.parent)
+                    .map((s) => (
+                      <option key={s.key} value={s.key}>
+                        {label(s)}
+                      </option>
+                    ))}
                 </select>
               </label>
+              {species && data.species.some((s) => s.parent === species.key) && (
+                <label>
+                  Lineage or subrace
+                  <select aria-label="Lineage or subrace" value={build.lineage ?? ""} onChange={(e) => set({ lineage: e.target.value || undefined })}>
+                    <option value="">None</option>
+                    {data.species
+                      .filter((s) => s.parent === species.key)
+                      .map((s) => (
+                        <option key={s.key} value={s.key}>
+                          {label(s)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
               {species && (
                 <p className="character-builder-summary">
-                  {species.size} · speed {species.speed} ft{species.darkvision ? ` · darkvision ${species.darkvision} ft` : ""} · {species.traits.map((t) => t.name).join(", ")}
+                  {species.size} · speed {lineage?.speed && lineage.speed !== 30 ? lineage.speed : species.speed} ft{species.darkvision ? ` · darkvision ${species.darkvision} ft` : ""}
+                  {Object.keys({ ...species.bonuses, ...lineage?.bonuses }).length
+                    ? ` · ${ABILITIES.filter((a) => (species.bonuses[a.key] ?? 0) + (lineage?.bonuses[a.key] ?? 0))
+                        .map((a) => `${a.name} +${(species.bonuses[a.key] ?? 0) + (lineage?.bonuses[a.key] ?? 0)}`)
+                        .join(", ")}`
+                    : ""}{" "}
+                  · {[...species.traits, ...(lineage?.traits ?? [])].map((t) => t.name).join(", ")}
                 </p>
+              )}
+              {build.edition === "2014" && (lineage?.bonusChoice ?? species?.bonusChoice) && (
+                <fieldset>
+                  <legend>
+                    {(lineage ?? species)!.name}: +{(lineage?.bonusChoice ?? species?.bonusChoice)!.amount} to {(lineage?.bonusChoice ?? species?.bonusChoice)!.count} abilities of your choice
+                  </legend>
+                  <div className="character-builder-checks">
+                    {ABILITIES.map((a) => {
+                      const c = (lineage?.bonusChoice ?? species?.bonusChoice)!;
+                      return (
+                        <label key={a.key}>
+                          <input
+                            type="checkbox"
+                            checked={!!build.bonuses[a.key]}
+                            onChange={(e) => {
+                              const next = { ...build.bonuses };
+                              if (e.target.checked) next[a.key] = c.amount;
+                              else delete next[a.key];
+                              set({ bonuses: next });
+                            }}
+                          />
+                          {a.name}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </fieldset>
               )}
             </section>
             <section aria-label="Classes">
@@ -211,7 +335,7 @@ export function CharacterBuilder({
                           <option value="">Choose a class</option>
                           {[...data.classes.values()].map((x) => (
                             <option key={x.key} value={x.key}>
-                              {x.name}
+                              {label(x)}
                             </option>
                           ))}
                         </select>
@@ -235,7 +359,7 @@ export function CharacterBuilder({
                           <option value="">Choose a subclass</option>
                           {subs.map((s) => (
                             <option key={s.key} value={s.key}>
-                              {s.name}
+                              {label(s)}
                             </option>
                           ))}
                         </select>
@@ -295,7 +419,7 @@ export function CharacterBuilder({
                   <option value="">Choose a background</option>
                   {data.backgrounds.map((b) => (
                     <option key={b.key} value={b.key}>
-                      {b.name}
+                      {label(b)}
                     </option>
                   ))}
                 </select>
@@ -303,8 +427,11 @@ export function CharacterBuilder({
               {background && (
                 <>
                   <p className="character-builder-summary">
-                    Skills {background.skills.join(" and ")} · {background.tools} · feat {background.feat}
+                    Skills {background.skills.join(" and ") || "—"}
+                    {background.tools ? ` · ${background.tools}` : ""}
+                    {background.feat ? ` · feat ${background.feat}` : ""}
                   </p>
+                  {build.edition === "2024" && background.abilities.length > 0 && (
                   <fieldset>
                     <legend>Ability bonuses ({background.abilities.map(abilityName).join(", ")})</legend>
                     <label>
@@ -342,6 +469,7 @@ export function CharacterBuilder({
                       </div>
                     )}
                   </fieldset>
+                  )}
                 </>
               )}
             </section>
@@ -409,7 +537,9 @@ export function CharacterBuilder({
                   const choice = build.improvements.find((i) => i.slot === s.slot);
                   const kind = s.epic ? "feat" : (choice?.kind ?? "asi");
                   const feat = choice?.feat ? data.feats.get(choice.feat) : undefined;
-                  const featList = [...data.feats.values()].filter((f) => (s.epic ? f.type === "Epic Boon" : f.type === "General" && f.name !== "Ability Score Improvement"));
+                  const featList = [...data.feats.values()].filter((f) =>
+                    s.epic ? /epic boon/i.test(f.type) : !/epic boon|origin|fighting style/i.test(f.type) && f.name !== "Ability Score Improvement",
+                  );
                   const asi = choice?.asi ?? {};
                   const picked = ABILITIES.filter((a) => (asi[a.key] ?? 0) > 0).map((a) => a.key);
                   const setAsi = (one: string, two: string) => {
@@ -470,8 +600,8 @@ export function CharacterBuilder({
                               <option value="">Choose a feat</option>
                               {featList.map((f) => (
                                 <option key={f.key} value={f.key}>
-                                  {f.name}
-                                  {f.prerequisite ? ` (${f.prerequisite})` : ""}
+                                  {label(f)}
+                                  {f.prerequisite ? ` · ${f.prerequisite}` : ""}
                                 </option>
                               ))}
                             </select>
@@ -542,15 +672,20 @@ export function CharacterBuilder({
                 {casters.map(({ cls, levels, allowance }) => {
                   const chosen = build.spells[cls.key] ?? [];
                   const q = spellQuery.trim().toLowerCase();
-                  const list = [...data.spells.values()].filter((s) => s.classes.includes(cls.name) && s.level <= allowance.maxLevel && (s.level > 0 || allowance.cantrips > 0));
+                  const list = [...data.spells.values()].filter(
+                    (s) => s.classes.includes(cls.name) && s.level <= allowance.maxLevel && (s.level > 0 || allowance.cantrips > 0 || !allowance.counted),
+                  );
                   const shown = list.filter((s) => !q || s.name.toLowerCase().includes(q) || chosen.includes(s.key));
                   const count = (cantrip: boolean) => chosen.filter((k) => (data.spells.get(k)?.level === 0) === cantrip).length;
                   const toggle = (key: string) => set({ spells: { ...build.spells, [cls.key]: chosen.includes(key) ? chosen.filter((k) => k !== key) : [...chosen, key] } });
                   return (
                     <fieldset key={cls.key}>
                       <legend>
-                        {cls.name} {levels}: {allowance.cantrips ? `${count(true)} of ${allowance.cantrips} cantrips · ` : ""}
-                        {count(false)} of {allowance.prepared} prepared spells (up to level {allowance.maxLevel})
+                        {cls.name} {levels}:{" "}
+                        {allowance.counted
+                          ? `${allowance.cantrips ? `${count(true)} of ${allowance.cantrips} cantrips · ` : ""}${count(false)} of ${allowance.prepared} ${build.edition === "2014" && !["Cleric", "Druid", "Wizard", "Paladin"].includes(cls.name) ? "spells known" : "prepared spells"}`
+                          : `${chosen.length} chosen (no spell table for this class: check its book)`}{" "}
+                        (up to level {allowance.maxLevel})
                       </legend>
                       {Array.from(new Set(shown.map((s) => s.level))).map((lv) => (
                         <div key={lv} role="group" aria-label={`${cls.name} ${lv ? `level ${lv}` : "cantrips"}`} className="character-builder-spells">
@@ -562,6 +697,7 @@ export function CharacterBuilder({
                                 <label key={s.key} title={s.desc.slice(0, 300)}>
                                   <input type="checkbox" checked={chosen.includes(s.key)} onChange={() => toggle(s.key)} />
                                   {s.name}
+                                  {s.book && <small> · {s.book}</small>}
                                   {s.concentration && <small> C</small>}
                                   {s.ritual && <small> R</small>}
                                 </label>

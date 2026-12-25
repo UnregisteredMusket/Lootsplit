@@ -80,8 +80,15 @@ export type ClassRules = {
   weapons: string;
   armor: string;
   equipment: string;
-  /** FULL, HALF, PACT or NONE (Open5e's caster_type). */
+  /** FULL, HALF, PACT or NONE (Open5e's caster_type, or the SRD 5.1 class's). */
   caster: string;
+  /** Which rules the class follows: 2024 tables, or 2014 (SRD 5.1 and the third-party books). */
+  rules: "2024" | "2014";
+  /** The book it comes from, for anything that isn't an SRD (credited on the sheet). */
+  book: string;
+  bookKey: string;
+  /** Starting equipment as written, when it isn't a list of A/B options. */
+  equipmentText: string;
   /** Level-1 features (kept for phase 1 callers). */
   features: { name: string; desc: string }[];
   /** Every class feature with the level it arrives at. */
@@ -92,40 +99,82 @@ export type ClassRules = {
   subclassLevel: number | null;
 };
 
+const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+/** SRD 5.1 leaves caster_type empty; these are its spellcasting classes. */
+const CASTER_2014: Record<string, string> = { Bard: "FULL", Cleric: "FULL", Druid: "FULL", Sorcerer: "FULL", Wizard: "FULL", Paladin: "HALF", Ranger: "HALF", Warlock: "PACT" };
+const ABBREVIATIONS: Record<string, AbilityKey> = { STR: "str", DEX: "dex", CON: "con", INT: "int", WIS: "wis", CHA: "cha" };
+const abilityFrom = (text: string) => abilityByName(text) ?? ABBREVIATIONS[text.trim().toUpperCase()];
+/** "**Armor:** All armor, shields\r\n**Skills:** Choose two …" → label → text. */
+function labelled(text: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of text.replace(/\*\*/g, "").split(/\r?\n+/)) {
+    const m = /^\s*([A-Za-z][A-Za-z ]{1,30}):\s*(.+)$/.exec(line);
+    if (m) out[m[1]!.trim().toLowerCase()] = m[2]!.trim();
+  }
+  return out;
+}
+const featureText = (row: Row, type: string) =>
+  ((row.features as { feature_type?: string; desc?: string }[] | undefined) ?? []).find((f) => f.feature_type === type)?.desc ?? "";
+const documentOf = (row: Row) => (row.document as { key?: string; name?: string } | undefined) ?? {};
+/** The SRD documents; anything else is a third-party book and is credited. */
+const SRD_DOCUMENTS = new Set(["srd-2024", "srd-2014", "srd"]);
+const isSubclassFeature = (name: string) =>
+  /subclass|archetype|primal path|bard college|divine domain|druid circle|monastic tradition|sacred oath|sorcerous origin|otherworldly patron|arcane tradition/i.test(name);
+const isImprovement = (name: string) => /^(ability score improvement|improvement)$/i.test(name.trim());
+
+/** "Choose two skills from Acrobatics, …" or "choose 2: Athletics, Survival" → count and skills. */
+function skillChoice(text: string) {
+  const n = /choose (?:any )?(\d+|one|two|three|four|five)/i.exec(text)?.[1]?.toLowerCase();
+  const count = n ? (COUNT_WORDS[n] ?? Number(n)) : 0;
+  return { count, from: /choose any/i.test(text) ? SKILLS.map((s) => s.name) : skillsIn(text.replace(/^[^:]*choose[^:]*?(from|:)/i, "")) };
+}
+
 export function classRules(row: Row): ClassRules {
   const t = coreTraits(row);
+  const doc = documentOf(row);
+  const rules = doc.key === "srd-2024" ? "2024" : "2014";
+  const profs = labelled(featureText(row, "PROFICIENCIES"));
   const die = /d(\d+)/i.exec(t["Hit Point Die"] ?? String(row.hit_dice ?? ""));
-  const saveText = t["Saving Throw Proficiencies"] ?? "";
-  const skillText = t["Skill Proficiencies"] ?? "";
-  const count = Number(/choose (?:any )?(\d+)/i.exec(skillText)?.[1] ?? 0);
+  const saves = t["Saving Throw Proficiencies"]
+    ? t["Saving Throw Proficiencies"].split(/,|\band\b/).map((x) => abilityFrom(x.trim()))
+    : ((row.saving_throws as { name: string }[] | undefined)?.map((x) => abilityFrom(x.name)) ?? (profs["saving throws"] ?? "").split(",").map((x) => abilityFrom(x)));
+  const skillText = t["Skill Proficiencies"] ?? profs.skills ?? "";
   const all = levelFeatures(row);
-  const primary = t["Primary Ability"] ?? "";
-  const subclass = all.filter((f) => /subclass/i.test(f.name));
+  const primaryList = ((row.primary_abilities as { name: string }[] | undefined) ?? []).map((a) => a.name).join(" or ");
+  const primary = t["Primary Ability"] ?? primaryList;
+  const subclass = all.filter((f) => isSubclassFeature(f.name));
+  const name = String(row.name ?? "");
+  const equipment = t["Starting Equipment"] ?? "";
+  const caster = String(row.caster_type ?? "").toUpperCase();
   return {
     key: String(row.key ?? row.name),
-    name: String(row.name ?? ""),
+    name,
     hitDie: die ? Number(die[1]) : 8,
-    saves: saveText.split(/,|\band\b/).map((s) => abilityByName(s.trim())).filter((k): k is AbilityKey => !!k),
-    skills: { count, from: /any/i.test(skillText) ? SKILLS.map((s) => s.name) : skillsIn(skillText.replace(/^choose[^:]*:/i, "")) },
+    saves: [...new Set(saves.filter((k): k is AbilityKey => !!k))],
+    skills: skillChoice(skillText),
     primary,
     primaryAbilities: {
       any: /\bor\b/i.test(primary),
-      abilities: primary.split(/,|\band\b|\bor\b/).map((s) => abilityByName(s.trim())).filter((k): k is AbilityKey => !!k),
+      abilities: primary.split(/,|\band\b|\bor\b/).map((x) => abilityByName(x.trim())).filter((k): k is AbilityKey => !!k),
     },
-    weapons: t["Weapon Proficiencies"] ?? "",
-    armor: t["Armor Training"] ?? "",
-    equipment: t["Starting Equipment"] ?? "",
-    caster: String(row.caster_type ?? "NONE"),
+    weapons: t["Weapon Proficiencies"] ?? profs.weapons ?? "",
+    armor: t["Armor Training"] ?? profs.armor ?? "",
+    equipment,
+    equipmentText: equipment ? "" : featureText(row, "STARTING_EQUIPMENT").replace(/\*/g, "").replace(/\r/g, "").trim(),
+    caster: ["FULL", "HALF", "PACT"].includes(caster) ? caster : caster === "NONE" ? "NONE" : (CASTER_2014[name] ?? "NONE"),
+    rules,
+    book: SRD_DOCUMENTS.has(doc.key ?? "") ? "" : String(doc.name ?? ""),
+    bookKey: SRD_DOCUMENTS.has(doc.key ?? "") ? "" : String(doc.key ?? ""),
     features: all.filter((f) => f.level === 1).map((f) => ({ name: f.name, desc: f.desc })),
     allFeatures: all.filter((f) => f.level > 0),
-    asiLevels: all.filter((f) => f.name === "Ability Score Improvement").map((f) => f.level).sort((a, b) => a - b),
-    epicBoonLevel: all.find((f) => f.name === "Epic Boon")?.level ?? null,
-    // Open5e leaves some subclass features without a level (Bard); every 2024 class picks at 3.
+    asiLevels: [...new Set(all.filter((f) => isImprovement(f.name)).map((f) => f.level))].sort((a, b) => a - b),
+    epicBoonLevel: all.find((f) => /^Epic Boon$/i.test(f.name))?.level ?? null,
+    // Open5e leaves some subclass features without a level (2024 Bard); those classes pick at 3.
     subclassLevel: subclass.length ? Math.min(...subclass.map((f) => f.level || 3)) : null,
   };
 }
 
-export type SubclassRules = { key: string; name: string; classKey: string; features: Feature[] };
+export type SubclassRules = { key: string; name: string; classKey: string; features: Feature[]; book: string; bookKey: string };
 export function subclassRules(row: Row): SubclassRules {
   const parent = row.subclass_of as { key?: string } | string | undefined;
   return {
@@ -133,10 +182,12 @@ export function subclassRules(row: Row): SubclassRules {
     name: String(row.name ?? ""),
     classKey: typeof parent === "string" ? parent : String(parent?.key ?? ""),
     features: levelFeatures(row),
+    book: SRD_DOCUMENTS.has(documentOf(row).key ?? "") ? "" : String(documentOf(row).name ?? ""),
+    bookKey: SRD_DOCUMENTS.has(documentOf(row).key ?? "") ? "" : String(documentOf(row).key ?? ""),
   };
 }
 
-export type FeatRules = { key: string; name: string; type: string; prerequisite: string; abilityChoice: AbilityKey[]; repeatable: boolean; desc: string };
+export type FeatRules = { key: string; name: string; type: string; prerequisite: string; abilityChoice: AbilityKey[]; repeatable: boolean; desc: string; book: string; bookKey: string };
 export function featRules(row: Row): FeatRules {
   const benefits = ((row.benefits as { desc: string }[] | undefined) ?? []).map((b) => b.desc);
   const increase = benefits.find((b) => /^Increase (?:your|one)/i.test(b)) ?? "";
@@ -150,11 +201,13 @@ export function featRules(row: Row): FeatRules {
       ? ABILITIES.map((a) => a.key)
       : ABILITIES.filter((a) => new RegExp(`\\b${a.name}\\b`).test(increase)).map((a) => a.key),
     repeatable: benefits.some((b) => /more than once/i.test(b)),
-    desc: benefits.join(" "),
+    desc: benefits.join(" ") || String(row.desc ?? ""),
+    book: SRD_DOCUMENTS.has(documentOf(row).key ?? "") ? "" : String(documentOf(row).name ?? ""),
+    bookKey: SRD_DOCUMENTS.has(documentOf(row).key ?? "") ? "" : String(documentOf(row).key ?? ""),
   };
 }
 
-export type SpellRules = { key: string; name: string; level: number; school: string; classes: string[]; desc: string; ritual: boolean; concentration: boolean };
+export type SpellRules = { key: string; name: string; level: number; school: string; classes: string[]; desc: string; ritual: boolean; concentration: boolean; book: string; bookKey: string };
 export function spellRules(row: Row): SpellRules {
   return {
     key: String(row.key ?? row.name),
@@ -165,25 +218,63 @@ export function spellRules(row: Row): SpellRules {
     desc: [String(row.desc ?? ""), row.higher_level ? `At higher levels: ${String(row.higher_level)}` : ""].filter(Boolean).join("\n\n"),
     ritual: !!row.ritual,
     concentration: !!row.concentration,
+    book: SRD_DOCUMENTS.has(documentOf(row).key ?? "") ? "" : String(documentOf(row).name ?? ""),
+    bookKey: SRD_DOCUMENTS.has(documentOf(row).key ?? "") ? "" : String(documentOf(row).key ?? ""),
   };
 }
 
-export type SpeciesRules = { key: string; name: string; size: string; speed: number; darkvision: number; traits: { name: string; desc: string }[] };
+export type SpeciesRules = {
+  key: string;
+  name: string;
+  size: string;
+  speed: number;
+  darkvision: number;
+  traits: { name: string; desc: string }[];
+  /** SRD 5.1 and older books: the species' own ability score increases. */
+  bonuses: Partial<Record<AbilityKey, number>>;
+  /** "two other ability scores of your choice increase by 1": how many, and by how much. */
+  bonusChoice: { count: number; amount: number } | null;
+  /** A lineage or subrace belongs to this species key. */
+  parent: string;
+  book: string;
+  bookKey: string;
+};
+/** "Your Constitution score increases by 2" (and "Your ability scores each increase by 1"). */
+function speciesBonuses(text: string) {
+  const bonuses: Partial<Record<AbilityKey, number>> = {};
+  if (/ability scores each increase by (\d)/i.test(text)) for (const a of ABILITIES) bonuses[a.key] = Number(/each increase by (\d)/i.exec(text)![1]);
+  for (const m of text.matchAll(/(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?: score)? (?:increases )?by (\d)/gi)) {
+    const k = abilityByName(m[1]!);
+    if (k) bonuses[k] = Number(m[2]);
+  }
+  const choice = /(one|two|three) (?:other )?ability scores? of your choice (?:each )?increases? by (\d)/i.exec(text);
+  return { bonuses, bonusChoice: choice ? { count: COUNT_WORDS[choice[1]!.toLowerCase()] ?? 1, amount: Number(choice[2]) } : null };
+}
 export function speciesRules(row: Row): SpeciesRules {
   const traits = (row.traits as { name: string; desc: string; type?: string | null }[] | undefined) ?? [];
-  const speedText = traits.find((t) => t.type === "SPEED")?.desc ?? "30 feet";
+  const trait = (type: string, name: RegExp) => traits.find((t) => t.type === type || name.test(t.name));
+  const speedText = trait("SPEED", /^speed$/i)?.desc ?? "30 feet";
+  const sizeText = trait("SIZE", /^size$/i)?.desc ?? "Medium";
   const dark = traits.find((t) => /darkvision/i.test(t.name))?.desc ?? "";
+  const increase = traits.find((t) => /ability score increase/i.test(t.name))?.desc ?? "";
+  const doc = documentOf(row);
   return {
     key: String(row.key ?? row.name),
     name: String(row.name ?? ""),
-    size: traits.find((t) => t.type === "SIZE")?.desc ?? "Medium",
+    size: /small/i.test(sizeText) && !/medium/i.test(sizeText) ? "Small" : /^(Medium|Small)/.test(sizeText) ? sizeText : /medium/i.test(sizeText) ? "Medium" : sizeText,
     speed: Number(/(\d+)/.exec(speedText)?.[1] ?? 30),
     darkvision: Number(/(\d+)\s*feet/.exec(dark)?.[1] ?? 0),
-    traits: traits.filter((t) => t.type !== "SIZE" && t.type !== "SPEED").map((t) => ({ name: t.name, desc: t.desc })),
+    traits: traits
+      .filter((t) => t.type !== "SIZE" && t.type !== "SPEED" && !/^(speed|size|age|alignment|ability score increase)$/i.test(t.name))
+      .map((t) => ({ name: t.name, desc: t.desc })),
+    ...speciesBonuses(increase),
+    parent: row.is_subspecies ? String((row.subspecies_of as { key?: string } | string | undefined) && typeof row.subspecies_of === "object" ? (row.subspecies_of as { key?: string }).key : (row.subspecies_of ?? "")) : "",
+    book: SRD_DOCUMENTS.has(doc.key ?? "") ? "" : String(doc.name ?? ""),
+    bookKey: SRD_DOCUMENTS.has(doc.key ?? "") ? "" : String(doc.key ?? ""),
   };
 }
 
-export type BackgroundRules = { key: string; name: string; abilities: AbilityKey[]; skills: string[]; tools: string; feat: string; equipment: string };
+export type BackgroundRules = { key: string; name: string; abilities: AbilityKey[]; skills: string[]; tools: string; feat: string; equipment: string; book: string; bookKey: string };
 export function backgroundRules(row: Row): BackgroundRules {
   const benefit = (type: string) => ((row.benefits as { type?: string; desc: string }[] | undefined) ?? []).find((b) => b.type === type)?.desc ?? "";
   return {
@@ -194,6 +285,8 @@ export function backgroundRules(row: Row): BackgroundRules {
     tools: benefit("tool_proficiency"),
     feat: benefit("feat"),
     equipment: benefit("equipment"),
+    book: SRD_DOCUMENTS.has(documentOf(row).key ?? "") ? "" : String(documentOf(row).name ?? ""),
+    bookKey: SRD_DOCUMENTS.has(documentOf(row).key ?? "") ? "" : String(documentOf(row).key ?? ""),
   };
 }
 
@@ -214,9 +307,14 @@ export type Improvement = {
 /** A build's choices, stored with the sheet so it can be edited and levelled later. */
 export type CharacterBuild = {
   v: 2;
-  edition: "2024";
+  /** 2024 (SRD 5.2) or 2014 (SRD 5.1) rules; third-party and campaign options can join either. */
+  edition: "2024" | "2014";
+  /** Also offer the third-party books, and the campaign's own index entries. */
+  sources?: { thirdParty?: boolean; campaign?: boolean };
   name: string;
   species: string;
+  /** A lineage or subrace of the species (SRD 5.1 and older books). */
+  lineage?: string;
   background: string;
   classes: BuildClass[];
   scores: { method: "standard" | "point-buy" | "rolled" | "manual"; base: Record<AbilityKey, number> };
@@ -303,17 +401,63 @@ const SPELL_COUNTS: Record<string, { cantrips: number[]; prepared: number[] }> =
   Warlock: { cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], prepared: [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15] },
   Wizard: { cantrips: [3, 3, 3, 4, 4, 4, 4, 4, 4, 5], prepared: [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 18, 19, 21, 22, 23, 24, 25] },
 };
+/** SRD 5.1 (2014): cantrips known, and spells known for the classes that learn a fixed number. */
+const SPELL_COUNTS_2014: Record<string, { cantrips: number[]; known?: number[]; prepared?: "full" | "half" }> = {
+  Bard: { cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], known: [4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 15, 16, 18, 19, 19, 20, 22, 22, 22] },
+  Cleric: { cantrips: [3, 3, 3, 4, 4, 4, 4, 4, 4, 5], prepared: "full" },
+  Druid: { cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], prepared: "full" },
+  Paladin: { cantrips: [0], prepared: "half" },
+  Ranger: { cantrips: [0], known: [0, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11] },
+  Sorcerer: { cantrips: [4, 4, 4, 5, 5, 5, 5, 5, 5, 6], known: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 13, 14, 14, 15, 15, 15, 15] },
+  Warlock: { cantrips: [2, 2, 2, 3, 3, 3, 3, 3, 3, 4], known: [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15] },
+  Wizard: { cantrips: [3, 3, 3, 4, 4, 4, 4, 4, 4, 5], prepared: "full" },
+};
 const at = (list: number[], level: number) => list[Math.min(list.length, Math.max(1, level)) - 1] ?? 0;
-/** How many cantrips and prepared spells a class has at a class level, and its highest spell level. */
-export function spellAllowance(cls: ClassRules, level: number) {
-  const counts = SPELL_COUNTS[cls.name];
+/**
+ * How many cantrips and prepared (or known) spells a class has at a class level, and its highest
+ * spell level. `counted` is false for a class with no table (a third-party or campaign class):
+ * the builder then lists its spells without counting them. 2014 prepared casters prepare their
+ * level (half of it for Paladins) plus the casting modifier, at least one.
+ */
+export function spellAllowance(cls: ClassRules, level: number, castingModifier = 0) {
+  const half2014 = cls.rules === "2014" && cls.caster === "HALF";
   const maxLevel =
-    cls.caster === "FULL" ? Math.min(9, Math.ceil(level / 2)) : cls.caster === "HALF" ? Math.min(5, Math.ceil(level / 4)) : cls.caster === "PACT" ? pactSlots(level).level : 0;
-  return counts ? { cantrips: at(counts.cantrips, level), prepared: at(counts.prepared, level), maxLevel } : { cantrips: 0, prepared: 0, maxLevel };
+    cls.caster === "FULL"
+      ? Math.min(9, Math.ceil(level / 2))
+      : cls.caster === "HALF"
+        ? half2014
+          ? level < 2
+            ? 0
+            : Math.min(5, Math.ceil(level / 4))
+          : Math.min(5, Math.ceil(level / 4))
+        : cls.caster === "PACT"
+          ? pactSlots(level).level
+          : 0;
+  if (cls.rules === "2014" && !cls.book) {
+    const t = SPELL_COUNTS_2014[cls.name];
+    if (t) {
+      const prepared = t.known
+        ? at(t.known, level)
+        : t.prepared === "half"
+          ? level < 2
+            ? 0
+            : Math.max(1, Math.floor(level / 2) + castingModifier)
+          : Math.max(1, level + castingModifier);
+      return { cantrips: at(t.cantrips, level), prepared, maxLevel, counted: true };
+    }
+  }
+  const counts = cls.rules === "2024" && !cls.book ? SPELL_COUNTS[cls.name] : undefined;
+  return counts
+    ? { cantrips: at(counts.cantrips, level), prepared: at(counts.prepared, level), maxLevel, counted: true }
+    : { cantrips: 0, prepared: 0, maxLevel, counted: false };
 }
 /** Spell slots for a set of classes (2024 multiclass rule: full levels, plus half of each half caster's rounded up). */
 export function spellSlots(classes: { cls: ClassRules; levels: number }[]) {
-  const casterLevel = classes.reduce((n, c) => n + (c.cls.caster === "FULL" ? c.levels : c.cls.caster === "HALF" ? Math.ceil(c.levels / 2) : 0), 0);
+  // 2024 rounds a half caster's levels up; 2014 rounds them down when multiclassing, and a lone
+  // 2014 Paladin or Ranger starts casting at level 2.
+  const half = (c: { cls: ClassRules; levels: number }) =>
+    c.cls.rules === "2024" ? Math.ceil(c.levels / 2) : classes.length === 1 ? (c.levels < 2 ? 0 : Math.ceil(c.levels / 2)) : Math.floor(c.levels / 2);
+  const casterLevel = classes.reduce((n, c) => n + (c.cls.caster === "FULL" ? c.levels : c.cls.caster === "HALF" ? half(c) : 0), 0);
   const slots = (FULL_SLOTS[Math.min(20, casterLevel)] ?? []).map((max, i) => ({ level: i + 1, max }));
   const warlock = classes.find((c) => c.cls.caster === "PACT");
   return { casterLevel, slots, pact: warlock ? pactSlots(warlock.levels) : { count: 0, level: 0 } };
@@ -384,6 +528,7 @@ export type BuildData = {
   feats?: Map<string, FeatRules>;
   spells?: Map<string, SpellRules>;
   species?: SpeciesRules;
+  lineage?: SpeciesRules;
   background?: BackgroundRules;
 };
 
@@ -395,14 +540,20 @@ export type BuildResult = {
   pact: { count: number; level: number };
   spells: SpellRules[];
   feats: FeatRules[];
+  /** Third-party document keys the build uses (credited on the sheet). */
+  books: string[];
   warnings: string[];
   todo: string[];
 };
 
+/** The ability each SRD class casts with (Open5e doesn't say; primary ability otherwise). */
+const CASTING_ABILITY: Record<string, AbilityKey> = { Bard: "cha", Cleric: "wis", Druid: "wis", Paladin: "cha", Ranger: "wis", Sorcerer: "cha", Warlock: "cha", Wizard: "int" };
+export const castingAbility = (cls: ClassRules): AbilityKey | undefined => (cls.caster === "NONE" ? undefined : (CASTING_ABILITY[cls.name] ?? cls.primaryAbilities.abilities[0]));
+
 const abilityName = (k: AbilityKey) => ABILITIES.find((a) => a.key === k)!.name;
 
 export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult {
-  const { species, background } = data;
+  const { species, background, lineage } = data;
   const warnings: string[] = [],
     todo: string[] = [];
   const level = totalLevel(build);
@@ -419,12 +570,21 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     seen.add(e.key);
     if (e.levels < 1) todo.push(`Give ${e.cls?.name ?? "each class"} at least one level.`);
   }
-  // Ability scores: base, the background's bonuses, then improvements and feats.
+  // Ability scores: base, the background's bonuses (2024) or the species' own (2014), then
+  // improvements and feats.
+  const backgroundBonuses = build.edition === "2024" && !!background?.abilities.length;
+  const choice = lineage?.bonusChoice ?? species?.bonusChoice ?? null;
   const bonusTotal = Object.values(build.bonuses).reduce((a, b) => a + (b ?? 0), 0);
-  if (background && bonusTotal !== 3) todo.push("Spend the background's ability bonuses (+2 and +1, or +1 three times).");
-  for (const [k, v] of Object.entries(build.bonuses) as [AbilityKey, number][])
-    if (v && background && !background.abilities.includes(k)) warnings.push(`${background.name} doesn't list ${abilityName(k)} for its bonus.`);
-  if (Object.values(build.bonuses).some((v) => (v ?? 0) > 2)) warnings.push("A background bonus is +2 at most.");
+  if (backgroundBonuses) {
+    if (bonusTotal !== 3) todo.push("Spend the background's ability bonuses (+2 and +1, or +1 three times).");
+    for (const [k, v] of Object.entries(build.bonuses) as [AbilityKey, number][])
+      if (v && background && !background.abilities.includes(k)) warnings.push(`${background.name} doesn't list ${abilityName(k)} for its bonus.`);
+    if (Object.values(build.bonuses).some((v) => (v ?? 0) > 2)) warnings.push("A background bonus is +2 at most.");
+  } else if (choice) {
+    if (bonusTotal !== choice.count * choice.amount) todo.push(`Choose ${choice.count} ability score${choice.count > 1 ? "s" : ""} for +${choice.amount} (${(lineage ?? species)!.name}).`);
+    if (Object.values(build.bonuses).some((v) => (v ?? 0) > choice.amount)) warnings.push(`Each chosen ability gets +${choice.amount}.`);
+  } else if (bonusTotal) warnings.push("These ability bonuses aren't offered by this species or background.");
+  if (species && lineage && lineage.parent !== species.key) warnings.push(`${lineage.name} is a lineage of another species.`);
   if (build.scores.method === "point-buy") {
     const spent = pointBuySpent(build.scores.base);
     if (!Number.isFinite(spent)) warnings.push("Point buy scores run from 8 to 15.");
@@ -434,7 +594,8 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     const sorted = ABILITIES.map((a) => build.scores.base[a.key]).sort((a, b) => b - a);
     if (sorted.join() !== [...STANDARD_ARRAY].join()) todo.push("Assign the standard array (15, 14, 13, 12, 10, 8), each once.");
   }
-  const scores = Object.fromEntries(ABILITIES.map((a) => [a.key, build.scores.base[a.key] + (build.bonuses[a.key] ?? 0)])) as Record<AbilityKey, number>;
+  const fixed = (k: AbilityKey) => (species?.bonuses[k] ?? 0) + (lineage?.bonuses[k] ?? 0);
+  const scores = Object.fromEntries(ABILITIES.map((a) => [a.key, build.scores.base[a.key] + fixed(a.key) + (build.bonuses[a.key] ?? 0)])) as Record<AbilityKey, number>;
   // Multiclassing needs 13 in each class's primary ability (2024), checked before improvements.
   if (entries.length > 1)
     for (const e of entries) {
@@ -527,7 +688,8 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   const spells: SpellRules[] = [];
   for (const e of entries) {
     if (!e.cls) continue;
-    const allowed = spellAllowance(e.cls, e.levels);
+    const cast = castingAbility(e.cls);
+    const allowed = spellAllowance(e.cls, e.levels, cast ? modifier(scores[cast]) : 0);
     const chosen = (build.spells[e.key] ?? []).map((k) => data.spells?.get(k)).filter((s): s is SpellRules => !!s);
     if (!allowed.maxLevel && !allowed.cantrips) {
       if (chosen.length) warnings.push(`${e.cls.name} has no spellcasting at level ${e.levels}.`);
@@ -535,11 +697,13 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     }
     const cantrips = chosen.filter((s) => s.level === 0).length,
       prepared = chosen.length - cantrips;
-    if (cantrips !== allowed.cantrips) (cantrips > allowed.cantrips ? warnings : todo).push(`${e.cls.name}: ${cantrips} of ${allowed.cantrips} cantrips.`);
-    if (prepared !== allowed.prepared) (prepared > allowed.prepared ? warnings : todo).push(`${e.cls.name}: ${prepared} of ${allowed.prepared} prepared spells.`);
+    if (allowed.counted) {
+      if (cantrips !== allowed.cantrips) (cantrips > allowed.cantrips ? warnings : todo).push(`${e.cls.name}: ${cantrips} of ${allowed.cantrips} cantrips.`);
+      if (prepared !== allowed.prepared) (prepared > allowed.prepared ? warnings : todo).push(`${e.cls.name}: ${prepared} of ${allowed.prepared} prepared spells.`);
+    }
     for (const s of chosen) {
       if (!s.classes.includes(e.cls.name)) warnings.push(`${s.name} isn't on the ${e.cls.name} spell list.`);
-      if (s.level > allowed.maxLevel) warnings.push(`${s.name} is level ${s.level}; ${e.cls.name} ${e.levels} casts up to level ${allowed.maxLevel}.`);
+      if (s.level > allowed.maxLevel && s.level > 0) warnings.push(`${s.name} is level ${s.level}; ${e.cls.name} ${e.levels} casts up to level ${allowed.maxLevel}.`);
       if (!spells.some((x) => x.key === s.key)) spells.push(s);
     }
   }
@@ -555,7 +719,8 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   );
   const sheet: BuiltSheet = {
     name: build.name.trim(),
-    race: species?.name ?? "",
+    // "Hill Dwarf" already names its species; "Lightfoot" becomes "Lightfoot Halfling".
+    race: lineage && species && !lineage.name.includes(species.name) ? `${lineage.name} ${species.name}` : (lineage?.name ?? species?.name ?? ""),
     classLevel: entries.map((e) => `${e.cls?.name ?? "?"}${subclassOf.get(e.key) ? ` (${subclassOf.get(e.key)!.name})` : ""} ${e.levels}`).join(" / "),
     background: background?.name ?? "",
     abilities: Object.fromEntries(ABILITIES.map((a) => [a.key, { score: String(scores[a.key]), modifier: signed(mod(a.key)) }])) as BuiltSheet["abilities"],
@@ -563,13 +728,14 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     skills: SKILLS.map((s) => ({ name: s.name, bonus: signed(mod(s.ability) + (skillSet.has(s.name) ? prof : 0)) })),
     armorClass: String(ac),
     initiative: signed(mod("dex")),
-    speed: species ? `${species.speed} ft` : "30 ft",
+    speed: `${lineage?.speed && lineage.speed !== 30 ? lineage.speed : (species?.speed ?? 30)} ft`,
     hitPoints: first ? String(Math.max(1, Math.floor(hp))) : "",
     hitDice: entries.filter((e) => e.cls).map((e) => `${e.levels}d${e.cls!.hitDie}`).join(" + "),
     proficiency: signed(prof),
     passivePerception: String(perception),
     features: [
       ...(species?.traits ?? []).map((t) => `${t.name} (${species!.name}). ${t.desc}`),
+      ...(lineage?.traits ?? []).map((t) => `${t.name} (${lineage!.name}). ${t.desc}`),
       ...classFeatures,
       ...(background?.feat ? [`Feat: ${background.feat} (${background.name}).`] : []),
       ...feats.map((f) => `Feat: ${f.name}. ${f.desc}`),
@@ -588,5 +754,14 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       .join("\n"),
     equipment: kit,
   };
-  return { sheet, scores, level, slots: magic.slots, pact: magic.pact, spells, feats, warnings, todo };
+  // A class whose starting equipment is written out (SRD 5.1, most books): it goes on the sheet as text.
+  if (first?.equipmentText) sheet.features += `${sheet.features ? "\n\n" : ""}Starting equipment (${first.name}): ${first.equipmentText}`;
+  const books = [
+    ...new Set(
+      [species, lineage, background, ...entries.map((e) => e.cls), ...[...subclassOf.values()], ...feats, ...spells]
+        .map((x) => (x as { bookKey?: string } | undefined)?.bookKey ?? "")
+        .filter(Boolean),
+    ),
+  ];
+  return { sheet, scores, level, slots: magic.slots, pact: magic.pact, spells, feats, books, warnings, todo };
 }

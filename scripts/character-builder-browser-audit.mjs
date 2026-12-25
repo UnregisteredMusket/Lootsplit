@@ -51,6 +51,23 @@ async function build(viewport) {
   await expect(dialog).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByRole("heading", { name: "Mira Ashfall", exact: true })).toBeVisible({ timeout: 20000 });
   await page.screenshot({ path: `${out}/sheet-${viewport.width}.png` });
+  // Phase 3: the 2014 rules (a Hill Dwarf's fixed bonuses) and the third-party books, named by book.
+  if (viewport.width > 600) {
+    await page.getByRole("button", { name: "Build a new character", exact: true }).click();
+    const other = page.getByRole("dialog", { name: "Build a character" });
+    await other.getByRole("radio", { name: "2014 rules (SRD 5.1)" }).check();
+    await expect(other.getByRole("combobox", { name: "Species", exact: true }).locator("option", { hasText: "Hill Dwarf" })).toHaveCount(0);
+    await other.getByRole("combobox", { name: "Species", exact: true }).selectOption({ label: "Dwarf" });
+    await other.getByRole("combobox", { name: "Lineage or subrace" }).selectOption({ label: "Hill Dwarf" });
+    await expect(other.getByRole("region", { name: "Species" })).toContainText("Constitution +2, Wisdom +1");
+    await other.getByRole("checkbox", { name: /third-party books/ }).check();
+    await expect(other.getByRole("combobox", { name: "Class", exact: true }).locator("option", { hasText: "Witch (Black Flag SRD)" })).toHaveCount(1, { timeout: 20000 });
+    await other.getByRole("combobox", { name: "Class", exact: true }).selectOption({ label: "Witch (Black Flag SRD)" });
+    await expect(other.getByRole("region", { name: "Classes" })).toContainText("Hit die d8");
+    await page.screenshot({ path: `${out}/sources-${viewport.width}.png` });
+    await other.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(other).toHaveCount(0);
+  }
   // Phase 2: Level up / Edit build on the built sheet — Fighter 4, Champion, +2 Strength.
   await page.getByRole("button", { name: "Level up / Edit build", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit build" });

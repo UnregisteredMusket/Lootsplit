@@ -8,7 +8,7 @@
 import { NPC_LINE_COLUMNS } from "./index-workbook-update.ts";
 import { columnRoleLabels as ROLE_LABELS } from "./quest-import.ts";
 import { writeXlsx, type XlsxSheet, type XlsxValidation } from "./xlsx-write.ts";
-import { BOOK_CATEGORIES, BOOK_NAME_COLUMN, type BookCategory } from "./index-book-entries.ts";
+import { BOOK_CATEGORIES, BOOK_NAME_COLUMN, BUILDER_COLUMNS, type BookCategory } from "./index-book-entries.ts";
 
 export const INDEX_MARKER = "lootsplit.index-workbook";
 // The book sheets (owner, 2026-12-23) are the open5e.com categories; index-book-entries.ts reads them.
@@ -109,6 +109,8 @@ for (const c of BOOK_CATEGORIES)
           SOURCE,
           PDF_PAGE,
           SUMMARY,
+          // Optional columns the character builder reads (phase 3).
+          ...(BUILDER_COLUMNS[c] ?? []).map((b) => ({ name: b.name, width: b.block ? 60 : 22, about: `Character builder: ${b.about}`, ...(b.block ? { wrap: true as const, max: 8000 } : {}) })),
         ];
 
 /** Names already in the campaign, to start from ("Start from this campaign"). */
@@ -123,6 +125,7 @@ const READ_ME: readonly (readonly string[])[] = [
   ["New and existing", "A name the campaign doesn't have is added: new NPCs stay hidden from players and new quests stay with you until you share them. A name it has only gets what it is missing; nothing you wrote in Lootsplitter is replaced."],
   ["Empty cells", "Empty, None and a dash all count as empty."],
   ["Book sheets", "Monsters, Magic Items, Classes, Species, Spells, Backgrounds, Feats, Equipment, Rules and Conditions (the categories on open5e.com) hold what your books add. Their rows go into one resource pack only you see: Library search finds them, monsters can be added to encounters, and items carry their price or rarity. A row a resource pack already has (same name) is not added again."],
+  ["Character builder", "The Classes, Species, Backgrounds, Feats and Spells sheets have optional columns after Summary (Hit die, Saving throws, Skills, Features…). Fill them and the character builder offers that class, subclass, species, background, feat or spell to you, under This campaign's index. Features and Traits take one line each, like 3: Grave Mark — what it does."],
 ];
 const EXAMPLES: readonly (readonly string[])[] = [
   [],

@@ -90,10 +90,10 @@ test("spell slots, Pact Magic and spell allowances follow the SRD 5.2 tables", (
   assert.deepEqual(pactSlots(5), { count: 2, level: 3 });
   assert.deepEqual(pactSlots(11), { count: 3, level: 5 });
   assert.deepEqual(pactSlots(20), { count: 4, level: 5 });
-  assert.deepEqual(spellAllowance(cls("Wizard"), 1), { cantrips: 3, prepared: 4, maxLevel: 1 });
-  assert.deepEqual(spellAllowance(cls("Wizard"), 10), { cantrips: 5, prepared: 15, maxLevel: 5 });
-  assert.deepEqual(spellAllowance(cls("Ranger"), 9), { cantrips: 0, prepared: 9, maxLevel: 3 });
-  assert.deepEqual(spellAllowance(cls("Fighter"), 20), { cantrips: 0, prepared: 0, maxLevel: 0 });
+  assert.deepEqual(spellAllowance(cls("Wizard"), 1), { cantrips: 3, prepared: 4, maxLevel: 1, counted: true });
+  assert.deepEqual(spellAllowance(cls("Wizard"), 10), { cantrips: 5, prepared: 15, maxLevel: 5, counted: true });
+  assert.deepEqual(spellAllowance(cls("Ranger"), 9), { cantrips: 0, prepared: 9, maxLevel: 3, counted: true });
+  assert.deepEqual(spellAllowance(cls("Fighter"), 20), { cantrips: 0, prepared: 0, maxLevel: 0, counted: false });
 });
 
 test("a level 1 Human Soldier Fighter in chain mail", () => {
@@ -200,7 +200,7 @@ test("point buy, unarmoured classes, and old level-1 builds", () => {
   );
   assert.equal(barb.sheet.armorClass, String(10 + 1 + 2), "Unarmored Defense: 10 + Dex + Con");
   assert.ok(barb.todo.some((t) => /Choose 2 class skills \(1 chosen\)/.test(t)));
-  assert.ok(buildSheet({ ...blankBuild(), bonuses: { str: 3 } }, data()).warnings.some((w) => /\+2 at most/.test(w)));
+  assert.ok(buildSheet({ ...blankBuild(), bonuses: { str: 3 } }, data({ background: background("Soldier") })).warnings.some((w) => /\+2 at most/.test(w)));
   // A phase 1 build (v1) still reads. (Keys come from the data, not typed out: gitleaks takes a
   // literal "classKey: <slug>" for an API key.)
   const fighterKey = cls("Fighter").key;
@@ -257,7 +257,7 @@ test("the built sheet is valid, keeps its build, and Edit build keeps the player
     { level: 2, max: 2, used: 0 },
   ]);
   assert.equal(ws.spellAbility, "int");
-  assert.ok(ws.spells.every((s) => s.source === BUILDER_SPELL_SOURCE));
+  assert.ok(ws.spells.every((s) => s.source.startsWith(BUILDER_SPELL_SOURCE)));
   const wb2 = { ...wb, spells: { [wiz.key]: [spellKey("Fire Bolt")] } };
   const ws2 = applyBuild(
     {

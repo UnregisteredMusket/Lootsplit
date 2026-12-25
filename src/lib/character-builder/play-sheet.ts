@@ -4,7 +4,9 @@ import { ABILITIES, SKILLS, upgradeBuild, type BackgroundRules, type BuildResult
 /** The marker a built sheet carries in `source`, followed by its build (for Edit build later). */
 export const BUILD_SOURCE = "lootsplitter-build:v1:";
 /** The `source` of spells the builder adds (so Edit build replaces only those). */
-export const BUILDER_SPELL_SOURCE = "Character builder · SRD 5.2";
+export const BUILDER_SPELL_SOURCE = "Character builder";
+/** A spell the builder added ("Character builder", "Character builder · <book>"). */
+const fromBuilder = (source: string) => source === BUILDER_SPELL_SOURCE || source.startsWith(`${BUILDER_SPELL_SOURCE} · `);
 
 /** "8 Javelins" → { name: "Javelins", quantity: 8 }; "4 GP" → coins. */
 export function kitItems(kit: string): { items: { name: string; quantity: number }[]; gp: number } {
@@ -30,7 +32,8 @@ const spellAbilityOf = (cls?: ClassRules) => {
 };
 
 /** The fields a build decides (everything else on the sheet is the player's). */
-function builtFields(build: CharacterBuild, result: BuildResult, data: { cls?: ClassRules; background?: BackgroundRules }) {
+type SheetData = { cls?: ClassRules; background?: BackgroundRules; credits?: string[] };
+function builtFields(build: CharacterBuild, result: BuildResult, data: SheetData) {
   const { sheet, scores } = result;
   const skills = new Set([...(data.background?.skills ?? []), ...build.classSkills]);
   const hp = Number(sheet.hitPoints) || 1;
@@ -56,21 +59,22 @@ function builtFields(build: CharacterBuild, result: BuildResult, data: { cls?: C
     speed: sheet.speed,
     initiative: Number(sheet.initiative),
     hitDice: sheet.hitDice.slice(0, 120),
-    builtFeatures: [sheet.features, sheet.proficiencies].filter(Boolean).join("\n\n"),
+    // Third-party and campaign content is credited on the sheet it went into.
+    builtFeatures: [sheet.features, sheet.proficiencies, data.credits?.length ? `Sources: ${data.credits.join(" ")}` : ""].filter(Boolean).join("\n\n"),
     spells: result.spells.map((s) => ({
       name: s.name.slice(0, 120),
       level: s.level,
       prepared: true,
       description: s.desc.slice(0, 12000),
       formula: "",
-      source: BUILDER_SPELL_SOURCE,
+      source: s.book ? `${BUILDER_SPELL_SOURCE} · ${s.book}`.slice(0, 4000) : BUILDER_SPELL_SOURCE,
     })),
     slots: slots.sort((a, b) => a.level - b.level),
   };
 }
 
 /** The finished character sheet for a new build (the same sheet an import makes). */
-export function toPlaySheet(build: CharacterBuild, result: BuildResult, data: { cls?: ClassRules; background?: BackgroundRules }): PlaySheet {
+export function toPlaySheet(build: CharacterBuild, result: BuildResult, data: SheetData): PlaySheet {
   const base = blankSheet();
   const f = builtFields(build, result, data);
   const { items, gp } = kitItems(result.sheet.equipment);
@@ -100,7 +104,7 @@ export function applyBuild(
   existing: PlaySheet,
   build: CharacterBuild,
   result: BuildResult,
-  data: { cls?: ClassRules; background?: BackgroundRules },
+  data: SheetData,
   previousFeatures = "",
 ): PlaySheet {
   const f = builtFields(build, result, data);
@@ -118,7 +122,7 @@ export function applyBuild(
     hp: Math.max(0, f.maxHp - damage),
     spellAbility: spellAbilityOf(data.cls) ?? existing.spellAbility,
     slots: slots.map((s) => ({ ...s, used: Math.min(s.max, existing.slots.find((x) => x.level === s.level)?.used ?? 0) })),
-    spells: [...existing.spells.filter((s) => s.source !== BUILDER_SPELL_SOURCE), ...spells].slice(0, 200),
+    spells: [...existing.spells.filter((s) => !fromBuilder(s.source)), ...spells].slice(0, 200),
     features: (builtFeatures + extra).slice(0, 12000),
     source: (BUILD_SOURCE + JSON.stringify(build)).slice(0, 12000),
   });
