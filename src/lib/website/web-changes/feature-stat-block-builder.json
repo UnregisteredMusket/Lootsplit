@@ -1,0 +1,10 @@
+{
+  "title": "Build NPC and enemy stat blocks",
+  "audience": "everyone",
+  "summary": "DMs can build stat blocks for enemies and NPCs in the encounter builder and add them to a fight or keep them with the campaign.",
+  "items": [
+    "Encounters → Builder & generator → Build a stat block: start from a challenge rating and a role, from class levels, or from an existing creature rescaled to a new rating.",
+    "Edit the printed block freely; Lootsplitter shows what its numbers rate.",
+    "Add it to the encounter, save it to Campaign creatures (only the DM sees it), copy it or print it."
+  ]
+}
