@@ -11,81 +11,158 @@ import {
   buildSheet,
   classRules,
   equipmentOptions,
+  featRules,
+  improvementSlots,
   modifier,
   pointBuySpent,
   signed,
+  spellAllowance,
+  spellRules,
   speciesRules,
+  subclassRules,
   type AbilityKey,
   type BackgroundRules,
+  type BuildData,
   type CharacterBuild,
   type ClassRules,
+  type FeatRules,
+  type Improvement,
   type SpeciesRules,
+  type SpellRules,
+  type SubclassRules,
 } from "@/lib/character-builder/rules";
-import { toPlaySheet } from "@/lib/character-builder/play-sheet";
+import { applyBuild, readBuild, toPlaySheet } from "@/lib/character-builder/play-sheet";
 import { Button, Modal } from "@/components/ui";
 
-type Data = { classes: ClassRules[]; species: SpeciesRules[]; backgrounds: BackgroundRules[] };
-const rowsOf = (value: unknown) => ((value as { rows?: Record<string, unknown>[] })?.rows ?? (value as Record<string, unknown>[])) ?? [];
+type Data = {
+  classes: Map<string, ClassRules>;
+  subclasses: Map<string, SubclassRules>;
+  feats: Map<string, FeatRules>;
+  spells: Map<string, SpellRules>;
+  species: SpeciesRules[];
+  backgrounds: BackgroundRules[];
+};
+type Row = Record<string, unknown>;
+const byKey = <T extends { key: string }>(list: T[]) => new Map(list.map((x) => [x.key, x]));
+const abilityName = (k: AbilityKey) => ABILITIES.find((a) => a.key === k)!.name;
+
+/** The SRD 5.2 rows the builder reads, loaded once per visit from the bundle (offline). */
+let cache: Promise<Data> | undefined;
+function loadData(): Promise<Data> {
+  cache ??= Promise.all(
+    (["classes-srd-2024", "species-srd-2024", "backgrounds-srd-2024", "feats-srd-2024", "spells-srd-2024"] as const).map((s) => loadSrdSection(s) as Promise<Row[]>),
+  ).then(([c, s, b, f, sp]) => ({
+    classes: byKey(c.filter((r) => !r.subclass_of).map((r) => classRules(r))),
+    subclasses: byKey(c.filter((r) => r.subclass_of).map((r) => subclassRules(r))),
+    feats: byKey(f.map((r) => featRules(r))),
+    spells: byKey(sp.map((r) => spellRules(r)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))),
+    species: s.filter((r) => !r.is_subspecies).map((r) => speciesRules(r)),
+    backgrounds: b.map((r) => backgroundRules(r)),
+  }));
+  cache.catch(() => (cache = undefined));
+  return cache;
+}
 
 /**
- * Build a character (character builder phase 1, owner 2026-12-24: "a character builder similar
- * in functionality to DND beyond with full integration with open5e"). Level 1 from SRD 5.2:
- * species, class, background, ability scores, skills and starting equipment, read from the
- * bundled Open5e rows on this device. Create writes the same character sheet an import makes.
+ * Build a character (owner, 2026-12-24: "a character builder similar in functionality to DND
+ * beyond with full integration with open5e"). SRD 5.2 from the bundled Open5e rows: species,
+ * classes by level (multiclassing, subclasses), background, ability scores, Ability Score
+ * Improvements and feats, hit points, spells, starting equipment. Create writes the same sheet an
+ * import makes; on a sheet the builder made, Edit build / Level up rewrites only the build's parts.
  */
-export function CharacterBuilder({ open, onOpenChange, onCreate }: { open: boolean; onOpenChange: (open: boolean) => void; onCreate: (sheet: PlaySheet) => Promise<void> | void }) {
+export function CharacterBuilder({
+  open,
+  onOpenChange,
+  onCreate,
+  editing,
+  onSave,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreate?: (sheet: PlaySheet) => Promise<void> | void;
+  /** A sheet the builder made: Edit build / Level up. */
+  editing?: PlaySheet;
+  onSave?: (sheet: PlaySheet) => Promise<void> | void;
+}) {
+  const original = useMemo(() => (editing ? readBuild(editing.source) : null), [editing]);
   const [data, setData] = useState<Data>(),
     [error, setError] = useState(""),
-    [build, setBuild] = useState<CharacterBuild>(blankBuild),
-    [busy, setBusy] = useState(false);
+    [build, setBuild] = useState<CharacterBuild>(() => original ?? blankBuild()),
+    [busy, setBusy] = useState(false),
+    [spellQuery, setSpellQuery] = useState("");
   useEffect(() => {
-    if (!open || data) return;
+    if (!open) return;
+    if (original) setBuild(original);
     let live = true;
-    Promise.all([loadSrdSection("classes-srd-2024"), loadSrdSection("species-srd-2024"), loadSrdSection("backgrounds-srd-2024")])
-      .then(([c, s, b]) => {
-        if (!live) return;
-        setData({
-          classes: rowsOf(c).filter((r) => !r.subclass_of).map((r) => classRules(r)),
-          species: rowsOf(s).filter((r) => !r.is_subspecies).map((r) => speciesRules(r)),
-          backgrounds: rowsOf(b).map((r) => backgroundRules(r)),
-        });
-      })
+    loadData()
+      .then((d) => live && setData(d))
       .catch(() => live && setError("The rules couldn't load. Try again."));
     return () => {
       live = false;
     };
-  }, [open, data]);
-  const cls = data?.classes.find((c) => c.key === build.classKey),
-    species = data?.species.find((s) => s.key === build.species),
-    background = data?.backgrounds.find((b) => b.key === build.background);
-  const result = useMemo(() => buildSheet(build, { cls, species, background }), [build, cls, species, background]);
+  }, [open, original]);
+  const species = data?.species.find((s) => s.key === build.species),
+    background = data?.backgrounds.find((b) => b.key === build.background),
+    first = data?.classes.get(build.classes[0]?.key ?? "");
+  const buildData = useMemo<BuildData | undefined>(
+    () => data && { classes: data.classes, subclasses: data.subclasses, feats: data.feats, spells: data.spells, species, background },
+    [data, species, background],
+  );
+  const result = useMemo(() => (buildData ? buildSheet(build, buildData) : undefined), [build, buildData]);
   const set = (patch: Partial<CharacterBuild>) => setBuild((b) => ({ ...b, ...patch }));
   const setBase = (key: AbilityKey, value: number) => setBuild((b) => ({ ...b, scores: { ...b.scores, base: { ...b.scores.base, [key]: value } } }));
+  const setClass = (i: number, patch: Partial<CharacterBuild["classes"][number]>) =>
+    setBuild((b) => ({ ...b, classes: b.classes.map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
+  const setImprovement = (slot: string, patch: Partial<Improvement>) =>
+    setBuild((b) => {
+      const current = b.improvements.find((i) => i.slot === slot) ?? { slot, kind: "asi" as const };
+      return { ...b, improvements: [...b.improvements.filter((i) => i.slot !== slot), { ...current, ...patch }] };
+    });
   const used = new Map<number, number>();
   for (const a of ABILITIES) used.set(build.scores.base[a.key], (used.get(build.scores.base[a.key]) ?? 0) + 1);
   const bonusMode = Object.values(build.bonuses).some((v) => v === 2) || Object.keys(build.bonuses).length === 0 ? "2-1" : "1-1-1";
   const plus = (amount: number) => (ABILITIES.find((a) => build.bonuses[a.key] === amount)?.key ?? "") as AbilityKey | "";
-  async function create() {
-    if (!cls || busy) return;
+  const level = build.classes.reduce((n, c) => n + c.levels, 0);
+  const slots = data ? improvementSlots(build, data.classes) : [];
+  const extraLevels = Math.max(0, level - 1);
+  const casters = data
+    ? build.classes.flatMap((c) => {
+        const cls = data.classes.get(c.key);
+        if (!cls) return [];
+        const allowance = spellAllowance(cls, c.levels);
+        return allowance.maxLevel || allowance.cantrips ? [{ cls, levels: c.levels, allowance }] : [];
+      })
+    : [];
+  async function finish() {
+    if (!first || !result || busy) return;
     setBusy(true);
     setError("");
     try {
-      await onCreate(toPlaySheet(build, result, { cls, background }));
-      setBuild(blankBuild());
+      if (editing && onSave) {
+        // The features text the builder wrote last time, so the player's own additions stay.
+        const before = original && buildData ? buildSheet(original, buildData).sheet : undefined;
+        await onSave(applyBuild(editing, build, result, { cls: first, background }, before ? [before.features, before.proficiencies].filter(Boolean).join("\n\n") : ""));
+      } else {
+        await onCreate?.(toPlaySheet(build, result, { cls: first, background }));
+        setBuild(blankBuild());
+      }
       onOpenChange(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "The character couldn't be created. Your choices are kept.");
+      setError(e instanceof Error ? e.message : "That couldn't be saved. Your choices are kept.");
     } finally {
       setBusy(false);
     }
   }
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title="Build a character">
+    <Modal open={open} onOpenChange={onOpenChange} title={editing ? "Edit build" : "Build a character"}>
       <div className="character-builder">
         {!data && !error && <p role="status">Loading the rules…</p>}
-        {data && (
+        {data && result && (
           <>
-            <p className="text-sm text-muted">Level 1, System Reference Document 5.2 (2024 rules). Everything can still be changed on the sheet afterwards.</p>
+            <p className="text-sm text-muted">
+              System Reference Document 5.2 (2024 rules). Nothing is refused: anything off the rules is listed under Check these.
+              {editing && " Saving keeps damage taken, equipment, coins, AC, attacks and your own notes and spells."}
+            </p>
             <section aria-label="Basics">
               <h3>1 · Name</h3>
               <label>
@@ -112,44 +189,102 @@ export function CharacterBuilder({ open, onOpenChange, onCreate }: { open: boole
                 </p>
               )}
             </section>
-            <section aria-label="Class">
-              <h3>3 · Class</h3>
-              <label>
-                Class
-                <select value={build.classKey} onChange={(e) => set({ classKey: e.target.value, classSkills: [], classEquipment: "A" })}>
-                  <option value="">Choose a class</option>
-                  {data.classes.map((c) => (
-                    <option key={c.key} value={c.key}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {cls && (
-                <>
-                  <p className="character-builder-summary">
-                    Hit die d{cls.hitDie} · saves {cls.saves.map((k) => ABILITIES.find((a) => a.key === k)!.name).join(" and ")} · {cls.primary && `primary ${cls.primary} · `}
-                    {cls.features.map((f) => f.name).join(", ")}
-                  </p>
-                  <fieldset>
-                    <legend>
-                      Class skills: choose {cls.skills.count} ({build.classSkills.length} chosen)
-                    </legend>
-                    <div className="character-builder-checks">
-                      {cls.skills.from.map((s) => (
-                        <label key={s}>
-                          <input
-                            type="checkbox"
-                            checked={build.classSkills.includes(s)}
-                            onChange={() => set({ classSkills: build.classSkills.includes(s) ? build.classSkills.filter((x) => x !== s) : [...build.classSkills, s] })}
-                          />
-                          {s}
-                          {background?.skills.includes(s) && <small> (from background)</small>}
-                        </label>
-                      ))}
+            <section aria-label="Classes">
+              <h3>3 · Class and level</h3>
+              {build.classes.map((c, i) => {
+                const cls = data.classes.get(c.key);
+                const subs = [...data.subclasses.values()].filter((s) => s.classKey === c.key);
+                return (
+                  <div key={i} className="character-builder-class" role="group" aria-label={i === 0 ? "Starting class" : `Class ${i + 1}`}>
+                    <div className="character-builder-row">
+                      <label>
+                        {i === 0 ? "Class" : "Another class"}
+                        <select
+                          aria-label={i === 0 ? "Class" : `Class ${i + 1}`}
+                          value={c.key}
+                          onChange={(e) =>
+                            i === 0
+                              ? set({ classes: build.classes.map((x, j) => (j === 0 ? { key: e.target.value, levels: x.levels } : x)), classSkills: [], classEquipment: "A" })
+                              : setClass(i, { key: e.target.value, subclass: undefined })
+                          }
+                        >
+                          <option value="">Choose a class</option>
+                          {[...data.classes.values()].map((x) => (
+                            <option key={x.key} value={x.key}>
+                              {x.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Levels
+                        <input
+                          aria-label={i === 0 ? "Levels" : `Class ${i + 1} levels`}
+                          type="number"
+                          min={1}
+                          max={20}
+                          value={c.levels}
+                          onChange={(e) => setClass(i, { levels: Math.max(1, Math.min(20, Math.round(Number(e.target.value) || 1))) })}
+                        />
+                      </label>
                     </div>
-                  </fieldset>
-                </>
+                    {cls?.subclassLevel && c.levels >= cls.subclassLevel && (
+                      <label>
+                        Subclass
+                        <select aria-label={`${cls.name} subclass`} value={c.subclass ?? ""} onChange={(e) => setClass(i, { subclass: e.target.value || undefined })}>
+                          <option value="">Choose a subclass</option>
+                          {subs.map((s) => (
+                            <option key={s.key} value={s.key}>
+                              {s.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {cls && (
+                      <p className="character-builder-summary">
+                        Hit die d{cls.hitDie}
+                        {i === 0 && ` · saves ${cls.saves.map(abilityName).join(" and ")}`} · primary {cls.primary || "—"} · features so far:{" "}
+                        {cls.allFeatures
+                          .filter((f) => f.level <= c.levels)
+                          .map((f) => f.name)
+                          .filter((n, k, all) => all.indexOf(n) === k)
+                          .join(", ")}
+                      </p>
+                    )}
+                    {i > 0 && (
+                      <Button variant="secondary" onClick={() => set({ classes: build.classes.filter((_, j) => j !== i), spells: { ...build.spells, [c.key]: [] } })}>
+                        Remove {cls?.name ?? "this class"}
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+              {level < 20 && !!build.classes[0]?.key && (
+                <Button variant="secondary" onClick={() => set({ classes: [...build.classes, { key: "", levels: 1 }] })}>
+                  Add a class (multiclass)
+                </Button>
+              )}
+              <p role="status">Character level {level}</p>
+              {first && (
+                <fieldset>
+                  <legend>
+                    {first.name} skills: choose {first.skills.count} ({build.classSkills.length} chosen)
+                  </legend>
+                  <div className="character-builder-checks">
+                    {first.skills.from.map((s) => (
+                      <label key={s}>
+                        <input
+                          type="checkbox"
+                          checked={build.classSkills.includes(s)}
+                          onChange={() => set({ classSkills: build.classSkills.includes(s) ? build.classSkills.filter((x) => x !== s) : [...build.classSkills, s] })}
+                        />
+                        {s}
+                        {background?.skills.includes(s) && <small> (from background)</small>}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
               )}
             </section>
             <section aria-label="Background">
@@ -171,18 +306,13 @@ export function CharacterBuilder({ open, onOpenChange, onCreate }: { open: boole
                     Skills {background.skills.join(" and ")} · {background.tools} · feat {background.feat}
                   </p>
                   <fieldset>
-                    <legend>Ability bonuses ({background.abilities.map((k) => ABILITIES.find((a) => a.key === k)!.name).join(", ")})</legend>
+                    <legend>Ability bonuses ({background.abilities.map(abilityName).join(", ")})</legend>
                     <label>
                       <input type="radio" name="bonus-mode" checked={bonusMode === "2-1"} onChange={() => set({ bonuses: {} })} /> +2 to one and +1 to another
                     </label>
                     <label>
-                      <input
-                        type="radio"
-                        name="bonus-mode"
-                        checked={bonusMode === "1-1-1"}
-                        onChange={() => set({ bonuses: Object.fromEntries(background.abilities.map((k) => [k, 1])) })}
-                      />{" "}
-                      +1 to all three
+                      <input type="radio" name="bonus-mode" checked={bonusMode === "1-1-1"} onChange={() => set({ bonuses: Object.fromEntries(background.abilities.map((k) => [k, 1])) })} /> +1
+                      to all three
                     </label>
                     {bonusMode === "2-1" && (
                       <div className="character-builder-row">
@@ -203,7 +333,7 @@ export function CharacterBuilder({ open, onOpenChange, onCreate }: { open: boole
                               <option value="">Choose</option>
                               {background.abilities.map((k) => (
                                 <option key={k} value={k}>
-                                  {ABILITIES.find((a) => a.key === k)!.name}
+                                  {abilityName(k)}
                                 </option>
                               ))}
                             </select>
@@ -236,9 +366,7 @@ export function CharacterBuilder({ open, onOpenChange, onCreate }: { open: boole
                 </select>
               </label>
               {build.scores.method === "point-buy" && (
-                <p role="status">
-                  {POINT_BUDGET - (Number.isFinite(pointBuySpent(build.scores.base)) ? pointBuySpent(build.scores.base) : POINT_BUDGET)} points left
-                </p>
+                <p role="status">{POINT_BUDGET - (Number.isFinite(pointBuySpent(build.scores.base)) ? pointBuySpent(build.scores.base) : POINT_BUDGET)} points left</p>
               )}
               <div className="character-builder-scores">
                 {ABILITIES.map((a) => {
@@ -266,8 +394,7 @@ export function CharacterBuilder({ open, onOpenChange, onCreate }: { open: boole
                         />
                       )}
                       <small>
-                        {build.bonuses[a.key] ? `+${build.bonuses[a.key]} → ` : ""}
-                        {total} ({signed(modifier(total))})
+                        final {total} ({signed(modifier(total))})
                         {build.scores.method === "point-buy" && POINT_COST[build.scores.base[a.key]] !== undefined ? ` · ${POINT_COST[build.scores.base[a.key]]} pts` : ""}
                       </small>
                     </label>
@@ -275,28 +402,203 @@ export function CharacterBuilder({ open, onOpenChange, onCreate }: { open: boole
                 })}
               </div>
             </section>
-            <section aria-label="Equipment">
-              <h3>6 · Starting equipment</h3>
-              {cls &&
-                Object.entries(equipmentOptions(cls.equipment)).map(([k, v]) => (
-                  <label key={`c${k}`} className="character-builder-option">
-                    <input type="radio" name="class-kit" checked={build.classEquipment === k} onChange={() => set({ classEquipment: k })} /> {cls.name} {k}: {v}
+            {slots.length > 0 && (
+              <section aria-label="Improvements and feats">
+                <h3>6 · Ability Score Improvements and feats</h3>
+                {slots.map((s) => {
+                  const choice = build.improvements.find((i) => i.slot === s.slot);
+                  const kind = s.epic ? "feat" : (choice?.kind ?? "asi");
+                  const feat = choice?.feat ? data.feats.get(choice.feat) : undefined;
+                  const featList = [...data.feats.values()].filter((f) => (s.epic ? f.type === "Epic Boon" : f.type === "General" && f.name !== "Ability Score Improvement"));
+                  const asi = choice?.asi ?? {};
+                  const picked = ABILITIES.filter((a) => (asi[a.key] ?? 0) > 0).map((a) => a.key);
+                  const setAsi = (one: string, two: string) => {
+                    const next: Partial<Record<AbilityKey, number>> = {};
+                    if (one) next[one as AbilityKey] = two && two !== one ? 1 : 2;
+                    if (two && two !== one) next[two as AbilityKey] = 1;
+                    setImprovement(s.slot, { kind: "asi", asi: next });
+                  };
+                  return (
+                    <div key={s.slot} role="group" aria-label={`${s.cls.name} ${s.level}`} className="character-builder-class">
+                      <strong>
+                        {s.cls.name} {s.level}: {s.epic ? "Epic Boon" : "Ability Score Improvement"}
+                      </strong>
+                      {!s.epic && (
+                        <div className="character-builder-row">
+                          <label className="character-builder-option">
+                            <input type="radio" name={`kind-${s.slot}`} checked={kind === "asi"} onChange={() => setImprovement(s.slot, { kind: "asi" })} /> Raise ability scores
+                          </label>
+                          <label className="character-builder-option">
+                            <input type="radio" name={`kind-${s.slot}`} checked={kind === "feat"} onChange={() => setImprovement(s.slot, { kind: "feat" })} /> Take a feat
+                          </label>
+                        </div>
+                      )}
+                      {kind === "asi" ? (
+                        <div className="character-builder-row">
+                          <label>
+                            Raise
+                            <select aria-label={`${s.cls.name} ${s.level} first ability`} value={picked[0] ?? ""} onChange={(e) => setAsi(e.target.value, picked[1] ?? "")}>
+                              <option value="">Choose</option>
+                              {ABILITIES.map((a) => (
+                                <option key={a.key} value={a.key}>
+                                  {a.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            and +1 to
+                            <select aria-label={`${s.cls.name} ${s.level} second ability`} value={picked[1] ?? ""} onChange={(e) => setAsi(picked[0] ?? "", e.target.value)}>
+                              <option value="">Nothing (+2 to the first)</option>
+                              {ABILITIES.map((a) => (
+                                <option key={a.key} value={a.key}>
+                                  {a.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                      ) : (
+                        <>
+                          <label>
+                            Feat
+                            <select
+                              aria-label={`${s.cls.name} ${s.level} feat`}
+                              value={choice?.feat ?? ""}
+                              onChange={(e) => setImprovement(s.slot, { kind: "feat", feat: e.target.value || undefined, featAbility: undefined })}
+                            >
+                              <option value="">Choose a feat</option>
+                              {featList.map((f) => (
+                                <option key={f.key} value={f.key}>
+                                  {f.name}
+                                  {f.prerequisite ? ` (${f.prerequisite})` : ""}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          {feat && feat.abilityChoice.length > 1 && (
+                            <label>
+                              {feat.name} raises
+                              <select
+                                aria-label={`${feat.name} raises`}
+                                value={choice?.featAbility ?? ""}
+                                onChange={(e) => setImprovement(s.slot, { featAbility: (e.target.value || undefined) as AbilityKey | undefined })}
+                              >
+                                <option value="">Choose</option>
+                                {feat.abilityChoice.map((k) => (
+                                  <option key={k} value={k}>
+                                    {abilityName(k)}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                          {feat && <p className="character-builder-summary">{feat.desc}</p>}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+            {extraLevels > 0 && (
+              <section aria-label="Hit points">
+                <h3>7 · Hit points</h3>
+                <div className="character-builder-row">
+                  <label className="character-builder-option">
+                    <input type="radio" name="hp-method" checked={build.hp.method === "average"} onChange={() => set({ hp: { ...build.hp, method: "average" } })} /> Take the average
                   </label>
-                ))}
-              {background &&
-                Object.entries(equipmentOptions(background.equipment)).map(([k, v]) => (
-                  <label key={`b${k}`} className="character-builder-option">
-                    <input type="radio" name="background-kit" checked={build.backgroundEquipment === k} onChange={() => set({ backgroundEquipment: k })} /> {background.name} {k}: {v}
+                  <label className="character-builder-option">
+                    <input type="radio" name="hp-method" checked={build.hp.method === "rolled"} onChange={() => set({ hp: { ...build.hp, method: "rolled" } })} /> Enter my rolls
                   </label>
-                ))}
-              {!cls && !background && <p className="text-sm text-muted">Choose a class and a background first.</p>}
-            </section>
+                </div>
+                {build.hp.method === "rolled" && (
+                  <div className="character-builder-scores">
+                    {Array.from({ length: extraLevels }, (_, i) => (
+                      <label key={i}>
+                        Level {i + 2} roll
+                        <input
+                          aria-label={`Level ${i + 2} hit point roll`}
+                          type="number"
+                          min={1}
+                          max={12}
+                          value={build.hp.rolls[i] ?? ""}
+                          onChange={(e) => {
+                            const rolls = [...build.hp.rolls];
+                            rolls[i] = Math.round(Number(e.target.value) || 0);
+                            set({ hp: { ...build.hp, rolls } });
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+            {casters.length > 0 && (
+              <section aria-label="Spells">
+                <h3>8 · Spells</h3>
+                <input type="search" aria-label="Search spells" placeholder="Search spells" value={spellQuery} onChange={(e) => setSpellQuery(e.target.value)} />
+                {casters.map(({ cls, levels, allowance }) => {
+                  const chosen = build.spells[cls.key] ?? [];
+                  const q = spellQuery.trim().toLowerCase();
+                  const list = [...data.spells.values()].filter((s) => s.classes.includes(cls.name) && s.level <= allowance.maxLevel && (s.level > 0 || allowance.cantrips > 0));
+                  const shown = list.filter((s) => !q || s.name.toLowerCase().includes(q) || chosen.includes(s.key));
+                  const count = (cantrip: boolean) => chosen.filter((k) => (data.spells.get(k)?.level === 0) === cantrip).length;
+                  const toggle = (key: string) => set({ spells: { ...build.spells, [cls.key]: chosen.includes(key) ? chosen.filter((k) => k !== key) : [...chosen, key] } });
+                  return (
+                    <fieldset key={cls.key}>
+                      <legend>
+                        {cls.name} {levels}: {allowance.cantrips ? `${count(true)} of ${allowance.cantrips} cantrips · ` : ""}
+                        {count(false)} of {allowance.prepared} prepared spells (up to level {allowance.maxLevel})
+                      </legend>
+                      {Array.from(new Set(shown.map((s) => s.level))).map((lv) => (
+                        <div key={lv} role="group" aria-label={`${cls.name} ${lv ? `level ${lv}` : "cantrips"}`} className="character-builder-spells">
+                          <h4>{lv ? `Level ${lv}` : "Cantrips"}</h4>
+                          <div className="character-builder-checks">
+                            {shown
+                              .filter((s) => s.level === lv)
+                              .map((s) => (
+                                <label key={s.key} title={s.desc.slice(0, 300)}>
+                                  <input type="checkbox" checked={chosen.includes(s.key)} onChange={() => toggle(s.key)} />
+                                  {s.name}
+                                  {s.concentration && <small> C</small>}
+                                  {s.ritual && <small> R</small>}
+                                </label>
+                              ))}
+                          </div>
+                        </div>
+                      ))}
+                    </fieldset>
+                  );
+                })}
+                <p className="text-sm text-muted">C concentration · R ritual. Spell slots are worked out for you.</p>
+              </section>
+            )}
+            {!editing && (
+              <section aria-label="Equipment">
+                <h3>9 · Starting equipment</h3>
+                {first &&
+                  Object.entries(equipmentOptions(first.equipment)).map(([k, v]) => (
+                    <label key={`c${k}`} className="character-builder-option">
+                      <input type="radio" name="class-kit" checked={build.classEquipment === k} onChange={() => set({ classEquipment: k })} /> {first.name} {k}: {v}
+                    </label>
+                  ))}
+                {background &&
+                  Object.entries(equipmentOptions(background.equipment)).map(([k, v]) => (
+                    <label key={`b${k}`} className="character-builder-option">
+                      <input type="radio" name="background-kit" checked={build.backgroundEquipment === k} onChange={() => set({ backgroundEquipment: k })} /> {background.name} {k}: {v}
+                    </label>
+                  ))}
+                {!first && !background && <p className="text-sm text-muted">Choose a class and a background first.</p>}
+              </section>
+            )}
             <section aria-label="Review" className="character-builder-review">
-              <h3>7 · Review</h3>
+              <h3>Review</h3>
               <dl>
                 <div>
                   <dt>AC</dt>
-                  <dd>{result.sheet.armorClass}</dd>
+                  <dd>{editing ? editing.ac : result.sheet.armorClass}</dd>
                 </div>
                 <div>
                   <dt>HP</dt>
@@ -319,6 +621,12 @@ export function CharacterBuilder({ open, onOpenChange, onCreate }: { open: boole
                   <dd>{result.sheet.passivePerception}</dd>
                 </div>
               </dl>
+              {(result.slots.length > 0 || result.pact.count > 0) && (
+                <p className="character-builder-summary">
+                  Spell slots: {result.slots.map((s) => `${s.max} × level ${s.level}`).join(", ")}
+                  {result.pact.count ? `${result.slots.length ? "; " : ""}Pact Magic ${result.pact.count} × level ${result.pact.level}` : ""}
+                </p>
+              )}
               {result.todo.length > 0 && (
                 <ul aria-label="Still to choose">
                   {result.todo.map((t) => (
@@ -341,8 +649,8 @@ export function CharacterBuilder({ open, onOpenChange, onCreate }: { open: boole
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={!data || busy || !cls || !build.name.trim()} onClick={() => void create()}>
-            {busy ? "Creating…" : result.todo.length ? "Create anyway" : "Create character"}
+          <Button disabled={!data || busy || !first || !build.name.trim()} onClick={() => void finish()}>
+            {busy ? "Saving…" : editing ? "Save build" : result?.todo.length ? "Create anyway" : "Create character"}
           </Button>
         </div>
       </div>

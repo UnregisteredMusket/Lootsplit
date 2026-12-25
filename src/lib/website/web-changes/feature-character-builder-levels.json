@@ -1,0 +1,12 @@
+{
+  "title": "Character builder: levels, feats, spells and multiclassing",
+  "audience": "everyone",
+  "summary": "The character builder now builds characters at any level from 1 to 20, and can level up a character it built.",
+  "items": [
+    "Subclasses, Ability Score Improvements or feats, and the Epic Boon at 19.",
+    "Hit points by the average or your own rolls.",
+    "Spells from each class's list, with the cantrip and prepared spell counts and the spell slots worked out, Pact Magic included.",
+    "Add a class to multiclass; spell slots follow the multiclass table.",
+    "Level up / Edit build on a built character keeps damage taken, used slots, equipment, coins and your own notes."
+  ]
+}
