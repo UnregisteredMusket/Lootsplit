@@ -245,8 +245,13 @@ async function seedCampaign(page) {
   }, fixture);
 }
 
+/** A phone's browser, so phone captures get the compass Home and Desk (the default layout on
+ * phones and tablets since 2026-12-10); a computer keeps the classic layout. */
+const PHONE_UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+
 async function newDevice({ width = 1280, height = 800, scale = 1 } = {}) {
   const context = await browser.newContext({
+    ...(width < 600 ? { userAgent: PHONE_UA } : {}),
     viewport: { width, height },
     deviceScaleFactor: scale,
     isMobile: width < 600,
@@ -255,7 +260,18 @@ async function newDevice({ width = 1280, height = 800, scale = 1 } = {}) {
     serviceWorkers: "block",
     extraHTTPHeaders: { "cf-connecting-ip": `2001:db8:${hex()}:${hex()}::1` },
   });
-  await context.addInitScript(() => localStorage.setItem("quire.guide.offer.v3", "seen"));
+  await context.addInitScript(() => {
+    localStorage.setItem("quire.guide.offer.v3", "seen");
+    // Captures show the app's own defaults (a running encounter is the tracker alone), not the
+    // opened Encounter tools the navigation helpers give older audits.
+    localStorage.setItem("lootsplit.audit.run-view-default", "1");
+  });
+  if (width < 600)
+    await context.addInitScript(() => {
+      // Chosen before the app opens, so the navigation helpers leave the layout alone.
+      const prefs = JSON.parse(localStorage.getItem("quire.prefs.v1") || "{}");
+      if (typeof prefs.compassHome !== "boolean") localStorage.setItem("quire.prefs.v1", JSON.stringify({ ...prefs, compassHome: true }));
+    });
   const page = await context.newPage();
   page.setDefaultTimeout(25000);
   page.on("pageerror", (e) => console.log(`  page error: ${e.message}`));
@@ -373,7 +389,8 @@ try {
     await navigateApplication(page, origin + "/shop/lantern");
     await page.getByText("Potion of healing", { exact: false }).first().waitFor();
     await payFrom(page, "party").catch(() => {});
-    await scrollTo(page, page.getByText("Eastmarch / Brackenport / Dock Ward", { exact: true }), 90);
+    // The shop page since the Market overhaul (2026-12-12): the shop's name, then its place line.
+    await scrollTo(page, page.getByRole("heading", { name: "The Brass Lantern", exact: true }), 90);
   });
 
   // 6. Trade Exchanges with commodity quotes and recorded price history.
@@ -412,8 +429,9 @@ try {
   // 9. Initiative tracker mid-combat.
   await shot("encounter", {}, async (page) => {
     await navigateApplication(page, origin + "/encounters?resume=1");
-    await page.locator(".encounter-combatant.is-active").first().waitFor();
-    await scrollTo(page, page.locator(".encounter-combatant").first(), 150);
+    await page.locator(".run-row").first().waitFor();
+    // The running tracker (one list, 2026-12-21), shown as a DM sees it by default: the tracker alone.
+    await scrollTo(page, page.locator(".run-row").first(), 190);
   });
 
   // 10. Downtime preview awaiting DM approval.
@@ -529,6 +547,11 @@ try {
     await page.getByRole("heading", { name: "Home", exact: true }).first().waitFor();
   });
 
+  // 15b. The DM's Desk on a phone: the compass with the DM's areas.
+  await shot("phone-desk", { width: 390, height: 844, scale: 2 }, async (page) => {
+    await page.getByRole("heading", { name: "Desk", exact: true, level: 1 }).waitFor();
+  });
+
   // 16–19. Split view: two screens in one window (desktop and tablet landscape).
   const playerSeat = (page) =>
     page.evaluate(async () => {
@@ -600,10 +623,10 @@ try {
     await closeMapSettings(page);
     await page.getByRole("img", { name: "Smugglers' cove beneath the lighthouse", exact: true }).waitFor();
     await page.getByRole("button", { name: "Fit map", exact: true }).click();
-    await page.locator(".encounter-combatant.is-active").first().waitFor();
+    await page.locator(".run-row").first().waitFor();
     await page.evaluate(() => {
       const pane = document.querySelector('[data-split-scroll="secondary"]');
-      const active = pane?.querySelector(".encounter-combatant");
+      const active = pane?.querySelector(".run-row");
       if (pane && active)
         pane.scrollTop += active.getBoundingClientRect().top - pane.getBoundingClientRect().top - 150;
     });
