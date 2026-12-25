@@ -56,7 +56,8 @@ try {
     await serve(snapshotBody(2_500_000));
     await openApplication(page, origin + "/welcome");
     await page.getByRole("status").filter({ hasText: "gp spent" }).waitFor();
-    assert.equal(await page.locator(".ls-ledger-entry").count(), 3);
+    // The treasury is the band's only entry since the 2026-12-25 refresh.
+    assert.equal(await page.locator(".ls-ledger-entry").count(), 1);
     const explanation = page.getByText("About this total", { exact: true });
     await explanation.focus();
     await explanation.press("Enter");
@@ -76,10 +77,11 @@ try {
       await page.unroute("**/api/account/site-analytics");
       await serve(body, status);
       await page.reload();
-      await page.getByText("Three ways to play", { exact: true }).waitFor();
+      await page.getByRole("heading", { name: /Start in the browser/ }).waitFor();
       await page.waitForLoadState("networkidle");
       assert.equal(await page.getByText("The treasury", { exact: true }).count(), 0, label);
-      assert.equal(await page.locator(".ls-ledger-entry").count(), 2, label);
+      assert.equal(await page.locator(".ls-ledger-entry").count(), 0, label);
+      assert.equal(await page.locator(".ls-ledger").isVisible(), false, label);
       assert.equal(
         await page.getByRole("status").filter({ hasText: "gp spent" }).count(),
         0,
