@@ -11,6 +11,9 @@
 # - 3328534f (2026-09-30): `src/lib/auth/preview.ts`, the Grok app-builder template's shared
 #   preview OAuth client (third party, preview hosts only); the file was removed with the template
 #   auth stack (audit B01) and Lootsplitter never used it in production.
+# - a7cfb46c (2026-12-24, character builder phase 2): `src/lib/character-builder/rules.test.ts`,
+#   the SRD class key "srd-2024_fighter" written after `classKey:`; the test now reads the key
+#   from the data.
 # Commits are listed, not paths, so a new secret in any of these files is still found.
 # Never allowlist a live credential: rotate it, then remove it.
 # One path is listed: `src/lib/quire/srd/`, the public SRD reference built from Open5e
@@ -31,4 +34,5 @@ commits = [
   "5d1344703b6017760a8cae74af4459b74de342a7",
   "7a3d10b33c463c5b272bd33b16af8e23a726e8a0",
   "3328534fb477e1dc839ef31569cbc4ebee73537a",
+  "a7cfb46c1c10509d3a5908359f84e345300c86b3",
 ]
