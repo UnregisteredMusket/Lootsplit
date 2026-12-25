@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { assertRuntimeConfig } from "./runtime-policy.mjs";
 import { assertWorkersDev } from "./domain-readiness.mjs";
+import { assertWorkerSize } from "./worker-size.mjs";
 
 const root = "dist/website-release";
 export function fileHashes(directory, prefix = "") {
@@ -45,6 +46,8 @@ if (process.argv[1]?.endsWith("/release-artifact.mjs")) {
     mkdirSync(root, { recursive: true });
     // Vite has already built once. Wrangler produces the final uploadable bundle once.
     execFileSync(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "deploy", "--dry-run", "--outdir", `${root}/worker`], { stdio: "inherit" });
+    // Stop here, on the pull request, when the bundle nears Cloudflare's upload limits.
+    assertWorkerSize(`${root}/worker`);
     cpSync("dist/client", `${root}/assets`, { recursive: true });
     cpSync("cloudflare/migrations", `${root}/migrations`, { recursive: true });
     cpSync("cloudflare/runtime-policy.json", `${root}/runtime-policy.json`);
