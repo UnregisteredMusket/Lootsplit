@@ -201,9 +201,12 @@ test("point buy, unarmoured classes, and old level-1 builds", () => {
   assert.equal(barb.sheet.armorClass, String(10 + 1 + 2), "Unarmored Defense: 10 + Dex + Con");
   assert.ok(barb.todo.some((t) => /Choose 2 class skills \(1 chosen\)/.test(t)));
   assert.ok(buildSheet({ ...blankBuild(), bonuses: { str: 3 } }, data()).warnings.some((w) => /\+2 at most/.test(w)));
-  const v1 = { v: 1, edition: "2024", name: "Old", level: 1, species: "s", classKey: "srd-2024_fighter", background: "b", scores: blankBuild().scores, bonuses: {}, classSkills: [], classEquipment: "A", backgroundEquipment: "A" };
+  // A phase 1 build (v1) still reads. (Keys come from the data, not typed out: gitleaks takes a
+  // literal "classKey: <slug>" for an API key.)
+  const fighterKey = cls("Fighter").key;
+  const v1 = { v: 1, edition: "2024", name: "Old", level: 1, species: "s", classKey: fighterKey, background: "b", scores: blankBuild().scores, bonuses: {}, classSkills: [], classEquipment: "A", backgroundEquipment: "A" };
   const up = upgradeBuild(v1 as never);
-  assert.deepEqual([up.v, up.classes, up.hp.method, up.improvements, up.spells], [2, [{ key: "srd-2024_fighter", levels: 1 }], "average", [], {}]);
+  assert.deepEqual([up.v, up.classes, up.hp.method, up.improvements, up.spells], [2, [{ key: fighterKey, levels: 1 }], "average", [], {}]);
 });
 
 test("the built sheet is valid, keeps its build, and Edit build keeps the player's own things", () => {
