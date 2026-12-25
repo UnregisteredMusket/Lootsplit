@@ -1,10 +1,11 @@
 {
-  "title": "Character builder: 2014 rules, third-party books and your own index",
+  "title": "Character builder: 2014 rules, more books, your own index, stat blocks",
   "audience": "everyone",
-  "summary": "The character builder can use the 2014 rules and the third-party books Open5e carries, and DMs can add their own classes, feats and spells through their index workbook.",
+  "summary": "The character builder can use the 2014 rules and the third-party books Open5e carries, DMs can add their own classes, feats and spells through their index workbook, and the encounter builder can build NPC and enemy stat blocks.",
   "items": [
     "Choose the 2024 or 2014 rules; 2014 species give their own ability increases, with lineages such as Hill Dwarf.",
     "Also offer the third-party books: each option names its book, and the sheet credits it.",
-    "DMs: optional columns on the index workbook's Classes, Species, Backgrounds, Feats and Spells sheets add your own options under This campaign's index."
+    "DMs: optional columns on the index workbook's Classes, Species, Backgrounds, Feats and Spells sheets add your own options under This campaign's index.",
+    "DMs: Encounters → Builder & generator → Build a stat block makes an enemy or NPC from a challenge rating and role, from class levels, or from an existing creature rescaled to a new rating, then adds it to the encounter or saves it to Campaign creatures."
   ]
 }
