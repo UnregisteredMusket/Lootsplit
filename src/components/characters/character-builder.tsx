@@ -1,83 +1,35 @@
 import { useEffect, useMemo, useState } from "react";
 import type { PlaySheet } from "@/lib/characters/model.mjs";
-import { loadSrdSection } from "@/lib/quire/srd-reference";
 import {
   ABILITIES,
   POINT_BUDGET,
   POINT_COST,
   STANDARD_ARRAY,
-  backgroundRules,
   blankBuild,
   buildSheet,
   castingAbility,
-  classRules,
   equipmentOptions,
-  featRules,
   improvementSlots,
   modifier,
   pointBuySpent,
   signed,
   spellAllowance,
-  spellRules,
-  speciesRules,
-  subclassRules,
   type AbilityKey,
-  type BackgroundRules,
   type BuildData,
   type CharacterBuild,
-  type ClassRules,
-  type FeatRules,
   type Improvement,
-  type SpeciesRules,
-  type SpellRules,
-  type SubclassRules,
 } from "@/lib/character-builder/rules";
 import { applyBuild, readBuild, toPlaySheet } from "@/lib/character-builder/play-sheet";
 import { campaignContent, CAMPAIGN_BOOK, type CampaignContent } from "@/lib/character-builder/custom";
 import { thirdPartyCredit } from "@/lib/quire/open5e";
+import { loadBuilderData, type BuilderData } from "@/lib/character-builder/load";
 import { useWorldTable } from "@/lib/quire/use-world-table";
 import { Button, Modal } from "@/components/ui";
 
-type Data = {
-  classes: Map<string, ClassRules>;
-  subclasses: Map<string, SubclassRules>;
-  feats: Map<string, FeatRules>;
-  spells: Map<string, SpellRules>;
-  species: SpeciesRules[];
-  backgrounds: BackgroundRules[];
-};
-type Row = Record<string, unknown>;
-const byKey = <T extends { key: string }>(list: T[]) => new Map(list.map((x) => [x.key, x]));
+type Data = BuilderData;
 const abilityName = (k: AbilityKey) => ABILITIES.find((a) => a.key === k)!.name;
-
-/**
- * The rows the builder reads, loaded once per visit from the bundle (offline): one edition's SRD,
- * plus the third-party books when asked for.
- */
-const cache = new Map<string, Promise<Data>>();
-function loadData(edition: "2024" | "2014", thirdParty: boolean): Promise<Data> {
-  const id = `${edition}:${thirdParty}`;
-  let p = cache.get(id);
-  if (!p) {
-    const kinds = ["classes", "species", "backgrounds", "feats", "spells"] as const;
-    const load = (kind: (typeof kinds)[number]) =>
-      Promise.all([
-        loadSrdSection(`${kind}-srd-${edition}` as never) as Promise<Row[]>,
-        thirdParty ? (loadSrdSection(`${kind}-third-party` as never) as Promise<Row[]>).catch(() => [] as Row[]) : Promise.resolve([] as Row[]),
-      ]).then(([a, b]) => [...a, ...b]);
-    p = Promise.all(kinds.map(load)).then(([c, s, b, f, sp]) => ({
-      classes: byKey(c.filter((r) => !r.subclass_of).map((r) => classRules(r))),
-      subclasses: byKey(c.filter((r) => r.subclass_of).map((r) => subclassRules(r))),
-      feats: byKey(f.map((r) => featRules(r))),
-      spells: byKey(sp.map((r) => spellRules(r)).sort((a, b) => a.level - b.level || a.name.localeCompare(b.name))),
-      species: s.map((r) => speciesRules(r)),
-      backgrounds: b.map((r) => backgroundRules(r)),
-    }));
-    p.catch(() => cache.delete(id));
-    cache.set(id, p);
-  }
-  return p;
-}
+const loadData = loadBuilderData;
+const byKey = <T extends { key: string }>(list: T[]) => new Map(list.map((x) => [x.key, x]));
 /** "Name (Book)" for anything that isn't an SRD. */
 const label = (x: { name: string; book: string }) => (x.book ? `${x.name} (${x.book})` : x.name);
 /** Add the campaign's own content to the loaded rules (campaign keys never clash with Open5e's). */

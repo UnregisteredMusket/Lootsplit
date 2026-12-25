@@ -6,6 +6,8 @@ import { subscribeWorkspaceChanges } from "@/lib/quire/workspace-events";
 import { SearchSelect } from "@/components/search-select";
 import { playSound } from "@/lib/quire/sound";
 import { ImportStatblock } from "./import-statblock";
+import { StatBlockBuilder } from "./stat-block-builder";
+import { resourceFingerprint } from "@/lib/quire/resource-packs";
 import { ResourceCreatures } from "./resource-creatures";
 import { usePrefs } from "@/lib/quire/prefs";
 import { encounterRequest } from "@/lib/encounters/client";
@@ -2965,6 +2967,21 @@ function EncounterEditor({
                 change({ ...draft, combatants: [...draft.combatants, creature] });
                 setTab("battle");
               }}
+            />
+            <StatBlockBuilder
+              disabled={review || busy}
+              onAdd={(creature) => {
+                if (draft.combatants.length >= 100) throw Error("An encounter can contain up to 100 combatants.");
+                change({ ...draft, combatants: [...draft.combatants, creature] });
+                setNotice(`Added ${creature.name}. Review its notes and the estimated difficulty.`);
+              }}
+              onSave={
+                currentContext
+                  ? async (pack) => {
+                      await commandOutcome({ id: crypto.randomUUID(), kind: "resource-pack-import", before: resourceFingerprint(journal.resourceLibrary), pack });
+                    }
+                  : undefined
+              }
             />
             <div className="character-toolbar">
               <button disabled={querying || review} onClick={() => void search(true)}>

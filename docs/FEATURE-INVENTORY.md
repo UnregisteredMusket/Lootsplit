@@ -1,3 +1,10 @@
+# Character builder, phase 4: NPC and enemy stat blocks — December 25, 2026 (owner: "This system should also be able to generate stat blocks for NPCs and be used as a DM tool to build out enemies and NPCs"; "Build it with your suggestions": DM-only)
+
+- Encounters → Builder & generator → Build a stat block (`src/components/encounters/stat-block-builder.tsx`, DM's encounter builder only): start from a challenge rating + role + type + size (`fromTarget`), class levels (`npcBuild` + `buildSheet` + `fromBuild`, 2024 or 2014, third-party classes included), or a bundled creature (`fromCreatureRow`, optional `scaleBlock`). Editable printed text; live rating (`challengeRating`: defence from HP and AC, offence from damage a round and attack bonus or DC; Lootsplitter's own guideline formulas, `guideline`).
+- Add to this encounter (`parseStatblock` of the printed text), Save to Campaign creatures (`creaturePack` → existing `resource-pack-import` command, DM-checked on the server; pack id `lootsplitter-campaign-creatures`, one pack per save, same content reuses the same revision), Copy, Print.
+- Not built: saving a block onto an NPC record (an NPC's DM notes hold 2000 characters, and raising that would make older apps refuse the world); a block saved to Campaign creatures can carry the NPC's name instead.
+- Tests `src/lib/character-builder/stat-block.test.ts` (6); audit `scripts/stat-block-builder-browser-audit.mjs` (CI step dev-stat-block-builder).
+
 # Character builder, phase 3 — December 24, 2026 (owner: "Build it with your suggestions"; 23:19 ET: "make sure it's just the ability to import your campaign index, don't build my specific index into it")
 
 - Rules (`character-builder.tsx`): 2024 (SRD 5.2) or 2014 (SRD 5.1), plus Also offer the third-party books and, when the campaign's resource packs hold builder content (DM seat only), Also offer This campaign's index. Choices live in the build (`edition`, `sources`, `lineage`).
