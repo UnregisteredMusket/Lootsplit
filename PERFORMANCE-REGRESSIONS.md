@@ -617,7 +617,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / accounts-2 / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | open | 3 | 4s → 36s | +32s | +800% |
 | Development / world / Set up job | open | 2 | 1s → 3s | +2s | +200% |
 | Development / economy / Set up job | open | 2 | 1s → 3s | +2s | +200% |
-| Development / accounts / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 2 | 2s → 6s | +4s | +200% |
+| Development / accounts / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 3 | 2s → 14s | +12s | +600% |
 | native-widget (35) / Run android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 | open | 2 | 10s → 16s | +6s | +60% |
 | Development / economy / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 2 | 3s → 8s | +5s | +166.67% |
 | Development / desktop / Run actions/checkout@11d5960a326750d5838078e36cf38b85af677262 | open | 3 | 2s → 11s | +9s | +450% |
@@ -971,10 +971,10 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / desktop / dev-map-tiles-1 | open | 2 | 66s → 100s | +34s | +51.52% |
 | Development / desktop / dev-map-tiles-1 | open | 2 | 74s → 104s | +30s | +40.54% |
 | Development / accounts / dev-human-check | open | 2 | 3s → 5s | +2s | +66.67% |
-| Development / accounts / dev-human-check | open | 2 | 4s → 6s | +2s | +50% |
+| Development / accounts / dev-human-check | open | 3 | 4s → 7s | +3s | +75% |
 | Accessibility (axe-core) / Check public, DM and player screens at 1280 and 390 px, light and dark | open | 2 | 126s → 204s | +78s | +61.9% |
 | Development / gameplay / dev-loot-fairness | open | 2 | 30s → 42s | +12s | +40% |
-| Accessibility (axe-core) / Check public, DM and player screens at 1280 and 390 px, light and dark | open | 2 | 164s → 250s | +86s | +52.44% |
+| Accessibility (axe-core) / Check public, DM and player screens at 1280 and 390 px, light and dark | open | 3 | 164s → 354s | +190s | +115.85% |
 | Development / gameplay / dev-party-inventory | open | 3 | 28s → 54s | +26s | +92.86% |
 | Development / world / dev-map-controls | open | 4 | 24s → 104s | +80s | +333.33% |
 | Development / gameplay / dev-review-inbox | open | 2 | 63s → 106s | +43s | +68.25% |
@@ -982,6 +982,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / world / dev-map-controls | open | 3 | 28s → 98s | +70s | +250% |
 | Development / world / dev-quest-log | open | 3 | 60s → 117s | +57s | +95% |
 | Packaged Worker / world / worker-shop-stock | open | 3 | 16s → 26s | +10s | +62.5% |
+| Player references / development / account shard 2 / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | open | 2 | 3s → 5s | +2s | +66.67% |
 | Development / world / dev-quest-log | open | 2 | 60s → 87s | +27s | +45% |
 | Website changelog note / Set up job | open | 3 | 1s → 4s | +3s | +300% |
 | Development / gameplay / dev-review-inbox | open | 2 | 67s → 97s | +30s | +44.78% |
@@ -1078,11 +1079,20 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / governance / dev-encounter-start | open | 2 | 11s → 16s | +5s | +45.45% |
 | Development / accounts / dev-encounter-lookup | open | 2 | 25s → 35s | +10s | +40% |
 | Development / accounts / dev-table-camera | open | 2 | 7s → 11s | +4s | +57.14% |
+| Development / accounts-2 / dev-map-link-wheel | open | 2 | 14s → 22s | +8s | +57.14% |
 
 ## Recorded slowdowns
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-25T00:59:28Z | step: Development / accounts-2 / dev-map-title-menu | 26s → 33s | +7s | +26.92% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51680775306/job/159755606616) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51696269443/job/159808886613) |
+| 2026-12-25T00:58:55Z | step: Development / accounts-2 / dev-map-link-wheel | 17s → 22s | +5s | +29.41% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51680775306/job/159755606616) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51696269443/job/159808886613) |
+| 2026-12-25T00:54:14Z | step: Development / accounts / dev-human-check | 6s → 7s | +1s | +16.67% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40921572801/job/123615996524) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51696269443/job/159808886685) |
+| 2026-12-25T00:42:26Z | step: Development / accounts / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | 6s → 14s | +8s | +133.33% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39789176505/job/119864288348) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51692962138/job/159800734844) |
+| 2026-12-25T00:05:45Z | step: Accessibility (axe-core) / Check public, DM and player screens at 1280 and 390 px, light and dark | 250s → 354s | +104s | +41.6% | cancelled | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40689496922/job/122820369499) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51689779145/job/159785096905) |
+| 2026-12-24T23:57:34Z | step: Player references / development / account shard 2 / Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 | 4s → 5s | +1s | +25% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40288911213/job/121459080567) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51689778763/job/159785095951) |
+| 2026-12-24T23:20:29Z | step: Development / governance / dev-loot-tables | 19s → 22s | +3s | +15.79% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50446176485/job/155653715684) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51684110501/job/159766458788) |
+| 2026-12-24T22:53:10Z | step: Development / accounts-2 / dev-map-link-wheel | 14s → 17s | +3s | +21.43% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51676367507/job/159740958286) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51680775306/job/159755606616) |
 | 2026-12-24T22:32:48Z | step: Development / accounts / dev-table-camera | 9s → 11s | +2s | +22.22% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51559271770/job/159350279963) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51678425072/job/159748054517) |
 | 2026-12-24T22:25:34Z | step: Development / accounts / dev-encounter-lookup | 29s → 35s | +6s | +20.69% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51087058492/job/157747133573) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51676367507/job/159740958379) |
 | 2026-12-24T22:23:38Z | step: Development / accounts-2 / dev-map-link-wheel | 14s → 21s | +7s | +50% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51670888216/job/159722784921) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51676404094/job/159740996814) |
