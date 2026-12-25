@@ -3,7 +3,8 @@
 // Characters › Build a new character, builds a level 1 Human Soldier Fighter from the bundled
 // SRD 5.2 rows (standard array, +2 Str / +1 Con, Perception and Survival, chain mail), sees the
 // review numbers, and creates the character; the sheet opens with them. A phone fits it with no
-// sideways scroll. Never touches a real campaign.
+// sideways scroll. Then Level up / Edit build takes her to Fighter 4 (Champion, +2 Strength) and
+// the sheet shows it. Never touches a real campaign.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -50,6 +51,22 @@ async function build(viewport) {
   await expect(dialog).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByRole("heading", { name: "Mira Ashfall", exact: true })).toBeVisible({ timeout: 20000 });
   await page.screenshot({ path: `${out}/sheet-${viewport.width}.png` });
+  // Phase 2: Level up / Edit build on the built sheet — Fighter 4, Champion, +2 Strength.
+  await page.getByRole("button", { name: "Level up / Edit build", exact: true }).click();
+  const edit = page.getByRole("dialog", { name: "Edit build" });
+  await expect(edit.getByRole("region", { name: "Classes" })).toBeVisible({ timeout: 20000 });
+  await edit.getByLabel("Levels", { exact: true }).fill("4");
+  await edit.getByRole("combobox", { name: "Fighter subclass", exact: true }).selectOption({ label: "Champion" });
+  await edit.getByLabel("Fighter 4 first ability", { exact: true }).selectOption({ label: "Strength" });
+  const review2 = edit.getByRole("region", { name: "Review" });
+  await expect(review2.getByRole("list", { name: "Still to choose" })).toHaveCount(0);
+  // 10 + 3 x 6 + Con 2 x 4.
+  await expect(review2.locator("dl > div").filter({ has: page.getByText("HP", { exact: true }) }).locator("dd")).toHaveText("36");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${viewport.width}: no sideways scroll in Edit build`);
+  await page.screenshot({ path: `${out}/edit-${viewport.width}.png` });
+  await edit.getByRole("button", { name: "Save build", exact: true }).click();
+  await expect(edit).toHaveCount(0, { timeout: 20000 });
+  await expect(page.getByText(/Fighter \(Champion\) 4/).first()).toBeVisible({ timeout: 20000 });
   await context.close();
 }
 
