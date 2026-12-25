@@ -1,0 +1,286 @@
+// The public item look-up (owner, 2026-12-24): look an item up, see its book price, then price
+// it for your own world with the app's own "Price modifiers". Visitors get a service without
+// opening the app; every page leads into the campaign manager.
+import { AppLink } from "@/components/app-link";
+import { Kicker, PageHero } from "./parts";
+import { Website } from "./site";
+import { OPEN_APP } from "@/lib/website/labels";
+import { WEALTHS } from "@/lib/quire/labels";
+import { SEASON_NAMES } from "@/lib/quire/scale";
+import { formatCopper } from "@/lib/quire/money";
+import { DEFAULT_ECONOMY, bookPrice, itemKind, priceBasis, priceText, searchItems, simulate, type EconomySettings } from "@/lib/website/item-economy";
+import { SRD_CREDIT, descriptionBlocks, emphasisRuns, type PublicItemDetail } from "@/lib/website/public-item-detail";
+import type { PublicItem } from "@/lib/website/public-items";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+
+const title = (text: string) => text.replace(/\b\w/g, (c) => c.toUpperCase());
+type Slim = Pick<PublicItem, "slug" | "name" | "group" | "rarity" | "copper" | "basis">;
+
+/**
+ * The look-up box. The item index (about 1,200 names) is fetched when the box is first used, so
+ * the home page does not carry it. Results are app links, as the navigation rule asks.
+ */
+export function ItemLookup({ items, label = "Look up an item", autoFocus = false }: { items?: readonly Slim[]; label?: string; autoFocus?: boolean }) {
+  const [query, setQuery] = useState("");
+  const [loaded, setLoaded] = useState<readonly Slim[] | undefined>(items);
+  const [failed, setFailed] = useState(false);
+  const id = useId();
+  const load = () => {
+    if (loaded || failed) return;
+    import("@/lib/website/public-items").then((m) => setLoaded(m.PUBLIC_ITEMS), () => setFailed(true));
+  };
+  const results = useMemo(() => (loaded ? searchItems(loaded, query, 8) : []), [loaded, query]);
+  const typed = query.trim().length >= 2;
+  return (
+    <div className="ls-item-lookup">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} type="search" value={query} autoFocus={autoFocus} autoComplete="off" placeholder="Longsword, Bag of Holding, rope…"
+        onFocus={load} onChange={(e) => { load(); setQuery(e.target.value); }} aria-describedby={`${id}-status`} />
+      <p id={`${id}-status`} className="ls-item-status" role="status">
+        {failed ? "The item list could not be loaded. Browse every item instead." : !typed ? "Type two letters or more." : !loaded ? "Loading the item list…" : results.length ? `${results.length === 8 ? "First 8 matches" : `${results.length} ${results.length === 1 ? "match" : "matches"}`}` : "No item by that name in the System Reference Document."}
+      </p>
+      {results.length > 0 && (
+        <ul className="ls-item-results">
+          {results.map((item) => (
+            <li key={item.slug}>
+              <AppLink href={`/items/${item.slug}`}><b>{item.name}</b><span>{itemKind(item)}</span><em>{bookPrice(item)}</em></AppLink>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** The home page's section: the look-up box with one line on what it does. */
+export function ItemLookupSection() {
+  return (
+    <section className="ls-paper ls-section ls-section-tight" aria-labelledby="item-lookup">
+      <div className="ls-wrap ls-split ls-item-home">
+        <div className="ls-stack">
+          <Kicker ornament>Free, no account</Kicker>
+          <h2 id="item-lookup" className="ls-display">What does it <em>cost?</em></h2>
+          <p className="ls-lead">
+            Look up any item from the D&amp;D 5e System Reference Document, then price it for your own world: a poor
+            village or a princely city, winter or harvest, war, shortage, and what one gold piece is worth.
+          </p>
+          <p><AppLink href="/items">Browse every item →</AppLink></p>
+        </div>
+        <div className="ls-card ls-card-raised"><ItemLookup /></div>
+      </div>
+    </section>
+  );
+}
+
+/** /items: the look-up and every item by kind. */
+export function ItemsPage({ items }: { items: readonly PublicItem[] }) {
+  const groups = useMemo(() => {
+    const map = new Map<string, PublicItem[]>();
+    for (const item of items) { const key = `${item.magic ? "Magic items" : "Equipment"}: ${item.group || "Other"}`; (map.get(key) ?? map.set(key, []).get(key)!).push(item); }
+    return [...map].sort(([a], [b]) => a.localeCompare(b));
+  }, [items]);
+  return (
+    <Website>
+      <PageHero kicker="D&D 5e System Reference Document" title="Item prices," accent="for your world.">
+        <p className="ls-lead ls-measure">
+          {items.length.toLocaleString("en-US")} items with their book price. Open one to see what a shop would charge in your
+          world, using the same price rules Lootsplitter runs a campaign's shops on.
+        </p>
+      </PageHero>
+      <section className="ls-paper ls-section ls-section-tight" aria-label="Look up an item">
+        <div className="ls-wrap ls-stack ls-gap-lg">
+          <div className="ls-card ls-card-raised ls-item-lookup-wide"><ItemLookup items={items} /></div>
+          <nav className="ls-item-jump" aria-label="Kinds of item">
+            {groups.map(([name, list]) => <a key={name} href={`#${groupId(name)}`}>{name.replace(/^.*: /, "")}{name.startsWith("Magic") ? " (magic)" : ""} <span>{list.length}</span></a>)}
+          </nav>
+          {groups.map(([name, list]) => (
+            <section key={name} className="ls-item-group" aria-labelledby={groupId(name)}>
+              <h2 id={groupId(name)}>{name}</h2>
+              <ul>
+                {list.map((item) => <li key={item.slug}><AppLink href={`/items/${item.slug}`}>{item.name}</AppLink> <span>{bookPrice(item)}</span></li>)}
+              </ul>
+            </section>
+          ))}
+          <ItemCredits editions={["5.2", "5.1"]} />
+        </div>
+      </section>
+      <ItemsCallToAction />
+    </Website>
+  );
+}
+const groupId = (name: string) => `kind-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+
+function ItemsCallToAction() {
+  return (
+    <section className="ls-ink ls-section ls-section-tight" aria-labelledby="items-campaign">
+      <div className="ls-wrap ls-stack ls-center">
+        <h2 id="items-campaign" className="ls-display">Run this for your <em>whole campaign.</em></h2>
+        <p className="ls-lead ls-measure">
+          Lootsplitter is a free campaign manager. Set these price modifiers once and every shop, season and market event
+          follows them, with party funds, character sheets, maps and encounters alongside.
+        </p>
+        <div className="ls-cta-row">
+          <AppLink className="ls-btn ls-btn-gold" href="/">{OPEN_APP}</AppLink>
+          <AppLink className="ls-btn ls-btn-ghost" href="/features">See the features</AppLink>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ItemCredits({ editions }: { editions: ("5.1" | "5.2")[] }) {
+  return (
+    <p className="ls-item-credit">
+      {editions.map((v) => SRD_CREDIT[v]).join(" ")}{" "}
+      Item text comes through <a href="https://open5e.com">Open5e</a>, formatting adapted. Shop prices are Lootsplitter's own estimate, not part of the SRD. <AppLink href="/resources">All credits</AppLink>.
+    </p>
+  );
+}
+
+function Rich({ text }: { text: string }) {
+  return <>{emphasisRuns(text).map(([part, bold], i) => (bold ? <strong key={i}>{part}</strong> : <span key={i}>{part}</span>))}</>;
+}
+function Description({ text }: { text: string }) {
+  return (
+    <div className="ls-item-text">
+      {descriptionBlocks(text).map((block, i) =>
+        block.kind === "p" ? <p key={i}><Rich text={block.text} /></p>
+        : block.kind === "list" ? <ul key={i}>{block.items.map((item, j) => <li key={j}><Rich text={item} /></li>)}</ul>
+        : <div key={i} className="ls-item-table"><table><thead><tr>{block.head.map((h, j) => <th key={j} scope="col">{h}</th>)}</tr></thead><tbody>{block.rows.map((row, j) => <tr key={j}>{row.map((c, k) => <td key={k}><Rich text={c} /></td>)}</tr>)}</tbody></table></div>,
+      )}
+    </div>
+  );
+}
+
+function Slider({ label, low, high, value, min, max, step, display, onChange }: { label: string; low: string; high: string; value: number; min: number; max: number; step: number; display?: string; onChange: (v: number) => void }) {
+  const id = useId();
+  return (
+    <div className="ls-item-slider">
+      <label htmlFor={id}>{label}{display && <output htmlFor={id}>{display}</output>}</label>
+      <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <div aria-hidden="true"><span>{low}</span><span>{high}</span></div>
+    </div>
+  );
+}
+function Choice<T extends string | number>({ label, options, value, onChange }: { label: string; options: readonly { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <fieldset className="ls-item-choice">
+      <legend>{label}</legend>
+      <div>{options.map((o) => <button key={String(o.value)} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>{o.label}</button>)}</div>
+    </fieldset>
+  );
+}
+const SEASONS = SEASON_NAMES.map((label, value) => ({ value, label }));
+
+/** "Price it for your world": the app's price modifiers on one item. */
+export function ItemEconomy({ item }: { item: PublicItem }) {
+  const [s, setS] = useState<EconomySettings>(DEFAULT_ECONOMY);
+  const set = <K extends keyof EconomySettings>(key: K, value: EconomySettings[K]) => setS((old) => ({ ...old, [key]: value }));
+  const sim = simulate(item, s);
+  // The modifiers a visitor chose follow them from item to item on this device (nothing is sent anywhere).
+  useEffect(() => { try { const saved = JSON.parse(sessionStorage.getItem("lootsplit.items.economy") ?? "null"); if (saved && typeof saved === "object") setS({ ...DEFAULT_ECONOMY, ...saved }); } catch { /* defaults */ } }, []);
+  useEffect(() => { try { sessionStorage.setItem("lootsplit.items.economy", JSON.stringify(s)); } catch { /* not kept */ } }, [s]);
+  if (!sim) return null;
+  const now = priceText(sim.copper, s.gpDollars), top = Math.max(...sim.seasons.map((x) => x.copper));
+  const changed = JSON.stringify(s) !== JSON.stringify(DEFAULT_ECONOMY);
+  return (
+    <section className="ls-paper ls-section ls-section-tight" aria-labelledby="item-economy">
+      <div className="ls-wrap ls-stack ls-gap-lg">
+        <div className="ls-stack">
+          <Kicker ornament>Price modifiers</Kicker>
+          <h2 id="item-economy" className="ls-display">Price it for <em>your world.</em></h2>
+          <p className="ls-lead ls-measure">These are the price modifiers a Dungeon Master sets in Lootsplitter. Move them and the shop's price follows, to the copper.</p>
+        </div>
+        <div className="ls-item-sim">
+          <form className="ls-card ls-item-controls" onSubmit={(e) => e.preventDefault()} aria-label="Price modifiers">
+            <Slider label="What is 1 gp worth?" low="$25" high="$2,000" min={25} max={2000} step={25} value={s.gpDollars} display={`$${Math.round(s.gpDollars).toLocaleString("en-US")}`} onChange={(v) => set("gpDollars", v)} />
+            <label className="ls-item-check"><input type="checkbox" checked={s.keepRealValue} onChange={(e) => set("keepRealValue", e.target.checked)} /> Re-price in gold so the item keeps its real value (list prices assume 1 gp is $250)</label>
+            <Choice label="Shop wealth" options={WEALTHS} value={s.wealth} onChange={(v) => set("wealth", v)} />
+            <Choice label="Season" options={SEASONS} value={s.season} onChange={(v) => set("season", v)} />
+            <Slider label="Shortage" low="None" high="Severe" min={0} max={2} step={0.25} value={s.shortage} onChange={(v) => set("shortage", v)} />
+            <Slider label="War" low="Peace" high="Open war" min={0} max={2} step={0.25} value={s.war} onChange={(v) => set("war", v)} />
+            <Slider label="Plague" low="Clear" high="Plague" min={0} max={2} step={0.25} value={s.plague} onChange={(v) => set("plague", v)} />
+            <Slider label="Roads" low="Shut" high="Busy" min={0} max={2} step={0.25} value={s.roads} onChange={(v) => set("roads", v)} />
+            <Slider label="Scarcity" low="Flat" high="Severe" min={0} max={2} step={0.25} value={s.scarcity} onChange={(v) => set("scarcity", v)} />
+            <Slider label="Inflation" low="50%" high="250%" min={0.5} max={2.5} step={0.05} value={s.inflation} display={`${Math.round(s.inflation * 100)}%`} onChange={(v) => set("inflation", v)} />
+            <label className="ls-item-check"><input type="checkbox" checked={s.blackMarket} onChange={(e) => set("blackMarket", e.target.checked)} /> Sold on the black market</label>
+            <button type="button" className="ls-btn ls-btn-ink ls-btn-small" disabled={!changed} onClick={() => setS(DEFAULT_ECONOMY)}>Reset the modifiers</button>
+          </form>
+          <div className="ls-stack ls-item-out" aria-live="polite">
+            <div className="ls-card ls-card-raised ls-item-price">
+              <p className="ls-sc">A shop charges</p>
+              <p className="ls-item-big">{now.coins}</p>
+              <p>About {now.dollars} at ${Math.round(s.gpDollars).toLocaleString("en-US")} to the gold piece.</p>
+              <p>A {s.wealth} shop buys one for {formatCopper(sim.buysCopper)}.</p>
+            </div>
+            <div className="ls-card">
+              <h3>Why this price?</h3>
+              <dl className="ls-item-why">
+                {sim.lines.map((line) => <div key={line.label}><dt>{line.label}</dt><dd>{line.text}</dd></div>)}
+                <div className="ls-item-why-total"><dt>Shop price</dt><dd>{now.coins}</dd></div>
+              </dl>
+            </div>
+            <div className="ls-card">
+              <h3>Through the year</h3>
+              <p>The same shop's price in each season, everything else as set.</p>
+              <ol className="ls-item-seasons">
+                {sim.seasons.map((x) => (
+                  <li key={x.name} aria-current={x.current ? "true" : undefined}>
+                    <span>{x.name}</span>
+                    <i aria-hidden="true"><b style={{ width: `${Math.max(4, Math.round((x.copper / top) * 100))}%` }} /></i>
+                    <em>{formatCopper(x.copper)}</em>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** /items/<name>: one item. */
+export function ItemPage({ detail }: { detail: PublicItemDetail }) {
+  const { item, sources } = detail;
+  const lead = sources[0];
+  const facts: [string, ReactNode][] = [
+    ["Book price", <>{bookPrice(item)}{item.other ? ` (${formatCopper(item.other)} in SRD ${sources[1]?.edition ?? "5.1"})` : ""}</>],
+    ...(item.rarity ? ([["Rarity", title(item.rarity)]] as [string, ReactNode][]) : []),
+    ["Kind", item.group || (item.magic ? "Magic item" : "Equipment")],
+    ...(lead?.facts ?? []).filter((f) => !/^(Type|Rarity):/.test(f)).map((f): [string, ReactNode] => (f.includes(": ") ? [f.slice(0, f.indexOf(": ")), f.slice(f.indexOf(": ") + 2)] : ["Note", f])),
+  ];
+  return (
+    <Website>
+      <PageHero kicker={`D&D 5e item · ${itemKind(item)}`} title={item.name}>
+        <p className="ls-item-hero-price">{bookPrice(item)}</p>
+        <p className="ls-lead ls-measure">{priceBasis(item)}{item.basis === "rarity" ? " Halve it for an item that is used up." : ""}</p>
+        <p><AppLink href="/items">← Every item</AppLink></p>
+      </PageHero>
+      <section className="ls-paper ls-section ls-section-tight" aria-labelledby="item-facts">
+        <div className="ls-wrap ls-item-about">
+          <div className="ls-card">
+            <h2 id="item-facts">At a glance</h2>
+            <dl className="ls-item-facts">{facts.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          </div>
+          <div className="ls-stack">
+            {sources.map((source, i) => (
+              <article key={source.edition} className="ls-stack">
+                <h2>{i === 0 ? "Description" : `In SRD ${source.edition}`} <small>{source.book}</small></h2>
+                {source.description ? <Description text={source.description} /> : <p>The SRD lists this item without a description.</p>}
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+      <ItemEconomy item={item} />
+      <section className="ls-paper ls-section ls-section-tight" aria-label="Sources">
+        <div className="ls-wrap ls-stack">
+          <div className="ls-card ls-item-lookup-wide"><ItemLookup label="Look up another item" /></div>
+          <ItemCredits editions={[...new Set(sources.map((s) => s.edition))]} />
+        </div>
+      </section>
+      <ItemsCallToAction />
+    </Website>
+  );
+}

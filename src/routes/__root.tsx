@@ -49,7 +49,8 @@ export const Route = createRootRoute({
       { title: isUnmatchedRoute(matches) ? NOT_FOUND_TITLE : APP_NAME },
       // Search engines list the public website pages only; every app screen and unknown address
       // says noindex (a route that sets its own robots tag, as a community profile does, wins).
-      ...(isUnmatchedRoute(matches) || pageRobots(matches[matches.length - 1]?.pathname ?? "/")
+      ...(isUnmatchedRoute(matches) ||
+      pageRobots(matches[matches.length - 1]?.pathname ?? "/")
         ? [{ name: "robots", content: "noindex" }]
         : []),
       {
@@ -90,7 +91,8 @@ function RootDocument() {
     "/donate",
     "/privacy",
     "/community",
-  ].includes(pathname.replace(/\/$/, "")) || pathname.startsWith("/community/");
+    "/items",
+  ].includes(pathname.replace(/\/$/, "")) || pathname.startsWith("/community/") || pathname.startsWith("/items/");
   const playerDisplay = pathname.replace(/\/$/, "") === "/player-display";
   // My account and the not-found page are drawn in website chrome, so the app's title screen
   // never stands in front of them (W-1). My account still marks the browser as an app visitor,

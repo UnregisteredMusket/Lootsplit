@@ -39,6 +39,8 @@ import { Route as CommunityHandleRouteImport } from './routes/community.$handle'
 import { Route as DownloadAndroidRouteImport } from './routes/download.android'
 import { Route as FeaturesIndexRouteImport } from './routes/features.index'
 import { Route as FeaturesFeatureRouteImport } from './routes/features.$feature'
+import { Route as ItemsIndexRouteImport } from './routes/items.index'
+import { Route as ItemsItemRouteImport } from './routes/items.$item'
 import { Route as ReadArticleIdRouteImport } from './routes/read.$articleId'
 import { Route as ShopShopIdRouteImport } from './routes/shop.$shopId'
 import { Route as ApiRoomImageCodeHashRouteImport } from './routes/api.room-image.$code.$hash'
@@ -193,6 +195,16 @@ const FeaturesFeatureRoute = FeaturesFeatureRouteImport.update({
   path: '/features/$feature',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ItemsIndexRoute = ItemsIndexRouteImport.update({
+  id: '/items/',
+  path: '/items/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ItemsItemRoute = ItemsItemRouteImport.update({
+  id: '/items/$item',
+  path: '/items/$item',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ReadArticleIdRoute = ReadArticleIdRouteImport.update({
   id: '/read/$articleId',
   path: '/read/$articleId',
@@ -238,10 +250,12 @@ export interface FileRoutesByFullPath {
   '/community/$handle': typeof CommunityHandleRoute
   '/download/android': typeof DownloadAndroidRoute
   '/features/$feature': typeof FeaturesFeatureRoute
+  '/items/$item': typeof ItemsItemRoute
   '/read/$articleId': typeof ReadArticleIdRoute
   '/shop/$shopId': typeof ShopShopIdRoute
   '/community/': typeof CommunityIndexRoute
   '/features/': typeof FeaturesIndexRoute
+  '/items/': typeof ItemsIndexRoute
   '/api/room-image/$code/$hash': typeof ApiRoomImageCodeHashRoute
 }
 export interface FileRoutesByTo {
@@ -273,10 +287,12 @@ export interface FileRoutesByTo {
   '/community/$handle': typeof CommunityHandleRoute
   '/download/android': typeof DownloadAndroidRoute
   '/features/$feature': typeof FeaturesFeatureRoute
+  '/items/$item': typeof ItemsItemRoute
   '/read/$articleId': typeof ReadArticleIdRoute
   '/shop/$shopId': typeof ShopShopIdRoute
   '/community': typeof CommunityIndexRoute
   '/features': typeof FeaturesIndexRoute
+  '/items': typeof ItemsIndexRoute
   '/api/room-image/$code/$hash': typeof ApiRoomImageCodeHashRoute
 }
 export interface FileRoutesById {
@@ -309,10 +325,12 @@ export interface FileRoutesById {
   '/community/$handle': typeof CommunityHandleRoute
   '/download/android': typeof DownloadAndroidRoute
   '/features/$feature': typeof FeaturesFeatureRoute
+  '/items/$item': typeof ItemsItemRoute
   '/read/$articleId': typeof ReadArticleIdRoute
   '/shop/$shopId': typeof ShopShopIdRoute
   '/community/': typeof CommunityIndexRoute
   '/features/': typeof FeaturesIndexRoute
+  '/items/': typeof ItemsIndexRoute
   '/api/room-image/$code/$hash': typeof ApiRoomImageCodeHashRoute
 }
 export interface FileRouteTypes {
@@ -346,10 +364,12 @@ export interface FileRouteTypes {
     | '/community/$handle'
     | '/download/android'
     | '/features/$feature'
+    | '/items/$item'
     | '/read/$articleId'
     | '/shop/$shopId'
     | '/community/'
     | '/features/'
+    | '/items/'
     | '/api/room-image/$code/$hash'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -381,10 +401,12 @@ export interface FileRouteTypes {
     | '/community/$handle'
     | '/download/android'
     | '/features/$feature'
+    | '/items/$item'
     | '/read/$articleId'
     | '/shop/$shopId'
     | '/community'
     | '/features'
+    | '/items'
     | '/api/room-image/$code/$hash'
   id:
     | '__root__'
@@ -416,10 +438,12 @@ export interface FileRouteTypes {
     | '/community/$handle'
     | '/download/android'
     | '/features/$feature'
+    | '/items/$item'
     | '/read/$articleId'
     | '/shop/$shopId'
     | '/community/'
     | '/features/'
+    | '/items/'
     | '/api/room-image/$code/$hash'
   fileRoutesById: FileRoutesById
 }
@@ -452,10 +476,12 @@ export interface RootRouteChildren {
   CommunityHandleRoute: typeof CommunityHandleRoute
   DownloadAndroidRoute: typeof DownloadAndroidRoute
   FeaturesFeatureRoute: typeof FeaturesFeatureRoute
+  ItemsItemRoute: typeof ItemsItemRoute
   ReadArticleIdRoute: typeof ReadArticleIdRoute
   ShopShopIdRoute: typeof ShopShopIdRoute
   CommunityIndexRoute: typeof CommunityIndexRoute
   FeaturesIndexRoute: typeof FeaturesIndexRoute
+  ItemsIndexRoute: typeof ItemsIndexRoute
   ApiRoomImageCodeHashRoute: typeof ApiRoomImageCodeHashRoute
 }
 
@@ -671,6 +697,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FeaturesFeatureRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/items/': {
+      id: '/items/'
+      path: '/items'
+      fullPath: '/items/'
+      preLoaderRoute: typeof ItemsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/items/$item': {
+      id: '/items/$item'
+      path: '/items/$item'
+      fullPath: '/items/$item'
+      preLoaderRoute: typeof ItemsItemRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/read/$articleId': {
       id: '/read/$articleId'
       path: '/read/$articleId'
@@ -724,10 +764,12 @@ const rootRouteChildren: RootRouteChildren = {
   CommunityHandleRoute: CommunityHandleRoute,
   DownloadAndroidRoute: DownloadAndroidRoute,
   FeaturesFeatureRoute: FeaturesFeatureRoute,
+  ItemsItemRoute: ItemsItemRoute,
   ReadArticleIdRoute: ReadArticleIdRoute,
   ShopShopIdRoute: ShopShopIdRoute,
   CommunityIndexRoute: CommunityIndexRoute,
   FeaturesIndexRoute: FeaturesIndexRoute,
+  ItemsIndexRoute: ItemsIndexRoute,
   ApiRoomImageCodeHashRoute: ApiRoomImageCodeHashRoute,
 }
 export const routeTree = rootRouteImport

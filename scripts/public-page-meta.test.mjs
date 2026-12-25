@@ -9,7 +9,7 @@ import {
 import { deploymentOrigins } from "../src/lib/deployment/origins.mjs";
 import { grokOgHeadTags } from "./grok-pwa-shared.mjs";
 
-const pages = ["/welcome", "/features", "/downloads", "/updates", "/help", "/resources", "/donate", "/privacy", "/community"];
+const pages = ["/welcome", "/features", "/downloads", "/updates", "/help", "/resources", "/donate", "/privacy", "/community", "/items"];
 
 test("every public page has its own title and description, short enough for search results", () => {
   assert.deepEqual(Object.keys(PUBLIC_PAGE_META).sort(), [...pages].sort());
@@ -44,6 +44,7 @@ test("each public route head uses its own metadata", () => {
     ["donate", "/donate"],
     ["privacy", "/privacy"],
     ["community.index", "/community"],
+    ["items.index", "/items"],
   ])
     assert.match(
       readFileSync(`src/routes/${file}.tsx`, "utf8"),

@@ -1,0 +1,11 @@
+{
+  "title": "Item prices: look up any D&D 5e item and price it for your world",
+  "audience": "everyone",
+  "summary": "A free look-up on the home page and at Item prices: every item in the D&D 5e System Reference Documents with its book price, and what a shop would charge for it in your world.",
+  "items": [
+    "Look up an item from the home page or browse all 1,222 at Item prices; each item has its own page with its price, rarity, facts and description.",
+    "Price it for your world with the same price modifiers a Dungeon Master sets in Lootsplitter: shop wealth, season, shortage, war, plague, roads, scarcity, inflation, the black market and what 1 gp is worth.",
+    "Each page shows why the price is what it is, what a shop would pay for the item, and its price through the five seasons.",
+    "Magic items use the SRD 5.2.1 value for their rarity; ordinary gear uses its listed price."
+  ]
+}

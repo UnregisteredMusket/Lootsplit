@@ -1,0 +1,10 @@
+{
+  "title": "Table rules in Settings & Management",
+  "audience": "dm",
+  "summary": "The rules that apply to every map now live together in Settings & Management, and built maps keep the doors you open.",
+  "items": [
+    "Settings & Management › Table rules holds the party split rule and Character tokens follow players' map view; map settings links there.",
+    "On a map from the map builder, a door you open or a light you switch off stays that way when you save the build again.",
+    "The Walls & doors tool on a built map links to editing its walls in the map builder."
+  ]
+}

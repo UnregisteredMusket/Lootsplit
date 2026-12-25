@@ -6,7 +6,7 @@
 // - the visitor sends no cookies, so a signed-in or returning browser always gets a fresh render;
 // - the Worker runs on a custom domain (the Cache API does nothing on workers.dev).
 // The cache key includes the deployed Worker version, so a release never serves an older page.
-import { publicPageMeta } from "../src/lib/deployment/public-urls.mjs";
+import { isPublicPage } from "../src/lib/deployment/public-urls.mjs";
 
 export const PUBLIC_PAGE_CACHE_SECONDS = 300;
 
@@ -14,7 +14,7 @@ export const PUBLIC_PAGE_CACHE_SECONDS = 300;
 export function publicPageCacheable(request) {
   if (request.method !== "GET") return false;
   const url = new URL(request.url);
-  if (url.search || !publicPageMeta(url.pathname)) return false;
+  if (url.search || !isPublicPage(url.pathname)) return false;
   if (url.pathname !== url.pathname.replace(/\/+$/, "") && url.pathname !== "/") return false;
   if (request.headers.get("cookie")) return false;
   if (request.headers.get("authorization")) return false;
