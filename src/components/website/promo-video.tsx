@@ -18,7 +18,8 @@ function posterFirst() {
 }
 
 /**
- * The 32-second silent promo (owner's video, 2026-10-23) in the home hero. Website only:
+ * The 32-second silent promo in the home hero (the owner's video, remade 2026-12-25 from
+ * captures of the current app: it opens on the compass Home, and its poster is that screen). Website only:
  * the app keeps its own title animation. Nothing is downloaded until the video is on screen
  * (preload="none"). On larger screens it then plays muted and loops; on phones, with data saver
  * or with reduced motion the poster stays until the visitor taps play (W-5). Anyone can pause it
@@ -77,7 +78,7 @@ export function PromoVideo() {
         loop
         playsInline
         preload="none"
-        aria-label="Lootsplitter in 30 seconds: the website, splitting loot, character sheets, shops and trade, and battle maps"
+        aria-label="Lootsplitter in 30 seconds: the compass Home, the DM’s Desk, splitting loot, character sheets, shops and trade, and battle maps and encounters"
         onPlay={() => {
           setPlaying(true);
           setStarted(true);

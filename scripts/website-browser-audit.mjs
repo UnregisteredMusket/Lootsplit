@@ -110,13 +110,26 @@ try {
         await page.getByText("100% free, supported by donations", { exact: true }).waitFor();
       }
       if (path === "welcome") {
-        // Q35: "How joining works" is shown in place: three steps in order, then the player guide.
-        const join = page.getByRole("list", { name: "How joining works", exact: true });
-        await join.locator("li").nth(2).waitFor();
+        // Refresh (owner, 2026-12-25): the first line says what Lootsplitter is, the compass Desk
+        // and Home stand side by side, and the joining steps live in the player guide.
+        await page.getByText("Free campaign manager for D&D and other tabletop RPGs", { exact: true }).first().waitFor();
+        assert.equal(await page.getByRole("list", { name: "How joining works", exact: true }).count(), 0);
+        assert.deepEqual(await page.locator(".ls-seats figcaption").allInnerTexts(), ["Desk, for the Dungeon Master", "Home, for players"]);
         assert.deepEqual(
-          await join.locator("li strong").allInnerTexts(),
-          ["Get the link", "Pick your character", "Play"],
+          await page.locator(".ls-seats img").evaluateAll((a) => a.map((n) => new URL(n.currentSrc || n.src).pathname)),
+          ["/product/phone-desk.webp", "/product/phone-home.webp"],
         );
+        // On a phone the maker's note folds after its second paragraph; one tap shows the rest.
+        const more = page.getByRole("button", { name: "Read the whole note", exact: true });
+        if (width <= 700) {
+          assert.equal(await page.locator(".ls-why-rest-text p").first().isVisible(), false);
+          await more.click();
+          assert.equal(await page.locator(".ls-why-rest-text p").first().isVisible(), true);
+          assert.equal(await more.count(), 0);
+        } else {
+          assert.equal(await more.isVisible(), false);
+          assert.equal(await page.locator(".ls-why-rest-text p").first().isVisible(), true);
+        }
         assert.match(
           await page.getByRole("link", { name: "More in the player guide", exact: true }).getAttribute("href"),
           /^\/help\?guide=player#first-campaign$/,
@@ -143,20 +156,29 @@ try {
           assert.match(href, /^\/features#[a-z]+$/);
         assert.equal(await page.locator("[data-loop-copy]").count(), 0);
         assert.equal(await page.getByRole("button", { name: /the scrolling$/ }).count(), 0);
-        assert.equal(await track.evaluate((e) => getComputedStyle(e).scrollSnapType), "x mandatory");
-        assert.ok(await track.evaluate((e) => e.scrollWidth > e.clientWidth), "the row scrolls sideways");
-        await track.scrollIntoViewIfNeeded();
-        await page.mouse.move(1, 1);
-        const still = await track.evaluate((e) => e.scrollLeft);
-        await page.waitForTimeout(1500);
-        assert.equal(await track.evaluate((e) => e.scrollLeft), still, "the row never moves by itself");
-        const previous = page.getByRole("button", { name: "Previous areas", exact: true });
-        const next = page.getByRole("button", { name: "Next areas", exact: true });
-        assert.equal(await previous.isDisabled(), true);
-        await next.click();
-        await page.waitForFunction((s) => document.querySelector(".ls-carousel-track").scrollLeft > s + 100, still);
-        await previous.click();
-        await page.waitForFunction(() => document.querySelector(".ls-carousel-track").scrollLeft <= 2);
+        if (width <= 700) {
+          // Phones see all eight areas at once in a two-column grid: nothing to scroll sideways.
+          assert.equal(await track.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), true, "the areas fit the phone");
+          assert.equal(await page.getByRole("button", { name: "Next areas", exact: true }).isVisible(), false);
+          const boxes = await cards.evaluateAll((a) => a.map((n) => { const r = n.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; }));
+          assert.equal(new Set(boxes.map((b) => b[0])).size, 2, "two columns");
+          assert.equal(new Set(boxes.map((b) => b[1])).size, 4, "four rows");
+        } else {
+          assert.equal(await track.evaluate((e) => getComputedStyle(e).scrollSnapType), "x mandatory");
+          assert.ok(await track.evaluate((e) => e.scrollWidth > e.clientWidth), "the row scrolls sideways");
+          await track.scrollIntoViewIfNeeded();
+          await page.mouse.move(1, 1);
+          const still = await track.evaluate((e) => e.scrollLeft);
+          await page.waitForTimeout(1500);
+          assert.equal(await track.evaluate((e) => e.scrollLeft), still, "the row never moves by itself");
+          const previous = page.getByRole("button", { name: "Previous areas", exact: true });
+          const next = page.getByRole("button", { name: "Next areas", exact: true });
+          assert.equal(await previous.isDisabled(), true);
+          await next.click();
+          await page.waitForFunction((s) => document.querySelector(".ls-carousel-track").scrollLeft > s + 100, still);
+          await previous.click();
+          await page.waitForFunction(() => document.querySelector(".ls-carousel-track").scrollLeft <= 2);
+        }
         // Phones get phone-sized captures through <picture media> (W-4).
         const sources = await page.locator(".ls-carousel picture source").evaluateAll((els) =>
           els.map((e) => ({ media: e.getAttribute("media"), src: e.getAttribute("srcset") })),
@@ -165,10 +187,6 @@ try {
         for (const source of sources) {
           assert.equal(source.media, "(max-width: 699px)");
           assert.match(source.src, /^\/product\/[a-z]+-phone\.webp$/);
-        }
-        if (width <= 390) {
-          const shown = await page.locator(".ls-carousel img").first().evaluate((img) => img.currentSrc);
-          assert.match(shown, /-phone\.webp$/, "phones load the phone capture");
         }
       }
       if (path === "privacy" && width === 1280) {

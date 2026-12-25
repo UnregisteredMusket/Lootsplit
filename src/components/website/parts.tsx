@@ -26,7 +26,7 @@ export function Shot({
   return (
     <figure
       className={`ls-frame ls-frame-${tone}${size === "inset" ? " ls-frame-inset" : ""}${
-        name === "phone-home" ? " ls-frame-phone" : ""
+        name === "phone-home" || name === "phone-desk" ? " ls-frame-phone" : ""
       }${phone ? " ls-frame-responsive" : ""} ${className}`.trim()}
     >
       <picture>
