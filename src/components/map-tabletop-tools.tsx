@@ -909,6 +909,14 @@ export function useMapTabletopTools(
                 Also block token movement
               </label>
               <span>Drag a segment. Doors are controlled in the inspector.</span>
+              {/* Map review round 4: a built map's own walls come from the map builder. */}
+              {settings.walls.some((w) => w.id.startsWith("build-")) && (
+                <span className="map-built-walls-note">
+                  {settings.walls.filter((w) => w.id.startsWith("build-")).length} of these walls and doors come from the map builder: move or
+                  change them there (opening a door here is kept). Walls you draw here stay yours.{" "}
+                  <AppLink href={`/map-builder?map=${encodeURIComponent(map.id)}`}>Edit walls in the map builder →</AppLink>
+                </span>
+              )}
             </div>
           )}
           {tool === "light" && (

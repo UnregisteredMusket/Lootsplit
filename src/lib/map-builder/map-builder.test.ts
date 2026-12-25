@@ -72,6 +72,12 @@ test("the map gets the build's grid, walls, doors and lights; its own walls stay
   assert.ok(walls.some((w) => w.kind === "secret-door"));
   assert.deepEqual(buildLights(b), [{ id: "build-torch1", at: { x: 0.15, y: 0.1875 }, radiusFeet: 20, color: "#ffb347", visible: true }]);
   assert.deepEqual(mergeBuilt([{ id: "mine" }, { id: "build-old" }], [{ id: "build-new" }]).map((w) => w.id), ["mine", "build-new"]);
+  // A door opened on the map stays open after the builder saves; a light switched off stays off.
+  const door: { id: string; a: { x: number; y: number }; b: { x: number; y: number }; kind: "door" | "wall"; open: boolean; blocksSight: boolean; blocksMovement: boolean } = { id: "build-d", a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, kind: "door", open: false, blocksSight: true, blocksMovement: true };
+  assert.equal(mergeBuilt([{ ...door, open: true }], [door])[0].open, true);
+  assert.equal(mergeBuilt([{ ...door, kind: "wall", open: true }], [door])[0].open, false, "a wall that became a door starts shut");
+  const torch = { id: "build-t", at: { x: 0, y: 0 }, radiusFeet: 20, color: "x", visible: true };
+  assert.equal(mergeBuilt([{ ...torch, visible: false }], [torch])[0].visible, false);
   assert.equal(buildGrid(newBuild({ kind: "world", width: 800, height: 600, seed: 1 })), undefined);
 });
 

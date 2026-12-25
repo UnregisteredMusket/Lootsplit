@@ -59,5 +59,16 @@ export function buildLights(build: MapBuild): BuildLight[] {
 
 /** The map's walls and lights after a save: the DM's own kept, the builder's replaced. */
 export function mergeBuilt<T extends { id: string }>(current: readonly T[] | undefined, built: readonly T[]): T[] {
-  return [...(current ?? []).filter((w) => !w.id.startsWith(BUILD_PREFIX)), ...built];
+  // A door opened, or a light turned off, on the map keeps that state when the builder saves
+  // again (map review round 4): the builder owns where they are, the table owns open or lit.
+  const before = new Map((current ?? []).filter((w) => w.id.startsWith(BUILD_PREFIX)).map((w) => [w.id, w]));
+  const kept = built.map((next) => {
+    const old = before.get(next.id) as (T & { kind?: string; open?: boolean; visible?: boolean }) | undefined;
+    if (!old) return next;
+    const n = next as T & { kind?: string; open?: boolean; visible?: boolean };
+    if ("open" in n && old.kind === n.kind && typeof old.open === "boolean") return { ...next, open: old.open };
+    if ("visible" in n && typeof old.visible === "boolean") return { ...next, visible: old.visible };
+    return next;
+  });
+  return [...(current ?? []).filter((w) => !w.id.startsWith(BUILD_PREFIX)), ...kept];
 }

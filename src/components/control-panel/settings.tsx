@@ -5,7 +5,8 @@ import { ReferenceControls } from "@/components/reference-controls";
 import { AppLink } from "@/components/app-link";
 import { RollModeSetting } from "@/components/roll-mode-setting";
 import { FantasyIcon } from "@/components/fantasy-icon";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { TableRules } from "@/components/table-rules";
 import { TestModeSettings } from "@/components/test-mode";
 import { ChevronDown, CircleHelp, LogIn } from "lucide-react";
 import { Button, Modal } from "@/components/ui";
@@ -28,7 +29,10 @@ export function ManagementPanel({
   dm,
   campaign,
   onRoleChange,
+  focusGroup = "",
 }: {
+  /** A group to open with the panel ("Table rules" from map settings). */
+  focusGroup?: string;
   open: boolean;
   onOpenChange: (v: boolean) => void;
   dm: boolean;
@@ -38,6 +42,9 @@ export function ManagementPanel({
   const { prefs, setPrefs } = usePrefs(),
     showDollars = useShowDollars(),
     [expanded, setExpanded] = useState("");
+  useEffect(() => {
+    if (open && focusGroup) setExpanded(focusGroup);
+  }, [open, focusGroup]);
   const href = useRouterState({ select: (s) => s.location.href });
   const sessionLabel = useSessionChipLabel();
   const native = import.meta.env.VITE_MOBILE === "true";
@@ -143,6 +150,12 @@ export function ManagementPanel({
             ["Character rolls & manual-roll policy", "/characters#dm-roll-controls"],
             ["Turn management", "/share?tab=room"],
           ],
+        },
+        {
+          // Campaign-wide play rules, moved from map settings (map review round 4).
+          name: "Table rules",
+          icon: "Party",
+          content: <TableRules />,
         },
         {
           name: "Economy",

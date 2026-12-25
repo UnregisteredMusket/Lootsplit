@@ -1,3 +1,9 @@
+# Table rules and built-map walls — December 24, 2026 (map review round 4; owner: "Go with your proposals for any questions")
+
+- Settings & Management › **Table rules** (DM; `src/components/table-rules.tsx`): the split rule (`SplitRuleSetting`) and Character tokens follow players' map view (`FollowViewSettings`), the same components and commands that were in each map's Settings › Players & display. That group now has a link, "Table rules: party split and tokens follow (Settings & Management)", which opens Settings & Management at Table rules (`OPEN_MANAGEMENT` event; `ManagementPanel` `focusGroup`). Players keep their own Follow me switch in map settings.
+- Map builder walls and lights (`mergeBuilt`): a builder door opened on the map stays open, and a builder light switched off stays off, when the builder saves again (a wall that became a door starts shut). The Walls & doors tool's options on a built map say how many walls came from the builder and link to Edit walls in the map builder.
+- Not built (proposal 11, three Encounter choices on the wheel): starting from the wheel would have to skip the encounter panel's grid-scale confirmation, which is a deliberate check; Start encounter here… keeps opening the panel, where Quick encounter here is.
+
 # Phone Setup switch — December 24, 2026 (map review round 3; owner: "Go with your proposals for any questions")
 
 - Phones (DM): the Map setup tools button (was a wrench under the title row) is a Setup switch just above the bottom tools bar (accessible name unchanged, "Map setup tools", `aria-expanded`). On, the setup tools replace the play tools at the bottom as a 4-column grid with every tool's name (Place, Reveal, Combat and Objects tools, Place party), headed by the switch, which reads Play; the zoom pill rides above them (`--map-phone-setup-h`). Desktop, tablets and landscape keep the left setup rail.

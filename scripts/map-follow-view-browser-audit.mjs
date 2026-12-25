@@ -59,9 +59,12 @@ async function switchTo(page, name) {
 }
 
 try {
-  // The DM's setting: off by default, one switch in Settings › Players & display.
+  // The DM's setting: off by default, one switch, now in Settings & Management › Table rules,
+  // reached from map Settings › Players & display (map review round 4).
   const dm = await open();
   await dm.page.getByRole("button", { name: /All map settings|Map settings/ }).first().click();
+  await dm.page.getByRole("button", { name: /^Table rules: party split and tokens follow/ }).click();
+  await expect(dm.page.getByRole("button", { name: "Table rules" })).toHaveAttribute("aria-expanded", "true");
   const setting = dm.page.getByRole("switch", { name: /Character tokens follow players' map view/ });
   await expect(setting).toHaveAttribute("aria-checked", "false");
   await setting.click();

@@ -298,7 +298,7 @@ try {
   await page.getByRole("button", { name: "Settings & Management", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.waitFor();
-  assert.equal(await dialog.locator(".management-category").count(), 8);
+  assert.equal(await dialog.locator(".management-category").count(), 9, "DM groups include Table rules");
   await dialog.getByRole("button", { name: "Economy", exact: true }).click();
   await dialog.getByRole("link", { name: /Currency, price modifiers/ }).waitFor();
   await dialog.getByRole("button", { name: "Gameplay", exact: true }).click();
