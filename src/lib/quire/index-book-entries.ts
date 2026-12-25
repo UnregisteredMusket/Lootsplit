@@ -100,12 +100,69 @@ const RARITIES = ["very rare", "uncommon", "common", "rare", "legendary", "artif
 const rarityOf = (text: string) => RARITIES.find((r) => fold(text).includes(r)) ?? "";
 const slug = (s: string) => fold(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80) || "entry";
 
+/**
+ * Optional character builder columns (character builder phase 3): written into the entry's text
+ * as labelled lines ("Hit die: d10"), which `campaignContent` in src/lib/character-builder/custom.ts
+ * reads back. A row without them imports exactly as before. Features and Traits hold one line per
+ * feature ("3: Name — text"), so they come last.
+ */
+export const BUILDER_COLUMNS: Partial<Record<BookCategory, readonly { name: string; about: string; block?: true }[]>> = {
+  Classes: [
+    { name: "Class", about: "For a subclass: the class it belongs to (Fighter, or a class on this sheet). Leave blank for a new class." },
+    { name: "Hit die", about: "A new class's hit die: d6, d8, d10 or d12." },
+    { name: "Primary ability", about: "Strength, or Strength or Dexterity. Used for multiclassing." },
+    { name: "Saving throws", about: "Two abilities: Strength, Constitution." },
+    { name: "Skills", about: "Choose 2: Athletics, Insight, Survival (or Choose any 3)." },
+    { name: "Armor", about: "Light and medium armor, shields." },
+    { name: "Weapons", about: "Simple and martial weapons." },
+    { name: "Spellcasting", about: "Full, Half, Pact or None, and the ability: Full, Intelligence." },
+    { name: "Subclass level", about: "The level a new class picks its subclass, like 3." },
+    { name: "Improvements", about: "The levels with an Ability Score Improvement, like 4, 8, 12, 16, 19 (the default)." },
+    { name: "Features", about: "One feature per line: 3: Grave Mark — what it does.", block: true },
+  ],
+  Species: [
+    { name: "Size", about: "Medium or Small." },
+    { name: "Speed", about: "Walking speed in feet, like 30." },
+    { name: "Darkvision", about: "Range in feet, or blank." },
+    { name: "Ability bonuses", about: "Fixed bonuses, like Constitution +2, Wisdom +1 (blank for 2024-style species)." },
+    { name: "Subrace of", about: "For a subrace or lineage: the species it belongs to." },
+    { name: "Traits", about: "One trait per line: Stone Sense — what it does.", block: true },
+  ],
+  Backgrounds: [
+    { name: "Ability bonuses", about: "The three abilities a 2024 background raises: Strength, Dexterity, Constitution." },
+    { name: "Skills", about: "Two skills: Athletics, Intimidation." },
+    { name: "Tools", about: "A tool proficiency." },
+    { name: "Feat", about: "The origin feat it grants." },
+    { name: "Equipment", about: "Starting equipment: (A) … ; or (B) 50 GP." },
+  ],
+  Feats: [
+    { name: "Feat type", about: "General, Origin, Fighting Style or Epic Boon." },
+    { name: "Prerequisite", about: "Level 4+, Strength 13…" },
+    { name: "Ability increase", about: "The abilities its +1 may go to: Strength or Dexterity (or Any)." },
+    { name: "Repeatable", about: "Yes if it can be taken more than once." },
+  ],
+  Spells: [
+    { name: "Level", about: "Cantrip or 1 to 9." },
+    { name: "School", about: "Evocation, Necromancy…" },
+    { name: "Classes", about: "The classes that offer it: Wizard, Warlock." },
+    { name: "Tags", about: "Concentration, Ritual." },
+  ],
+};
+
+function builderLines(category: BookCategory, row: Record<string, string>) {
+  const cols = BUILDER_COLUMNS[category] ?? [];
+  const plain = cols.filter((c) => !c.block && !blank(row[c.name])).map((c) => `${c.name}: ${row[c.name]!.replace(/\s*\n\s*/g, " ").trim()}`);
+  const blocks = cols.filter((c) => c.block && !blank(row[c.name])).map((c) => `${c.name}:\n${row[c.name]!.trim()}`);
+  return [plain.join("\n"), ...blocks].filter(Boolean);
+}
+
 /** One sheet row as a pack entry. */
 export function bookEntry(category: BookCategory, row: Record<string, string>, id: string): ResourceEntry {
   const name = row[BOOK_NAME_COLUMN[category]]!.slice(0, 120);
   const type = row.Type ?? row.Kind ?? "";
   const detail = category === "Monsters" ? [row["Size, type, alignment"], row.CR && `CR ${row.CR}`, row.XP && `${row.XP} XP`].filter(Boolean).join(" · ") : row.Detail ?? "";
-  const text = [detail, row.Summary, row.Source && `Source: ${row.Source}`].filter((v) => !blank(v)).join("\n\n").slice(0, TEXT);
+  // The builder's lines go last, so a Features block ends the text.
+  const text = [detail, row.Summary, row.Source && `Source: ${row.Source}`, ...builderLines(category, row)].filter((v) => !blank(v)).join("\n\n").slice(0, TEXT);
   const common = {
     id,
     name,
