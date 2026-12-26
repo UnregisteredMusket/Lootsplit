@@ -58,7 +58,7 @@ export function CharacterSheetPanel({ purseId, face = true }: { purseId: string;
       </Link>
       {canImport ? (
         <label className="inline-flex min-h-11 cursor-pointer items-center text-sm underline">
-          Import a D&D 5e (2014) character sheet
+          Import a 5E (2014) character sheet
           <input
             type="file"
             accept="application/pdf,application/json,image/png,image/jpeg,image/webp,.pdf,.json,.png,.jpg,.webp"

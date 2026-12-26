@@ -26,7 +26,7 @@ test("every public page has its own title and description, short enough for sear
       `${p} description ${description.length} chars`,
     );
   }
-  assert.match(PUBLIC_PAGE_META["/welcome"].title, /free D&D loot splitter/);
+  assert.match(PUBLIC_PAGE_META["/welcome"].title, /free 5E loot splitter/);
   assert.match(PUBLIC_PAGE_META["/welcome"].description, /100% free/);
   assert.equal(publicPageMeta("/help/"), PUBLIC_PAGE_META["/help"]);
   for (const p of ["/", "/account", "/share", "/features/ships"])

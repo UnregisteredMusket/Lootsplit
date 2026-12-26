@@ -289,7 +289,7 @@ export const EFFECT_MAX_DICE = 99;
 /** How many dice a typed number means: blank or less than one is 1, never more than 99. */
 export const effectDiceCount = (value: unknown): number => Math.max(1, Math.min(EFFECT_MAX_DICE, Math.floor(Number(value)) || 1));
 export const EFFECT_MAX_TURNS = 20;
-/** The thirteen damage types of D&D 5e (SRD 5.1), offered beside the conditions. */
+/** The thirteen damage types of 5E (SRD 5.1), offered beside the conditions. */
 export const EFFECT_DAMAGE_TYPES = [
   "Acid",
   "Bludgeoning",

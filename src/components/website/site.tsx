@@ -5,6 +5,7 @@ import { Menu, X } from "lucide-react";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import release from "@/lib/website/release.json";
 import { OPEN_APP } from "@/lib/website/labels";
+import { INDEPENDENCE_NOTICE } from "@/lib/character-builder/printable";
 import { INSTAGRAM_URL, SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/website/contact";
 import "./website.css";
 
@@ -141,6 +142,8 @@ function SiteFooter({
               A companion for your tabletop adventures. DMs need an account. Players can join as
               guests with a current session invitation.
             </p>
+            {/* Legal check 2026-12-26: rules text is openly licensed; no publisher affiliation. */}
+            <p className="ls-footer-blurb">{INDEPENDENCE_NOTICE}</p>
             <p className="ls-footer-contact">
               <span>Contact &amp; support</span>
               <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>

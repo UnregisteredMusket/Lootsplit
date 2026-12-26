@@ -112,7 +112,7 @@ try {
       if (path === "welcome") {
         // Refresh (owner, 2026-12-25): the first line says what Lootsplitter is, the compass Desk
         // and Home stand side by side, and the joining steps live in the player guide.
-        await page.getByText("Free campaign manager for D&D and other tabletop RPGs", { exact: true }).first().waitFor();
+        await page.getByText("Free campaign manager for 5E and other tabletop RPGs", { exact: true }).first().waitFor();
         assert.equal(await page.getByRole("list", { name: "How joining works", exact: true }).count(), 0);
         assert.deepEqual(await page.locator(".ls-seats figcaption").allInnerTexts(), ["Desk, for the Dungeon Master", "Home, for players"]);
         assert.deepEqual(
@@ -491,7 +491,7 @@ try {
     assert.match(await found.innerText(), /Gauntlets of Ogre Power[\s\S]*400 gp/);
     await found.click();
     await page.getByRole("heading", { level: 1, name: "Gauntlets of Ogre Power", exact: true }).waitFor();
-    assert.match(await page.title(), /^Gauntlets of Ogre Power price \(D&D 5e\): Uncommon, 400 gp/);
+    assert.match(await page.title(), /^Gauntlets of Ogre Power price \(5E\): Uncommon, 400 gp/);
     assert.equal(await page.locator("meta[name=robots]").count(), 0, "an item page is offered to search engines");
     assert.equal(await page.locator(".loot-opening").count(), 0, "an item page shows no title screen");
     const shopPrice = page.locator(".ls-item-big");

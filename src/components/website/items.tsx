@@ -61,7 +61,7 @@ export function ItemLookupSection() {
           <Kicker ornament>Free, no account</Kicker>
           <h2 id="item-lookup" className="ls-display">What does it <em>cost?</em></h2>
           <p className="ls-lead">
-            Look up any item from the D&amp;D 5e System Reference Document, then price it for your own world: a poor
+            Look up any item from the fifth-edition System Reference Document, then price it for your own world: a poor
             village or a princely city, winter or harvest, war, shortage, and what one gold piece is worth.
           </p>
           <p><AppLink href="/items">Browse every item →</AppLink></p>
@@ -81,7 +81,7 @@ export function ItemsPage({ items }: { items: readonly PublicItem[] }) {
   }, [items]);
   return (
     <Website>
-      <PageHero kicker="D&D 5e System Reference Document" title="Item prices," accent="for your world.">
+      <PageHero kicker="5E System Reference Document" title="Item prices," accent="for your world.">
         <p className="ls-lead ls-measure">
           {items.length.toLocaleString("en-US")} items with their book price. Open one to see what a shop would charge in your
           world, using the same price rules Lootsplitter runs a campaign's shops on.
@@ -267,7 +267,7 @@ export function ItemPage({ detail }: { detail: PublicItemDetail }) {
   ];
   return (
     <Website>
-      <PageHero kicker={`D&D 5e item · ${itemKind(item)}`} title={item.name}>
+      <PageHero kicker={`5E item · ${itemKind(item)}`} title={item.name}>
         {sim ? (
           <dl className="ls-item-tiles">
             <div><dt>Book price</dt><dd className="ls-item-hero-price">{bookPrice(item)}</dd></div>
