@@ -14,6 +14,7 @@
 import type { CatalogItem, ItemCategory, ItemRarity, Lexeme } from "./types.ts";
 import { generatedName, usableInGenerators } from "./generator-settings.ts";
 import { pick, randomPerson } from "./names.ts";
+import { markovName, type MarkovCulture } from "./markov-names.ts";
 
 export type NpcRole = {
   id: string;
@@ -148,6 +149,11 @@ export type NpcGeneratorInput = {
   roleId?: string;
   wealth?: NpcWealth;
   nameList?: string;
+  /**
+   * How a built-in name sounds (2026-12-26): a species whose Markov name model makes it. Without
+   * one, the built-in name is the classic syllable name (unchanged for older drafts and tests).
+   */
+  sound?: MarkovCulture;
   /** How many goods lots to draw from the catalog (0-6). */
   goods: number;
   /** Extra tags the DM wants on every generated NPC. */
@@ -182,7 +188,8 @@ export function generateNpc(
   const role = NPC_ROLES.find((r) => r.id === input.roleId) ?? pick(NPC_ROLES, rng);
   const wealth = input.wealth ?? role.wealth;
   const tier = NPC_WEALTHS.find((w) => w.value === wealth)!;
-  const name = generatedName(sources.lexicon, "person", input.nameList, randomPerson, rng);
+  const builtIn = input.sound ? (r: () => number) => markovName(input.sound!, r) : randomPerson;
+  const name = generatedName(sources.lexicon, "person", input.nameList, builtIn, rng);
   const look = pick(LOOKS, rng),
     manner = pick(MANNERS, rng),
     want = pick(WANTS, rng),

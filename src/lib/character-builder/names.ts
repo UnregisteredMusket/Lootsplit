@@ -11,6 +11,7 @@
  * Anything else is copied as is ("s'e" keeps the apostrophe).
  */
 import type { Rng } from "./generator.ts";
+import { MARKOV_CULTURES, markovName, type MarkovCulture } from "../quire/markov-names.ts";
 
 type Culture = { first: string[]; family?: string[]; pools: Record<string, string[]>; title?: string[] };
 
@@ -135,8 +136,12 @@ export function cultureOf(species: string): string {
 
 /** A full character name for a species: a given name and, where the culture has one, a family name. */
 export function characterName(species: string, rng: Rng = Math.random): string {
-  const culture = CULTURES[cultureOf(species)]!;
-  if (culture.title && rng() < 0.35) return pick(culture.title, rng);
+  const key = cultureOf(species);
+  const culture = CULTURES[key]!;
+  if (culture.title && rng() < 0.2) return pick(culture.title, rng);
+  // Mostly Markov names learned from each species' own example names (markov-names.ts); the
+  // syllable patterns below for the rest, so a batch mixes the two.
+  if (key in MARKOV_CULTURES && rng() < 0.65) return markovName(key as MarkovCulture, rng);
   const first = cap(fill(pick(culture.first, rng), culture, rng).toLowerCase());
   if (!culture.family) return first;
   const family = cap(fill(pick(culture.family, rng), culture, rng).toLowerCase());
