@@ -1,0 +1,10 @@
+{
+  "title": "Item prices start at the book",
+  "audience": "everyone",
+  "summary": "The public item look-up now starts at each item's book price and the usual fifth-edition gold piece of about $100.",
+  "items": [
+    "A shop's price equals the book price until you move a modifier; Scarcity starts at Flat.",
+    "What is 1 gp worth? starts at $100, the usual reading of a modest lifestyle at 1 gp a day.",
+    "Re-pricing to keep an item's real value now measures from that $100 standard."
+  ]
+}

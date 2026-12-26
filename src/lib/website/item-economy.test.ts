@@ -35,9 +35,10 @@ test("the black market adds the app's default premium, and the list says so", ()
 });
 
 test("keeping an item's real value re-prices it when a gold piece is worth more or less", () => {
-  const half = simulate(item("longsword"), { ...DEFAULT_ECONOMY, gpDollars: 125, keepRealValue: true })!;
+  // The standard gold piece is $100; at $50 a gold piece buys half as much, so the price doubles.
+  const half = simulate(item("longsword"), { ...DEFAULT_ECONOMY, gpDollars: 50, keepRealValue: true })!;
   assert.equal(half.listCopper, 3000);
-  const same = simulate(item("longsword"), { ...DEFAULT_ECONOMY, gpDollars: 125 })!;
+  const same = simulate(item("longsword"), { ...DEFAULT_ECONOMY, gpDollars: 50 })!;
   assert.equal(same.listCopper, 1500, "the value of a gold piece alone never changes a gold price, as in the app");
 });
 

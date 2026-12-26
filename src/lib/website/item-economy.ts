@@ -14,7 +14,18 @@ import type { ItemCategory, ItemRarity, RealmSettings, Wealth } from "../quire/t
 import type { PublicItem } from "./public-items.ts";
 
 export type EconomySettings = RealmSettings & { wealth: Wealth; blackMarket: boolean; keepRealValue: boolean };
-export const DEFAULT_ECONOMY: EconomySettings = { ...DEFAULT_REALM, wealth: "modest", blackMarket: false, keepRealValue: false };
+/**
+ * The usual fifth-edition reading of a gold piece in today's money: a modest lifestyle costs
+ * 1 gp a day, so 1 gp is about $100 (owner, 2026-12-26: "the default set price of a gold piece
+ * should be the standard rate … not my specific campaign setting at $250"). The app's own
+ * campaign default is left as it is; this is the public look-up's starting point only.
+ */
+export const STANDARD_GP_DOLLARS = 100;
+/**
+ * The look-up starts at the book: a modest shop, no scarcity markup, an ordinary season, and the
+ * standard gold piece, so "A shop charges" equals the book price until a modifier is moved.
+ */
+export const DEFAULT_ECONOMY: EconomySettings = { ...DEFAULT_REALM, scarcity: 0, gpDollars: STANDARD_GP_DOLLARS, wealth: "modest", blackMarket: false, keepRealValue: false };
 
 /** The app's four shop rarities for the SRD's six (as the regional loot tables map them). */
 export function shopRarity(item: Pick<PublicItem, "magic" | "rarity">): ItemRarity {
@@ -56,7 +67,7 @@ export function simulate(item: Pick<PublicItem, "copper" | "shop" | "magic" | "r
   const wealth: Wealth = input.wealth && input.wealth in BUY_RATE ? input.wealth : "modest";
   const realm = clampRealm(input);
   const rarity = shopRarity(item), category = item.shop as ItemCategory;
-  const listCopper = input.keepRealValue ? Math.max(1, Math.round((item.copper * DEFAULT_REALM.gpDollars) / realm.gpDollars)) : item.copper;
+  const listCopper = input.keepRealValue ? Math.max(1, Math.round((item.copper * STANDARD_GP_DOLLARS) / realm.gpDollars)) : item.copper;
   const price = (season: number) => scalePrice(listCopper, { wealth, rarity, priceScale: 1, category, realm: { ...realm, season } });
   const premium = input.blackMarket ? blackMarketPremium({}) : 1;
   const ask = (copper: number) => Math.max(1, Math.round(copper * premium));

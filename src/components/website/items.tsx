@@ -176,8 +176,8 @@ const SEASONS = SEASON_NAMES.map((label, value) => ({ value, label }));
 /** The modifiers a visitor chose follow them from item to item on this device (nothing is sent anywhere). */
 function useEconomy() {
   const [s, setS] = useState<EconomySettings>(DEFAULT_ECONOMY);
-  useEffect(() => { try { const saved = JSON.parse(sessionStorage.getItem("lootsplit.items.economy") ?? "null"); if (saved && typeof saved === "object") setS({ ...DEFAULT_ECONOMY, ...saved }); } catch { /* defaults */ } }, []);
-  useEffect(() => { try { sessionStorage.setItem("lootsplit.items.economy", JSON.stringify(s)); } catch { /* not kept */ } }, [s]);
+  useEffect(() => { try { const saved = JSON.parse(sessionStorage.getItem("lootsplit.items.economy.v2") ?? "null"); if (saved && typeof saved === "object") setS({ ...DEFAULT_ECONOMY, ...saved }); } catch { /* defaults */ } }, []);
+  useEffect(() => { try { sessionStorage.setItem("lootsplit.items.economy.v2", JSON.stringify(s)); } catch { /* not kept */ } }, [s]);
   return [s, setS] as const;
 }
 
@@ -215,7 +215,8 @@ export function ItemEconomy({ item, s, setS }: { item: PublicItem; s: EconomySet
             <fieldset className="ls-item-group-box">
               <legend><span>Your gold piece</span><output>{`1 gp = $${Math.round(s.gpDollars).toLocaleString("en-US")}`}</output></legend>
               <Slider label="What is 1 gp worth?" low="$25" high="$2,000" min={25} max={2000} step={25} value={s.gpDollars} display={`$${Math.round(s.gpDollars).toLocaleString("en-US")}`} onChange={(v) => set("gpDollars", v)} />
-              <label className="ls-item-check"><input type="checkbox" checked={s.keepRealValue} onChange={(e) => set("keepRealValue", e.target.checked)} /> Re-price in gold so the item keeps its real value (list prices assume 1 gp is $250)</label>
+              <p className="ls-fine">The usual fifth-edition reading is about $100: a modest lifestyle costs 1 gp a day.</p>
+              <label className="ls-item-check"><input type="checkbox" checked={s.keepRealValue} onChange={(e) => set("keepRealValue", e.target.checked)} /> Re-price in gold so the item keeps its real value (list prices assume 1 gp is $100)</label>
             </fieldset>
             <button type="button" className="ls-btn ls-btn-ink ls-btn-small" disabled={!changed} onClick={() => setS(DEFAULT_ECONOMY)}>Reset the modifiers</button>
           </form>
