@@ -204,7 +204,7 @@ export function CommunityControls({ profileRevision }: { profileRevision: number
               list="community-games"
               value={gamesText}
               maxLength={260}
-              placeholder="D&D 5e, Pathfinder 2e"
+              placeholder="5E, Pathfinder 2e"
               onChange={(e) => {
                 edited.current = true;
                 setGamesText(e.target.value);

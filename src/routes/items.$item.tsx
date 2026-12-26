@@ -19,12 +19,12 @@ export const Route = createFileRoute("/items/$item")({
     const rarity = item.rarity ? `${item.rarity.replace(/\b\w/g, (c) => c.toUpperCase())}, ` : "";
     return {
       meta: [
-        { title: brand(item.copper ? `${item.name} price (D&D 5e): ${rarity}${price}` : `${item.name} (D&D 5e): ${rarity}${price.toLowerCase()}`) },
+        { title: brand(item.copper ? `${item.name} price (5E): ${rarity}${price}` : `${item.name} (5E): ${rarity}${price.toLowerCase()}`) },
         {
           name: "description",
           content: item.copper
-            ? `${item.name} costs ${price} in D&D 5e. See what a shop would charge in your world: shop wealth, season, war, shortage and what 1 gp is worth.`
-            : `${item.name} in D&D 5e: ${item.group}${item.rarity ? `, ${item.rarity}` : ""}. The System Reference Document gives it no single price.`,
+            ? `${item.name} costs ${price} in 5E. See what a shop would charge in your world: shop wealth, season, war, shortage and what 1 gp is worth.`
+            : `${item.name} in 5E: ${item.group}${item.rarity ? `, ${item.rarity}` : ""}. The System Reference Document gives it no single price.`,
         },
       ],
     };

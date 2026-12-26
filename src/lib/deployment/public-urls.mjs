@@ -142,7 +142,7 @@ export function landingRedirect({ method = "GET", url, accept, cookie }) {
 /** @type {Readonly<Record<string, {title: string, description: string}>>} */
 export const PUBLIC_PAGE_META = Object.freeze({
   "/welcome": {
-    title: "Lootsplitter \u2014 free D&D loot splitter and campaign ledger",
+    title: "Lootsplitter \u2014 free 5E loot splitter and campaign ledger",
     description:
       "Split loot fairly and run your whole tabletop campaign: party funds, character sheets, shops, maps and encounters. 100% free, in the browser and on Android.",
   },
@@ -177,14 +177,14 @@ export const PUBLIC_PAGE_META = Object.freeze({
       "Lootsplitter is 100% free, supported by donations. Chip in on Ko-fi to help cover hosting and keep it free for every table.",
   },
   "/community": {
-    title: "Find a D&D group or players \u00b7 Lootsplitter",
+    title: "Find a 5E group or players \u00b7 Lootsplitter",
     description:
       "The Lootsplitter Looking for Group directory: Dungeon Masters looking for players and players looking for a table, by game, role and time zone.",
   },
   "/items": {
-    title: "D&D 5e item prices for your world \u00b7 Lootsplitter",
+    title: "5E item prices for your world \u00b7 Lootsplitter",
     description:
-      "Look up the price of any D&D 5e SRD item, then see what a shop would charge in your world: shop wealth, season, shortage, war and what 1 gp is worth.",
+      "Look up the price of any 5E SRD item, then see what a shop would charge in your world: shop wealth, season, shortage, war and what 1 gp is worth.",
   },
   "/character-builder": {
     title: "Free 5E character builder \u00b7 Lootsplitter",

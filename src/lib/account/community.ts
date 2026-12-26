@@ -67,8 +67,8 @@ export const LOOKING_FOR_LABEL: Record<LookingFor, string> = {
 
 /** Suggestions only; members can type any game. */
 export const GAME_SUGGESTIONS = [
-  "D&D 5e",
-  "D&D 2024",
+  "5E (2014)",
+  "5E (2024)",
   "Pathfinder 2e",
   "Pathfinder 1e",
   "Starfinder",

@@ -333,7 +333,7 @@ export const resources: Resource[] = [
     ],
   },
   {
-    name: "D&D 2014 encounter difficulty",
+    name: "5E 2014 encounter difficulty",
     description:
       "Encounter estimates use the 2014 Basic Rules XP thresholds and party-size multipliers. The generator is an editable estimate; terrain, tactics and house rules require DM judgment.",
     links: [

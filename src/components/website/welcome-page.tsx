@@ -95,7 +95,7 @@ export function WelcomePage() {
               <span className="ls-sc">New</span> Android {release.version} is here{" "}
               <ArrowRight size={14} aria-hidden="true" />
             </Link>
-            <Kicker>Free campaign manager for D&amp;D and other tabletop RPGs</Kicker>
+            <Kicker>Free campaign manager for 5E and other tabletop RPGs</Kicker>
             <h1 id="welcome-title" className="ls-display ls-display-hero">
               Split the loot. <em>Run the whole campaign.</em>
             </h1>

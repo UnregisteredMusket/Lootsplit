@@ -2800,7 +2800,7 @@ function EncounterEditor({
                   )}
                   {partyPlan.non2014 && (
                     <p>
-                      Some sheets use 2024 or custom rules. The estimate remains D&D 2014 guidance.
+                      Some sheets use 2024 or custom rules. The estimate remains 5E 2014 guidance.
                     </p>
                   )}
                   <button
@@ -2864,7 +2864,7 @@ function EncounterEditor({
               </span>
             </div>
             <p className="text-sm text-muted">
-              D&D 2014 estimate for a same-level party, including group-size multipliers. Custom
+              5E 2014 estimate for a same-level party, including group-size multipliers. Custom
               actions, terrain and house rules can change the challenge. XP is never awarded
               automatically: the loot review suggests it and you choose what to give.
             </p>
