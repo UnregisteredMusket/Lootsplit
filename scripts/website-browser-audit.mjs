@@ -495,14 +495,16 @@ try {
     assert.equal(await page.locator("meta[name=robots]").count(), 0, "an item page is offered to search engines");
     assert.equal(await page.locator(".loot-opening").count(), 0, "an item page shows no title screen");
     const shopPrice = page.locator(".ls-item-big");
-    assert.equal(await shopPrice.innerText(), "500 gp");
+    // The look-up starts at the book price (no scarcity markup) and the standard $100 gold piece.
+    assert.equal(await shopPrice.innerText(), "400 gp");
+    assert.match(await page.getByText(/^About \$40,000 at \$100 to the gold piece\.$/).innerText(), /\$100/);
     await page.getByRole("button", { name: "Princely", exact: true }).click();
     await page.getByLabel("Sold on the black market").check();
-    assert.equal(await shopPrice.innerText(), "2,062 gp, 5 sp");
+    assert.equal(await shopPrice.innerText(), "1,650 gp");
     assert.match(await page.locator(".ls-item-why").innerText(), /Princely shop\s+\+175%[\s\S]*Black market\s+\+50%/);
     assert.equal(await page.locator(".ls-item-seasons li").count(), 5);
     await page.getByRole("button", { name: "Reset the modifiers", exact: true }).click();
-    assert.equal(await shopPrice.innerText(), "500 gp");
+    assert.equal(await shopPrice.innerText(), "400 gp");
     assert.match(await page.locator(".ls-item-credit").innerText(), /System Reference Document 5\.2 .*Creative Commons Attribution 4\.0/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `item page overflows ${width}`);
     await page.screenshot({ path: `${output}/item-${width}.png`, fullPage: true });
