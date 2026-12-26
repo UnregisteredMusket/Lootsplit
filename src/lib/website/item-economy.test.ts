@@ -56,3 +56,17 @@ test("search ranks an exact name first and needs two letters", () => {
   assert.ok(searchItems(PUBLIC_ITEMS, "pouch component").some((i) => i.slug === "component-pouch"));
   assert.ok(searchItems(PUBLIC_ITEMS, "sword", 5).length === 5);
 });
+
+test("the sliders' words: every quarter step has a name; the price lines name the level", async () => {
+  const { LEVELS, levelName, inflationName } = await import("./economy-levels.ts");
+  for (const list of Object.values(LEVELS)) assert.equal(list.length, 9);
+  assert.equal(levelName("war", 0), "Peace");
+  assert.equal(levelName("war", 1), "Regional conflict");
+  assert.equal(levelName("war", 2), "Total war");
+  assert.equal(levelName("roads", 1), "Normal traffic");
+  assert.equal(inflationName(1), "Stable coin");
+  assert.equal(inflationName(2.5), "Hyperinflation");
+  const sword = PUBLIC_ITEMS.find((i) => i.name === "Longsword" && i.copper)!;
+  const sim = simulate(sword, { ...DEFAULT_ECONOMY, war: 2 })!;
+  assert.ok(sim.lines.some((l) => /^War: Total war$/.test(l.label) && /^\+/.test(l.text)), JSON.stringify(sim.lines));
+});

@@ -8,6 +8,7 @@
  * keeps its real-money value when a gold piece is worth more or less); it is the look-up's own.
  */
 import { BUY_RATE, DEFAULT_REALM, SEASON_NAMES, clampRealm, scaleFactors, scalePrice } from "../quire/scale.ts";
+import { inflationName, levelName } from "./economy-levels.ts";
 import { blackMarketPremium } from "../quire/market-markup.ts";
 import { formatCopper, formatDollars } from "../quire/money.ts";
 import type { ItemCategory, ItemRarity, RealmSettings, Wealth } from "../quire/types.ts";
@@ -76,12 +77,12 @@ export function simulate(item: Pick<PublicItem, "copper" | "shop" | "magic" | "r
   const add = (label: string, rate: number) => { if (Math.abs(rate - 1) > 0.0005) lines.push({ label, text: pct(rate) }); };
   add(`${wealth[0].toUpperCase()}${wealth.slice(1)} shop`, f.wealth);
   add(rarity === "common" ? "Rarity" : `${rarity === "magic" ? "Magic" : rarity[0].toUpperCase() + rarity.slice(1)} item (Scarcity)`, f.rarity);
-  add("Inflation", f.inflation);
+  add(`Inflation: ${inflationName(realm.inflation)}`, f.inflation);
   add(f.seasonName, f.season);
-  add("Shortage", f.shortage);
-  add("War", f.war);
-  add("Plague", f.plague);
-  add("Roads", f.roads);
+  add(`Shortage: ${levelName("shortage", realm.shortage)}`, f.shortage);
+  add(`War: ${levelName("war", realm.war)}`, f.war);
+  add(`Plague: ${levelName("plague", realm.plague)}`, f.plague);
+  add(`Roads: ${levelName("roads", realm.roads)}`, f.roads);
   add("Limit on market pressure", f.pressureLimit);
   if (premium !== 1) add("Black market", premium);
   const copper = ask(f.copper);

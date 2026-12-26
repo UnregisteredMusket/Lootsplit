@@ -9,6 +9,7 @@ import { WEALTHS } from "@/lib/quire/labels";
 import { SEASON_NAMES } from "@/lib/quire/scale";
 import { formatCopper } from "@/lib/quire/money";
 import { DEFAULT_ECONOMY, bookPrice, itemKind, priceBasis, priceText, searchItems, simulate, type EconomySettings } from "@/lib/website/item-economy";
+import { LEVELS, inflationHint, inflationName, levelName } from "@/lib/website/economy-levels";
 import { SRD_CREDIT, descriptionBlocks, emphasisRuns, type PublicItemDetail } from "@/lib/website/public-item-detail";
 import type { PublicItem } from "@/lib/website/public-items";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
@@ -152,13 +153,14 @@ function Description({ text }: { text: string }) {
   );
 }
 
-function Slider({ label, low, high, value, min, max, step, display, onChange }: { label: string; low: string; high: string; value: number; min: number; max: number; step: number; display?: string; onChange: (v: number) => void }) {
+function Slider({ label, low, high, value, min, max, step, display, hint, onChange }: { label: string; low: string; high: string; value: number; min: number; max: number; step: number; display?: string; hint?: string; onChange: (v: number) => void }) {
   const id = useId();
   return (
     <div className="ls-item-slider">
       <label htmlFor={id}>{label}{display && <output htmlFor={id}>{display}</output>}</label>
-      <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Number(e.target.value))} />
+      <input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={display} onChange={(e) => onChange(Number(e.target.value))} />
       <div aria-hidden="true"><span>{low}</span><span>{high}</span></div>
+      {hint && <p className="ls-fine">{hint}</p>}
     </div>
   );
 }
@@ -205,12 +207,12 @@ export function ItemEconomy({ item, s, setS }: { item: PublicItem; s: EconomySet
             <fieldset className="ls-item-group-box">
               <legend><span>The world</span><output>{SEASON_NAMES[s.season]}</output></legend>
               <Choice label="Season" options={SEASONS} value={s.season} onChange={(v) => set("season", v)} />
-              <Slider label="Shortage" low="None" high="Severe" min={0} max={2} step={0.25} value={s.shortage} onChange={(v) => set("shortage", v)} />
-              <Slider label="War" low="Peace" high="Open war" min={0} max={2} step={0.25} value={s.war} onChange={(v) => set("war", v)} />
-              <Slider label="Plague" low="Clear" high="Plague" min={0} max={2} step={0.25} value={s.plague} onChange={(v) => set("plague", v)} />
-              <Slider label="Roads" low="Shut" high="Busy" min={0} max={2} step={0.25} value={s.roads} onChange={(v) => set("roads", v)} />
-              <Slider label="Scarcity" low="Flat" high="Severe" min={0} max={2} step={0.25} value={s.scarcity} onChange={(v) => set("scarcity", v)} />
-              <Slider label="Inflation" low="50%" high="250%" min={0.5} max={2.5} step={0.05} value={s.inflation} display={`${Math.round(s.inflation * 100)}%`} onChange={(v) => set("inflation", v)} />
+              <Slider label="Shortage" low={LEVELS.shortage[0]!} high={LEVELS.shortage[8]!} min={0} max={2} step={0.25} value={s.shortage} display={levelName("shortage", s.shortage)} onChange={(v) => set("shortage", v)} />
+              <Slider label="War" low={LEVELS.war[0]!} high={LEVELS.war[8]!} min={0} max={2} step={0.25} value={s.war} display={levelName("war", s.war)} onChange={(v) => set("war", v)} />
+              <Slider label="Plague" low={LEVELS.plague[0]!} high={LEVELS.plague[8]!} min={0} max={2} step={0.25} value={s.plague} display={levelName("plague", s.plague)} onChange={(v) => set("plague", v)} />
+              <Slider label="Roads and trade" low={LEVELS.roads[0]!} high="Trade hub" min={0} max={2} step={0.25} value={s.roads} display={levelName("roads", s.roads)} onChange={(v) => set("roads", v)} />
+              <Slider label="Rare goods markup" low="Ignored" high="Extreme" min={0} max={2} step={0.25} value={s.scarcity} display={levelName("scarcity", s.scarcity)} hint="How much more uncommon, rare and magic items cost than common ones." onChange={(v) => set("scarcity", v)} />
+              <Slider label="Inflation" low="Deflation" high="Hyperinflation" min={0.5} max={2.5} step={0.05} value={s.inflation} display={inflationName(s.inflation)} hint={inflationHint(s.inflation)} onChange={(v) => set("inflation", v)} />
             </fieldset>
             <fieldset className="ls-item-group-box">
               <legend><span>Your gold piece</span><output>{`1 gp = $${Math.round(s.gpDollars).toLocaleString("en-US")}`}</output></legend>
