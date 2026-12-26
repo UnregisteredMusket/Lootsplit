@@ -91,6 +91,8 @@ export function toPlaySheet(build: CharacterBuild, result: BuildResult, data: Sh
     ...base,
     ...fields,
     hp: f.maxHp,
+    // Quick character mode's story seed (trait, ideal, bond, flaw, hook), when there is one.
+    ...(build.story ? { description: build.story.slice(0, 4000) } : {}),
     ac: Number(result.sheet.armorClass) || 10,
     spellAbility: spellAbilityOf(data.cls) ?? base.spellAbility,
     slots: slots.map((s) => ({ ...s, used: 0 })),

@@ -333,6 +333,8 @@ export type CharacterBuild = {
   spells: Record<string, string[]>;
   /** Every other choice a legal character makes (game-ready.ts `Choice.id` → values). */
   choices?: Record<string, string[]>;
+  /** Quick character mode's story seed, written into the sheet's description on creation. */
+  story?: string;
   /** Equipment bought with the starting gold (SRD item names and how many). */
   purchases?: { name: string; quantity: number }[];
 };
@@ -733,8 +735,15 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   // "Musical Instrument of your choice" / "Artisan's Tools or Musical Instrument chosen …": the
   // tool chosen for the proficiency; first letters capitalised for the sheet.
   const instrument = (build.choices?.["monk:tool"] ?? build.choices?.["bard:instruments"] ?? [])[0];
+  // "Gaming Set (same as above)": the kind chosen for the background's tool proficiency.
+  const bgTool = (build.choices?.["bg:tool"] ?? [])[0];
   const items = kitLines.map((l) => {
-    const name = instrument && /(musical instrument|artisan's tools).*(choice|chosen)/i.test(l.name) ? instrument : l.name.charAt(0).toUpperCase() + l.name.slice(1);
+    const name =
+      instrument && /(musical instrument|artisan's tools).*(choice|chosen)/i.test(l.name)
+        ? instrument
+        : bgTool && /\(same as above\)/i.test(l.name)
+          ? bgTool
+          : l.name.charAt(0).toUpperCase() + l.name.slice(1);
     return { ...l, name, info: findItem(data.items, name) };
   });
   const has = (name: string) => entries.some((e) => e.cls && new RegExp(name, "i").test(e.cls.name));

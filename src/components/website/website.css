@@ -2624,7 +2624,8 @@
   padding: clamp(14px, 2.4vw, 28px);
   color: var(--on-ink);
 }
-.ls-builder-host .character-builder-actions {
+.ls-builder-host .character-builder-actions,
+.ls-builder-host .cb-actions {
   background: var(--ink-card);
 }
 .ls-builder-result h2 {

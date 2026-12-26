@@ -13,6 +13,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { expect } from "playwright/test";
+import { buildMiraFighter, goToStep } from "./character-builder-steps.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 const out = (process.env.AUDIT_RESULTS_DIR || "test-results") + "/public-character-builder";
@@ -23,19 +24,7 @@ const sideways = (page) => page.evaluate(() => document.documentElement.scrollWi
 
 async function buildFighter(page) {
   const host = page.locator(".ls-builder-host");
-  await expect(host.getByRole("region", { name: "Species" })).toBeVisible({ timeout: 60000 });
-  await host.getByLabel("Character name", { exact: true }).fill("Mira Ashfall");
-  await host.getByRole("combobox", { name: "Species", exact: true }).selectOption({ label: "Human" });
-  await host.getByRole("combobox", { name: "Class", exact: true }).selectOption({ label: "Fighter" });
-  await host.getByRole("combobox", { name: "Background", exact: true }).selectOption({ label: "Soldier" });
-  for (const [ability, value] of [["Strength", 15], ["Dexterity", 14], ["Constitution", 13], ["Intelligence", 8], ["Wisdom", 12], ["Charisma", 10]])
-    await host.getByLabel(`${ability} score`, { exact: true }).selectOption(String(value));
-  const bonuses = host.getByRole("group", { name: /Ability bonuses/ });
-  await bonuses.getByLabel("+2 to", { exact: true }).selectOption({ label: "Strength" });
-  await bonuses.getByLabel("+1 to", { exact: true }).selectOption({ label: "Constitution" });
-  await host.getByRole("checkbox", { name: "Perception", exact: true }).check();
-  await host.getByRole("checkbox", { name: "Survival", exact: true }).check();
-  await host.getByRole("radio", { name: /^Fighter A: Chain Mail/ }).check();
+  await buildMiraFighter(host, page);
   await host.getByRole("button", { name: "Finish character", exact: true }).click();
   const card = page.getByRole("article", { name: "Mira Ashfall" });
   await expect(card).toBeVisible({ timeout: 20000 });
@@ -92,6 +81,7 @@ try {
     await again.getByRole("button", { name: "Level up / edit" }).click();
     const host = page.locator(".ls-builder-host");
     await host.getByRole("spinbutton", { name: "Levels" }).fill("2");
+    await goToStep(host, "Review");
     await host.getByRole("button", { name: "Save build", exact: true }).click();
     await expect(page.getByRole("article", { name: "Mira Ashfall" })).toContainText("Level 2");
     assert.equal(await sideways(page), false, `${width}: no sideways scroll after level up`);
