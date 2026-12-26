@@ -1,0 +1,9 @@
+{
+  "title": "A clearer stat block builder",
+  "audience": "dm",
+  "summary": "Build a stat block now shows Start from as three buttons, the rating as tags, and the printed block on parchment.",
+  "items": [
+    "Challenge rating, defence, offence and damage a round sit as tags under the block.",
+    "The printed block reads like a book's stat block and can still be edited freely."
+  ]
+}
