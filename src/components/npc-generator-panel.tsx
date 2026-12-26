@@ -6,6 +6,7 @@ import { SearchSelect } from "./search-select";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { nameListsOf } from "@/lib/quire/generator-settings";
 import { generateNpc, NPC_ROLES, NPC_WEALTHS, statLine, type NpcDraft, type NpcWealth } from "@/lib/quire/npc-generator";
+import { MARKOV_CULTURES, type MarkovCulture } from "@/lib/quire/markov-names";
 import { rngFrom } from "@/lib/quire/names";
 import { formatCopper } from "@/lib/quire/money";
 import { searchCampaignReference } from "@/lib/quire/cloud-client";
@@ -40,6 +41,7 @@ export function NpcGeneratorPanel({ table }: { table: CloudTable }) {
   const [roleId, setRoleId] = useState(""),
     [wealth, setWealth] = useState<NpcWealth | "">(""),
     [nameList, setNameList] = useState(""),
+    [sound, setSound] = useState<MarkovCulture | "">(""),
     [chosenPlace, setLocationId] = useState(""),
     [goods, setGoods] = useState(2),
     [extraTags, setExtraTags] = useState(""),
@@ -61,6 +63,7 @@ export function NpcGeneratorPanel({ table }: { table: CloudTable }) {
         ...(roleId ? { roleId } : {}),
         ...(wealth ? { wealth } : {}),
         ...(nameList ? { nameList } : {}),
+        ...(sound ? { sound } : {}),
         goods,
         tags: extraTags.split(","),
       },
@@ -142,6 +145,17 @@ export function NpcGeneratorPanel({ table }: { table: CloudTable }) {
             {lists.map((l) => (
               <option key={l} value={l}>
                 {l}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          New names sound
+          <select aria-label="New names sound" value={sound} onChange={(e) => setSound(e.target.value as MarkovCulture | "")}>
+            <option value="">Classic (syllables)</option>
+            {(Object.keys(MARKOV_CULTURES) as MarkovCulture[]).map((c) => (
+              <option key={c} value={c}>
+                {MARKOV_CULTURES[c].label}
               </option>
             ))}
           </select>

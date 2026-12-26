@@ -5,13 +5,26 @@ import { useEconomy } from "@/lib/quire/economy-context";
 import { useSeat } from "@/lib/quire/seat";
 import { LEXEME_KINDS } from "@/lib/quire/labels";
 import { fantasyBatch, NAME_STYLES, type NameStyle } from "@/lib/quire/fantasy-names";
+import { MARKOV_CULTURES, markovName, type MarkovCulture } from "@/lib/quire/markov-names";
 import type { LexemeKind } from "@/lib/quire/types";
+type Style = NameStyle | `sounds-${MarkovCulture}`;
+const styleLabel = (style: Style) =>
+  style.startsWith("sounds-") ? `Sounds ${MARKOV_CULTURES[style.slice(7) as MarkovCulture]?.label ?? ""}` : NAME_STYLES.find((s) => s.value === style)?.label;
+/** Six names: the classic styles, or for people a species-sounding Markov name (2026-12-26). */
+function makeBatch(kind: LexemeKind, style: Style): string[] {
+  if (!style.startsWith("sounds-")) return fantasyBatch(kind, style as NameStyle);
+  if (kind !== "person") return fantasyBatch(kind, "frontier");
+  const culture = style.slice(7) as MarkovCulture;
+  const names = new Set<string>();
+  for (let i = 0; i < 60 && names.size < 6; i++) names.add(markovName(culture));
+  return [...names];
+}
 export function NameGenerator() {
   const [kind, setKind] = useState<LexemeKind>("person"),
-    [style, setStyle] = useState<NameStyle>("frontier");
+    [style, setStyle] = useState<NameStyle | `sounds-${MarkovCulture}`>("frontier");
   const [batch, setBatch] = useState<{
       kind: LexemeKind;
-      style: NameStyle;
+      style: NameStyle | `sounds-${MarkovCulture}`;
       names: string[];
     } | null>(null),
     [saving, setSaving] = useState("");
@@ -26,7 +39,7 @@ export function NameGenerator() {
           name,
           kind: batch.kind,
           bookId: "",
-          notes: `Offline generator · ${NAME_STYLES.find((s) => s.value === batch.style)?.label}`,
+          notes: `Offline generator · ${styleLabel(batch.style)}`,
         },
       ]);
       toast(n ? "Name saved." : "Already in your saved names.");
@@ -71,12 +84,18 @@ export function NameGenerator() {
                 {s.label}
               </option>
             ))}
+            {kind === "person" &&
+              (Object.keys(MARKOV_CULTURES) as MarkovCulture[]).map((c) => (
+                <option key={c} value={`sounds-${c}`}>
+                  Sounds {MARKOV_CULTURES[c].label}
+                </option>
+              ))}
           </Select>
         </label>
       </div>
       <Button
         className="mt-3 w-full"
-        onClick={() => setBatch({ kind, style, names: fantasyBatch(kind, style) })}
+        onClick={() => setBatch({ kind, style, names: makeBatch(kind, style) })}
       >
         Generate six names
       </Button>
@@ -84,7 +103,7 @@ export function NameGenerator() {
         <div className="mt-4" aria-live="polite">
           <p className="text-xs text-muted">
             {LEXEME_KINDS.find((k) => k.value === batch.kind)?.label} ·{" "}
-            {NAME_STYLES.find((s) => s.value === batch.style)?.label}
+            {styleLabel(batch.style)}
           </p>
           <ul className="mt-2 divide-y divide-border">
             {batch.names.map((name) => {
