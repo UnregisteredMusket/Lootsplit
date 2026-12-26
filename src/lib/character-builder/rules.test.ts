@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { itemIndex } from "./game-ready.ts";
 import {
   backgroundRules,
   blankBuild,
@@ -31,7 +32,8 @@ const spells = new Map(rows("spells-srd-2024").map((r) => spellRules(r)).map((s)
 const species = (name: string) => speciesRules(rows("species-srd-2024").find((r) => r.name === name)!);
 const background = (name: string) => backgroundRules(rows("backgrounds-srd-2024").find((r) => r.name === name)!);
 const cls = (name: string) => [...classes.values()].find((c) => c.name === name)!;
-const data = (extra: Partial<BuildData> = {}): BuildData => ({ classes, subclasses, feats, spells, ...extra });
+const items = itemIndex(rows("items-srd-2024"));
+const data = (extra: Partial<BuildData> = {}): BuildData => ({ classes, subclasses, feats, spells, items, ...extra });
 const spellKey = (name: string) => [...spells.values()].find((s) => s.name === name)!.key;
 
 const fighterBuild = (): CharacterBuild => ({
@@ -44,6 +46,16 @@ const fighterBuild = (): CharacterBuild => ({
   bonuses: { str: 2, con: 1 },
   classSkills: ["Perception", "Survival"],
   classEquipment: "A",
+  // Every choice a 2024 Human Soldier Fighter makes (game-ready.ts lists them).
+  choices: {
+    "human:skill": ["Insight"],
+    "human:feat": ["Alert"],
+    "Human:size": ["Medium"],
+    languages: ["Dwarvish", "Elvish"],
+    "bg:tool": ["Dice Set"],
+    "Fighter:style": ["Great Weapon Fighting"],
+    "Fighter:mastery": ["Greatsword", "Javelin", "Longsword"],
+  },
 });
 
 test("every 2024 class reads its hit die, saves, skills, improvements and subclass level", () => {
@@ -113,7 +125,8 @@ test("a level 1 Human Soldier Fighter in chain mail", () => {
 });
 
 test("levelling: subclass, improvements, feats, hit points and proficiency", () => {
-  const build: CharacterBuild = { ...fighterBuild(), classes: [{ key: cls("Fighter").key, levels: 6 }] };
+  const first = fighterBuild();
+  const build: CharacterBuild = { ...first, classes: [{ key: cls("Fighter").key, levels: 6 }], choices: { ...first.choices, "Fighter:mastery": ["Greatsword", "Javelin", "Longsword", "Flail"] } };
   const before = buildSheet(build, data({ species: species("Human"), background: background("Soldier") }));
   assert.ok(before.todo.includes("Choose a Fighter subclass."));
   assert.ok(before.todo.includes("Choose Fighter 4 (Ability Score Improvement)."));
@@ -224,7 +237,7 @@ test("the built sheet is valid, keeps its build, and Edit build keeps the player
   const build = fighterBuild();
   const result = buildSheet(build, data({ species: species("Human"), background: soldier }));
   const sheet = toPlaySheet(build, result, { cls: fighter, background: soldier });
-  assert.deepEqual([sheet.hp, sheet.maxHp, sheet.ac, sheet.initiative, sheet.proficiency, sheet.level], [12, 12, 16, 2, 2, 1]);
+  assert.deepEqual([sheet.hp, sheet.maxHp, sheet.ac, sheet.initiative, sheet.proficiency, sheet.level], [12, 12, 16, 4, 2, 1], "Alert adds the proficiency bonus to initiative");
   assert.equal(sheet.skills.Athletics.rank, 1);
   assert.equal(sheet.coins.gp, 18);
   assert.deepEqual(readBuild(sheet.source), build);
