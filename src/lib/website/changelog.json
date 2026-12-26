@@ -1,5 +1,25 @@
 [
   {
+    "version": "1.21.4",
+    "date": "2026-12-26",
+    "summary": "Everything the website gained since 1.21.3: the step-by-step character builder with a quick character mode, the stat block builder, the map builder and map tools, and index workbook book sheets.",
+    "features": [
+      "Character builder: build a legal, ready-to-play character at any level, one step at a time, with Read more for the full rules text, every option the rules ask for, attacks, armour and the starting kit worked out, gold to buy your own gear, and a quick character mode.",
+      "Names that sound like each species, in the character builder, Generate an NPC and Find a name.",
+      "Build a stat block for enemies and NPCs from a challenge rating, class levels or an existing creature.",
+      "Map builder: draw battle and world maps with terrain, rooms, walls, doors, rivers, stamps and labels.",
+      "Maps: link maps and pin places from the wheel, door settings, Show players, a grid from the map menu, and NPCs placed without an encounter.",
+      "Index workbooks can carry book sheets (monsters, items, classes, spells and more) as a private resource pack."
+    ],
+    "improvements": [
+      "Settings & Management has Table rules for campaign-wide play rules.",
+      "Fifth-edition wording throughout."
+    ],
+    "fixes": [
+      "2014 Paladins can choose their spells."
+    ]
+  },
+  {
     "version": "1.21.3",
     "date": "2026-12-22",
     "summary": "Everything the website gained since 1.21.2: the new Encounters tracker, the Market and shop overhaul, Import files, and the whole Open5e reference (every category and the third-party books) in the Library and the encounter builder.",

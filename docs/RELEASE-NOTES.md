@@ -1,3 +1,30 @@
+# Lootsplitter 1.21.4
+
+Android version code **33**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.3 build (#584, `1335230`): #587 to #609. Tabletop protocol stays at 39.
+
+## Added
+
+- **Character builder** (#596, #600 to #602, #607): Characters › Build a new character, step by step, levels 1 to 20, 2024 and 2014 rules, third-party books and the campaign's index; Read more panels with the full source text; every option a legal character picks; attacks, armour, resources and an itemized kit; starting gold and Buy equipment; Quick character; Level up / Edit build.
+- **Species-sounding names** (#609): the builder, Generate an NPC (New names sound) and Find a name.
+- **Build a stat block** (#602, #608): Encounters › Builder & generator.
+- **Map builder** (#591) and map review rounds 1 to 4 (#593 to #598): Link map, Pin here, door settings, Show players, the phone Setup switch, Table rules.
+- **Map grid and NPCs without an encounter** (#589, #590).
+- **Index workbook book sheets** (#587).
+
+## Improved
+
+- Fifth-edition wording in the app (#605).
+
+## Fixed
+
+- 2014 Paladins had no spells to choose (Open5e's SRD 5.1 rows omit the Paladin list) (#607).
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. 1.21.3 installs keep working with the website.
+
+---
+
 # Lootsplitter 1.21.3
 
 Android version code **32**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.2 build (#542, `79139aa`): #545 to #585. Tabletop protocol stays at 39. The app is about 2 MB larger: it carries the whole Open5e reference, third-party books included.
