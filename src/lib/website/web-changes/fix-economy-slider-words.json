@@ -1,0 +1,9 @@
+{
+  "title": "Price modifiers in words",
+  "audience": "everyone",
+  "summary": "The item look-up's world sliders now say what they mean: War runs from Peace through Regional conflict to Total war, and Shortage, Plague, Roads, rare goods and Inflation read the same way.",
+  "items": [
+    "Why this price? names each level beside the change it makes, such as War: Regional conflict +55%.",
+    "Inflation says how far prices move, such as Prices 1.3 times their list value."
+  ]
+}
