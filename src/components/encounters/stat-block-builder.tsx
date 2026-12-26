@@ -113,7 +113,7 @@ export function StatBlockBuilder({
         const castMod = ability ? modifier(base.scores.base[ability] + (base.improvements.reduce((n, i) => n + (i.asi?.[ability] ?? 0), 0))) : 0;
         const allowance = spellAllowance(cls, lv, castMod);
         const build = npcBuild(cls, lv, { edition, subclass: subclass || undefined, spells: data.spells, allowance: allowance.counted ? allowance : { ...allowance, cantrips: 3, prepared: Math.min(12, lv + 2) } });
-        const result = buildSheet(build, { classes: data.classes, subclasses: data.subclasses, feats: data.feats, spells: data.spells });
+        const result = buildSheet(build, { classes: data.classes, subclasses: data.subclasses, feats: data.feats, spells: data.spells, items: data.items });
         return ok(fromBuild(result, [cls], { name: name || `${cls.name} ${lv}`, type, size }));
       }
       const row = creatures?.find((r) => r.key === creatureKey);

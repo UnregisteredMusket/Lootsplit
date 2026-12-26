@@ -87,7 +87,9 @@ test("a 2014 Hill Dwarf Cleric: species bonuses, lineage, prepared spells", () =
   assert.equal(r.sheet.classLevel, `Cleric (${life.name}) 1`);
   assert.deepEqual(r.slots.map((s) => s.max), [2]);
   assert.ok(!r.todo.some((t) => /prepared|cantrips|ability bonuses/.test(t)), r.todo.join("; "));
-  assert.match(r.sheet.features, /Starting equipment \(Cleric\)/);
+  // The 2014 kit's "(a) or (b)" lines are choices; the kit is itemized once they are made.
+  assert.ok(r.choices.some((c) => c.id === "kit2014:0" && c.options.length === 2), JSON.stringify(r.choices.map((c) => [c.id, c.options.length])) + r.todo.join(";"));
+  assert.ok(r.todo.includes("Starting equipment 1: choose (a) or (b)."));
   assert.deepEqual(r.books, []);
 });
 

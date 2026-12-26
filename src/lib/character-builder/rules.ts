@@ -4,6 +4,7 @@
  * Lootsplitter is a tool, not a game (owner, 2026-12-08): nothing here refuses a choice; problems
  * come back as `warnings` for the DM to accept or fix.
  */
+import { STARTING_WEALTH_2014, armorClass, attacksFor, findItem, kit2014, readiness, unsplit, type Attack, type Choice, type GrantedSpell, type ItemInfo, type Resource } from "./game-ready.ts";
 export type AbilityKey = "str" | "dex" | "con" | "int" | "wis" | "cha";
 export const ABILITIES: { key: AbilityKey; name: string }[] = [
   { key: "str", name: "Strength" },
@@ -274,7 +275,7 @@ export function speciesRules(row: Row): SpeciesRules {
   };
 }
 
-export type BackgroundRules = { key: string; name: string; abilities: AbilityKey[]; skills: string[]; tools: string; feat: string; equipment: string; book: string; bookKey: string };
+export type BackgroundRules = { key: string; name: string; abilities: AbilityKey[]; skills: string[]; tools: string; feat: string; equipment: string; languages: string; book: string; bookKey: string };
 export function backgroundRules(row: Row): BackgroundRules {
   const benefit = (type: string) => ((row.benefits as { type?: string; desc: string }[] | undefined) ?? []).find((b) => b.type === type)?.desc ?? "";
   return {
@@ -285,6 +286,7 @@ export function backgroundRules(row: Row): BackgroundRules {
     tools: benefit("tool_proficiency"),
     feat: benefit("feat"),
     equipment: benefit("equipment"),
+    languages: benefit("language"),
     book: SRD_DOCUMENTS.has(documentOf(row).key ?? "") ? "" : String(documentOf(row).name ?? ""),
     bookKey: SRD_DOCUMENTS.has(documentOf(row).key ?? "") ? "" : String(documentOf(row).key ?? ""),
   };
@@ -329,6 +331,12 @@ export type CharacterBuild = {
   improvements: Improvement[];
   /** Spell keys chosen, per class key. */
   spells: Record<string, string[]>;
+  /** Every other choice a legal character makes (game-ready.ts `Choice.id` → values). */
+  choices?: Record<string, string[]>;
+  /** Quick character mode's story seed, written into the sheet's description on creation. */
+  story?: string;
+  /** Equipment bought with the starting gold (SRD item names and how many). */
+  purchases?: { name: string; quantity: number }[];
 };
 
 /** Phase 1's level-1 build (v1). */
@@ -475,21 +483,6 @@ export function equipmentOptions(text: string): Record<string, string> {
   return out;
 }
 
-/** Armour worn from the starting equipment (SRD base AC; Dex cap for medium armour). */
-const ARMOR: { name: RegExp; ac: number; dexCap: number | null }[] = [
-  { name: /\bplate armor\b/i, ac: 18, dexCap: 0 },
-  { name: /\bsplint armor\b/i, ac: 17, dexCap: 0 },
-  { name: /\bchain mail\b/i, ac: 16, dexCap: 0 },
-  { name: /\bring mail\b/i, ac: 14, dexCap: 0 },
-  { name: /\bhalf plate armor\b/i, ac: 15, dexCap: 2 },
-  { name: /\bbreastplate\b/i, ac: 14, dexCap: 2 },
-  { name: /\bscale mail\b/i, ac: 14, dexCap: 2 },
-  { name: /\bchain shirt\b/i, ac: 13, dexCap: 2 },
-  { name: /\bhide armor\b/i, ac: 12, dexCap: 2 },
-  { name: /\bstudded leather armor\b/i, ac: 12, dexCap: null },
-  { name: /\bleather armor\b/i, ac: 11, dexCap: null },
-  { name: /\bpadded armor\b/i, ac: 11, dexCap: null },
-];
 
 /** Every ASI / Epic Boon slot the build's class levels grant, in character order. */
 export function improvementSlots(build: CharacterBuild, classes: Map<string, ClassRules>) {
@@ -530,9 +523,13 @@ export type BuildData = {
   species?: SpeciesRules;
   lineage?: SpeciesRules;
   background?: BackgroundRules;
+  /** SRD equipment, for the starting kit, purchases, armour and attacks. */
+  items?: Map<string, ItemInfo>;
 };
 
 export type BuildResult = {
+  /** Per casting class: how many cantrips and prepared/known spells it needs, and up to what level. */
+  spellNeeds: { classKey: string; cantrips: number; prepared: number; maxLevel: number; counted: boolean }[];
   sheet: BuiltSheet;
   scores: Record<AbilityKey, number>;
   level: number;
@@ -544,6 +541,22 @@ export type BuildResult = {
   books: string[];
   warnings: string[];
   todo: string[];
+  /** Game-ready parts (game-ready.ts). */
+  choices: Choice[];
+  attacks: Attack[];
+  resources: Resource[];
+  /** The starting kit and purchases, with SRD weight and price where known. */
+  items: { name: string; quantity: number; info?: ItemInfo; equipped: boolean }[];
+  /** Coins left after purchases, in copper. */
+  copper: number;
+  /** Gold the kit gave before purchases, in copper, and what the purchases cost. */
+  budget: { copper: number; spent: number };
+  skills: string[];
+  expertise: string[];
+  saves: AbilityKey[];
+  /** Spells granted by species, feats and subclasses, with where each comes from. */
+  granted: GrantedSpell[];
+  inspiration: boolean;
 };
 
 /** The ability each SRD class casts with (Open5e doesn't say; primary ability otherwise). */
@@ -657,17 +670,88 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       subclassOf.set(e.key, sub);
     }
   }
-  // Equipment and armour class (starting kit of the first class).
-  const classKit = first ? (equipmentOptions(first.equipment)[build.classEquipment] ?? "") : "";
-  const backgroundKit = background ? (equipmentOptions(background.equipment)[build.backgroundEquipment] ?? "") : "";
-  const kit = [classKit, backgroundKit].filter(Boolean).join("; ");
-  const armor = ARMOR.find((a) => a.name.test(classKit));
-  const shield = /\bshield\b/i.test(classKit);
-  let ac = armor ? armor.ac + (armor.dexCap === null ? mod("dex") : Math.min(armor.dexCap, mod("dex"))) : 10 + mod("dex");
+  // Everything else a legal character decides (game-ready.ts): languages, tools, origin feat,
+  // species and class options, always-prepared spells, resources.
+  const ready = readiness({
+    build,
+    entries: entries.filter((e) => e.cls).map((e) => ({ key: e.key, levels: e.levels, cls: e.cls!, sub: subclassOf.get(e.key) })),
+    species,
+    lineage,
+    background,
+    feats: data.feats,
+    spells: data.spells,
+    items: data.items,
+    scores,
+    skills: skillSet,
+    level,
+  });
+  todo.push(...ready.todo);
+  warnings.push(...ready.warnings);
+  for (const s of ready.skills) skillSet.add(s);
+  const expertise = new Set(ready.expertise.filter((s) => skillSet.has(s)));
+  // Starting equipment: the first class's kit (2024: option A/B/C; 2014: its lines, or its
+  // starting wealth) and the background's, then anything bought with the gold.
+  const classOptions = first ? equipmentOptions(first.equipment) : {};
+  const classKit = first ? (classOptions[build.classEquipment] ?? "") : "";
+  const backgroundKit = background ? (equipmentOptions(background.equipment)[build.backgroundEquipment] ?? (build.edition === "2014" ? background.equipment : "")) : "";
+  const kitLines: { name: string; quantity: number }[] = [];
+  let kitCopper = 0;
+  const readKit = (text: string) => {
+    for (const raw of text.split(/[;,]|\band\b/)) {
+      const part = raw.trim().replace(/^(?:a pouch containing|containing)\s+/i, "");
+      if (!part) continue;
+      const coins = /^(\d+)\s*(gp|sp|cp)$/i.exec(part);
+      if (coins) {
+        kitCopper += Number(coins[1]) * (coins[2]!.toLowerCase() === "gp" ? 100 : coins[2]!.toLowerCase() === "sp" ? 10 : 1);
+        continue;
+      }
+      const counted = /^(\d+)\s+(.+)$/.exec(unsplit(part));
+      kitLines.push(counted ? { name: counted[2]!.slice(0, 120), quantity: Number(counted[1]) } : { name: unsplit(part).slice(0, 120), quantity: 1 });
+    }
+  };
+  let kitChoices: Choice[] = [];
+  if (first?.equipmentText) {
+    if (build.classEquipment === "GOLD") kitCopper += (STARTING_WEALTH_2014[first.name] ?? 100) * 100;
+    else {
+      const k = kit2014(first.equipmentText, data.items, build, first.name);
+      kitChoices = k.choices;
+      todo.push(...k.todo);
+      kitLines.push(...k.items);
+    }
+  } else readKit(classKit);
+  readKit(backgroundKit);
+  const purchases = (build.purchases ?? []).filter((p) => p.quantity > 0);
+  let spent = 0;
+  for (const p of purchases) {
+    const info = findItem(data.items, p.name);
+    if (!info) {
+      warnings.push(`${p.name} isn't in the equipment list.`);
+      continue;
+    }
+    spent += info.copper * p.quantity;
+    kitLines.push({ name: info.name, quantity: p.quantity });
+  }
+  if (spent > kitCopper) warnings.push(`The purchases cost ${spent / 100} gp; the starting gold is ${kitCopper / 100} gp.`);
+  // "Musical Instrument of your choice" / "Artisan's Tools or Musical Instrument chosen …": the
+  // tool chosen for the proficiency; first letters capitalised for the sheet.
+  const instrument = (build.choices?.["monk:tool"] ?? build.choices?.["bard:instruments"] ?? [])[0];
+  // "Gaming Set (same as above)": the kind chosen for the background's tool proficiency.
+  const bgTool = (build.choices?.["bg:tool"] ?? [])[0];
+  const items = kitLines.map((l) => {
+    const name =
+      instrument && /(musical instrument|artisan's tools).*(choice|chosen)/i.test(l.name)
+        ? instrument
+        : bgTool && /\(same as above\)/i.test(l.name)
+          ? bgTool
+          : l.name.charAt(0).toUpperCase() + l.name.slice(1);
+    return { ...l, name, info: findItem(data.items, name) };
+  });
   const has = (name: string) => entries.some((e) => e.cls && new RegExp(name, "i").test(e.cls.name));
-  if (!armor && has("barbarian")) ac += mod("con");
-  else if (!armor && !shield && has("monk")) ac += mod("wis");
-  if (shield) ac += 2;
+  // Armour class from the armour and shield actually carried (with the training to use them).
+  const armorText = [first?.armor ?? "", ...entries.slice(1).map(() => "")].join(" ");
+  const worn = armorClass({ items: items.map((i) => i.info), scores, armorText, extraTraining: ready.armorTraining, unarmored: has("barbarian") ? "barbarian" : has("monk") ? "monk" : "", styles: ready.styles });
+  warnings.push(...worn.warnings);
+  const ac = worn.ac;
   // Hit points: the first class's die in full at level 1, then the average (or the rolls), plus Con each level.
   let hp = 0;
   if (first) {
@@ -682,14 +766,17 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
         rolled++;
       }
     hp += mod("con") * level;
-    if (species?.traits.some((t) => /dwarven toughness/i.test(t.name))) hp += level;
+    if (species?.traits.some((t) => /dwarven toughness/i.test(t.name)) || lineage?.traits.some((t) => /dwarven toughness/i.test(t.name))) hp += level;
   }
   // Spells: each casting class's choices, counted against its allowance.
   const spells: SpellRules[] = [];
+  const spellNeeds: BuildResult["spellNeeds"] = [];
   for (const e of entries) {
     if (!e.cls) continue;
     const cast = castingAbility(e.cls);
-    const allowed = spellAllowance(e.cls, e.levels, cast ? modifier(scores[cast]) : 0);
+    const base = spellAllowance(e.cls, e.levels, cast ? modifier(scores[cast]) : 0);
+    const allowed = { ...base, cantrips: base.cantrips + (ready.extraCantrips[e.key] ?? 0) };
+    if (allowed.maxLevel || allowed.cantrips) spellNeeds.push({ classKey: e.key, ...allowed });
     const chosen = (build.spells[e.key] ?? []).map((k) => data.spells?.get(k)).filter((s): s is SpellRules => !!s);
     if (!allowed.maxLevel && !allowed.cantrips) {
       if (chosen.length) warnings.push(`${e.cls.name} has no spellcasting at level ${e.levels}.`);
@@ -707,8 +794,27 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       if (!spells.some((x) => x.key === s.key)) spells.push(s);
     }
   }
+  const granted = ready.spells.filter((g) => !spells.some((s) => s.key === g.spell.key));
   const magic = spellSlots(entries.filter((e) => e.cls).map((e) => ({ cls: e.cls!, levels: e.levels })));
-  const perception = 10 + mod("wis") + (skillSet.has("Perception") ? prof : 0);
+  const skillBonus = (name: string, ability: AbilityKey) => mod(ability) + (expertise.has(name) ? 2 * prof : skillSet.has(name) ? prof : 0);
+  const perception = 10 + skillBonus("Perception", "wis");
+  const castFirst = entries.map((e) => e.cls && castingAbility(e.cls)).find(Boolean) as AbilityKey | undefined;
+  const spellMod = castFirst ? mod(castFirst) : 0;
+  const attacks = attacksFor({
+    items: items.filter((i) => i.info?.weapon),
+    scores,
+    prof,
+    weapons: [first?.weapons ?? "", ...entries.slice(1).map((e) => (e.cls?.weapons ?? "").replace(/.*/, ""))].join(", "),
+    extraTraining: ready.weaponTraining,
+    styles: ready.styles,
+    masteries: ready.masteries,
+    monkLevel: entries.find((e) => e.cls?.name === "Monk" && !e.cls.book)?.levels ?? 0,
+    edition: build.edition,
+    cantrips: [...spells, ...granted.map((g) => g.spell)].filter((s) => s.level === 0),
+    spellAttack: prof + spellMod,
+    spellDc: 8 + prof + spellMod,
+    level,
+  });
   const classFeatures = entries.flatMap((e) =>
     e.cls
       ? [
@@ -717,6 +823,8 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
         ].map((f) => `${f.name} (${subclassOf.get(e.key)?.features.includes(f) ? subclassOf.get(e.key)!.name : e.cls!.name} ${f.level || 3}). ${f.desc}`)
       : [],
   );
+  const proficientSaves = first?.saves ?? [];
+  const speedBase = ready.speed || (lineage?.speed && lineage.speed !== 30 ? lineage.speed : (species?.speed ?? 30));
   const sheet: BuiltSheet = {
     name: build.name.trim(),
     // "Hill Dwarf" already names its species; "Lightfoot" becomes "Lightfoot Halfling".
@@ -724,11 +832,11 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     classLevel: entries.map((e) => `${e.cls?.name ?? "?"}${subclassOf.get(e.key) ? ` (${subclassOf.get(e.key)!.name})` : ""} ${e.levels}`).join(" / "),
     background: background?.name ?? "",
     abilities: Object.fromEntries(ABILITIES.map((a) => [a.key, { score: String(scores[a.key]), modifier: signed(mod(a.key)) }])) as BuiltSheet["abilities"],
-    saves: Object.fromEntries(ABILITIES.map((a) => [a.key, signed(mod(a.key) + (first?.saves.includes(a.key) ? prof : 0))])) as BuiltSheet["saves"],
-    skills: SKILLS.map((s) => ({ name: s.name, bonus: signed(mod(s.ability) + (skillSet.has(s.name) ? prof : 0)) })),
+    saves: Object.fromEntries(ABILITIES.map((a) => [a.key, signed(mod(a.key) + (proficientSaves.includes(a.key) ? prof : 0))])) as BuiltSheet["saves"],
+    skills: SKILLS.map((s) => ({ name: s.name, bonus: signed(skillBonus(s.name, s.ability)) })),
     armorClass: String(ac),
-    initiative: signed(mod("dex")),
-    speed: `${lineage?.speed && lineage.speed !== 30 ? lineage.speed : (species?.speed ?? 30)} ft`,
+    initiative: signed(mod("dex") + ready.initiative),
+    speed: `${speedBase} ft`,
     hitPoints: first ? String(Math.max(1, Math.floor(hp))) : "",
     hitDice: entries.filter((e) => e.cls).map((e) => `${e.levels}d${e.cls!.hitDie}`).join(" + "),
     proficiency: signed(prof),
@@ -737,25 +845,26 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       ...(species?.traits ?? []).map((t) => `${t.name} (${species!.name}). ${t.desc}`),
       ...(lineage?.traits ?? []).map((t) => `${t.name} (${lineage!.name}). ${t.desc}`),
       ...classFeatures,
-      ...(background?.feat ? [`Feat: ${background.feat} (${background.name}).`] : []),
+      ...ready.feats.map((f) => `Feat: ${f.name} (${f.from}).${f.desc ? ` ${f.desc}` : ""}`),
       ...feats.map((f) => `Feat: ${f.name}. ${f.desc}`),
+      ...ready.lines,
       ...(magic.pact.count ? [`Pact Magic: ${magic.pact.count} slot${magic.pact.count > 1 ? "s" : ""} of level ${magic.pact.level}, back on a short rest.`] : []),
     ].join("\n\n"),
     proficiencies: [
       first && `Saving throws: ${first.saves.map(abilityName).join(", ")}`,
-      skillSet.size ? `Skills: ${[...skillSet].sort().join(", ")}` : "",
-      first?.weapons && `Weapons: ${first.weapons}`,
-      first?.armor && `Armor: ${first.armor}`,
-      background?.tools && `Tools: ${background.tools}`,
+      skillSet.size ? `Skills: ${[...skillSet].sort().map((s) => (expertise.has(s) ? `${s} (Expertise)` : s)).join(", ")}` : "",
+      first?.weapons && `Weapons: ${[first.weapons, ...ready.weaponTraining].join("; ")}`,
+      first?.armor && `Armor: ${[first.armor, ...ready.armorTraining].join("; ")}`,
+      ready.tools.length ? `Tools: ${[...new Set(ready.tools)].join(", ")}` : "",
+      ready.languages.length ? `Languages: ${[...new Set(ready.languages)].join(", ")}` : "",
       species?.darkvision ? `Darkvision ${species.darkvision} ft` : "",
+      ready.masteries.length ? `Weapon Mastery: ${ready.masteries.join(", ")}` : "",
       entries.length > 1 ? "Multiclass proficiencies: see each class's Multiclassing rules for what a new class adds." : "",
     ]
       .filter(Boolean)
       .join("\n"),
-    equipment: kit,
+    equipment: [classKit, backgroundKit].filter(Boolean).join("; "),
   };
-  // A class whose starting equipment is written out (SRD 5.1, most books): it goes on the sheet as text.
-  if (first?.equipmentText) sheet.features += `${sheet.features ? "\n\n" : ""}Starting equipment (${first.name}): ${first.equipmentText}`;
   const books = [
     ...new Set(
       [species, lineage, background, ...entries.map((e) => e.cls), ...[...subclassOf.values()], ...feats, ...spells]
@@ -763,5 +872,29 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
         .filter(Boolean),
     ),
   ];
-  return { sheet, scores, level, slots: magic.slots, pact: magic.pact, spells, feats, books, warnings, todo };
+  const equipped = new Set([worn.worn?.key, worn.shield?.key].filter(Boolean));
+  return {
+    spellNeeds,
+    sheet,
+    scores,
+    level,
+    slots: magic.slots,
+    pact: magic.pact,
+    spells,
+    feats,
+    books,
+    warnings,
+    todo,
+    choices: [...kitChoices, ...ready.choices],
+    attacks,
+    resources: ready.resources,
+    items: items.map((i) => ({ ...i, equipped: !!i.info && equipped.has(i.info.key) })),
+    copper: Math.max(0, kitCopper - spent),
+    budget: { copper: kitCopper, spent },
+    skills: [...skillSet],
+    expertise: [...expertise],
+    saves: proficientSaves,
+    granted,
+    inspiration: ready.inspiration,
+  };
 }
