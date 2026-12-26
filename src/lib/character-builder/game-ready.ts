@@ -86,13 +86,21 @@ export function itemIndex(rows: Row[]): Map<string, ItemInfo> {
           : undefined,
     };
     map.set(norm(info.name), info);
+    // The 2014 SRD files some names backwards or with a note: "Crossbow, Light", "Clothes,
+    // Common", "Arrow (bow)". Kit text says "light crossbow", "common clothes", "arrows".
+    const bare = info.name.replace(/\s*\(.*\)\s*$/, "");
+    const turned = /^([^,]+),\s*(.+)$/.exec(bare);
+    for (const alias of [bare, turned ? `${turned[2]} ${turned[1]}` : ""]) if (alias && !map.has(norm(alias))) map.set(norm(alias), info);
   }
+  // Kit words the SRD lists under another name (the same item, the same price).
+  for (const [alias, real] of [["bolt", "crossbow bolt"], ["bolts", "crossbow bolts"], ["holy symbol", "amulet"], ["arrows", "arrow"]] as const)
+    if (!map.has(norm(alias)) && map.has(norm(real))) map.set(norm(alias), map.get(norm(real))!);
   return map;
 }
 
-/** "Daggers", "Ar rows", "a light crossbow", "Arcane Focus (orb)" → the SRD item, if there is one. */
 /** Open5e's SRD text splits a few words ("Ar mor", "Ar rows", "Ar cane"); join them again. */
 export const unsplit = (text: string) => text.replace(/\bAr (mor|rows|cane)\b/g, "Ar$1").replace(/\bNa ture\b/g, "Nature").replace(/\bIn sight\b/g, "Insight");
+/** "Daggers", "Ar rows", "a light crossbow", "Arcane Focus (orb)" → the SRD item, if there is one. */
 export function findItem(index: Map<string, ItemInfo> | undefined, raw: string): ItemInfo | undefined {
   if (!index) return undefined;
   const name = unsplit(raw).replace(/^(an?|the)\s+/i, "").trim();
@@ -115,6 +123,18 @@ export function countedItem(text: string): { quantity: number; name: string } {
   const q = /^\d+$/.test(m[1]!) ? Number(m[1]) : (COUNT[m[1]!.toLowerCase()] ?? 1);
   return { quantity: q, name: m[2]!.replace(/^set of\s+/i, "").trim() };
 }
+
+/**
+ * SRD 5.1's Paladin spell list. Open5e's 2014 spell rows name every class but the Paladin, so
+ * the list is added from the SRD's own "Paladin Spells" table (only names the rows contain).
+ */
+export const PALADIN_SPELLS_2014 = [
+  "Bless", "Command", "Cure Wounds", "Detect Evil and Good", "Detect Magic", "Detect Poison and Disease", "Divine Favor", "Heroism", "Protection from Evil and Good", "Purify Food and Drink", "Shield of Faith",
+  "Aid", "Branding Smite", "Find Steed", "Lesser Restoration", "Locate Object", "Magic Weapon", "Protection from Poison", "Zone of Truth",
+  "Create Food and Water", "Daylight", "Dispel Magic", "Magic Circle", "Remove Curse", "Revivify",
+  "Banishment", "Death Ward", "Locate Creature",
+  "Dispel Evil and Good", "Geas", "Raise Dead",
+];
 
 // ── Option lists (SRD names) ────────────────────────────────────────────────────────────────
 
@@ -215,6 +235,22 @@ export function readiness(ctx: ReadyContext): Ready {
   const r: Ready = { choices: [], skills: [], expertise: [], languages: [], tools: [], feats: [], spells: [], resources: [], lines: [], extraCantrips: {}, inspiration: false, speed: 0, initiative: 0, masteries: [], styles: [], armorTraining: [], weaponTraining: [], todo: [], warnings: [] };
   const prof = proficiencyBonus(level);
   const mod = (k: AbilityKey) => modifier(scores[k]);
+  // Subclass training (2014 Life Domain's heavy armour, 2024 Lore's or Valor's …).
+  for (const e of entries)
+    for (const f of e.sub?.features ?? [])
+      if (f.level <= e.levels) {
+        const sentence = /[^.]*proficiency with (?:the )?[^.]*\./i.exec(f.desc)?.[0] ?? /[^.]*training with [^.]*\./i.exec(f.desc)?.[0];
+        if (!sentence) continue;
+        if (/armor/i.test(sentence)) r.armorTraining.push(sentence);
+        if (/weapon/i.test(sentence)) r.weaponTraining.push(sentence);
+      }
+  // Species weapon and armour training (2014 Dwarven Combat Training, Elf Weapon Training …).
+  for (const t of [...(species?.traits ?? []), ...(lineage?.traits ?? [])]) {
+    const sentence = /[^.]*proficiency with (?:the )?[^.]*\./i.exec(t.desc)?.[0];
+    if (!sentence) continue;
+    if (/armor/i.test(sentence)) r.armorTraining.push(sentence);
+    else r.weaponTraining.push(sentence);
+  }
   /** Add a choice; return what was picked (only valid options, at most `count`). */
   const ask = (c: Choice): string[] => {
     if (c.count <= 0 || !c.options.length) return [];
@@ -402,13 +438,13 @@ export function readiness(ctx: ReadyContext): Ready {
       if (n === "Ranger" && L >= 9) expertise("Ranger:expertise9", group, 2);
       if (n === "Cleric") {
         const o = ask({ id: "Cleric:order", group, label: "Divine Order", count: 1, options: [{ value: "Protector", label: "Protector (Martial weapons, Heavy armor)" }, { value: "Thaumaturge", label: "Thaumaturge (one more cantrip; Wisdom to Arcana and Religion)" }] })[0];
-        if (o === "Protector") r.armorTraining.push("Heavy armor"), r.weaponTraining.push("Martial weapons");
+        if (o === "Protector") { r.armorTraining.push("Heavy armor"); r.weaponTraining.push("Martial weapons"); }
         if (o === "Thaumaturge") r.extraCantrips[e.key] = 1;
         if (o) r.lines.push(`Divine Order: ${o}.`);
       }
       if (n === "Druid") {
         const o = ask({ id: "Druid:order", group, label: "Primal Order", count: 1, options: [{ value: "Magician", label: "Magician (one more cantrip; Wisdom to Arcana and Nature)" }, { value: "Warden", label: "Warden (Martial weapons, Medium armor)" }] })[0];
-        if (o === "Warden") r.armorTraining.push("Medium armor"), r.weaponTraining.push("Martial weapons");
+        if (o === "Warden") { r.armorTraining.push("Medium armor"); r.weaponTraining.push("Martial weapons"); }
         if (o === "Magician") r.extraCantrips[e.key] = 1;
         if (o) r.lines.push(`Primal Order: ${o}.`);
       }
@@ -487,25 +523,25 @@ export function classResources(name: string, L: number, edition: "2024" | "2014"
   const add = (n: string, max: number, recovery: Resource["recovery"]) => max > 0 && out.push({ name: n, max, recovery });
   const cha = Math.max(1, modifier(scores.cha));
   if (edition === "2024") {
-    if (name === "Barbarian") add("Rage", at({ 1: 2, 3: 3, 6: 4, 12: 5, 17: 6 }, L), "long");
+    if (name === "Barbarian") { add("Rage", at({ 1: 2, 3: 3, 6: 4, 12: 5, 17: 6 }, L), "long"); }
     if (name === "Bard") add("Bardic Inspiration", cha, L >= 5 ? "short" : "long");
-    if (name === "Cleric") add("Channel Divinity", at({ 2: 2, 6: 3, 18: 4 }, L), "short");
-    if (name === "Druid") add("Wild Shape", at({ 2: 2, 6: 3, 17: 4 }, L), "long");
-    if (name === "Fighter") add("Second Wind", at({ 1: 2, 4: 3, 10: 4 }, L), "short"), add("Action Surge", at({ 2: 1, 17: 2 }, L), "short"), add("Indomitable", at({ 9: 1, 13: 2, 17: 3 }, L), "long");
+    if (name === "Cleric") { add("Channel Divinity", at({ 2: 2, 6: 3, 18: 4 }, L), "short"); }
+    if (name === "Druid") { add("Wild Shape", at({ 2: 2, 6: 3, 17: 4 }, L), "long"); }
+    if (name === "Fighter") { add("Second Wind", at({ 1: 2, 4: 3, 10: 4 }, L), "short"); add("Action Surge", at({ 2: 1, 17: 2 }, L), "short"); add("Indomitable", at({ 9: 1, 13: 2, 17: 3 }, L), "long"); }
     if (name === "Monk") add("Focus Points", L >= 2 ? L : 0, "short");
-    if (name === "Paladin") add("Lay on Hands (HP pool)", 5 * L, "long"), add("Channel Divinity", at({ 3: 2, 11: 3 }, L), "short");
-    if (name === "Ranger") add("Favored Enemy (Hunter's Mark without a slot)", at({ 1: 2, 5: 3, 9: 4, 13: 5, 17: 6 }, L), "long");
-    if (name === "Sorcerer") add("Sorcery Points", L >= 2 ? L : 0, "long"), add("Innate Sorcery", 2, "long");
+    if (name === "Paladin") { add("Lay on Hands (HP pool)", 5 * L, "long"); add("Channel Divinity", at({ 3: 2, 11: 3 }, L), "short"); }
+    if (name === "Ranger") { add("Favored Enemy (Hunter's Mark without a slot)", at({ 1: 2, 5: 3, 9: 4, 13: 5, 17: 6 }, L), "long"); }
+    if (name === "Sorcerer") { add("Sorcery Points", L >= 2 ? L : 0, "long"); add("Innate Sorcery", 2, "long"); }
     if (name === "Warlock") add("Magical Cunning", L >= 2 ? 1 : 0, "long");
     if (name === "Wizard") add("Arcane Recovery", 1, "long");
   } else {
-    if (name === "Barbarian") add("Rage", at({ 1: 2, 3: 3, 6: 4, 12: 5, 17: 6, 20: 99 }, L), "long");
+    if (name === "Barbarian") { add("Rage", at({ 1: 2, 3: 3, 6: 4, 12: 5, 17: 6, 20: 99 }, L), "long"); }
     if (name === "Bard") add("Bardic Inspiration", cha, L >= 5 ? "short" : "long");
-    if (name === "Cleric") add("Channel Divinity", at({ 2: 1, 6: 2, 18: 3 }, L), "short");
+    if (name === "Cleric") { add("Channel Divinity", at({ 2: 1, 6: 2, 18: 3 }, L), "short"); }
     if (name === "Druid") add("Wild Shape", L >= 2 ? 2 : 0, "short");
-    if (name === "Fighter") add("Second Wind", 1, "short"), add("Action Surge", at({ 2: 1, 17: 2 }, L), "short"), add("Indomitable", at({ 9: 1, 13: 2, 17: 3 }, L), "long");
+    if (name === "Fighter") { add("Second Wind", 1, "short"); add("Action Surge", at({ 2: 1, 17: 2 }, L), "short"); add("Indomitable", at({ 9: 1, 13: 2, 17: 3 }, L), "long"); }
     if (name === "Monk") add("Ki Points", L >= 2 ? L : 0, "short");
-    if (name === "Paladin") add("Lay on Hands (HP pool)", 5 * L, "long"), add("Channel Divinity", L >= 3 ? 1 : 0, "short");
+    if (name === "Paladin") { add("Lay on Hands (HP pool)", 5 * L, "long"); add("Channel Divinity", L >= 3 ? 1 : 0, "short"); }
     if (name === "Sorcerer") add("Sorcery Points", L >= 2 ? L : 0, "long");
     if (name === "Wizard") add("Arcane Recovery", 1, "long");
   }
@@ -515,7 +551,8 @@ export function classResources(name: string, L: number, edition: "2024" | "2014"
 /** Whether a class's weapon proficiency text covers a weapon. */
 export function weaponProficient(text: string, item: ItemInfo): boolean {
   if (!item.weapon) return false;
-  const t = text.toLowerCase();
+  // "You have proficiency with the battleaxe, handaxe, … and warhammer." → the list.
+  const t = text.toLowerCase().replace(/[^,.]*proficiency with (?:the )?/g, "");
   const w = item.weapon;
   if (/martial weapons that have the ([a-z ]+) property/.test(t)) {
     const props = /martial weapons that have the ([a-z ]+) property/.exec(t)![1]!;
@@ -524,7 +561,7 @@ export function weaponProficient(text: string, item: ItemInfo): boolean {
   if ((/\bsimple\b/.test(t) || /all weapons/.test(t)) && w.simple) return true;
   const n = item.name.toLowerCase().replace(/,.*$/, "");
   return t.split(/,|\band\b/).some((x) => {
-    const p = x.trim().replace(/s$/, "");
+    const p = x.trim().replace(/[.;:]+$/, "").replace(/s$/, "");
     return !!p && (n === p || n.startsWith(p) || p.startsWith(n));
   });
 }
@@ -560,7 +597,7 @@ export function attacksFor(opts: {
     const w = it.info?.weapon;
     if (!w || seen.has(it.info!.key)) continue;
     seen.add(it.info!.key);
-    const proficient = weaponProficient(opts.weapons, it.info!) || (opts.extraTraining.includes("Martial weapons") && w.martial);
+    const proficient = [opts.weapons, ...opts.extraTraining].some((t) => weaponProficient(t, it.info!));
     const monkWeapon = !!opts.monkLevel && (w.simple || (w.martial && w.light)) && !w.heavy && !w.twoHanded;
     const ability: AbilityKey = w.ranged && !w.thrown ? "dex" : w.finesse || monkWeapon ? (m("dex") >= m("str") ? "dex" : "str") : "str";
     let bonus = m(ability) + (proficient ? opts.prof : 0);
@@ -631,7 +668,11 @@ export function kit2014(text: string, items: Map<string, ItemInfo> | undefined, 
   const choices: Choice[] = [];
   const out: { name: string; quantity: number }[] = [];
   const todo: string[] = [];
-  const lines = text.split(/\n+/).map((l) => l.replace(/^[\s*•-]+/, "").trim()).filter((l) => l && !/^you start with/i.test(l));
+  // "(if proficient)" is dropped: the attack list already says when a weapon isn't proficient.
+  const lines = text
+    .split(/\n+/)
+    .map((l) => l.replace(/^[\s*•-]+/, "").replace(/\s*\(if proficient\)/gi, "").trim())
+    .filter((l) => l && !/^you start with/i.test(l));
   const weaponsOf = (kind: string) =>
     [...(items?.values() ?? [])].filter((i) => {
       const w = i.weapon;
@@ -644,7 +685,6 @@ export function kit2014(text: string, items: Map<string, ItemInfo> | undefined, 
     for (const part of t.split(/,|\band\b/)) {
       const p = part.trim().replace(/\.$/, "");
       if (!p) continue;
-      const any = /^(?:(\w+)\s+)?(?:any\s+)?((?:simple|martial)(?:\s+(?:melee|ranged))?)\s+weapons?$/i.exec(p.replace(/^any\s+/i, "any "));
       if (/\bany\b/i.test(p) && /weapon/i.test(p)) {
         const n = /\btwo\b/i.test(p) ? 2 : 1;
         const kind = p.toLowerCase();
@@ -653,7 +693,6 @@ export function kit2014(text: string, items: Map<string, ItemInfo> | undefined, 
         const got = (build.choices?.[c.id] ?? []).slice(0, n);
         if (got.length < n) todo.push(`${c.label}: choose ${n - got.length}.`);
         for (const g of got) out.push({ name: g, quantity: 1 });
-        void any;
         continue;
       }
       if (/\bany\b|of your choice/i.test(p)) {

@@ -526,6 +526,8 @@ export type BuildData = {
 };
 
 export type BuildResult = {
+  /** Per casting class: how many cantrips and prepared/known spells it needs, and up to what level. */
+  spellNeeds: { classKey: string; cantrips: number; prepared: number; maxLevel: number; counted: boolean }[];
   sheet: BuiltSheet;
   scores: Record<AbilityKey, number>;
   level: number;
@@ -759,11 +761,13 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   }
   // Spells: each casting class's choices, counted against its allowance.
   const spells: SpellRules[] = [];
+  const spellNeeds: BuildResult["spellNeeds"] = [];
   for (const e of entries) {
     if (!e.cls) continue;
     const cast = castingAbility(e.cls);
     const base = spellAllowance(e.cls, e.levels, cast ? modifier(scores[cast]) : 0);
     const allowed = { ...base, cantrips: base.cantrips + (ready.extraCantrips[e.key] ?? 0) };
+    if (allowed.maxLevel || allowed.cantrips) spellNeeds.push({ classKey: e.key, ...allowed });
     const chosen = (build.spells[e.key] ?? []).map((k) => data.spells?.get(k)).filter((s): s is SpellRules => !!s);
     if (!allowed.maxLevel && !allowed.cantrips) {
       if (chosen.length) warnings.push(`${e.cls.name} has no spellcasting at level ${e.levels}.`);
@@ -861,6 +865,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   ];
   const equipped = new Set([worn.worn?.key, worn.shield?.key].filter(Boolean));
   return {
+    spellNeeds,
     sheet,
     scores,
     level,
