@@ -1,5 +1,6 @@
 // The rows the character builder (and the stat block builder) read.
 import { loadSrdSection } from "../quire/srd-reference.ts";
+import { itemIndex, type ItemInfo } from "./game-ready.ts";
 import { backgroundRules, classRules, featRules, speciesRules, spellRules, subclassRules, type BackgroundRules, type ClassRules, type FeatRules, type SpeciesRules, type SpellRules, type SubclassRules } from "./rules.ts";
 
 export type BuilderData = {
@@ -9,6 +10,8 @@ export type BuilderData = {
   spells: Map<string, SpellRules>;
   species: SpeciesRules[];
   backgrounds: BackgroundRules[];
+  /** The edition's SRD equipment (starting kits, purchases, armour, attacks). */
+  items: Map<string, ItemInfo>;
 };
 type Row = Record<string, unknown>;
 const byKey = <T extends { key: string }>(list: T[]) => new Map(list.map((x) => [x.key, x]));
@@ -28,7 +31,9 @@ export function loadBuilderData(edition: "2024" | "2014", thirdParty: boolean): 
         loadSrdSection(`${kind}-srd-${edition}` as never) as Promise<Row[]>,
         thirdParty ? (loadSrdSection(`${kind}-third-party` as never) as Promise<Row[]>).catch(() => [] as Row[]) : Promise.resolve([] as Row[]),
       ]).then(([a, b]) => [...a, ...b]);
-    p = Promise.all(kinds.map(load)).then(([c, s, b, f, sp]) => ({
+    const items = loadSrdSection(`items-srd-${edition}` as never) as Promise<Row[]>;
+    p = Promise.all([...kinds.map(load), items]).then(([c, s, b, f, sp, it]) => ({
+      items: itemIndex(it as Record<string, any>[]),
       classes: byKey(c.filter((r) => !r.subclass_of).map((r) => classRules(r))),
       subclasses: byKey(c.filter((r) => r.subclass_of).map((r) => subclassRules(r))),
       feats: byKey(f.map((r) => featRules(r))),

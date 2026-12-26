@@ -176,6 +176,7 @@ export function campaignContent(library: ResourceLibrary | undefined, baseClasse
       tools: fields.tools ?? "",
       feat: fields.feat ?? "",
       equipment: fields.equipment ?? "",
+      languages: fields.languages ?? "",
       ...common,
     });
   }

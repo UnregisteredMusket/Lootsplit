@@ -35,7 +35,8 @@ const spellAbilityOf = (cls?: ClassRules) => {
 type SheetData = { cls?: ClassRules; background?: BackgroundRules; credits?: string[] };
 function builtFields(build: CharacterBuild, result: BuildResult, data: SheetData) {
   const { sheet, scores } = result;
-  const skills = new Set([...(data.background?.skills ?? []), ...build.classSkills]);
+  const skills = new Set(result.skills ?? [...(data.background?.skills ?? []), ...build.classSkills]);
+  const expertise = new Set(result.expertise ?? []);
   const hp = Number(sheet.hitPoints) || 1;
   // All the slots: the shared table plus Warlock Pact Magic at its level.
   const slots = result.slots.map((s) => ({ ...s }));
@@ -54,21 +55,26 @@ function builtFields(build: CharacterBuild, result: BuildResult, data: SheetData
     scores,
     proficiency: Number(sheet.proficiency),
     saves: Object.fromEntries(ABILITIES.map((a) => [a.key, { rank: data.cls?.saves.includes(a.key) ? 1 : 0, extra: 0 }])) as PlaySheet["saves"],
-    skills: Object.fromEntries(SKILLS.map((s) => [s.name, { rank: skills.has(s.name) ? 1 : 0, extra: 0 }])) as PlaySheet["skills"],
+    skills: Object.fromEntries(SKILLS.map((s) => [s.name, { rank: expertise.has(s.name) ? 2 : skills.has(s.name) ? 1 : 0, extra: 0 }])) as PlaySheet["skills"],
     maxHp: hp,
     speed: sheet.speed,
     initiative: Number(sheet.initiative),
     hitDice: sheet.hitDice.slice(0, 120),
     // Third-party and campaign content is credited on the sheet it went into.
     builtFeatures: [sheet.features, sheet.proficiencies, data.credits?.length ? `Sources: ${data.credits.join(" ")}` : ""].filter(Boolean).join("\n\n"),
-    spells: result.spells.map((s) => ({
+    spells: [
+      ...result.spells.map((s) => ({ spell: s, note: "" })),
+      // Species, feat and subclass spells, with where they come from.
+      ...(result.granted ?? []),
+    ].map(({ spell: s, note }) => ({
       name: s.name.slice(0, 120),
       level: s.level,
       prepared: true,
       description: s.desc.slice(0, 12000),
       formula: "",
-      source: s.book ? `${BUILDER_SPELL_SOURCE} · ${s.book}`.slice(0, 4000) : BUILDER_SPELL_SOURCE,
+      source: [BUILDER_SPELL_SOURCE, note, s.book].filter(Boolean).join(" · ").slice(0, 4000),
     })),
+    resources: (result.resources ?? []).map((r) => ({ name: r.name.slice(0, 120), max: r.max, current: r.max, recovery: r.recovery })),
     slots: slots.sort((a, b) => a.level - b.level),
   };
 }
@@ -77,8 +83,10 @@ function builtFields(build: CharacterBuild, result: BuildResult, data: SheetData
 export function toPlaySheet(build: CharacterBuild, result: BuildResult, data: SheetData): PlaySheet {
   const base = blankSheet();
   const f = builtFields(build, result, data);
-  const { items, gp } = kitItems(result.sheet.equipment);
   const { builtFeatures, slots, ...fields } = f;
+  // The kit and purchases as items (SRD weight and price where known); coins are what's left.
+  const items = result.items ?? kitItems(result.sheet.equipment).items.map((i) => ({ ...i, info: undefined, equipped: false }));
+  const left = result.copper ?? kitItems(result.sheet.equipment).gp * 100;
   const playSheet: PlaySheet = {
     ...base,
     ...fields,
@@ -86,8 +94,17 @@ export function toPlaySheet(build: CharacterBuild, result: BuildResult, data: Sh
     ac: Number(result.sheet.armorClass) || 10,
     spellAbility: spellAbilityOf(data.cls) ?? base.spellAbility,
     slots: slots.map((s) => ({ ...s, used: 0 })),
-    equipment: items.map((i) => ({ name: i.name, quantity: i.quantity, notes: "", weight: 0, equipped: false })),
-    coins: { ...base.coins, gp },
+    equipment: items.map((i) => ({
+      name: i.name.slice(0, 120),
+      quantity: i.quantity,
+      notes: "",
+      weight: Math.min(9999, i.info?.weight ?? 0),
+      equipped: i.equipped,
+      ...(i.info?.copper ? { unitCopper: i.info.copper } : {}),
+    })),
+    attacks: (result.attacks ?? []).map((a) => ({ name: a.name, bonus: a.bonus, damage: a.damage, notes: a.notes })),
+    inspiration: !!result.inspiration,
+    coins: { ...base.coins, gp: Math.floor(left / 100), sp: Math.floor((left % 100) / 10), cp: left % 10 },
     features: builtFeatures.slice(0, 12000),
     source: (BUILD_SOURCE + JSON.stringify(build)).slice(0, 12000),
   };
@@ -108,7 +125,15 @@ export function applyBuild(
   previousFeatures = "",
 ): PlaySheet {
   const f = builtFields(build, result, data);
-  const { builtFeatures, slots, spells, ...fields } = f;
+  const { builtFeatures, slots, spells, resources, ...fields } = f;
+  // Resources: the builder's set their maximum (uses left are kept); the player's own stay.
+  const mergedResources = [
+    ...resources.map((r) => {
+      const old = existing.resources.find((x) => x.name === r.name);
+      return old ? { ...r, current: Math.min(old.current, r.max) } : r;
+    }),
+    ...existing.resources.filter((x) => !resources.some((r) => r.name === x.name)),
+  ].slice(0, 50);
   const extra =
     previousFeatures && existing.features.startsWith(previousFeatures)
       ? existing.features.slice(previousFeatures.length)
@@ -123,6 +148,7 @@ export function applyBuild(
     spellAbility: spellAbilityOf(data.cls) ?? existing.spellAbility,
     slots: slots.map((s) => ({ ...s, used: Math.min(s.max, existing.slots.find((x) => x.level === s.level)?.used ?? 0) })),
     spells: [...existing.spells.filter((s) => !fromBuilder(s.source)), ...spells].slice(0, 200),
+    resources: mergedResources,
     features: (builtFeatures + extra).slice(0, 12000),
     source: (BUILD_SOURCE + JSON.stringify(build)).slice(0, 12000),
   });
