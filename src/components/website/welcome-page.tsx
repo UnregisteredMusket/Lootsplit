@@ -185,6 +185,32 @@ export function WelcomePage() {
       {/* After the maker's note, which stays right under the loot section (owner, 2026-10-23). */}
       <ItemLookupSection />
 
+      {/* The free character builder (owner, 2026-12-26: "on the homepage" as well as the menu). */}
+      <section className="ls-ink ls-section ls-section-tight" aria-labelledby="builder-home">
+        <div className="ls-wrap ls-split">
+          <div className="ls-stack">
+            <Kicker ornament>Free, no account</Kicker>
+            <h2 id="builder-home" className="ls-display">
+              Build a character <em>in minutes.</em>
+            </h2>
+            <p className="ls-lead">
+              A fifth-edition character builder from level 1 to 20, with the 2024 or 2014 rules: classes and
+              subclasses, multiclassing, feats, spells and slots, worked out for you.
+            </p>
+            <ul className="ls-ticks">
+              <li>Download it as a character file, or print it and save it as a PDF</li>
+              <li>Create a free account to keep it online and bring it into a campaign</li>
+              <li>Openly licensed rules only, every source credited on the sheet</li>
+            </ul>
+            <div className="ls-actions">
+              <Link className="ls-btn ls-btn-gold" to="/character-builder">
+                Build a character
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <section className="ls-paper ls-section" aria-labelledby="areas">
         <div className="ls-wrap ls-stack ls-gap-xl">
           <div className="ls-stack ls-measure">

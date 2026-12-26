@@ -23,7 +23,7 @@ test("sitemap.xml lists only the public pages on the configured website", () => 
   const locs = [...sitemap.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
   assert.deepEqual(
     locs,
-    ["/welcome", "/features", "/downloads", "/updates", "/help", "/resources", "/donate", "/privacy", "/community", "/items"].map(
+    ["/welcome", "/features", "/downloads", "/updates", "/help", "/resources", "/donate", "/privacy", "/community", "/items", "/character-builder"].map(
       (p) => deploymentOrigins.website + p,
     ),
   );
@@ -39,7 +39,7 @@ test("other paths and methods are not crawler files", () => {
 
 test("only the public pages are offered to search engines; every app screen says noindex", async () => {
   const { pageRobots, isPublicPage, canonicalPublicUrl } = await import("../src/lib/deployment/public-urls.mjs");
-  for (const path of ["/welcome", "/features", "/features/", "/downloads", "/updates", "/help", "/resources", "/donate", "/privacy", "/community", "/items", "/items/longsword"]) {
+  for (const path of ["/welcome", "/features", "/features/", "/downloads", "/updates", "/help", "/resources", "/donate", "/privacy", "/community", "/items", "/items/longsword", "/character-builder"]) {
     assert.equal(pageRobots(path), "", path);
     assert.ok(isPublicPage(path) && canonicalPublicUrl(path), path);
   }

@@ -18,6 +18,7 @@ export const GATE_PUBLIC_PATHS: ReadonlySet<string> = new Set([
   "/privacy",
   "/community",
   "/items",
+  "/character-builder",
   "/account",
 ]);
 

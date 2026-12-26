@@ -392,7 +392,7 @@ export function CharacterWorkspace({
           >
             Build a new character
           </button>
-          <CharacterBuilder open={building} onOpenChange={setBuilding} onCreate={(sheet) => create(sheet)} />
+          <CharacterBuilder open={building} onOpenChange={setBuilding} onCreate={(sheet) => create(sheet)} resourceLibrary={economy.journal?.resourceLibrary} />
             <details
               className="character-library-controls"
               id="character-library"
@@ -1009,6 +1009,7 @@ function CharacterEditor({
             open={rebuilding}
             onOpenChange={setRebuilding}
             editing={sheet}
+            resourceLibrary={campaignEconomy.journal?.resourceLibrary}
             onSave={async (next) => {
               setSheet(next);
               await save(undefined, next);

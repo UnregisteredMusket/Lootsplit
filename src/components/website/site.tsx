@@ -16,6 +16,7 @@ import "./website.css";
  * (owner decision 2026-10-23: Changelog and Resources live in the footer). */
 const siteLinks = [
   ["/features", "Features"],
+  ["/character-builder", "Character builder"],
   ["/items", "Item prices"],
   ["/downloads", "Downloads"],
   ["/updates", "Changelog"],

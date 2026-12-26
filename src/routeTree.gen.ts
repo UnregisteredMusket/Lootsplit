@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as BooksRouteImport } from './routes/books'
 import { Route as CatalogRouteImport } from './routes/catalog'
+import { Route as CharacterBuilderRouteImport } from './routes/character-builder'
 import { Route as CharactersRouteImport } from './routes/characters'
 import { Route as DonateRouteImport } from './routes/donate'
 import { Route as DownloadsRouteImport } from './routes/downloads'
@@ -63,6 +64,11 @@ const BooksRoute = BooksRouteImport.update({
 const CatalogRoute = CatalogRouteImport.update({
   id: '/catalog',
   path: '/catalog',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CharacterBuilderRoute = CharacterBuilderRouteImport.update({
+  id: '/character-builder',
+  path: '/character-builder',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CharactersRoute = CharactersRouteImport.update({
@@ -226,6 +232,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof AccountRoute
   '/books': typeof BooksRoute
   '/catalog': typeof CatalogRoute
+  '/character-builder': typeof CharacterBuilderRoute
   '/characters': typeof CharactersRoute
   '/donate': typeof DonateRoute
   '/downloads': typeof DownloadsRoute
@@ -263,6 +270,7 @@ export interface FileRoutesByTo {
   '/account': typeof AccountRoute
   '/books': typeof BooksRoute
   '/catalog': typeof CatalogRoute
+  '/character-builder': typeof CharacterBuilderRoute
   '/characters': typeof CharactersRoute
   '/donate': typeof DonateRoute
   '/downloads': typeof DownloadsRoute
@@ -301,6 +309,7 @@ export interface FileRoutesById {
   '/account': typeof AccountRoute
   '/books': typeof BooksRoute
   '/catalog': typeof CatalogRoute
+  '/character-builder': typeof CharacterBuilderRoute
   '/characters': typeof CharactersRoute
   '/donate': typeof DonateRoute
   '/downloads': typeof DownloadsRoute
@@ -340,6 +349,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/books'
     | '/catalog'
+    | '/character-builder'
     | '/characters'
     | '/donate'
     | '/downloads'
@@ -377,6 +387,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/books'
     | '/catalog'
+    | '/character-builder'
     | '/characters'
     | '/donate'
     | '/downloads'
@@ -414,6 +425,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/books'
     | '/catalog'
+    | '/character-builder'
     | '/characters'
     | '/donate'
     | '/downloads'
@@ -452,6 +464,7 @@ export interface RootRouteChildren {
   AccountRoute: typeof AccountRoute
   BooksRoute: typeof BooksRoute
   CatalogRoute: typeof CatalogRoute
+  CharacterBuilderRoute: typeof CharacterBuilderRoute
   CharactersRoute: typeof CharactersRoute
   DonateRoute: typeof DonateRoute
   DownloadsRoute: typeof DownloadsRoute
@@ -513,6 +526,13 @@ declare module '@tanstack/react-router' {
       path: '/catalog'
       fullPath: '/catalog'
       preLoaderRoute: typeof CatalogRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/character-builder': {
+      id: '/character-builder'
+      path: '/character-builder'
+      fullPath: '/character-builder'
+      preLoaderRoute: typeof CharacterBuilderRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/characters': {
@@ -740,6 +760,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccountRoute: AccountRoute,
   BooksRoute: BooksRoute,
   CatalogRoute: CatalogRoute,
+  CharacterBuilderRoute: CharacterBuilderRoute,
   CharactersRoute: CharactersRoute,
   DonateRoute: DonateRoute,
   DownloadsRoute: DownloadsRoute,
