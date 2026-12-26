@@ -185,7 +185,7 @@ export function StatBlockBuilder({
       <Modal open={open} onOpenChange={setOpen} title="Build a stat block">
         <div className="character-builder stat-block-builder">
           <section>
-            <fieldset>
+            <fieldset className="sb-start">
               <legend>Start from</legend>
               {(
                 [
@@ -194,7 +194,7 @@ export function StatBlockBuilder({
                   ["creature", "An existing creature (SRD or third-party), optionally rescaled"],
                 ] as const
               ).map(([value, text]) => (
-                <label key={value}>
+                <label key={value} className={start === value ? "is-chosen" : ""}>
                   <input type="radio" name="stat-block-start" checked={start === value} onChange={() => { setStart(value); setEdited(false); setError(""); }} />
                   {text}
                 </label>
@@ -319,7 +319,7 @@ export function StatBlockBuilder({
               Printed stat block (edit freely: what you see here is what is added or saved)
               <textarea
                 aria-label="Printed stat block"
-                className="ledger-search w-full min-h-64"
+                className="sb-parchment w-full min-h-64"
                 value={text}
                 onChange={(e) => { setText(e.target.value); setEdited(true); }}
               />
@@ -328,6 +328,14 @@ export function StatBlockBuilder({
               <p className="character-builder-summary">
                 You edited the text, so changing the choices above no longer rewrites it.{" "}
                 <button type="button" onClick={() => setEdited(false)}>Rebuild from the choices</button>
+              </p>
+            )}
+            {rating && read && (
+              <p className="sb-rating" aria-hidden="true">
+                <span>CR {crLabel(rating.cr)}</span>
+                <span>Defence {crLabel(rating.defensive)}</span>
+                <span>Offence {crLabel(rating.offensive)}</span>
+                <span>≈ {rating.damagePerRound} damage a round</span>
               </p>
             )}
             {rating && read ? (
