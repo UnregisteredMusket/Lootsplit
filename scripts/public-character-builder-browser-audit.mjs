@@ -1,0 +1,135 @@
+// The free character builder page (owner, 2026-12-26: "add the character builder as a free to use
+// option in this menu, as well as on the homepage. Users should be able to build and export their
+// characters, with the option to save them if they register an account").
+// 1. A guest opens it from the website menu, builds a level 1 Human Soldier Fighter, finishes,
+//    downloads the character file (a valid sheet with the build), prints it (the printable sheet
+//    carries the SRD 5.2 statement and no publisher trademark), reloads and still has it, levels
+//    it to 2, and sees a sign-in offer instead of a save button. No sideways scroll at 1280/390.
+// 2. The home page links to it.
+// 3. A disposable account saves the character, sees it under "Saved to your account", and the
+//    account's character library (the app's My characters) holds it.
+// Uses only made-up example.com accounts; never touches a real account or campaign.
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdir, readFile } from "node:fs/promises";
+import { expect } from "playwright/test";
+
+const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
+const out = (process.env.AUDIT_RESULTS_DIR || "test-results") + "/public-character-builder";
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, args: ["--no-sandbox"] });
+const errors = [];
+const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+
+async function buildFighter(page) {
+  const host = page.locator(".ls-builder-host");
+  await expect(host.getByRole("region", { name: "Species" })).toBeVisible({ timeout: 60000 });
+  await host.getByLabel("Character name", { exact: true }).fill("Mira Ashfall");
+  await host.getByRole("combobox", { name: "Species", exact: true }).selectOption({ label: "Human" });
+  await host.getByRole("combobox", { name: "Class", exact: true }).selectOption({ label: "Fighter" });
+  await host.getByRole("combobox", { name: "Background", exact: true }).selectOption({ label: "Soldier" });
+  for (const [ability, value] of [["Strength", 15], ["Dexterity", 14], ["Constitution", 13], ["Intelligence", 8], ["Wisdom", 12], ["Charisma", 10]])
+    await host.getByLabel(`${ability} score`, { exact: true }).selectOption(String(value));
+  const bonuses = host.getByRole("group", { name: /Ability bonuses/ });
+  await bonuses.getByLabel("+2 to", { exact: true }).selectOption({ label: "Strength" });
+  await bonuses.getByLabel("+1 to", { exact: true }).selectOption({ label: "Constitution" });
+  await host.getByRole("checkbox", { name: "Perception", exact: true }).check();
+  await host.getByRole("checkbox", { name: "Survival", exact: true }).check();
+  await host.getByRole("radio", { name: /^Fighter A: Chain Mail/ }).check();
+  await host.getByRole("button", { name: "Finish character", exact: true }).click();
+  const card = page.getByRole("article", { name: "Mira Ashfall" });
+  await expect(card).toBeVisible({ timeout: 20000 });
+  return card;
+}
+
+try {
+  for (const width of [1280, 390]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, acceptDownloads: true });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => errors.push(e.message));
+    // 1. From the website menu (the phone menu sits behind its button).
+    await page.goto(origin + "/welcome", { waitUntil: "domcontentloaded" });
+    if (width < 700) await page.getByRole("button", { name: "Menu" }).click();
+    await page.getByRole("navigation").getByRole("link", { name: "Character builder", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/character-builder$/);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Build a character");
+    const card = await buildFighter(page);
+    const stat = (name) => card.locator(".ls-builder-stats > div").filter({ has: page.getByText(name, { exact: true }) }).locator("dd");
+    await expect(stat("AC")).toHaveText("16");
+    await expect(stat("HP")).toHaveText("12");
+    assert.equal(await sideways(page), false, `${width}: no sideways scroll`);
+    await page.screenshot({ path: `${out}/result-${width}.png` });
+    // The character file is a sheet the app imports, with its build inside.
+    const [download] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Download character file" }).click()]);
+    assert.equal(download.suggestedFilename(), "Mira_Ashfall-character.json");
+    const file = JSON.parse(await readFile(await download.path(), "utf8"));
+    assert.equal(file.version, 1);
+    assert.equal(file.name, "Mira Ashfall");
+    assert.match(file.source, /^lootsplitter-build:v1:/);
+    // Print: the printable sheet credits SRD 5.2 word for word and names no publisher trademark.
+    await page.evaluate(() => {
+      const orig = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, "contentWindow").get;
+      Object.defineProperty(HTMLIFrameElement.prototype, "contentWindow", {
+        get() {
+          const w = orig.call(this);
+          if (w) w.print = () => {};
+          return w;
+        },
+      });
+    });
+    await card.getByRole("button", { name: "Print or save as PDF" }).click();
+    // The sheet is written into a hidden frame that stays for a minute.
+    const printed = await page.locator('iframe[title="Printable character sheet"]').last().evaluate((f) => f.contentDocument.documentElement.outerHTML);
+    assert.match(printed, /<h1>Mira Ashfall<\/h1>/);
+    assert.ok(printed.includes("System Reference Document 5.2 (“SRD 5.2”) by Wizards of the Coast LLC"), "SRD 5.2 statement");
+    assert.doesNotMatch(printed, /Dungeons|D&amp;D|D&D/, "no publisher trademark on the sheet");
+    // A reload keeps it on this device; Level up takes it to 2.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const again = page.getByRole("article", { name: "Mira Ashfall" });
+    await expect(again).toBeVisible({ timeout: 20000 });
+    await expect(again.getByRole("link", { name: /sign in/i })).toBeVisible();
+    await expect(again.getByRole("button", { name: "Save to my account" })).toHaveCount(0);
+    await again.getByRole("button", { name: "Level up / edit" }).click();
+    const host = page.locator(".ls-builder-host");
+    await host.getByRole("spinbutton", { name: "Levels" }).fill("2");
+    await host.getByRole("button", { name: "Save build", exact: true }).click();
+    await expect(page.getByRole("article", { name: "Mira Ashfall" })).toContainText("Level 2");
+    assert.equal(await sideways(page), false, `${width}: no sideways scroll after level up`);
+    await context.close();
+  }
+
+  // 2. The home page links to it.
+  {
+    const page = await browser.newPage();
+    await page.goto(origin + "/welcome", { waitUntil: "domcontentloaded" });
+    const section = page.getByRole("region", { name: /Build a character/ });
+    await section.getByRole("link", { name: "Build a character", exact: true }).click();
+    await expect(page).toHaveURL(/\/character-builder$/);
+    await page.close();
+  }
+
+  // 3. A disposable account saves it.
+  {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, extraHTTPHeaders: { "cf-connecting-ip": "192.0.2.241" } });
+    const r = await context.request.post(origin + "/api/account/auth/sign-up/email", {
+      headers: { origin },
+      data: { email: `builder-${Date.now()}@example.com`, name: "Builder", password: "disposable builder test password" },
+    });
+    assert.equal(r.status(), 200);
+    const page = await context.newPage();
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(origin + "/character-builder", { waitUntil: "domcontentloaded" });
+    const card = await buildFighter(page);
+    await card.getByRole("button", { name: "Save to my account" }).click();
+    await expect(card.getByRole("status")).toContainText("Mira Ashfall is saved to your account");
+    await expect(page.getByRole("region", { name: "Saved to your account" }).getByText("Mira Ashfall")).toBeVisible();
+    const library = await (await context.request.get(origin + "/api/account/sheets", { headers: { origin } })).json();
+    assert.deepEqual(library.characters.map((c) => [c.body.name, c.campaign_code]), [["Mira Ashfall", ""]]);
+    await page.screenshot({ path: `${out}/saved.png` });
+    await context.close();
+  }
+  assert.deepEqual(errors, []);
+  console.log("Public character builder audit passed.");
+} finally {
+  await browser.close();
+}

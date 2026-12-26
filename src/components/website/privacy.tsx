@@ -72,6 +72,10 @@ export function PrivacyPage() {
               are stored too.
             </li>
             <li>
+              <strong>Characters you save to your account:</strong> a character you save from the
+              free character builder or create in My characters, kept until your account is deleted. A character you only build and download stays on your device.
+            </li>
+            <li>
               <strong>Bug reports you send:</strong> your message. You choose whether to add
               technical details (app version, platform, browser and screen size), and you see a
               preview before sending.

@@ -15,6 +15,7 @@ const website = [
   "/community/some-table",
   "/items",
   "/items/longsword",
+  "/character-builder",
 ];
 
 test("public website pages draw before the account check (QA pass 2026-11)", () => {

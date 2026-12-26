@@ -23,7 +23,7 @@ import { applyBuild, readBuild, toPlaySheet } from "@/lib/character-builder/play
 import { campaignContent, CAMPAIGN_BOOK, type CampaignContent } from "@/lib/character-builder/custom";
 import { thirdPartyCredit } from "@/lib/quire/open5e";
 import { loadBuilderData, type BuilderData } from "@/lib/character-builder/load";
-import { useWorldTable } from "@/lib/quire/use-world-table";
+import type { ResourceLibrary } from "@/lib/quire/resource-packs";
 import { Button, Modal } from "@/components/ui";
 
 type Data = BuilderData;
@@ -58,6 +58,9 @@ export function CharacterBuilder({
   onCreate,
   editing,
   onSave,
+  resourceLibrary,
+  inline = false,
+  createLabel = "Create character",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -65,9 +68,16 @@ export function CharacterBuilder({
   /** A sheet the builder made: Edit build / Level up. */
   editing?: PlaySheet;
   onSave?: (sheet: PlaySheet) => Promise<void> | void;
+  /**
+   * The campaign's resource library (DM seat only receives it), for "This campaign's index".
+   * Passed by the app; the public builder page has no campaign and passes nothing.
+   */
+  resourceLibrary?: ResourceLibrary;
+  /** Drawn in the page instead of a dialog (the public builder page, 2026-12-26). */
+  inline?: boolean;
+  createLabel?: string;
 }) {
   const original = useMemo(() => (editing ? readBuild(editing.source) : null), [editing]);
-  const table = useWorldTable();
   const [loaded, setLoaded] = useState<Data>(),
     [error, setError] = useState(""),
     [build, setBuild] = useState<CharacterBuild>(() => original ?? blankBuild()),
@@ -91,7 +101,7 @@ export function CharacterBuilder({
   }, [open, build.edition, thirdParty]);
   // The campaign's own classes, feats and spells (its resource packs, which only the DM's seat
   // receives), offered when the DM ticks "This campaign's index".
-  const library = table.journal?.resourceLibrary;
+  const library = resourceLibrary;
   const content = useMemo(() => (loaded && library ? campaignContent(library, [...loaded.classes.values()]) : undefined), [loaded, library]);
   const hasCampaign = !!content && (content.classes.length + content.subclasses.length + content.species.length + content.backgrounds.length + content.feats.length + content.spells.length > 0 || content.incomplete.length > 0);
   const data = useMemo(() => (loaded ? withCampaign(loaded, useCampaign ? content : undefined) : undefined), [loaded, content, useCampaign]);
@@ -155,9 +165,8 @@ export function CharacterBuilder({
       setBusy(false);
     }
   }
-  return (
-    <Modal open={open} onOpenChange={onOpenChange} title={editing ? "Edit build" : "Build a character"}>
-      <div className="character-builder">
+  const body = (
+      <div className={inline ? "character-builder character-builder-inline" : "character-builder"}>
         {!data && !error && <p role="status">Loading the rules…</p>}
         {data && result && (
           <>
@@ -734,14 +743,21 @@ export function CharacterBuilder({
         )}
         {error && <p role="alert">{error}</p>}
         <div className="character-builder-actions">
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
+          {(!inline || editing) && (
+            <Button variant="secondary" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+          )}
           <Button disabled={!data || busy || !first || !build.name.trim()} onClick={() => void finish()}>
-            {busy ? "Saving…" : editing ? "Save build" : result?.todo.length ? "Create anyway" : "Create character"}
+            {busy ? "Saving…" : editing ? "Save build" : result?.todo.length ? `${createLabel} anyway` : createLabel}
           </Button>
         </div>
       </div>
+  );
+  if (inline) return open ? body : null;
+  return (
+    <Modal open={open} onOpenChange={onOpenChange} title={editing ? "Edit build" : "Build a character"}>
+      {body}
     </Modal>
   );
 }

@@ -92,6 +92,7 @@ function RootDocument() {
     "/privacy",
     "/community",
     "/items",
+    "/character-builder",
   ].includes(pathname.replace(/\/$/, "")) || pathname.startsWith("/community/") || pathname.startsWith("/items/");
   const playerDisplay = pathname.replace(/\/$/, "") === "/player-display";
   // My account and the not-found page are drawn in website chrome, so the app's title screen

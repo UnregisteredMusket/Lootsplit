@@ -2614,3 +2614,91 @@
 .ls-item-group-box legend { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 0; font-weight: 700; color: var(--paper-ink); float: left; margin-bottom: 4px; }
 .ls-item-group-box legend output { color: var(--paper-link); }
 .ls-item-group-box legend + * { clear: both; }
+
+/* The free character builder page (2026-12-26). The builder keeps the app's own form styles on
+   the dark section; the result card and the saved list use the website's parts. */
+.ls-builder-host {
+  background: var(--ink-card);
+  border: 1px solid var(--gold-deep);
+  border-radius: 12px;
+  padding: clamp(14px, 2.4vw, 28px);
+  color: var(--on-ink);
+}
+.ls-builder-host .character-builder-actions {
+  background: var(--ink-card);
+}
+.ls-builder-result h2 {
+  margin: 0;
+}
+.ls-builder-stats,
+.ls-builder-scores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.ls-builder-stats div,
+.ls-builder-scores div {
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  padding: 6px 8px;
+  text-align: center;
+}
+.ls-builder-stats dt,
+.ls-builder-scores dt {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.ls-builder-stats dd,
+.ls-builder-scores dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.ls-builder-result .ls-actions {
+  flex-wrap: wrap;
+}
+.ls-builder-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ls-builder-file {
+  position: relative;
+  cursor: pointer;
+}
+.ls-builder-error {
+  color: var(--on-ink);
+  border-left: 3px solid var(--gold-deep);
+  padding-left: 10px;
+}
+.ls-builder-saved ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.ls-builder-saved li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid rgba(223, 187, 120, 0.25);
+  padding-bottom: 8px;
+}
+.ls-builder-saved-actions {
+  display: flex;
+  gap: 12px;
+}
+.ls-builder-saved-actions button {
+  background: none;
+  border: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+.ls-builder-section { padding-top: 0; }
+.ls-builder-saved h2 { font-size: clamp(1.5rem, 3vw, 2.1rem); }

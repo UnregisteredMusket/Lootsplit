@@ -12,6 +12,7 @@ const PUBLIC_PAGES = [
   "/privacy",
   "/community",
   "/items",
+  "/character-builder",
 ];
 
 /** An item page of the public item look-up (`/items/<name>`): lowercase words joined by hyphens. */
@@ -184,6 +185,11 @@ export const PUBLIC_PAGE_META = Object.freeze({
     title: "D&D 5e item prices for your world \u00b7 Lootsplitter",
     description:
       "Look up the price of any D&D 5e SRD item, then see what a shop would charge in your world: shop wealth, season, shortage, war and what 1 gp is worth.",
+  },
+  "/character-builder": {
+    title: "Free 5E character builder \u00b7 Lootsplitter",
+    description:
+      "Build a 5E character, level 1 to 20, with the 2024 or 2014 SRD rules: subclasses, multiclassing, feats and spells. Free, no account; download or print it.",
   },
   "/privacy": {
     title: "Privacy \u00b7 Lootsplitter",
