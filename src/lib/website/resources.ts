@@ -38,6 +38,13 @@ export const resources: Resource[] = [
     links: [{ label: "Paper (PDF)", url: "https://ianparberry.com/pubs/pcg2011.pdf" }],
   },
   {
+    name: "PDF character sheet: pdf-lib",
+    description:
+      "Download PDF sheet writes Lootsplitter's fillable character sheet with pdf-lib by Andrew Dillon. Only the code is used: the sheet's layout and drawing are Lootsplitter's own, the text uses the PDF standard fonts, and nothing from any publisher's character sheet is copied.",
+    license: "pdf-lib MIT (its bundled standard-font metrics MIT; pako MIT and zlib; UPNG.js MIT).",
+    links: [{ label: "pdf-lib", url: "https://github.com/Hopding/pdf-lib" }],
+  },
+  {
     name: "3D dice: dice-box-threejs, three.js and cannon-es",
     description:
       "The 3D dice thrown for character rolls use @3d-dice/dice-box-threejs by Frank Ali (based on Major's 3D Dice by MajorVictory, itself based on Teall's online 3D dice roller), rendered with three.js and simulated with cannon-es. Dice are forced to land on the result Lootsplitter already recorded. Only the code is used: the dice colours are Lootsplitter's own, and no third-party textures or sounds are bundled.",

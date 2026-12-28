@@ -1,6 +1,7 @@
 import { accountDevPlugin } from "./scripts/account-dev-plugin.mjs";
 // @ts-expect-error JS plugin alongside the TS vite config
 import { srdAssetsPlugin } from "./scripts/srd-assets-plugin.mjs";
+import { clientOnlyPlugin } from "./scripts/client-only-plugin.mjs";
 import { defineConfig } from "vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact from "@vitejs/plugin-react";
@@ -43,6 +44,8 @@ export default defineConfig(({ command, isPreview }) => ({
     ],
   },
   plugins: [
+    // Browser-only libraries (pdf-lib) stay out of the Worker bundle.
+    clientOnlyPlugin(),
     accountDevPlugin(),
     // The bundled creature files as /srd/*.json static assets, for the Worker's enemy index.
     srdAssetsPlugin(),

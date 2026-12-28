@@ -64,6 +64,20 @@ export function ImportCharacterSheet({
                   return;
                 }
               }
+              if (file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf") {
+                // Lootsplitter's own PDF sheet carries the whole character: nothing to re-read.
+                const [{ readPdfPlain }, { embeddedCharacter }] = await Promise.all([
+                  import("@/lib/quire/pdf"),
+                  import("@/lib/character-builder/pdf-embed"),
+                ]);
+                const embedded = sheetSchema.safeParse(
+                  embeddedCharacter((await readPdfPlain(file)).fields),
+                );
+                if (embedded.success) {
+                  await review(embedded.data);
+                  return;
+                }
+              }
               const legacy = await readCharacterSheet(file),
                 next = legacyCharacter(legacy, legacy.name || file.name);
               setFields(importedFieldNames(legacy));
