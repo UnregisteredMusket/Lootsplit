@@ -227,8 +227,9 @@ export function quickCharacter(data: BuilderData, opts: QuickOptions, rng: Rng =
 
   // Bonuses: 2024's background (+2 to the best of its three, +1 to the next); 2014's species choice.
   const bonuses: Partial<Record<AbilityKey, number>> = {};
-  if (opts.edition === "2024" && background.abilities.length) {
-    const ranked = [...background.abilities].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  if (opts.edition === "2024") {
+    // A background from an older book lists no abilities: then any two may be raised.
+    const ranked = [...(background.abilities.length ? background.abilities : order)].sort((a, b) => order.indexOf(a) - order.indexOf(b));
     bonuses[ranked[0]!] = 2;
     if (ranked[1]) bonuses[ranked[1]] = 1;
   } else {

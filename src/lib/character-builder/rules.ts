@@ -505,13 +505,20 @@ export function spellAllowance(cls: ClassRules, level: number, castingModifier =
     ? { cantrips: at(counts.cantrips, level), prepared: at(counts.prepared, level), maxLevel, counted: true }
     : { cantrips: 0, prepared: 0, maxLevel, counted: false };
 }
-/** Spell slots for a set of classes (2024 multiclass rule: full levels, plus half of each half caster's rounded up). */
+/**
+ * Spell slots for a set of classes. A character with the Spellcasting feature from one class
+ * follows that class's own table, whatever else it has levels in; with it from more than one,
+ * the shared table: every full caster level, and half of each Paladin's or Ranger's, rounded
+ * down in the 2014 rules and up in the 2024 rules (2014 PHB p. 164; 2024 Free Rules,
+ * "Multiclassing"). A 2014 Paladin or Ranger has the feature from level 2.
+ */
 export function spellSlots(classes: { cls: ClassRules; levels: number }[]) {
-  // 2024 rounds a half caster's levels up; 2014 rounds them down when multiclassing, and a lone
-  // 2014 Paladin or Ranger starts casting at level 2.
-  const half = (c: { cls: ClassRules; levels: number }) =>
-    c.cls.rules === "2024" ? Math.ceil(c.levels / 2) : classes.length === 1 ? (c.levels < 2 ? 0 : Math.ceil(c.levels / 2)) : Math.floor(c.levels / 2);
-  const casterLevel = classes.reduce((n, c) => n + (c.cls.caster === "FULL" ? c.levels : c.cls.caster === "HALF" ? half(c) : 0), 0);
+  const casts = (c: { cls: ClassRules; levels: number }) => c.cls.caster === "FULL" || (c.cls.caster === "HALF" && (c.cls.rules === "2024" || c.levels >= 2));
+  const casters = classes.filter(casts);
+  // A half caster's own table is the full-caster table at half its level, rounded up.
+  const own = (c: { cls: ClassRules; levels: number }) => (c.cls.caster === "FULL" ? c.levels : Math.ceil(c.levels / 2));
+  const shared = (c: { cls: ClassRules; levels: number }) => (c.cls.caster === "FULL" ? c.levels : c.cls.rules === "2024" ? Math.ceil(c.levels / 2) : Math.floor(c.levels / 2));
+  const casterLevel = casters.length === 1 ? own(casters[0]!) : casters.reduce((n, c) => n + shared(c), 0);
   const slots = (FULL_SLOTS[Math.min(20, casterLevel)] ?? []).map((max, i) => ({ level: i + 1, max }));
   const warlock = classes.find((c) => c.cls.caster === "PACT");
   return { casterLevel, slots, pact: warlock ? pactSlots(warlock.levels) : { count: 0, level: 0 } };
@@ -794,13 +801,17 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   }
   // Ability scores: base, the background's bonuses (2024) or the species' own (2014), then
   // improvements and feats.
-  const backgroundBonuses = build.edition === "2024" && !!background?.abilities.length;
-  const choice = lineage?.bonusChoice ?? species?.bonusChoice ?? null;
+  // Under the 2024 rules the increases always come with the background. One from an older book
+  // lists no abilities: then any may be raised, +2 and +1 or +1 three times (Free Rules,
+  // "Backgrounds and Species from Older Books"), and a species' own increases are left out.
+  const backgroundBonuses = build.edition === "2024" && !!background;
+  const anyAbility = backgroundBonuses && !background!.abilities.length;
+  const choice = build.edition === "2024" ? null : (lineage?.bonusChoice ?? species?.bonusChoice ?? null);
   const bonusTotal = Object.values(build.bonuses).reduce((a, b) => a + (b ?? 0), 0);
   if (backgroundBonuses) {
     if (bonusTotal !== 3) need("Spend the background's ability bonuses (+2 and +1, or +1 three times).", "scores", "bonuses");
     for (const [k, v] of Object.entries(build.bonuses) as [AbilityKey, number][])
-      if (v && background && !background.abilities.includes(k)) conflict(`${background.name} doesn't list ${abilityName(k)} for its bonus.`, "scores", "bonuses", 'Under the 2024 rules a background raises only the three abilities it lists: +2 and +1, or +1 to all three.');
+      if (v && background && !anyAbility && !background.abilities.includes(k)) conflict(`${background.name} doesn't list ${abilityName(k)} for its bonus.`, "scores", "bonuses", 'Under the 2024 rules a background raises only the three abilities it lists: +2 and +1, or +1 to all three.');
     if (Object.values(build.bonuses).some((v) => (v ?? 0) > 2)) conflict("A background bonus is +2 at most.", "scores", "bonuses", 'Under the 2024 rules a background raises only the three abilities it lists: +2 and +1, or +1 to all three.');
   } else if (choice) {
     if (bonusTotal !== choice.count * choice.amount) need(`Choose ${choice.count} ability score${choice.count > 1 ? "s" : ""} for +${choice.amount} (${(lineage ?? species)!.name}).`, "species", "species-bonuses");
@@ -817,7 +828,19 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     const sorted = ABILITIES.map((a) => build.scores.base[a.key]).sort((a, b) => b - a);
     if (sorted.join() !== [...STANDARD_ARRAY].join()) need("Assign the standard array (15, 14, 13, 12, 10, 8), each once.", "scores", "scores");
   }
-  const fixed = (k: AbilityKey) => (species?.bonuses[k] ?? 0) + (lineage?.bonuses[k] ?? 0);
+  const ownIncreases = (k: AbilityKey) => (species?.bonuses[k] ?? 0) + (lineage?.bonuses[k] ?? 0);
+  const fixed = (k: AbilityKey) => (build.edition === "2024" ? 0 : ownIncreases(k));
+  if (build.edition === "2024" && species) {
+    const left = ABILITIES.filter((a) => ownIncreases(a.key)).map((a) => `${signed(ownIncreases(a.key))} ${a.name}`);
+    const picked = lineage?.bonusChoice ?? species.bonusChoice;
+    if (left.length || picked)
+      advise(
+        `${(lineage ?? species).name}'s own ability increases are left out${left.length ? ` (${left.join(", ")})` : ""}: with the 2024 rules they come from the background.`,
+        "species",
+        "species",
+        "With the 2024 rules a species from an older book gives no ability score increases; the background gives them.",
+      );
+  }
   const scores = Object.fromEntries(ABILITIES.map((a) => [a.key, build.scores.base[a.key] + fixed(a.key) + (build.bonuses[a.key] ?? 0)])) as Record<AbilityKey, number>;
   // Multiclassing: judged once the improvements are in (below), against both sets of scores.
   const scoresAtCreation = { ...scores };

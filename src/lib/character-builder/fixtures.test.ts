@@ -720,3 +720,167 @@ fixture("2024 24-24", "Wizard", "Level 2, proficient in Arcana but not History; 
   const picked = evaluate(base.d, { ...build, choices: { ...build.choices, "Wizard:scholar": ["Arcana"] } });
   t.calc("Arcana has Expertise", picked.expertise.includes("Arcana"), true);
 });
+
+// ═══ Integration cases X01–X12 ══════════════════════════════════════════════════════════════
+const num = (bonus: string | undefined) => Number((bonus ?? "").replace("−", "-"));
+const findings = (r: BuildResult, kind: "conflict" | "manual" | "advisory") => r.findings.filter((f) => f.kind === kind);
+
+fixture("X01", "Ability buy", "Buy 15, 15, 15, 8, 8, 8; raise a fourth score to 9", "B1 p. 10", (t) => {
+  const c = character("2014", "Fighter", 1);
+  const buy = (base: Record<AbilityKey, number>) => evaluate(c.d, { ...c.build, scores: { method: "point-buy", base } });
+  const exact = buy({ str: 15, dex: 15, con: 15, int: 8, wis: 8, cha: 8 });
+  t.calc("15, 15, 15, 8, 8, 8 costs 27: nothing said about point buy", [...exact.todo, ...conflicts(exact)].filter((x) => /Point buy/.test(x)), []);
+  const over = buy({ str: 15, dex: 15, con: 15, int: 9, wis: 8, cha: 8 });
+  const found = findings(over, "conflict").find((f) => /Point buy/.test(f.text));
+  t.calc("A fourth score at 9 costs 28: one point over", found?.text, "Point buy: 28 of 27 points spent.");
+  t.calc("The finding points at the ability scores", [found?.step, found?.field], ["scores", "scores"]);
+  t.calc("The character is not Rules checked", buildStatus(over).status, "conflict");
+});
+fixture("X02", "Negative modifier", "An unmodified score of 9, then 7", "B1 p. 10", (t) => {
+  const nine = character("2014", "Fighter", 1, { scores: { int: 9 } });
+  const seven = character("2014", "Fighter", 1, { scores: { int: 7 } });
+  t.calc("9 gives −1", num(nine.result.sheet.abilities.int.modifier), -1);
+  t.calc("7 gives −2, rounded down and not toward zero", num(seven.result.sheet.abilities.int.modifier), -2);
+  const plain = (r: BuildResult) => ["Arcana", "History", "Investigation", "Nature", "Religion"].find((s) => !r.skills.includes(s))!;
+  t.calc("An Intelligence check without proficiency follows it", num(skill(seven.result, plain(seven.result))), -2);
+  t.calc("The Intelligence saving throw too", num(seven.result.sheet.saves.int), -2);
+});
+fixture("X03", "Older background", "A background and species from an older book, with no feat, under the 2024 rules", "B7", (t) => {
+  const d = load("2024", true);
+  const background = d.backgrounds.find((b) => b.book && !b.feat && !b.abilities.length)!;
+  const species = d.species.find((s) => s.book && !s.parent && Object.keys(s.bonuses).length > 0)!;
+  const fighter = [...d.classes.values()].find((c) => c.name === "Fighter" && !c.book)!;
+  const made = quickCharacter(d, { edition: "2024", level: 1, classKey: fighter.key, backgroundKey: background.key, speciesKey: species.key }, seeded(3));
+  const r = made.result;
+  t.calc("Ability bonuses chosen for the background: +2 and +1", Object.values(made.build.bonuses).sort(), [1, 2]);
+  t.calc("Any ability may take them", findings(r, "conflict").filter((f) => f.field === "bonuses").length, 0);
+  t.calc("An Origin feat of the player's choice", choice(r, "origin:feat")?.count, 1);
+  t.calc("The feat is on the sheet", r.sheet.featureParts.some((p) => p.head.startsWith("Feat:") && p.head.includes(`Background · ${background.name}`)), true);
+  const raised = Object.keys(species.bonuses)[0] as AbilityKey;
+  t.calc("The species' own increase is not in the score", r.explain.scores[raised].includes(species.name), false);
+  t.text("What was left out is recorded", findings(r, "advisory").map((f) => f.text).join(" "), /own ability increases are left out/);
+  const bare = evaluate(d, { ...made.build, bonuses: {} });
+  t.calc("Without the bonuses the character is a Draft", bare.todo.filter((x) => /ability bonuses/.test(x)).length, 1);
+  // A 2024 background keeps its own feat and gets no second one.
+  const acolyte = character("2024", "Fighter", 1, { background: "Acolyte" });
+  t.calc("A 2024 background keeps its own feat", choice(acolyte.result, "origin:feat"), undefined);
+});
+fixture("X04", "Multiclass prerequisite", "2014 Wizard 1, INT 10, STR 14; add Fighter", "B1 p. 152", (t) => {
+  const c = character("2014", "Wizard", 1, { scores: { int: 10, str: 14 } });
+  const build = { ...c.build, classes: [...c.build.classes, { key: classOf("2014", "Fighter").key, levels: 1 }] };
+  const r = evaluate(c.d, build);
+  const about = conflicts(r).filter((x) => /Multiclassing/.test(x));
+  t.calc("The Wizard's own requirement is shown", about, ["Multiclassing into or out of Wizard needs Intelligence 13."]);
+  t.calc("Fighter qualifies on Strength: no finding for it", about.some((x) => /Fighter/.test(x)), false);
+  const exception = [{ finding: about[0]!, reason: "House rule: no multiclass prerequisites at this table.", by: "DM Example", at: "2026-12-28" }];
+  const waived = buildStatus({ issues: [], findings: r.findings.filter((f) => f.kind !== "conflict" || /Multiclassing/.test(f.text)) }, exception);
+  t.calc("With a recorded DM exception the status says so", waived.status, r.findings.some((f) => f.kind === "manual") ? "manual" : "exception");
+  t.calc("The original finding is kept beside the exception", waived.waived.map((f) => f.text), about);
+  t.calc("Without it the same build is a Rules conflict", buildStatus({ issues: [], findings: r.findings }).status, "conflict");
+});
+fixture("X05", "One spell class", "2014 Paladin 5 / Fighter 1, STR and CHA at least 13", "B1 pp. 77, 153", (t) => {
+  const c = character("2014", "Paladin", 5, { sub: "Devotion", scores: { str: 15, cha: 14 } });
+  const r = evaluate(c.d, { ...c.build, classes: [...c.build.classes, { key: classOf("2014", "Fighter").key, levels: 1 }] });
+  t.calc("Spell slots: the Paladin 5 row", slots(r), "4/2");
+  t.calc("No multiclass conflict", conflicts(r).filter((x) => /Multiclassing/.test(x)), []);
+  t.calc("Total level", r.level, 6);
+});
+fixture("X06", "Upcasting", "2024 Wizard 1 / Cleric 2, INT and WIS at least 13", "B7–B8", (t) => {
+  const c = character("2024", "Wizard", 1, { scores: { int: 15, wis: 14 } });
+  const cleric = classOf("2024", "Cleric");
+  const build = { ...c.build, classes: [...c.build.classes, { key: cleric.key, levels: 2 }] };
+  const r = evaluate(c.d, build);
+  t.calc("Shared spell slots", slots(r), "4/2");
+  t.calc("Neither class chooses level 2 spells", r.spellNeeds.map((n) => n.maxLevel), [1, 1]);
+  const sheet = toPlaySheet(build, r, { cls: classOf("2024", "Wizard") });
+  t.calc("Every slot is on the saved sheet", sheet.slots.map((s) => `${s.max} of level ${s.level}`), ["4 of level 1", "2 of level 2"]);
+  const second = [...c.d.spells.values()].find((s) => !s.book && s.level === 2 && s.classes.includes("Cleric"))!;
+  const reach = evaluate(c.d, { ...build, spells: { ...build.spells, [cleric.key]: [second.key] } });
+  t.calc("A level 2 Cleric spell is refused", conflicts(reach).filter((x) => x.includes(second.name)).length, 1);
+});
+fixture("X07", "Duplicate feat", "2024 Human Criminal (Alert from the background); Alert again through Human", "S2 pp. 83, 87", (t) => {
+  const c = character("2024", "Rogue", 1, { background: "Criminal", scores: { dex: 16 } });
+  t.calc("The background's feat", c.result.sheet.featureParts.some((p) => p.head === "Feat: Alert (Background · Criminal)."), true);
+  t.calc("Versatile does not offer Alert again", choice(c.result, "human:feat")?.options.some((o) => o.value === "Alert"), false);
+  t.calc("Initiative: Dexterity +3 and proficiency +2", c.result.sheet.initiative, "+5");
+  const forced = choosing(c, { "human:feat": ["Alert"] });
+  t.calc("Forcing it is refused", forced.result.todo.some((x) => /Versatile/.test(x)), true);
+  t.calc("Initiative never stacks to +7", forced.result.sheet.initiative, "+5");
+});
+fixture("X08", "Ammunition", "A light crossbow bought with gold; a lot of 20 arrows", "S2 pp. 91, 96", (t) => {
+  const d = data["2024"];
+  const wizard = classOf("2024", "Wizard");
+  const crossbows = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => quickCharacter(d, { edition: "2024", level: 1, classKey: wizard.key, gold: true }, seeded(seed))).filter((m) => (m.build.purchases ?? []).some((p) => /crossbow/i.test(p.name)));
+  t.calc("Seeds that bought a crossbow", crossbows.length > 0, true);
+  t.calc("Each has bolts and no arrows", crossbows.every((m) => (m.build.purchases ?? []).some((p) => /bolt/i.test(p.name)) && !(m.build.purchases ?? []).some((p) => /^arrows?\b/i.test(p.name))), true);
+  const rogue = character("2024", "Rogue", 1);
+  const sheet = toPlaySheet(rogue.build, rogue.result, { cls: classOf("2024", "Rogue") });
+  const arrows = sheet.equipment.find((e) => /^arrows/i.test(e.name));
+  t.calc("The kit's arrows are on the sheet", !!arrows, true);
+  t.calc("The lot costs 1 gp in all", (arrows?.unitCopper ?? 0) * (arrows?.quantity ?? 0), 100);
+  t.calc("The lot weighs 1 lb in all", Math.round((arrows?.weight ?? 0) * (arrows?.quantity ?? 0) * 100) / 100, 1);
+  const reopened = sheetSchema.parse(JSON.parse(JSON.stringify(sheet)));
+  t.calc("After export and import the line is the same", reopened.equipment.find((e: { name: string }) => /^arrows/i.test(e.name)), arrows);
+});
+fixture("X09", "Late Constitution increase", "At level 8 change Constitution from 13 to 14, keeping the earlier rolls", "B1 ch. 1", (t) => {
+  const rolls = [6, 7, 3, 9, 5, 8, 4];
+  const before = character("2014", "Fighter", 8, { scores: { con: 13 } });
+  const b13 = { ...before.build, hp: { method: "rolled" as const, rolls } };
+  const r13 = evaluate(before.d, b13);
+  const base = { ...b13.scores.base, con: b13.scores.base.con + 1 };
+  const b14 = { ...b13, scores: { ...b13.scores, base } };
+  const r14 = evaluate(before.d, b14);
+  t.calc("Constitution", [r13.scores.con, r14.scores.con], [13, 14]);
+  t.calc("Maximum hit points rise by 8", Number(r14.sheet.hitPoints) - Number(r13.sheet.hitPoints), 8);
+  const cls = classOf("2014", "Fighter");
+  const sheet = toPlaySheet(b13, r13, { cls });
+  const hurt = { ...sheet, hp: sheet.maxHp - 5 };
+  const merged = applyBuild(hurt, b14, r14, { cls }, { result: r13 });
+  t.calc("The saved maximum follows", merged.maxHp, sheet.maxHp + 8);
+  t.calc("The 5 damage already taken is kept", merged.maxHp - merged.hp, 5);
+  t.calc("The rolls are still the ones entered", readBuild(merged.source)?.hp.rolls, rolls);
+});
+fixture("X10", "Stale account", "A newer revision saved elsewhere; the older copy edited here", "D02–D03", (t) => {
+  const c = character("2014", "Fighter", 1);
+  const sheet = toPlaySheet(c.build, c.result, { cls: classOf("2014", "Fighter") });
+  const mine = { key: "k1", sheet: { ...sheet, name: "Edited here" }, updatedAt: 2, account: { id: "char-1", revision: 3 }, unsaved: true };
+  const theirs = [{ id: "char-1", revision: 4, sheet: { ...sheet, name: "Saved elsewhere" } }];
+  const after = reconciled([mine], theirs);
+  t.calc("The edit made here is kept", after[0]?.sheet.name, "Edited here");
+  t.calc("It is marked as behind the account", after[0]?.stale, true);
+  t.calc("It still points at the same account character (no duplicate)", after[0]?.account, { id: "char-1", revision: 3 });
+  const clean = reconciled([{ ...mine, unsaved: false }], theirs);
+  t.calc("A copy without changes simply follows the account", [clean[0]?.sheet.name, clean[0]?.account?.revision], ["Saved elsewhere", 4]);
+  t.open("The account refusing the stale save, and the two ways out", "Walked in a browser by scripts/character-builder-integrity-browser-audit.mjs (part 7), against an account answered by the audit; the server's own refusal (409) is in scripts/character-play.test.mjs.");
+});
+fixture("X11", "File conflict", "The visible name changed in a filled PDF that still holds its original snapshot", "D05", (t) => {
+  t.open("Reading the edited PDF", "src/lib/character-builder/pdf-edits.test.ts builds the PDF, edits both name fields with pdf-lib and reads it back (4 tests); the choice and the reopen are walked in scripts/character-builder-integrity-browser-audit.mjs (part 6).");
+  const c = character("2014", "Cleric", 1, { sub: "Life" });
+  const sheet = toPlaySheet(c.build, c.result, { cls: classOf("2014", "Cleric") });
+  const record = Buffer.from(JSON.stringify({ CharacterName: sheet.name, "CharacterName 2": sheet.name, Equipment: "as written" }), "utf8").toString("base64");
+  const found = pdfVisibleEdits({ LootsplitterFields: `lootsplitter-fields:v1:${record}`, CharacterName: "Renamed By Hand", "CharacterName 2": "Renamed By Hand", Equipment: "A borrowed mule" }, sheet);
+  t.calc("The name change is found", found?.edits.find((e) => e.field === "CharacterName")?.after, "Renamed By Hand");
+  t.calc("It can be applied", found?.edited.name, "Renamed By Hand");
+  t.calc("A field that can't be read back is said to be so", found?.edits.find((e) => e.field === "Equipment")?.applies, false);
+  t.calc("A sheet from before the record opens as saved, with a notice", pdfVisibleEdits({ CharacterName: "Renamed By Hand" }, sheet), null);
+});
+fixture("X12", "Two displays", "Equipment edited in a private draft while a campaign display is in use", "E07, T01", (t) => {
+  const c = character("2024", "Fighter", 1);
+  const kept = new Map<string, string>();
+  const device = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
+  const draft = { format: "lootsplitter-builder-draft" as const, v: 1 as const, id: "d1", updatedAt: 1, step: "equipment", mode: "steps" as const, label: "Fighter 1", build: { ...c.build, purchases: [{ name: "Rope", quantity: 1 }] } };
+  t.calc("The draft is written to this device's storage", saveDraft(device, draft), "saved");
+  t.calc("Under one key, and nowhere else", [...kept.keys()], ["lootsplit.builder.drafts.v1"]);
+  t.calc("Saving it again does not make a second draft", (saveDraft(device, { ...draft, updatedAt: 2 }), readDrafts(device).drafts.length), 1);
+  t.calc("Discarding removes it", (discardDraft(device, "d1"), readDrafts(device).drafts.length), 0);
+  t.calc("A draft's equipment is a list of choices: it holds no ledger entry", Object.keys(blankBuild()).some((k) => /ledger|purse|transaction/i.test(k)), false);
+  t.open("What the shared campaign view shows", "The builder writes nothing to a campaign: a character reaches one only through the account's import request, which a DM approves once (scripts/character-play.test.mjs: ownership, the request key and the review). A campaign fixture with two displays was not run in this pass.");
+});
+
+test("the tracker holds all 60 class fixtures and 12 integration cases, each once", () => {
+  const ids = records.map((r) => r.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(ids.filter((id) => /^2014 14-\d\d$/.test(id)).length, 36);
+  assert.equal(ids.filter((id) => /^2024 24-\d\d$/.test(id)).length, 24);
+  assert.deepEqual(ids.filter((id) => /^X/.test(id)), Array.from({ length: 12 }, (_, i) => `X${String(i + 1).padStart(2, "0")}`));
+});

@@ -382,15 +382,25 @@ export function readiness(ctx: ReadyContext): Ready {
       r.initiative += prof;
     }
   };
+  // Origin feats on offer: every one, less any the character already has that can't be taken twice.
+  const originFeats = () =>
+    [...(ctx.feats?.values() ?? [])]
+      .filter((f) => f.type === "Origin" && !f.book && (f.repeatable || !r.feats.some((g) => norm(g.name.replace(/\s*\(.*\)\s*$/, "")) === norm(f.name))))
+      .map((f) => ({ value: f.name, label: f.name }));
   if (edition === "2024" && background?.feat) originFeat(background.feat, `Background · ${background.name}`, "origin");
+  // A background from an older book gives no feat: under the 2024 rules it grants an Origin feat
+  // of the player's choice (Free Rules, "Backgrounds and Species from Older Books").
+  if (edition === "2024" && background && !background.feat) {
+    const feat = ask({ id: "origin:feat", group: `Background · ${background.name}`, label: "An Origin feat (a background from an older book gives one of your choice)", count: 1, options: originFeats() })[0];
+    if (feat) originFeat(feat, `Background · ${background.name}`, "origin");
+  }
 
   // ── Species ────────────────────────────────────────────────────────────────────────────────
   const sp = species && !species.book ? species.name : "";
   if (sp && edition === "2024") {
     if (sp === "Human") {
       learn(ask({ id: "human:skill", group: "Species · Human", label: "Skillful: one skill", count: 1, options: allSkills.filter((s) => !known.has(s) || picks(build, "human:skill").includes(s)).map((s) => ({ value: s, label: s })) }));
-      const origin = [...(ctx.feats?.values() ?? [])].filter((f) => f.type === "Origin" && !f.book).map((f) => ({ value: f.name, label: f.name }));
-      const feat = ask({ id: "human:feat", group: "Species · Human", label: "Versatile: an Origin feat", count: 1, options: origin })[0];
+      const feat = ask({ id: "human:feat", group: "Species · Human", label: "Versatile: an Origin feat", count: 1, options: originFeats() })[0];
       if (feat) originFeat(feat, "Species · Human (Versatile)", "human:feat");
       r.inspiration = true;
     }

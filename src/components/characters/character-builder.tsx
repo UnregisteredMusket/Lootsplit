@@ -9,6 +9,7 @@ import {
   affordable,
   blankBuild,
   buildStatus,
+  choosable,
   rolledTotals,
   buildSheet,
   equipmentOptions,
@@ -1578,6 +1579,11 @@ export function CharacterBuilder({
             : "1-1-1";
         const plus = (amount: number) =>
           (ABILITIES.find((a) => build.bonuses[a.key] === amount)?.key ?? "") as AbilityKey | "";
+        // A background from an older book lists no abilities: with the 2024 rules any may be raised.
+        const anyAbility = !!background && background.abilities.length === 0;
+        const bonusAbilities = anyAbility
+          ? ABILITIES.map((a) => a.key)
+          : (background?.abilities ?? []);
         return (
           <>
             {search("Search backgrounds")}
@@ -1603,10 +1609,14 @@ export function CharacterBuilder({
                   }),
                 )}
             </div>
-            {background && build.edition === "2024" && background.abilities.length > 0 && (
+            {background && build.edition === "2024" && (
               <fieldset className="cb-choice" data-field="bonuses">
                 <legend>
-                  Ability bonuses ({background.abilities.map(abilityName).join(", ")})
+                  Ability bonuses (
+                  {anyAbility
+                    ? "any abilities: this background is from an older book"
+                    : background.abilities.map(abilityName).join(", ")}
+                  )
                 </legend>
                 <div className="cb-switch">
                   <label className={bonusMode === "2-1" ? "is-chosen" : ""}>
@@ -1625,13 +1635,44 @@ export function CharacterBuilder({
                       checked={bonusMode === "1-1-1"}
                       onChange={() =>
                         set({
-                          bonuses: Object.fromEntries(background.abilities.map((k) => [k, 1])),
+                          bonuses: Object.fromEntries(
+                            bonusAbilities.slice(0, 3).map((k) => [k, 1]),
+                          ),
                         })
                       }
                     />{" "}
-                    +1 to all three
+                    {anyAbility ? "+1 to three abilities" : "+1 to all three"}
                   </label>
                 </div>
+                {bonusMode === "1-1-1" && anyAbility && (
+                  <div className="cb-row">
+                    {[0, 1, 2].map((i) => {
+                      const picked = bonusAbilities.filter((k) => build.bonuses[k] === 1);
+                      return (
+                        <label key={i}>
+                          +1 to
+                          <select
+                            aria-label={`+1 to, ${i + 1} of 3`}
+                            value={picked[i] ?? ""}
+                            onChange={(e) => {
+                              const next = [...picked];
+                              next[i] = e.target.value as AbilityKey;
+                              set({ bonuses: Object.fromEntries(next.map((k) => [k, 1])) });
+                            }}
+                          >
+                            {bonusAbilities
+                              .filter((k) => k === picked[i] || !picked.includes(k))
+                              .map((k) => (
+                                <option key={k} value={k}>
+                                  {abilityName(k)}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
                 {bonusMode === "2-1" && (
                   <div className="cb-row">
                     {[2, 1].map((amount) => (
@@ -1650,7 +1691,7 @@ export function CharacterBuilder({
                           }}
                         >
                           <option value="">Choose</option>
-                          {background.abilities.map((k) => (
+                          {bonusAbilities.map((k) => (
                             <option key={k} value={k}>
                               {abilityName(k)}
                             </option>
@@ -2098,13 +2139,24 @@ export function CharacterBuilder({
               if (!cls) return null;
               const levels = build.classes.find((c) => c.key === need.classKey)?.levels ?? 1;
               const chosen = build.spells[cls.key] ?? [];
+              // The class's own list, what a subclass adds to it, and (a Bard's Magical Secrets)
+              // other classes' lists. Those others would bury the list, so they show when searched
+              // for by name, or once chosen.
+              const lists = result.spellLists[cls.key];
+              const own = (s: SpellRules) =>
+                s.classes.includes(cls.name) || !!lists?.expanded.includes(s.key);
               const list = [...data.spells.values()].filter(
                 (s) =>
-                  s.classes.includes(cls.name) &&
+                  choosable(s, cls, lists) &&
                   s.level <= need.maxLevel &&
                   (s.level > 0 || need.cantrips > 0 || !need.counted),
               );
-              const shown = list.filter((s) => matches(s.name) || chosen.includes(s.key));
+              const shown = list.filter(
+                (s) =>
+                  (own(s) ? matches(s.name) : !!query.trim() && matches(s.name)) ||
+                  chosen.includes(s.key),
+              );
+              const added = list.filter((s) => lists?.expanded.includes(s.key));
               const count = (cantrip: boolean) =>
                 chosen.filter((k) => (data.spells.get(k)?.level === 0) === cantrip).length;
               // A spellbook (Wizard): levelled spells go into the book first, and the prepared
@@ -2154,6 +2206,24 @@ export function CharacterBuilder({
                       Always prepared, free: {granted.map((g) => g.spell.name).join(", ")}.
                     </p>
                   )}
+                  {added.length > 0 && (
+                    <p className="cb-note">
+                      Added to the {cls.name} list for you: {added.map((s) => s.name).join(", ")}.
+                    </p>
+                  )}
+                  {lists?.offList && (
+                    <p className="cb-note">
+                      {lists.offList.from}:{" "}
+                      {lists.offList.count === null
+                        ? "spells"
+                        : `up to ${lists.offList.count} spells`}{" "}
+                      may come from{" "}
+                      {lists.offList.lists
+                        ? `the ${lists.offList.lists.join(", ")} lists`
+                        : "any class's list"}
+                      . Search for one by name.
+                    </p>
+                  )}
                   {!!need.book && (
                     <p className="cb-note">
                       Tick a spell to write it in the spellbook, then tick Prepared on the ones you
@@ -2194,6 +2264,7 @@ export function CharacterBuilder({
                                 />
                                 {s.name}
                                 {s.book && <small> · {s.book}</small>}
+                                {!own(s) && <small> · {s.classes.join(", ")}</small>}
                                 {s.concentration && <small> C</small>}
                                 {s.ritual && <small> R</small>}
                               </label>

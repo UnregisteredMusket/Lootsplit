@@ -214,7 +214,8 @@ export function changeBackground(build: CharacterBuild, toKey: string, data: Bui
   if (build.background === toKey) return { next: build, kept: [], cleared: [] };
   const to = data.backgrounds.find((b) => b.key === toKey);
   const chosen = Object.entries(build.bonuses).filter(([, v]) => v) as [AbilityKey, number][];
-  const fits = build.edition !== "2024" || (!!to && chosen.every(([k]) => to.abilities.includes(k)));
+  // A background from an older book lists no abilities, so any chosen bonus still fits it.
+  const fits = build.edition !== "2024" || (!!to && (!to.abilities.length || chosen.every(([k]) => to.abilities.includes(k))));
   const proposed: CharacterBuild = { ...build, background: toKey, bonuses: fits ? build.bonuses : {}, backgroundEquipment: "A" };
   return planned({ build, data }, { build: proposed, data });
 }

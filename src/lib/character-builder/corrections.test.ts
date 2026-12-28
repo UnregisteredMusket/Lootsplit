@@ -8,7 +8,7 @@ import { buildDataFor, quickCharacter, seeded } from "./generator.ts";
 import { builderDataFrom } from "./load.ts";
 import { BUILDER_SPELL_SOURCE, SHEET_TEXT_LIMIT, applyBuild, isSameBuild, mergeCombat, readBuild, toPlaySheet } from "./play-sheet.ts";
 import { sheetSchema } from "../characters/model.mjs";
-import { affordable, blankBuild, buildSheet, buildStatus, type AbilityKey, type CharacterBuild } from "./rules.ts";
+import { affordable, blankBuild, buildSheet, buildStatus, spellSlots, type AbilityKey, type CharacterBuild } from "./rules.ts";
 
 type Edition = "2024" | "2014";
 const load = (edition: Edition) => {
@@ -491,4 +491,24 @@ test("a sheet carrying the builder's own build is told apart from another build 
   assert.equal(isSameBuild(readBuild(sheet.source), { ...build, name: "Someone Else" }), false);
   assert.equal(isSameBuild(readBuild(sheet.source), { ...build, classes: [{ ...build.classes[0], levels: 4 }] }), false);
   assert.equal(isSameBuild(null, build), false);
+});
+
+test("spell slots: one spellcasting class uses its own table; two share the multiclass table, half casters rounded by edition", () => {
+  const slotsOf = (edition: Edition, parts: [string, number][]) => spellSlots(parts.map(([name, levels]) => ({ cls: classOf(edition, name), levels }))).slots.map((x) => x.max).join("/");
+  // 2014 PHB p. 164: "If you multiclass but have the Spellcasting feature from only one class, you follow the rules as described in that class."
+  assert.equal(slotsOf("2014", [["Paladin", 5], ["Fighter", 1]]), "4/2");
+  assert.equal(slotsOf("2014", [["Fighter", 1], ["Paladin", 5]]), "4/2");
+  assert.equal(slotsOf("2014", [["Ranger", 9], ["Rogue", 3]]), "4/3/2");
+  assert.equal(slotsOf("2014", [["Wizard", 3], ["Barbarian", 2]]), "4/2");
+  // A 2014 Paladin 1 has no Spellcasting yet: the Wizard is the only caster.
+  assert.equal(slotsOf("2014", [["Wizard", 3], ["Paladin", 1]]), "4/2");
+  // Two casters: Paladin 3 (half of 3, down to 1) + Wizard 1 = 2 in the 2014 rules; half of 3 up to 2, + 1 = 3 in the 2024 rules.
+  assert.equal(slotsOf("2014", [["Paladin", 3], ["Wizard", 1]]), "3");
+  assert.equal(slotsOf("2024", [["Paladin", 3], ["Wizard", 1]]), "4/2");
+  // Alone, each edition's Paladin follows its own table.
+  assert.equal(slotsOf("2014", [["Paladin", 1]]), "");
+  assert.equal(slotsOf("2024", [["Paladin", 1]]), "2");
+  assert.equal(slotsOf("2024", [["Paladin", 5], ["Fighter", 1]]), "4/2");
+  // A Warlock's Pact Magic is not Spellcasting: it never joins the shared table.
+  assert.equal(slotsOf("2014", [["Warlock", 5], ["Paladin", 4]]), "3");
 });
