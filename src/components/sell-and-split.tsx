@@ -162,6 +162,7 @@ export function SellAndSplit({
           </ul>
         </div>
         <p className="text-sm text-muted">
+          Check what leaves the fund, each share and where the spare copper goes. Selling a pooled item ends its claims.
           One action: everything happens or nothing does. Pressing again after an error never sells or pays twice. It
           appears once in Activity and the party chat.
         </p>
