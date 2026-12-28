@@ -74,6 +74,16 @@ try {
     assert.equal(file.version, 1);
     assert.equal(file.name, "Mira Ashfall");
     assert.match(file.source, /^lootsplitter-build:v1:/);
+    // The fillable PDF sheet (2026-12-28) downloads, and Open a character file reads it back whole.
+    const [pdf] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Download PDF sheet" }).click()]);
+    assert.equal(pdf.suggestedFilename(), "Mira_Ashfall-character.pdf");
+    const pdfPath = await pdf.path();
+    assert.equal((await readFile(pdfPath)).subarray(0, 5).toString(), "%PDF-");
+    if (width > 600) {
+      await page.locator(".ls-builder-file input[type=file]").setInputFiles({ name: "Mira_Ashfall-character.pdf", mimeType: "application/pdf", buffer: await readFile(pdfPath) });
+      await expect(page.locator(".ls-builder-result")).toContainText("Mira Ashfall", { timeout: 30000 });
+      await expect(page.getByRole("alert")).toHaveCount(0);
+    }
     // Print: the printable sheet credits SRD 5.2 word for word and names no publisher trademark.
     await page.evaluate(() => {
       const orig = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, "contentWindow").get;

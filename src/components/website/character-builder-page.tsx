@@ -111,9 +111,28 @@ export function CharacterBuilderPage() {
       setBusy(false);
     }
   }
+  async function pdfSheet(sheet: PlaySheet | null) {
+    setError("");
+    try {
+      const { downloadCharacterSheetPdf } = await import("@/lib/character-builder/sheet-pdf");
+      await downloadCharacterSheetPdf(sheet, sheet ? sheetFileName(sheet, "pdf") : "blank-character-sheet.pdf");
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
   async function openFile(file: File) {
     setError("");
     try {
+      if (file.size > 20 * 1024 * 1024) throw Error("Choose a character file smaller than 20 MB.");
+      if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
+        // A Lootsplitter PDF sheet carries the whole character; other PDFs open in the app's importer.
+        const [{ readPdfPlain }, { embeddedCharacter }] = await Promise.all([import("@/lib/quire/pdf"), import("@/lib/character-builder/pdf-embed")]);
+        const parsed = sheetSchema.safeParse(embeddedCharacter((await readPdfPlain(file)).fields));
+        if (!parsed.success) throw Error("That PDF isn't a Lootsplitter sheet. Other character sheets import in the app: Characters › Import a new character.");
+        keep(parsed.data as PlaySheet);
+        show({ kind: "done", sheet: parsed.data as PlaySheet });
+        return;
+      }
       if (file.size > 2 * 1024 * 1024) throw Error("Choose a character file smaller than 2 MB.");
       const parsed = sheetSchema.safeParse(JSON.parse(await file.text()));
       if (!parsed.success) throw Error("That file isn't a Lootsplitter character file.");
@@ -197,6 +216,9 @@ export function CharacterBuilderPage() {
                 <button type="button" className="ls-btn ls-btn-ink" onClick={() => void downloadJson(sheetFileName(sheet, "json"), sheet)}>
                   Download character file
                 </button>
+                <button type="button" className="ls-btn ls-btn-ink" onClick={() => void pdfSheet(sheet)}>
+                  Download PDF sheet
+                </button>
                 <button type="button" className="ls-btn ls-btn-ink" onClick={() => printSheet(sheet)}>
                   Print or save as PDF
                 </button>
@@ -236,7 +258,7 @@ export function CharacterBuilderPage() {
               ) : null}
               {notice && <p role="status">{notice}</p>}
               <p className="ls-fine">
-                The character file opens in the app with Characters › Import a new character, or here with Open a character file.
+                The character file and the PDF sheet both open in the app with Characters › Import a new character, or here with Open a character file. The PDF is a fillable three-page sheet (identity, abilities, combat and features; details and spells; features in full) that keeps the whole character inside it.
               </p>
             </article>
           )}
@@ -247,11 +269,14 @@ export function CharacterBuilderPage() {
           )}
 
           <div className="ls-builder-tools">
+            <button type="button" className="ls-btn ls-btn-ghost" onClick={() => void pdfSheet(null)}>
+              Blank character sheet (PDF)
+            </button>
             <label className="ls-btn ls-btn-ghost ls-builder-file">
               Open a character file
               <input
                 type="file"
-                accept=".json,application/json"
+                accept=".json,application/json,.pdf,application/pdf"
                 className="sr-only"
                 onChange={(e) => {
                   const file = e.target.files?.[0];

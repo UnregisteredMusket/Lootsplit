@@ -1064,6 +1064,18 @@ function CharacterEditor({
           >
             Export sheet / draft
           </button>
+          <button
+            onClick={() =>
+              void import("@/lib/character-builder/sheet-pdf").then(({ downloadCharacterSheetPdf }) =>
+                downloadCharacterSheetPdf(
+                  sheet,
+                  `${sheet.name.replace(/[^a-zA-Z0-9_-]/g, "_")}-character.pdf`,
+                ),
+              )
+            }
+          >
+            Download PDF sheet
+          </button>
           <ImportCharacterSheet
             label="Import into this character"
             disabled={!editable || busy || dirty}
