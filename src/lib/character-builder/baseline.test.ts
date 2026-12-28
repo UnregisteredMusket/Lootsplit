@@ -2,14 +2,18 @@
 // characters, checked against tables written out here from the handbooks (2014 PHB class
 // tables; SRD 5.2.1 pp. 28–80), not against the rules engine's own data. It covers what a class
 // table fixes for every character of that class and level: proficiency bonus, Hit Dice,
-// improvements earned, spell slots, Pact Magic, the casting ability, the Martial Arts die and
-// the class's speed bonus. Subclass, feat and equipment choices are outside this baseline.
+// improvements earned, hit points, cantrips, spells known or prepared, the spellbook, spell
+// slots, Pact Magic, the casting ability, the Martial Arts die and the class's speed bonus, and
+// that the builder itself finds nothing left to choose, no rule broken and nothing it could not
+// check. Feat and equipment choices are outside this baseline; the subclass counts only where it
+// changes one of those numbers (Draconic hit points, Land's cantrip, Lore's two spells).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { quickCharacter, seeded } from "./generator.ts";
 import { builderDataFrom } from "./load.ts";
 import { toPlaySheet } from "./play-sheet.ts";
+import { buildStatus } from "./rules.ts";
 
 type Edition = "2024" | "2014";
 const load = (edition: Edition) => {
@@ -35,6 +39,30 @@ const pact = (level: number) => ({ slots: level >= 17 ? 4 : level >= 11 ? 3 : le
 const improvements = (name: string, level: number) => (name === "Fighter" ? [4, 6, 8, 12, 14, 16, 19] : name === "Rogue" ? [4, 8, 10, 12, 16, 19] : [4, 8, 12, 16, 19]).filter((l) => l <= level).length;
 const martialArts = (edition: Edition, level: number) => (edition === "2024" ? ["1d6", "1d8", "1d10", "1d12"] : ["1d4", "1d6", "1d8", "1d10"])[level >= 17 ? 3 : level >= 11 ? 2 : level >= 5 ? 1 : 0]!;
 
+// Cantrips and spells from the class tables, typed from the books and not read from the bundled
+// data (2014 PHB class tables; SRD 5.2.1 pp. 31–77). A class that prepares from a formula in the
+// 2014 rules (ability modifier + level, or + half the level for a Paladin) has no column here.
+const steps = (table: [number, number][], level: number) => table.reduce((n, [from, value]) => (level >= from ? value : n), 0);
+const CANTRIPS: Record<string, [number, number][]> = {
+  Bard: [[1, 2], [4, 3], [10, 4]], Cleric: [[1, 3], [4, 4], [10, 5]], Druid: [[1, 2], [4, 3], [10, 4]],
+  Sorcerer: [[1, 4], [4, 5], [10, 6]], Warlock: [[1, 2], [4, 3], [10, 4]], Wizard: [[1, 3], [4, 4], [10, 5]],
+};
+const KNOWN_2014: Record<string, number[]> = {
+  Bard: [4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 15, 16, 18, 19, 19, 20, 22, 22, 22],
+  Ranger: [0, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11],
+  Sorcerer: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 13, 14, 14, 15, 15, 15, 15],
+  Warlock: [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15],
+};
+const FULL_PREPARED_2024 = [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22];
+const HALF_PREPARED_2024 = [2, 3, 4, 5, 6, 6, 7, 7, 9, 9, 10, 10, 11, 11, 12, 12, 14, 14, 15, 15];
+const PREPARED_2024: Record<string, number[]> = {
+  Bard: FULL_PREPARED_2024, Cleric: FULL_PREPARED_2024, Druid: FULL_PREPARED_2024, Paladin: HALF_PREPARED_2024, Ranger: HALF_PREPARED_2024,
+  Sorcerer: [2, 4, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 17, 18, 18, 19, 20, 21, 22],
+  Warlock: [2, 3, 4, 5, 6, 7, 8, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14, 15, 15],
+  Wizard: [4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 16, 17, 18, 19, 21, 22, 23, 24, 25],
+};
+const mod = (score: number) => Math.floor((score - 10) / 2);
+
 test("baseline: 480 class-level cells, seeded Quick characters against the class tables", () => {
   let cells = 0;
   const wrong: string[] = [];
@@ -52,6 +80,28 @@ test("baseline: 480 class-level cells, seeded Quick characters against the class
         const sheet = toPlaySheet(build, result, { cls, background: d.backgrounds.find((b) => b.key === build.background) });
         const where = `${edition} ${name} ${level}`;
         check(where, "unfinished choices", result.todo, []);
+        check(where, "rules conflicts", result.findings.filter((f) => f.kind === "conflict").map((f) => f.text), []);
+        check(where, "status", buildStatus(result, build.exceptions).status, "checked");
+        // Hit points: the whole die at level 1, the average of each die after, Constitution every
+        // level. A Draconic sorcerer adds one a level (2014 from level 1; 2024 from level 3).
+        const subclass = d.subclasses.get(build.classes[0]!.subclass ?? "")?.name ?? "";
+        const draconic = /Draconic/.test(subclass) && (edition === "2014" || level >= 3) ? level : 0;
+        check(where, "hit points", sheet.maxHp, HIT_DIE[name]! + (level - 1) * (HIT_DIE[name]! / 2 + 1) + mod(sheet.scores.con) * level + draconic);
+        // Cantrips and spells: the class table, and what a choice or subclass adds to it.
+        const need = result.spellNeeds.find((n) => n.classKey === cls.key);
+        const order = (build.choices?.["Cleric:order"] ?? build.choices?.["Druid:order"] ?? [])[0];
+        const landCantrip = edition === "2014" && subclass === "Circle of the Land" ? 1 : 0;
+        if (CANTRIPS[name]) check(where, "cantrips", need?.cantrips, steps(CANTRIPS[name]!, level) + (order === "Thaumaturge" || order === "Magician" ? 1 : 0) + landCantrip);
+        const lore = subclass === "College of Lore" && level >= 6 ? 2 : 0;
+        const casting = CASTS_WITH[name] as keyof typeof sheet.scores | undefined;
+        const formula = name === "Paladin" ? Math.floor(level / 2) : level;
+        const expected =
+          edition === "2024"
+            ? PREPARED_2024[name]?.[level - 1]
+            : (KNOWN_2014[name]?.[level - 1] ?? (casting && ["Cleric", "Druid", "Wizard", "Paladin"].includes(name) && (name !== "Paladin" || level >= 2) ? Math.max(1, mod(sheet.scores[casting]) + formula) : undefined));
+        if (expected) check(where, "spells known or prepared", need?.prepared, expected + lore);
+        else check(where, "spells known or prepared", need?.prepared ?? 0, 0);
+        if (name === "Wizard") check(where, "spells in the spellbook", need?.book, 6 + 2 * (level - 1));
         check(where, "proficiency bonus", sheet.proficiency, 2 + Math.floor((level - 1) / 4));
         check(where, "Hit Dice", sheet.hitDice, `${level}d${HIT_DIE[name]}`);
         check(where, "improvements and boons chosen", build.improvements.length, improvements(name, level));

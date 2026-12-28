@@ -97,7 +97,7 @@ function builtFields(build: CharacterBuild, result: BuildResult, data: SheetData
     scores,
     proficiency: Number(sheet.proficiency),
     saves: Object.fromEntries(ABILITIES.map((a) => [a.key, { rank: data.cls?.saves.includes(a.key) ? 1 : 0, extra: 0 }])) as PlaySheet["saves"],
-    skills: Object.fromEntries(SKILLS.map((s) => [s.name, { rank: expertise.has(s.name) ? 2 : skills.has(s.name) ? 1 : 0, extra: 0 }])) as PlaySheet["skills"],
+    skills: Object.fromEntries(SKILLS.map((s) => [s.name, { rank: expertise.has(s.name) ? 2 : skills.has(s.name) ? 1 : 0, extra: result.skillExtras?.[s.name] ?? 0 }])) as PlaySheet["skills"],
     maxHp: hp,
     speed: sheet.speed,
     initiative: Number(sheet.initiative),

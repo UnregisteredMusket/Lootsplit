@@ -26,6 +26,7 @@ import {
   type BuildResult,
   type CharacterBuild,
   type ClassRules,
+  type SpellRules,
 } from "./rules.ts";
 import type { BuilderData } from "./load.ts";
 
@@ -118,7 +119,8 @@ export function completeBuild(start: CharacterBuild, data: BuilderData, rng: Rng
     for (const c of result.choices) {
       const have = (next.choices![c.id] ?? []).filter((v) => c.options.some((o) => o.value === v));
       if (have.length >= c.count) continue;
-      const fresh = c.options.filter((o) => !have.includes(o.value));
+      // An option whose prerequisite isn't met (an invocation without its pact) is left alone.
+      const fresh = c.options.filter((o) => !have.includes(o.value) && !o.blocked);
       // Try a few draws and keep the one that leaves the fewest warnings (no chain mail for a
       // weak cleric, no heavy weapon a halfling can't swing well).
       let best: string[] = [];
@@ -136,8 +138,17 @@ export function completeBuild(start: CharacterBuild, data: BuilderData, rng: Rng
     for (const need of result.spellNeeds) {
       const cls = data.classes.get(need.classKey);
       if (!cls || !need.counted) continue;
-      const chosen = (next.spells[need.classKey] ?? []).map((k) => data.spells.get(k)).filter((s) => !!s);
-      const pool = [...data.spells.values()].filter((s) => !s.book && s.classes.includes(cls.name) && !chosen.some((c) => c.key === s.key));
+      // A pick of the generator's own that a later choice now prepares for free (a land's circle
+      // spell, chosen before the land was) goes back for another; the player's own picks stay.
+      const mine = new Set(start.spells[need.classKey] ?? []);
+      const before = (next.spells[need.classKey] ?? []).length;
+      const chosen = (next.spells[need.classKey] ?? []).map((k) => data.spells.get(k)).filter((s): s is SpellRules => !!s && (mine.has(s.key) || !result.alreadyPrepared.includes(s.key)));
+      if (chosen.length !== before) {
+        next.spells[need.classKey] = chosen.map((s) => s.key);
+        changed = true;
+      }
+      // Not a spell a feature already prepares (a domain or oath spell): that would waste the pick.
+      const pool = [...data.spells.values()].filter((s) => !s.book && s.classes.includes(cls.name) && !chosen.some((c) => c.key === s.key) && !result.granted.some((g) => g.spell.key === s.key));
       const cantrips = chosen.filter((s) => s.level === 0).length;
       const levelled = chosen.filter((s) => s.level > 0).length;
       // Favour the highest levels the character can cast, as a player usually would, with some
@@ -152,7 +163,10 @@ export function completeBuild(start: CharacterBuild, data: BuilderData, rng: Rng
       if (need.book) {
         const prepared = [...chosen, ...add].filter((s) => s.level > 0).map((s) => s.key);
         const had = (next.spellbook?.[need.classKey] ?? []).filter((k) => !prepared.includes(k));
-        const others = castable.filter((s) => !prepared.includes(s.key) && !had.includes(s.key)).sort((a, b) => a.level - b.level || (rng() < 0.5 ? -1 : 1));
+        // Two level 3 spells first (a Wizard's Signature Spells come from the book), then the lowest levels.
+        const spare = castable.filter((s) => !prepared.includes(s.key) && !had.includes(s.key)).sort((a, b) => a.level - b.level || (rng() < 0.5 ? -1 : 1));
+        const thirds = spare.filter((s) => s.level === 3).slice(0, 2);
+        const others = [...thirds, ...spare.filter((s) => !thirds.includes(s))];
         const book = [...prepared, ...had, ...others.map((s) => s.key)].slice(0, Math.max(need.book, prepared.length));
         const before = next.spellbook?.[need.classKey] ?? [];
         if (book.length !== before.length || book.some((k, i) => k !== before[i])) {

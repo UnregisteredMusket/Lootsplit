@@ -489,6 +489,6 @@ test("a sheet carrying the builder's own build is told apart from another build 
   assert.equal(isSameBuild(readBuild(stamped.source), build), true);
   // Another name, another level, or no build at all is a different character.
   assert.equal(isSameBuild(readBuild(sheet.source), { ...build, name: "Someone Else" }), false);
-  assert.equal(isSameBuild(readBuild(sheet.source), { ...build, classes: [{ ...build.classes[0], level: 4 }] }), false);
+  assert.equal(isSameBuild(readBuild(sheet.source), { ...build, classes: [{ ...build.classes[0], levels: 4 }] }), false);
   assert.equal(isSameBuild(null, build), false);
 });

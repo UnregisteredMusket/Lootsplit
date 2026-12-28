@@ -35,6 +35,11 @@ export const SKILLS: { name: string; ability: AbilityKey }[] = [
   { name: "Survival", ability: "wis" },
 ];
 export const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const;
+/** Level 20 class features that add 4 to two scores, and the limit they set for them, by the class's rules. */
+const CAPSTONES: Record<string, { keys: AbilityKey[]; limit: Record<"2014" | "2024", number> }> = {
+  "Primal Champion": { keys: ["str", "con"], limit: { "2014": 24, "2024": 25 } },
+  "Body and Mind": { keys: ["dex", "wis"], limit: { "2014": 25, "2024": 25 } },
+};
 /** Point buy (27 points): the cost of each score from 8 to 15. */
 export const POINT_COST: Record<number, number> = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 };
 export const POINT_BUDGET = 27;
@@ -620,7 +625,23 @@ export type BuildResult = {
   /** Spells granted by species, feats and subclasses, with where each comes from. */
   granted: GrantedSpell[];
   inspiration: boolean;
+  /**
+   * What each casting class may choose beyond its own list, by class key: spells a subclass adds
+   * to the list (`expanded`, spell keys), and spells from other lists (`offList`: how many, and
+   * from which classes; null is any).
+   */
+  spellLists: Record<string, SpellList>;
+  /** What is added to a skill on top of the ability and proficiency (half proficiency, a Divine Order's bonus). */
+  skillExtras: Record<string, number>;
+  /** Chosen spells (keys) that a feature already always prepares: each is a pick that could go elsewhere. */
+  alreadyPrepared: string[];
 };
+export type SpellList = { expanded: string[]; offList?: { count: number | null; lists: string[] | null; from: string } };
+/** Whether a class may choose this spell: from its own list, one a subclass adds to it, or another list a feature opens. */
+export function choosable(spell: SpellRules, cls: ClassRules, list?: SpellList): boolean {
+  if (spell.classes.includes(cls.name) || list?.expanded.includes(spell.key)) return true;
+  return !!list?.offList && (!list.offList.lists || spell.classes.some((c) => list.offList!.lists!.includes(c)));
+}
 
 /**
  * Whether the starting gold still covers a purchase. Every way of buying in the builder (the
@@ -888,9 +909,27 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       if (!met(scores)) conflict(`Multiclassing into or out of ${e.cls.name} needs ${needs}.`, "class", `class:${e.key}`, rule);
       else if (!met(scoresAtCreation)) manual(`${e.cls.name} needs ${needs} when the second class is taken: these scores reach it only with a later improvement, so check the level it was met.`, "class", `class:${e.key}`, rule);
     }
+  // Level 20 features that raise two scores by 4 and their limit with them: Primal Champion
+  // (2014 PHB p. 49: to 24; SRD 5.2.1 p. 30: to 25) and Body and Mind (SRD 5.2.1 p. 52: to 25).
+  const raised: Partial<Record<AbilityKey, number>> = {};
+  for (const e of entries)
+    for (const f of e.cls && !e.cls.book ? e.cls.allFeatures : []) {
+      const top = f.level <= e.levels ? CAPSTONES[f.name] : undefined;
+      if (!top) continue;
+      for (const k of top.keys) {
+        const limit = top.limit[e.cls!.rules];
+        const gain = Math.max(0, Math.min(limit, scores[k] + 4) - scores[k]);
+        scores[k] += gain;
+        raised[k] = Math.max(raised[k] ?? 0, limit);
+        if (gain) scoreParts[k].push(`${signed(gain)} ${f.name}`);
+      }
+    }
   // 20 is the usual ceiling; an Epic Boon raises it to 30.
   const ceiling = feats.some((f) => f.type === "Epic Boon") ? 30 : 20;
-  for (const a of ABILITIES) if (scores[a.key] > ceiling) conflict(`${a.name} ${scores[a.key]} is over ${ceiling}.`, "scores", "scores", 'An ability score stops at 20 unless a feature raises the limit.');
+  for (const a of ABILITIES) {
+    const top = Math.max(ceiling, raised[a.key] ?? 0);
+    if (scores[a.key] > top) conflict(`${a.name} ${scores[a.key]} is over ${top}.`, "scores", "scores", 'An ability score stops at 20 unless a feature raises the limit.');
+  }
   const mod = (k: AbilityKey) => modifier(scores[k]);
   const prof = proficiencyBonus(level);
   // Skills: the background's two and the starting class's chosen ones.
@@ -926,11 +965,12 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     skills: skillSet,
     level,
   });
-  for (const i of ready.issues) need(i.text, i.field.startsWith("choice:kit") || /^Starting equipment/.test(i.text) ? "equipment" : "choices", i.field);
+  for (const i of ready.issues) need(i.text, i.field.startsWith("choice:kit") || /^Starting equipment/.test(i.text) ? "equipment" : i.field.startsWith("spells:") ? "spells" : "choices", i.field);
   // Anything readiness listed without an id still shows, under Options.
   for (const t of ready.todo) if (!todo.includes(t)) need(t, "choices", "choices");
   // Options picked that the rules don't offer here (game-ready.ts raises only these).
   for (const w of ready.warnings) conflict(w, "choices", "choices", "An option must be one the feature offers, and no more of them than it allows.");
+  for (const c of ready.conflicts) conflict(c.text, "choices", c.field, c.rule);
   for (const s of ready.skills) skillSet.add(s);
   const expertise = new Set(ready.expertise.filter((s) => skillSet.has(s)));
   // Starting equipment: the first class's kit (2024: option A/B/C; 2014: its lines, or its
@@ -997,7 +1037,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   const coreLevel = (name: string) => entries.find((e) => e.cls?.name === name && !e.cls.book)?.levels ?? 0;
   // Armour class from the armour and shield actually carried (with the training to use them).
   const armorText = [first?.armor ?? "", ...entries.slice(1).map(() => "")].join(" ");
-  const worn = armorClass({ items: items.map((i) => i.info), scores, armorText, extraTraining: ready.armorTraining, unarmored: has("barbarian") ? "barbarian" : has("monk") ? "monk" : "", styles: ready.styles });
+  const worn = armorClass({ items: items.map((i) => i.info), scores, armorText, extraTraining: ready.armorTraining, unarmored: [...new Set([...ready.unarmored, ...(has("barbarian") ? (["barbarian"] as const) : []), ...(has("monk") ? (["monk"] as const) : [])])], styles: ready.styles });
   // Armor carried without the training or the Strength for it: allowed, and worth knowing.
   for (const w of worn.warnings) advise(w, "equipment", "equipment", "Anyone may carry armor; wearing it well takes the training, and heavy armor a Strength score.");
   const ac = worn.ac;
@@ -1023,6 +1063,10 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       hp += level;
       hpParts.push(`+${level} (Dwarven Toughness)`);
     }
+    for (const b of ready.hitPoints) {
+      hp += b.bonus;
+      hpParts.push(`+${b.bonus} (${b.from})`);
+    }
     if (build.hp.method === "rolled" && level > 1) manual("Hit points were rolled and typed in: the builder can't confirm the dice.", "hp", "hp", "Rolled hit points are rolled in front of the table, or as the DM allows.");
   }
   // Scores the builder rolled itself are evidence: the six totals, each used once.
@@ -1034,13 +1078,18 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     manual("Ability scores were rolled or entered by hand: the builder can't confirm how they were made.", "scores", "scores", "The DM decides which ways of generating ability scores the table allows.");
   // Spells: each casting class's choices, counted against its allowance.
   const spells: SpellRules[] = [];
+  const spellLists: BuildResult["spellLists"] = {};
+  const chosenBy = new Map<string, string>();
   const spellNeeds: BuildResult["spellNeeds"] = [];
   const bookOnly: SpellRules[] = [];
   for (const e of entries) {
     if (!e.cls) continue;
     const cast = castingAbility(e.cls);
     const base = spellAllowance(e.cls, e.levels, cast ? modifier(scores[cast]) : 0);
-    const allowed = { ...base, cantrips: base.cantrips + (ready.extraCantrips[e.key] ?? 0) };
+    const allowed = { ...base, cantrips: base.cantrips + (ready.extraCantrips[e.key] ?? 0), prepared: base.prepared + (ready.extraPrepared[e.key] ?? 0) };
+    const list: SpellList = { expanded: ready.expanded[e.key] ?? [], offList: ready.offList[e.key] };
+    spellLists[e.key] = list;
+    const ownList = (s: SpellRules) => s.classes.includes(e.cls!.name) || list.expanded.includes(s.key);
     const bookSize = spellbookSize(e.cls, e.levels);
     if (allowed.maxLevel || allowed.cantrips) spellNeeds.push({ classKey: e.key, ...allowed, ...(bookSize ? { book: bookSize } : {}) });
     const chosen = (build.spells[e.key] ?? []).map((k) => data.spells?.get(k)).filter((s): s is SpellRules => !!s);
@@ -1058,11 +1107,20 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       if (prepared > allowed.prepared) conflict(`${e.cls.name}: ${prepared} of ${allowed.prepared} prepared spells.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
       else if (prepared < allowed.prepared) need(`${e.cls.name}: ${prepared} of ${allowed.prepared} prepared spells.`, "spells", `spells:${e.key}`);
     }
+    // Spells from other lists: only where a feature opens them (a Bard's Magical Secrets), and
+    // only as many as it gives.
+    let borrowed = 0;
     for (const s of chosen) {
-      if (!s.classes.includes(e.cls.name)) conflict(`${s.name} isn't on the ${e.cls.name} spell list.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
+      if (!ownList(s)) {
+        if (choosable(s, e.cls, list)) borrowed++;
+        else conflict(`${s.name} isn't on the ${e.cls.name} spell list.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
+      }
+      chosenBy.set(s.key, e.key);
       if (s.level > allowed.maxLevel && s.level > 0) conflict(`${s.name} is level ${s.level}; ${e.cls.name} ${e.levels} casts up to level ${allowed.maxLevel}.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
       if (!spells.some((x) => x.key === s.key)) spells.push(s);
     }
+    if (list.offList && list.offList.count !== null && borrowed > list.offList.count)
+      conflict(`${e.cls.name}: ${borrowed} spells from other spell lists; ${list.offList.from} allows ${list.offList.count}.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
     if (bookSize) {
       // The book holds levelled spells only. An older build has no book yet: its prepared
       // spells stand in for it, and the rest of the book is still to choose.
@@ -1079,8 +1137,20 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     }
   }
   const granted = ready.spells.filter((g) => !spells.some((s) => s.key === g.spell.key));
+  // A spell a feature always prepares needs none of the class's own picks: say so, don't block.
+  const alreadyPrepared: string[] = [];
+  for (const g of ready.spells)
+    if (chosenBy.has(g.spell.key) && /always prepared|cantrip/.test(g.note)) {
+      alreadyPrepared.push(g.spell.key);
+      advise(`${g.spell.name} is always prepared (${g.note.split(" · ")[0]}): it doesn't need one of the spells you choose.`, "spells", `spells:${chosenBy.get(g.spell.key)}`, "A spell a feature always prepares doesn't count against the spells a class chooses.");
+    }
   const magic = spellSlots(entries.filter((e) => e.cls).map((e) => ({ cls: e.cls!, levels: e.levels })));
-  const skillBonus = (name: string, ability: AbilityKey) => mod(ability) + (expertise.has(name) ? 2 * prof : skillSet.has(name) ? prof : 0);
+  // On top of the ability and proficiency: a choice's own bonus (Thaumaturge), and half
+  // proficiency on a check made without it (Jack of All Trades; 2014 Remarkable Athlete, rounded up).
+  const half = (ability: AbilityKey) => Math.max(0, ...ready.halfProficiency.filter((h) => !h.abilities || h.abilities.includes(ability)).map((h) => (h.round === "up" ? Math.ceil(prof / 2) : Math.floor(prof / 2))));
+  const skillExtra = (name: string, ability: AbilityKey) => ready.skillBonuses.filter((b) => b.skill === name).reduce((n, b) => n + b.bonus, 0) + (skillSet.has(name) ? 0 : half(ability));
+  const skillExtras = Object.fromEntries(SKILLS.map((s) => [s.name, skillExtra(s.name, s.ability)] as const).filter(([, n]) => n));
+  const skillBonus = (name: string, ability: AbilityKey) => mod(ability) + (expertise.has(name) ? 2 * prof : skillSet.has(name) ? prof : 0) + skillExtra(name, ability);
   const perception = 10 + skillBonus("Perception", "wis");
   const castFirst = entries.map((e) => e.cls && castingAbility(e.cls)).find(Boolean) as AbilityKey | undefined;
   const spellMod = castFirst ? mod(castFirst) : 0;
@@ -1211,6 +1281,9 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     expertise: [...expertise],
     saves: proficientSaves,
     granted,
+    spellLists,
+    skillExtras,
+    alreadyPrepared,
     bookOnly,
     issues,
     casting,
