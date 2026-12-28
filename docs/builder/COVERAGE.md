@@ -4,10 +4,11 @@ The owner's review package is `Lootsplitter_Builder_Requirements.md` (88 require
 14 P1; 60 class fixtures; 12 integration cases), an analysis, a prototype and a brief. The brief
 asks for a coverage tracker that keeps what was built apart from what was checked. This is it.
 
-- Branch `feature/builder-rules-corrections`: 25 commits on main `178adfa2`, which is what is
-  live (the copy concept, #616, deployed 2026-12-28 10:38 ET). The branch is on GitHub for
-  safekeeping only: **no pull request, not merged, not deployed, nothing released.** The brief
-  says not to; opening a pull request is the owner's call.
+- Branch `feature/builder-rules-corrections`: 27 commits on main `02d150ef`, which is what is
+  live. One part of this work is in it: the initiative fix went to main by itself on the owner's
+  word (#617, 2026-12-28) and main is merged back into the branch. The rest of the branch is on
+  GitHub for safekeeping only: **no pull request, not merged, not deployed, nothing released.**
+  The brief says not to; opening a pull request is the owner's call.
 - **Verified** means a named automated test or browser audit passes on this tree. **Measured**
   means a number a script took in a browser, outside the suite. **Not verified** means built and
   not checked. **Not run** means the check was not carried out at all.
@@ -42,7 +43,7 @@ is `cb/corrections.test.ts`. The **integrity audit** is
 
 | | Before (main) | After (this branch) |
 |---|---|---|
-| Initiative on a built character's sheet | The app showed and rolled Dexterity twice: +6 for a character Review called +3. The builder wrote the whole bonus where the sheet keeps what it adds to Dexterity. Live since the builder shipped; not in the review | The sheet holds what is added to Dexterity; the app, the PDF and print agree with Review; a 2014 Bard's and Champion's half proficiency is in it |
+| Initiative on a built character's sheet | The app showed and rolled Dexterity twice: +6 for a character Review called +3. The builder wrote the whole bonus where the sheet keeps what it adds to Dexterity. Live from 2026-12-24 until #617; not in the review | The sheet holds what is added to Dexterity; the app, the PDF and print agree with Review (live on main since #617). On the branch a 2014 Bard's and Champion's half proficiency is in it too |
 | The numbers | Most 2014 casters were saved with Intelligence as their casting ability; the 2014 Cleric lost its improvement at 12 and the Warlock at 16; a Monk's die and speed and a Barbarian's speed were wrong; there was no spellbook; gold bought a crossbow with arrows; 20 arrows cost 20 lots. Of the 60 fixtures 22 passed | Each class casts with its own ability, in every output; whole improvement schedules; class numbers by edition and level; a spellbook apart from the prepared spells; paired ammunition; lots. 60 of 60 pass |
 | An unfinished character | A reload returned to step 1 with nothing kept | A draft on the device, reopened at its step; several at once |
 | A finished character | One was kept, and Build another removed it; after a reload a save to the account made a second copy | A shelf that never drops one; each keeps its account id and revision |
@@ -66,12 +67,13 @@ is `cb/corrections.test.ts`. The **integrity audit** is
 | 4. The supplied cases and the outputs | The 60 fixtures (red first: 22 of 60) and the engine work they asked for, X01 to X12, the outputs compared, the guided path, sizes, zoom, touch, contrast, keyboard, this file | `3e3020a0`, `d646b110`, `e5862ce6`, `526c5934`, `6790efb5`, `c6966f5a`, `154ec147`, `082d197e`, `16f64fa9`, `165506b0`, `b1af4e22`, `7fafb12f` and the commits holding this file | As section 1 |
 
 `7dd72434` merges main (#616, the copy concept) into the branch: this branch's behaviour with the
-copy concept's wording.
+copy concept's wording. `e2d84073` merges main again after #617.
 
 Beyond the review's six engineering findings, the checks themselves found these, and this pass
 fixed them. The first is the one that matters at a table today: **the sheet of every character
 the builder has made shows and rolls initiative in the app with its Dexterity modifier counted
 twice** (unless that modifier is 0; section 11 says what happens to characters already saved).
+That one went to main by itself as #617 on the owner's word and is live.
 The others: a multiclass Paladin 5 / Fighter 1 had 3 slots where the Paladin table gives 4 and 2
 (the supplied case X05 caught it); the page scrolled sideways at 320 px because licence lines did
 not wrap; a broken rule's line was hard to read against its panel (2.2 to 1); a refused save's
@@ -529,11 +531,11 @@ choose" and the step names did, and were reused.
 
 ## 15. Next steps, in order
 
-1. **The owner's decisions.** Open a pull request for this branch, or not yet. And the
-   initiative defect, which is live today: wait for this branch, or take a
-   small fix of its own to main first (four lines and a test); and whether older characters
-   should be put right without their player (a notice on the sheet, or a correction when it is
-   opened), which this branch does not do.
+1. **The owner's decisions.** Open a pull request for this branch, or not yet. And for the
+   initiative defect, now fixed on main (#617): whether older characters should be put right
+   without their player (a notice on the sheet, or a correction when it is opened), which neither
+   main nor this branch does; and an Android release, since the app carries its own copy of the
+   builder.
 2. **X12 in a shared room:** a builder-made character joins through the import request, with a
    player's window open; compare the room's record with Review, and repeat the request. This
    closes the rest of E07 and T05 and the campaign half of T01.
