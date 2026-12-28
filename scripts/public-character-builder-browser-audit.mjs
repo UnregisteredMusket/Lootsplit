@@ -42,6 +42,25 @@ try {
     await page.getByRole("navigation").getByRole("link", { name: "Character builder", exact: true }).first().click();
     await expect(page).toHaveURL(/\/character-builder$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Build a character");
+    // Step by step and Quick character are a choice, never on screen together (owner, 2026-12-28),
+    // and the quick character's Level is a drop-down of 1 to 20.
+    {
+      const host = page.locator(".ls-builder-host");
+      const next = host.getByRole("button", { name: "Next: Species", exact: true });
+      const quick = host.getByRole("region", { name: "Quick character" });
+      await expect(next).toBeVisible({ timeout: 20000 });
+      await expect(quick).toHaveCount(0);
+      await host.getByRole("radio", { name: "Quick character", exact: true }).check();
+      await expect(quick.getByRole("button", { name: "Make a quick character", exact: true })).toBeVisible();
+      await expect(next).toHaveCount(0);
+      const level = quick.getByRole("combobox", { name: "Quick character level" });
+      assert.deepEqual(await level.locator("option").allInnerTexts(), Array.from({ length: 20 }, (_, n) => String(n + 1)));
+      await level.selectOption("5");
+      assert.equal(await sideways(page), false, `${width}: quick character fits`);
+      await page.screenshot({ path: `${out}/quick-${width}.png` });
+      await host.getByRole("radio", { name: "Step by step", exact: true }).check();
+      await expect(quick).toHaveCount(0);
+    }
     const card = await buildFighter(page);
     const stat = (name) => card.locator(".ls-builder-stats > div").filter({ has: page.getByText(name, { exact: true }) }).locator("dd");
     await expect(stat("AC")).toHaveText("16");

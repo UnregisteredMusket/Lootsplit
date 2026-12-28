@@ -175,6 +175,8 @@ export function CharacterBuilder({
       gold: false,
       rolled: false,
     }),
+    // New builds pick a way to build on the Rules step, so the two never share a screen.
+    [mode, setMode] = useState<"steps" | "quick">("steps"),
     [names, setNames] = useState<string[]>([]);
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -631,8 +633,31 @@ export function CharacterBuilder({
                 " Saving keeps damage taken, equipment, coins, AC, attacks and your own notes and spells."}
             </p>
             {!editing && (
+              <fieldset className="cb-choice">
+                <legend>How do you want to build?</legend>
+                <div className="cb-switch">
+                  {(["steps", "quick"] as const).map((m) => (
+                    <label key={m} className={mode === m ? "is-chosen" : ""}>
+                      <input
+                        type="radio"
+                        name="build-mode"
+                        checked={mode === m}
+                        onChange={() => setMode(m)}
+                      />{" "}
+                      {m === "steps" ? "Step by step" : "Quick character"}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            {!editing && mode === "steps" && (
+              <p className="cb-note">
+                Choose each part yourself, one step at a time. Start with Next:{" "}
+                {STEP_LABEL[steps[1]!]}.
+              </p>
+            )}
+            {!editing && mode === "quick" && (
               <section className="cb-quick" aria-label="Quick character">
-                <h4>Quick character</h4>
                 <p className="cb-note">
                   A complete, legal character in one go: species, class, background, scores placed
                   for the class, every option, spells, equipment, a name and a story seed. Change
@@ -641,18 +666,17 @@ export function CharacterBuilder({
                 <div className="cb-row">
                   <label>
                     Level
-                    <input
-                      type="number"
-                      min={1}
-                      max={20}
+                    <select
+                      aria-label="Quick character level"
                       value={quick.level}
-                      onChange={(e) =>
-                        setQuick({
-                          ...quick,
-                          level: Math.max(1, Math.min(20, Math.round(Number(e.target.value) || 1))),
-                        })
-                      }
-                    />
+                      onChange={(e) => setQuick({ ...quick, level: Number(e.target.value) })}
+                    >
+                      {Array.from({ length: 20 }, (_, n) => n + 1).map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
                   </label>
                   <label>
                     Class
@@ -2019,6 +2043,8 @@ export function CharacterBuilder({
     );
   }
 
+  // With Quick character chosen, its button is the Rules step's only way forward.
+  const quickOnRules = !editing && mode === "quick" && current === "rules";
   const summary = result && (
     <aside className={summaryOpen ? "cb-summary is-open" : "cb-summary"} aria-label="Summary">
       <button
@@ -2098,7 +2124,7 @@ export function CharacterBuilder({
             <h3>{STEP_LABEL[current]}</h3>
             {stepBody()}
           </section>
-          {summary}
+          {!quickOnRules && summary}
         </>
       )}
       {error && <p role="alert">{error}</p>}
@@ -2113,7 +2139,7 @@ export function CharacterBuilder({
             Back
           </Button>
         )}
-        {current !== "review" ? (
+        {quickOnRules ? null : current !== "review" ? (
           <Button onClick={() => go(steps[index + 1]!)}>
             Next: {STEP_LABEL[steps[index + 1]!]}
           </Button>
