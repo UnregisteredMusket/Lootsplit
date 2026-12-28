@@ -419,14 +419,15 @@ async function integrityChecks(browser) {
     await expect(page.getByRole("dialog", { name: "Summary" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Summary" })).toHaveCount(0);
-    assert.equal(await page.evaluate(() => !!document.activeElement?.classList.contains("cb-preview")), true, "focus is back on the summary button");
+    // (The focus comes back a moment after the dialog has gone: wait for it.)
+    await expect(host.locator(".cb-actions .cb-preview")).toBeFocused();
     // So does the step menu.
     const menu = host.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /^Step \d+ of \d+ · / });
     await menu.click();
     await expect(page.getByRole("dialog", { name: "Jump to a step" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Jump to a step" })).toHaveCount(0);
-    assert.equal(await menu.evaluate((n) => n === document.activeElement), true, "focus is back on the step menu button");
+    await expect(menu).toBeFocused();
     // And Read more, to its own link.
     await goToStep(host, "Class and level");
     const readMore = host.getByRole("button", { name: "Read more about Fighter", exact: true }).first();

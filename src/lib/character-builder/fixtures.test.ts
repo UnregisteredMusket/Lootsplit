@@ -874,7 +874,7 @@ fixture("X12", "Two displays", "Equipment edited in a private draft while a camp
   t.calc("Saving it again does not make a second draft", (saveDraft(device, { ...draft, updatedAt: 2 }), readDrafts(device).drafts.length), 1);
   t.calc("Discarding removes it", (discardDraft(device, "d1"), readDrafts(device).drafts.length), 0);
   t.calc("A draft's equipment is a list of choices: it holds no ledger entry", Object.keys(blankBuild()).some((k) => /ledger|purse|transaction/i.test(k)), false);
-  t.open("What the shared campaign view shows", "The builder writes nothing to a campaign: a character reaches one only through the account's import request, which a DM approves once (scripts/character-play.test.mjs: ownership, the request key and the review). A campaign fixture with two displays was not run in this pass.");
+  t.open("What the campaign holds and shows", "Walked in a browser on a device campaign with a second window on its Party page (scripts/character-builder-browser-audit.mjs): a character being built is in no campaign record and not on that page; created by the DM's seat she is there once, with Review's coins and each item once; a level-up and a repeated save spend nothing and double nothing. A player's own character reaches a campaign through the account's import request, which a DM approves once (scripts/character-play.test.mjs). A shared room with a player's display was not run.");
 });
 
 test("the tracker holds all 60 class fixtures and 12 integration cases, each once", () => {

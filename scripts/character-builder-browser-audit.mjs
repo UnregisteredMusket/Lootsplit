@@ -9,7 +9,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { expect } from "playwright/test";
-import { openApplication } from "./title-screen-navigation.mjs";
+import { openApplication, reloadApplication } from "./title-screen-navigation.mjs";
 import { buildMiraFighter, goToStep, next, pickMany, stat } from "./character-builder-steps.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
@@ -17,6 +17,26 @@ const out = (process.env.AUDIT_RESULTS_DIR || "test-results") + "/character-buil
 await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, args: ["--no-sandbox"] });
 const errors = [];
+
+/**
+ * The campaign's own record of a character, read from the device campaign's database: its coins,
+ * its items and the sheet the campaign keeps (the specification's "campaign record", X12).
+ */
+const campaignRecord = (page, name) =>
+  page.evaluate(async (name) => {
+    const open = (db) => new Promise((res, rej) => { const r = indexedDB.open(db); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const all = (db, store) => new Promise((res, rej) => { const r = db.transaction(store).objectStore(store).getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+    const db = await open("quire");
+    try {
+      const purses = (await all(db, "purses")).filter((p) => p.kind === "character" && p.name === name);
+      if (purses.length !== 1) return { found: purses.length };
+      const [purse] = purses;
+      const items = (await all(db, "holdings")).filter((h) => h.purseId === purse.id).map((h) => `${h.quantity} × ${h.name}`).sort();
+      return { found: 1, coins: purse.coins, items, ac: purse.sheet.ac, maxHp: purse.sheet.maxHp, level: purse.sheet.level, initiative: purse.sheet.initiative, dex: purse.sheet.scores.dex };
+    } finally {
+      db.close();
+    }
+  }, name);
 
 async function build(viewport) {
   const context = await browser.newContext({ viewport });
@@ -31,9 +51,30 @@ async function build(viewport) {
   await page.screenshot({ path: `${out}/builder-${viewport.width}.png` });
   // Dexterity 14 and Alert at level 1: +2 and +2.
   await expect(stat(dialog, page, "Initiative")).toHaveText("+4");
+  // What Review says she carries: "Equipment: Chain Mail, …, 8 × Javelins, … · coins 18 gp".
+  const [gear, purseLine] = (await dialog.getByText(/^Equipment:/).first().innerText()).replace(/^Equipment:\s*/, "").split(" · coins ");
+  const reviewItems = gear.split(", ").map((item) => (/^\d+ × /.test(item) ? item : `1 × ${item}`)).sort();
+  assert.equal(purseLine.trim(), "18 gp");
+  // A second window on the same campaign: the Party page, as a shared display would have it.
+  // While she is only being built she is in no campaign: not in its records, not on that page.
+  const display = await context.newPage();
+  display.on("pageerror", (e) => errors.push(e.message));
+  await openApplication(display, origin + "/party");
+  await expect(display.getByRole("heading", { name: "Party", exact: true })).toBeVisible({ timeout: 30000 });
+  await expect(display.getByRole("heading", { name: "Mira Ashfall", exact: true })).toHaveCount(0);
+  assert.deepEqual(await campaignRecord(page, "Mira Ashfall"), { found: 0 }, "a character being built is in no campaign");
   await dialog.getByRole("button", { name: "Create character", exact: true }).click();
   await expect(dialog).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByRole("heading", { name: "Mira Ashfall", exact: true })).toBeVisible({ timeout: 20000 });
+  // Created by the DM's seat, she is in the campaign once, with what Review showed and no more:
+  // her starting coins and each item once (the campaign's record against Review).
+  const created = await campaignRecord(page, "Mira Ashfall");
+  assert.deepEqual(created.coins, { cp: 0, sp: 0, ep: 0, gp: 18, pp: 0 }, "her starting coins, once");
+  assert.deepEqual(created.items, reviewItems, "each item Review listed, once");
+  assert.deepEqual([created.ac, created.maxHp, created.level], [16, 12, 1], "the campaign's sheet has Review's Armor Class and hit points");
+  assert.equal(Math.floor((created.dex - 10) / 2) + created.initiative, 4, "and Review's initiative");
+  await reloadApplication(display, { waitUntil: "domcontentloaded" });
+  await expect(display.getByRole("heading", { name: "Mira Ashfall", exact: true })).toHaveCount(1, { timeout: 30000 });
   // The sheet rolls the initiative Review showed. (Until 2026-12-28 the builder wrote the total
   // where the sheet keeps what is added to Dexterity, and this button read +6.)
   await expect(page.getByRole("button", { name: /^Initiative [+-]\d+$/ }).first()).toHaveText("Initiative +4");
@@ -78,6 +119,10 @@ async function build(viewport) {
   await edit.getByRole("button", { name: "Save build", exact: true }).click();
   await expect(edit).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByText(/Fighter \(Champion\) 4/).first()).toBeVisible({ timeout: 20000 });
+  // The level-up changed her sheet in the campaign and nothing she owns.
+  const levelled = await campaignRecord(page, "Mira Ashfall");
+  assert.deepEqual([levelled.level, levelled.maxHp], [4, 36], "the campaign's sheet is level 4 with Review's hit points");
+  assert.deepEqual([levelled.coins, levelled.items], [created.coins, created.items], "a level-up spends nothing and adds no items");
   // Phase 4 (review, 2026-12-28): the DM's seat built her into the campaign, so the save approved
   // her; a broken rule is a Rules conflict until the DM records an exception, which is kept with
   // its reason and never reads as Rules checked.
@@ -123,6 +168,18 @@ async function build(viewport) {
     await expect(third.locator(".cb-status").first()).toContainText("Rules conflict");
     await third.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(third).toHaveCount(0);
+    // The same build saved again, as a retry would: her coins and items are as they were, and
+    // the second window still has her once.
+    await page.getByRole("button", { name: "Level up / Edit build", exact: true }).click();
+    const repeat = page.getByRole("dialog", { name: "Edit build" });
+    await expect(repeat.getByRole("region", { name: "Class and level", exact: true })).toBeVisible({ timeout: 20000 });
+    await goToStep(repeat, "Review");
+    await repeat.getByRole("button", { name: "Save build", exact: true }).click();
+    await expect(repeat).toHaveCount(0, { timeout: 20000 });
+    const again2 = await campaignRecord(page, "Mira Ashfall");
+    assert.deepEqual([again2.coins, again2.items], [created.coins, created.items], "saving again spends nothing and doubles nothing");
+    await reloadApplication(display, { waitUntil: "domcontentloaded" });
+    await expect(display.getByRole("heading", { name: "Mira Ashfall", exact: true })).toHaveCount(1, { timeout: 30000 });
     // A refused save (review: "Reject a save in a test account. The draft must stay visible and
     // editable"). A character the free builder page saved to this disposable account is opened in
     // Characters; the account answers one save as it does when another device saved first; the
@@ -174,6 +231,39 @@ async function build(viewport) {
     await expect(edit).toHaveCount(0, { timeout: 20000 });
     await expect(page.getByRole("heading", { name: "Refusal Example II", exact: true })).toBeVisible({ timeout: 20000 });
     await expect(list.locator("option", { hasText: "Refusal Example" })).toHaveCount(1);
+    // The app's importer and a PDF sheet typed on by hand: the edits are listed, the character
+    // as it was saved is what opens first, either version can be reviewed, and nothing is
+    // imported until the player says so.
+    await page.getByRole("button", { name: "Sheet tools", exact: true }).click();
+    const tools = page.getByRole("dialog", { name: "Sheet tools" });
+    const [download] = await Promise.all([page.waitForEvent("download", { timeout: 90000 }), tools.getByRole("button", { name: "Download PDF sheet", exact: true }).click()]);
+    const { readFile } = await import("node:fs/promises");
+    const { PDFDocument } = await import("pdf-lib");
+    const doc = await PDFDocument.load(await readFile(await download.path()));
+    const form = doc.getForm();
+    form.getTextField("CharacterName").setText("Typed Over");
+    form.getTextField("CharacterName 2").setText("Typed Over");
+    form.getTextField("Equipment").setText("A borrowed mule");
+    const typed = Buffer.from(await doc.save());
+    await page.keyboard.press("Escape");
+    await expect(tools).toHaveCount(0);
+    await page.getByLabel("Import a new character", { exact: true }).setInputFiles({ name: "typed.pdf", mimeType: "application/pdf", buffer: typed });
+    const reviewing = page.getByRole("dialog", { name: "Review imported character" });
+    const choice = reviewing.getByRole("group", { name: "This PDF was changed by hand" });
+    await expect(choice.getByRole("list", { name: "Changes typed onto the PDF" })).toContainText("Character name: Refusal Example II → Typed Over", { timeout: 30000 });
+    await expect(choice).toContainText("can't be read back; the saved value is kept");
+    await expect(choice.getByRole("radio", { name: "Open as it was saved" })).toBeChecked();
+    await expect(reviewing.getByRole("heading", { name: "Refusal Example II", exact: true })).toBeVisible();
+    await choice.getByRole("radio", { name: "Open with the edits" }).check();
+    await expect(reviewing.getByRole("heading", { name: "Typed Over", exact: true })).toBeVisible({ timeout: 20000 });
+    await choice.getByRole("radio", { name: "Open as it was saved" }).check();
+    await expect(reviewing.getByRole("heading", { name: "Refusal Example II", exact: true })).toBeVisible({ timeout: 20000 });
+    await page.screenshot({ path: `${out}/importer-edited-pdf-${viewport.width}.png` });
+    // Closed without "Use reviewed character": no character was made from either version.
+    await page.keyboard.press("Escape");
+    await expect(reviewing).toHaveCount(0);
+    assert.deepEqual(await campaignRecord(page, "Typed Over"), { found: 0 });
+    await expect(list.locator("option", { hasText: "Typed Over" })).toHaveCount(0);
   }
   await context.close();
 }
