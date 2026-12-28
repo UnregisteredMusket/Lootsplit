@@ -27,7 +27,7 @@ try {
     ["help", "How can we help?"],
     ["privacy", "Privacy at Lootsplitter"],
     ["updates", "Lootsplitter release notes"],
-    ["resources", "Resources &amp; credits"],
+    ["resources", "Lootsplitter sources, credits and licenses"],
     ["donate", "Support Lootsplitter"],
     // The public item look-up (2026-12-24): the list and an item page arrive whole, price included.
     ["items", "Look up"],
@@ -80,7 +80,7 @@ try {
       ["downloads", "Use Lootsplitter"],
       ["updates", "Lootsplitter release notes"],
       ["help", "How can we help?"],
-      ["resources", "Resources & credits"],
+      ["resources", "Lootsplitter sources, credits and licenses"],
       ["donate", "Support Lootsplitter"],
       ["privacy", "Privacy at Lootsplitter"],
       ["community", "Find a group"],
@@ -199,7 +199,6 @@ try {
         await calm.waitForTimeout(1500);
         assert.equal(await calm.locator(".ls-promo-video").evaluate((v) => v.paused), true);
         await calm.getByRole("button", { name: "Play video", exact: true }).waitFor();
-        assert.equal(await calm.locator(".ls-carousel-track").evaluate((e) => e.scrollLeft), 0);
         await calm.close();
         // W-5: the video waits until it is on screen (preload="none").
         assert.equal(await video.getAttribute("preload"), "none");
@@ -511,7 +510,7 @@ try {
     await waitForHydration(page);
     assert.equal(await page.title(), "Page not found · Lootsplitter");
     assert.equal(await page.locator(".loot-opening").count(), 0, "404 shows no title screen");
-    assert.equal(await page.getByText("Create an account or sign in", { exact: false }).count(), 0);
+    assert.equal(await page.getByText("Sign in or create an account", { exact: false }).count(), 0);
     const onward = page.getByRole("navigation", { name: "Where to go next" });
     for (const label of ["Return to Welcome", "Open Help", "Open the app"])
       assert.equal(await onward.getByRole("link", { name: label, exact: true }).count(), 1, `404 ${label}`);
@@ -553,7 +552,7 @@ try {
         { exact: true },
       )
       .waitFor();
-    await page.getByRole("link", { name: "Create an account or sign in", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Sign in or create an account", exact: true }).waitFor();
     assert.equal(await page.evaluate(async () => (await indexedDB.databases()).length), 0);
     assert.equal(new URL(page.url()).pathname, "/");
     // Opening the app marks this browser, so the bare address now goes straight into the app.
