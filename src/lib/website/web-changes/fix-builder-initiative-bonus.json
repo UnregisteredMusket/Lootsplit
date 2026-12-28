@@ -1,0 +1,10 @@
+{
+  "title": "Character builder: initiative on a built character's sheet",
+  "summary": "A character made with the builder had its Dexterity counted twice in the sheet's initiative. The sheet now shows and rolls what Review shows.",
+  "items": [
+    "A built character's sheet rolls the initiative Review shows. Before, a character Review called +3 showed and rolled +6 on its sheet.",
+    "For a character built earlier: open Level up / Edit build and save. Review says what the save will change.",
+    "The PDF sheet and the printed sheet show the whole initiative bonus for every character, including one made by hand."
+  ],
+  "audience": "everyone"
+}

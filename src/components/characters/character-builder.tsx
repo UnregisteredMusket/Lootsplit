@@ -29,6 +29,7 @@ import {
 } from "@/lib/character-builder/rules";
 import {
   applyBuild,
+  initiativeCorrection,
   isSameBuild,
   mergeCombat,
   readBuild,
@@ -2590,15 +2591,14 @@ export function CharacterBuilder({
             }),
           )
         : undefined;
-    // What happens by itself, with the initiative the sheet shows when this save changes it: a
-    // sheet last saved by an earlier builder counted Dexterity twice, and the save puts it right.
+    // What happens by itself, with the initiative the sheet shows when this save changes it. A
+    // sheet an earlier builder saved holds the whole bonus where the sheet keeps what it adds to
+    // Dexterity, so the app showed Dexterity twice: the save puts it right, and the line says why.
     const initiativeLine =
       editing && saved
-        ? initiativeChange(
-            editing,
-            saved,
-            !original?.calc && previousResult?.sheet.initiative === result.sheet.initiative,
-          )
+        ? ((previousResult
+            ? initiativeCorrection(editing, previousResult.sheet.initiative, result)
+            : undefined) ?? initiativeChange(editing, saved, false))
         : undefined;
     const gains = [...(levelUp?.gains ?? []), ...(initiativeLine ? [initiativeLine] : [])];
     /** One finding: what is wrong, the rule behind it, the way to the control that fixes it. */

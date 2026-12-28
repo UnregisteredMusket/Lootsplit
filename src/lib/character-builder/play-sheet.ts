@@ -267,6 +267,24 @@ export function applyBuild(
   });
 }
 
+/**
+ * For a sheet being edited: the line that says what a save does to the initiative it shows, when
+ * an earlier builder wrote the whole bonus, Dexterity included, into the sheet's initiative value
+ * (the app's sheet then counted Dexterity twice). `builtBefore` is the initiative the sheet's own
+ * build works out ("+3"); `result` is the build about to be saved. Nothing to say for a sheet
+ * saved since, whose value is the bonus without Dexterity.
+ */
+export function initiativeCorrection(
+  existing: { scores: { dex: number }; initiative: number },
+  builtBefore: string,
+  result: { sheet: { initiative: string } },
+): string | undefined {
+  const dexterity = Math.floor((existing.scores.dex - 10) / 2);
+  if (!dexterity || existing.initiative !== Number(builtBefore)) return undefined;
+  const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+  return `Initiative on the sheet ${sign(dexterity + existing.initiative)} → ${sign(Number(result.sheet.initiative))}: an earlier version of the builder counted Dexterity twice.`;
+}
+
 /** The build saved in a sheet's `source`, when the builder made it (v1 builds read as v2). */
 /**
  * Whether the build a sheet carries is this build: the echo of saving it, not another character

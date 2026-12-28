@@ -13,7 +13,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { expect } from "playwright/test";
-import { buildMiraFighter, goToStep } from "./character-builder-steps.mjs";
+import { buildMiraFighter, goToStep, stat as reviewStat } from "./character-builder-steps.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 const out = (process.env.AUDIT_RESULTS_DIR || "test-results") + "/public-character-builder";
@@ -25,6 +25,8 @@ const sideways = (page) => page.evaluate(() => document.documentElement.scrollWi
 async function buildFighter(page) {
   const host = page.locator(".ls-builder-host");
   await buildMiraFighter(host, page);
+  // Dexterity 14 and Alert at level 1: +2 and +2.
+  await expect(reviewStat(host, page, "Initiative")).toHaveText("+4");
   await host.getByRole("button", { name: "Finish character", exact: true }).click();
   const card = page.getByRole("article", { name: "Mira Ashfall" });
   await expect(card).toBeVisible({ timeout: 20000 });
@@ -79,6 +81,8 @@ try {
     const stat = (name) => card.locator(".ls-builder-stats > div").filter({ has: page.getByText(name, { exact: true }) }).locator("dd");
     await expect(stat("AC")).toHaveText("16");
     await expect(stat("HP")).toHaveText("12");
+    // The card shows the initiative Review showed.
+    await expect(stat("Initiative")).toHaveText("+4");
     assert.equal(await sideways(page), false, `${width}: no sideways scroll`);
     await page.screenshot({ path: `${out}/result-${width}.png` });
     // The character file is a sheet the app imports, with its build inside.
@@ -88,6 +92,9 @@ try {
     assert.equal(file.version, 1);
     assert.equal(file.name, "Mira Ashfall");
     assert.match(file.source, /^lootsplitter-build:v1:/);
+    // The sheet's own initiative value is what is added to Dexterity (Alert's +2): the app's
+    // sheet adds the Dexterity modifier itself, so the two together are Review's +4.
+    assert.deepEqual([file.scores.dex, file.initiative], [14, 2]);
     // The fillable PDF sheet (2026-12-28) downloads, and Open a character file reads it back whole.
     const [pdf] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Download PDF sheet" }).click()]);
     assert.equal(pdf.suggestedFilename(), "Mira_Ashfall-character.pdf");
@@ -115,6 +122,7 @@ try {
     assert.match(printed, /<h1>Mira Ashfall<\/h1>/);
     assert.ok(printed.includes("System Reference Document 5.2 (“SRD 5.2”) by Wizards of the Coast LLC"), "SRD 5.2 statement");
     assert.doesNotMatch(printed, /Dungeons|D&amp;D|D&D/, "no publisher trademark on the sheet");
+    assert.ok(printed.includes("<b>+4</b><span>Initiative</span>"), "the printed sheet shows Review's initiative");
     // A reload keeps it on this device; Level up takes it to 2.
     await page.reload({ waitUntil: "domcontentloaded" });
     const again = page.getByRole("article", { name: "Mira Ashfall" });
@@ -128,6 +136,27 @@ try {
     await host.getByRole("button", { name: "Save build", exact: true }).click();
     await expect(page.getByRole("article", { name: "Mira Ashfall" })).toContainText("Level 2");
     assert.equal(await sideways(page), false, `${width}: no sideways scroll after level up`);
+    if (width > 600) {
+      // A character the builder saved before 2026-12-28 holds the whole initiative bonus where
+      // the sheet keeps what it adds to Dexterity, so it shows Dexterity twice. Opened for an
+      // edit, Review says what the save will change and why, and the save puts it right.
+      const build = JSON.parse(file.source.slice("lootsplitter-build:v1:".length));
+      build.name = "Sheet From Before";
+      const before = { ...file, name: "Sheet From Before", initiative: 4, source: `lootsplitter-build:v1:${JSON.stringify(build)}` };
+      await page.locator(".ls-builder-file input[type=file]").setInputFiles({ name: "before.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(before)) });
+      const old = page.getByRole("article", { name: "Sheet From Before" });
+      const shown = (card) => card.locator(".ls-builder-stats > div").filter({ has: page.getByText("Initiative", { exact: true }) }).locator("dd");
+      await expect(shown(old)).toHaveText("+6", { timeout: 20000 });
+      await old.getByRole("button", { name: "Level up / edit" }).click();
+      await goToStep(host, "Review");
+      await expect(host.getByRole("region", { name: "Review" })).toContainText("Initiative on the sheet +6 → +4: an earlier version of the builder counted Dexterity twice.");
+      await host.getByRole("button", { name: "Save build", exact: true }).click();
+      await expect(shown(page.getByRole("article", { name: "Sheet From Before" }))).toHaveText("+4", { timeout: 20000 });
+      // Saved the new way, there is nothing more to say.
+      await page.getByRole("article", { name: "Sheet From Before" }).getByRole("button", { name: "Level up / edit" }).click();
+      await goToStep(host, "Review");
+      await expect(host.getByRole("region", { name: "Review" })).not.toContainText("Initiative on the sheet");
+    }
     await context.close();
   }
 
