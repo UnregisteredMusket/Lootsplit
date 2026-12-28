@@ -194,7 +194,8 @@ export function CharacterBuilderPage() {
                   ["AC", sheet.ac],
                   ["HP", sheet.maxHp],
                   ["Speed", sheet.speed],
-                  ["Initiative", sheet.initiative >= 0 ? `+${sheet.initiative}` : sheet.initiative],
+                  // The Dexterity modifier and the sheet's own initiative value, as the app shows it.
+                  ["Initiative", `${sheetNumbers(sheet).initiative >= 0 ? "+" : ""}${sheetNumbers(sheet).initiative}`],
                   ["Proficiency", `+${sheet.proficiency}`],
                   ["Passive Perception", sheetNumbers(sheet).passivePerception],
                 ].map(([k, v]) => (

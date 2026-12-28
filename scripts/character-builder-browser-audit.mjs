@@ -29,9 +29,14 @@ async function build(viewport) {
   await buildMiraFighter(dialog, page);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${viewport.width}: no sideways scroll`);
   await page.screenshot({ path: `${out}/builder-${viewport.width}.png` });
+  // Dexterity 14 and Alert at level 1: +2 and +2.
+  await expect(stat(dialog, page, "Initiative")).toHaveText("+4");
   await dialog.getByRole("button", { name: "Create character", exact: true }).click();
   await expect(dialog).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByRole("heading", { name: "Mira Ashfall", exact: true })).toBeVisible({ timeout: 20000 });
+  // The sheet rolls the initiative Review showed. (Until 2026-12-28 the builder wrote the whole
+  // bonus where the sheet keeps what it adds to Dexterity, and this button read +6.)
+  await expect(page.getByRole("button", { name: /^Initiative [+-]\d+$/ }).first()).toHaveText("Initiative +4");
   await page.screenshot({ path: `${out}/sheet-${viewport.width}.png` });
   // Phase 3: the 2014 rules (a Hill Dwarf's fixed bonuses) and the third-party books, named by book.
   if (viewport.width > 600) {

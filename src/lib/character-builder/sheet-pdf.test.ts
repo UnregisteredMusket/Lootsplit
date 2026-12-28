@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { sheetSchema } from "../characters/model.mjs";
+import { rollSpec, sheetSchema } from "../characters/model.mjs";
 import { sheetFromFields } from "../quire/sheet.ts";
 import { quickCharacter, seeded } from "./generator.ts";
 import { builderDataFrom } from "./load.ts";
@@ -42,6 +42,11 @@ test("the PDF sheet: the usual fifth-edition field names, filled, and the whole 
   assert.equal(fields.INT, String(sheet.scores.int));
   assert.equal(fields.AC, String(sheet.ac));
   assert.equal(fields.HPMax, String(sheet.maxHp));
+  // The Initiative box holds the whole bonus (the Dexterity modifier and the sheet's own
+  // initiative value), as a filled-in sheet does and as the app's sheet shows it.
+  const initiative = Math.floor((sheet.scores.dex - 10) / 2) + sheet.initiative;
+  assert.equal(fields.Initiative, `${initiative >= 0 ? "+" : "-"}${Math.abs(initiative)}`);
+  assert.equal(rollSpec(sheet, "initiative", "").formula, `1d20${initiative >= 0 ? "+" : ""}${initiative}`);
   assert.equal(fields["Wpn Name"], sheet.attacks[0]!.name);
   assert.equal(fields.PersonalityTraits, "Counts everything.");
   assert.ok(checked.includes("Check Box ST Intelligence") && checked.includes("Check Box ST Wisdom"), "wizard saves ticked");
