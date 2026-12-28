@@ -392,7 +392,12 @@ function bodyFromMap(map: Map<string, string>): SheetDraft | null {
     abilities[ability.key] = { score, modifier };
   }
   const name = pick(map, "charactername", "charname", "name", "fullname");
-  const classLevel = pick(map, "classlevel", "classandlevel", "classes", "class");
+  // Sheets that split class, subclass and level into their own boxes join them here.
+  const classLevel =
+    pick(map, "classlevel", "classandlevel", "classes") ||
+    [pick(map, "class"), pick(map, "subclass") && `(${pick(map, "subclass")})`, pick(map, "characterlevel", "level")]
+      .filter(Boolean)
+      .join(" ");
   const race = pick(map, "race", "ancestry", "species");
   if (scores < 3 && !name && !classLevel) return null;
   const current = pick(map, "hpcurrent", "currenthp", "hitpoints");
@@ -493,7 +498,7 @@ function equipmentLines(map: Map<string, string>): string {
 
 function weaponLines(map: Map<string, string>): string {
   const lines: string[] = [];
-  for (const index of ["", "1", "2", "3"]) {
+  for (const index of ["", "1", "2", "3", "4", "5"]) {
     const name = pick(map, `wpnname${index}`, `weaponname${index}`);
     if (!name) continue;
     const bonus = pick(map, `wpn${index || "1"}atkbonus`, `wpn${index}atkbonus`);
