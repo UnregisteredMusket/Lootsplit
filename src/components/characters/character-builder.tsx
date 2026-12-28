@@ -286,6 +286,18 @@ export function CharacterBuilder({
     [quickNotes, setQuickNotes] = useState<string[]>([]),
     [exceptionFor, setExceptionFor] = useState<{ finding: string; reason: string } | null>(null);
   const top = useRef<HTMLDivElement>(null);
+  // A dialog opened from here (the step menu, the summary, a change to confirm, Read more) gives
+  // the focus back to the control that opened it. The dialogs open from state, so the control
+  // last pressed is marked when one opens, and the dialog returns the focus to that mark.
+  const pressed = useRef<HTMLElement | null>(null);
+  const dialogOpen = menuOpen || summaryOpen || !!plan || !!more;
+  useEffect(() => {
+    if (!dialogOpen) return;
+    document
+      .querySelectorAll("[data-cb-opener]")
+      .forEach((n) => n.removeAttribute("data-cb-opener"));
+    pressed.current?.setAttribute("data-cb-opener", "");
+  }, [dialogOpen]);
   const draftId = useRef<string | null>(null);
   const storage = () => {
     try {
@@ -458,6 +470,11 @@ export function CharacterBuilder({
     control.focus({ preventScroll: true });
   }, [focusField]);
   const go = (to: StepId, field?: string) => {
+    // A reminder followed from a dialog sends the focus to its control, not back to the opener.
+    if (field)
+      document
+        .querySelectorAll("[data-cb-opener]")
+        .forEach((n) => n.removeAttribute("data-cb-opener"));
     setFocusField(field ? { field, n: Date.now() } : null);
     setStep(to);
     setQuery("");
@@ -3087,7 +3104,15 @@ export function CharacterBuilder({
   );
 
   const body = (
-    <div className={inline ? "cb cb-inline" : "cb"} ref={top}>
+    <div
+      className={inline ? "cb cb-inline" : "cb"}
+      ref={top}
+      onClickCapture={(e) => {
+        pressed.current = (e.target as HTMLElement).closest<HTMLElement>(
+          "button, a[href], summary",
+        );
+      }}
+    >
       {!data && !error && <p role="status">Loading the rules…</p>}
       {data && result && (
         <>
@@ -3210,7 +3235,12 @@ export function CharacterBuilder({
         )}
       </div>
       {menuOpen && (
-        <Modal open onOpenChange={(o) => !o && setMenuOpen(false)} title="Jump to a step">
+        <Modal
+          open
+          onOpenChange={(o) => !o && setMenuOpen(false)}
+          title="Jump to a step"
+          returnFocus="[data-cb-opener]"
+        >
           <ol className="cb-steplist">
             {steps.map((s, i) => (
               <li key={s}>
@@ -3238,7 +3268,12 @@ export function CharacterBuilder({
         </Modal>
       )}
       {summaryOpen && result && (
-        <Modal open onOpenChange={(o) => !o && setSummaryOpen(false)} title="Summary">
+        <Modal
+          open
+          onOpenChange={(o) => !o && setSummaryOpen(false)}
+          title="Summary"
+          returnFocus="[data-cb-opener]"
+        >
           <div className="cb-summary cb-summary-sheet">
             <div className="cb-summary-bar">{identity}</div>
             {summaryBody}
@@ -3246,7 +3281,12 @@ export function CharacterBuilder({
         </Modal>
       )}
       {plan && (
-        <Modal open onOpenChange={(o) => !o && setPlan(null)} title={plan.title}>
+        <Modal
+          open
+          onOpenChange={(o) => !o && setPlan(null)}
+          title={plan.title}
+          returnFocus="[data-cb-opener]"
+        >
           <div className="cb-more">
             <section>
               <h4>This clears</h4>
@@ -3277,7 +3317,12 @@ export function CharacterBuilder({
         </Modal>
       )}
       {more && (
-        <Modal open onOpenChange={(o) => !o && setMore(null)} title={more.title}>
+        <Modal
+          open
+          onOpenChange={(o) => !o && setMore(null)}
+          title={more.title}
+          returnFocus="[data-cb-opener]"
+        >
           <div className="cb-more">
             {more.meta && <p className="cb-note">{more.meta}</p>}
             {more.sections

@@ -11,6 +11,11 @@
 //     and never overwrites or duplicates silently.
 //  8. Phones: one bottom strip, the summary opens from it, no sideways scroll at 320 to 1440,
 //     every control at least 44 px each way, and the first choice on the first screen at 200% zoom.
+//  9. The standard array: picking a value another ability holds trades the two, the six values
+//     stay the set, and only those two totals move; a closed dialog gives the focus back.
+// 10. The starting gold spent to exactly zero: the list's Buy, an item's details and the
+//     basket's "one more" all stop together; removing an item frees them together; going back
+//     to the kit keeps what was bought and reports the overspend as a rules conflict.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -376,6 +381,115 @@ async function integrityChecks(browser) {
     assert.equal(state.characters.length, 2, "the retry updated the same character");
     assert.deepEqual(errors, [], "saves");
     await page.screenshot({ path: `${out}/integrity-saves.png` });
+    await context.close();
+  }
+
+  // ── 9. The standard array trades; a closed dialog gives the focus back ───────────────────
+  {
+    const { context, page, host, errors } = await open(browser, origin, { width: 390, height: 844 });
+    await next(host, "Class and level");
+    await host.getByRole("button", { name: "Choose Fighter", exact: true }).click();
+    await goToStep(host, "Ability scores");
+    await host.getByRole("radio", { name: "Standard array", exact: true }).check();
+    const abilities = ["Strength", "Dexterity", "Constitution", "Intelligence", "Wisdom", "Charisma"];
+    const read = async () => {
+      const out = {};
+      for (const a of abilities) {
+        const score = host.locator("label.cb-score").filter({ has: page.getByLabel(`${a} score`, { exact: true }) });
+        out[a] = { base: Number(await host.getByLabel(`${a} score`, { exact: true }).inputValue()), total: (await score.locator("strong").first().innerText()).trim() };
+      }
+      return out;
+    };
+    const before = await read();
+    assert.deepEqual(abilities.map((a) => before[a].base).sort((x, y) => y - x), [15, 14, 13, 12, 10, 8], "the standard array, each value once");
+    // Strength takes the value Charisma holds: the two trade.
+    await host.getByLabel("Strength score", { exact: true }).selectOption(String(before.Charisma.base));
+    const after = await read();
+    assert.equal(after.Strength.base, before.Charisma.base);
+    assert.equal(after.Charisma.base, before.Strength.base, "Charisma takes what Strength held");
+    assert.deepEqual(abilities.map((a) => after[a].base).sort((x, y) => y - x), [15, 14, 13, 12, 10, 8], "still the set");
+    for (const a of ["Dexterity", "Constitution", "Intelligence", "Wisdom"]) assert.deepEqual(after[a], before[a], `${a} did not move`);
+    assert.notEqual(after.Strength.total, before.Strength.total, "the traded totals moved");
+    // The summary opens from the strip and, closed, hands the focus back to the button that opened it.
+    await host.locator(".cb-actions .cb-preview").click();
+    await expect(page.getByRole("dialog", { name: "Summary" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Summary" })).toHaveCount(0);
+    assert.equal(await page.evaluate(() => !!document.activeElement?.classList.contains("cb-preview")), true, "focus is back on the summary button");
+    // So does the step menu.
+    const menu = host.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /^Step \d+ of \d+ · / });
+    await menu.click();
+    await expect(page.getByRole("dialog", { name: "Jump to a step" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Jump to a step" })).toHaveCount(0);
+    assert.equal(await menu.evaluate((n) => n === document.activeElement), true, "focus is back on the step menu button");
+    assert.deepEqual(errors, [], "standard array");
+    await context.close();
+  }
+
+  // ── 10. The starting gold, spent to exactly zero ─────────────────────────────────────────
+  {
+    const { context, page, host, errors } = await open(browser, origin, { width: 1280, height: 900 });
+    await next(host, "Class and level");
+    await host.getByRole("button", { name: "Choose Fighter", exact: true }).click();
+    await goToStep(host, "Starting equipment");
+    const shop = host.getByRole("region", { name: "Buy equipment" });
+    const gold = shop.getByRole("status");
+    const search = shop.getByRole("searchbox", { name: "Search equipment" });
+    const buy = async (name) => {
+      await search.fill(name);
+      await shop.getByRole("button", { name: `Buy ${name}`, exact: true }).click();
+    };
+    /** The three ways to add one of an item: the list's Buy, its details, and the basket's "one more". */
+    const ways = async (listed, inBasket) => {
+      await search.fill(listed);
+      const list = await shop.getByRole("button", { name: `Buy ${listed}`, exact: true }).isEnabled();
+      await shop.getByRole("list", { name: "Equipment for sale" }).getByRole("button", { name: listed, exact: true }).click();
+      const details = page.getByRole("dialog").getByRole("button", { name: /^(Buy a |Not enough gold left)/ });
+      const detail = (await details.isEnabled()) && (await details.innerText()).trim() === `Buy a ${listed}`;
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      const more = shop.getByRole("button", { name: `One more ${inBasket}`, exact: true });
+      return { list, detail, more: await more.isEnabled(), why: await more.getAttribute("title") };
+    };
+    // The gold instead of the kit: 155 gp for a 2024 Fighter (SRD 5.2.1).
+    await host.getByRole("radio", { name: /^Fighter C/ }).check();
+    await expect(gold).toHaveText("Gold to spend: 155 gp · spent 0 cp · left 155 gp");
+    // 75 + 50 + 15 + 10 + 5 = 155: every coin.
+    for (const name of ["Chain Mail", "Greatsword", "Longsword", "Shield", "Handaxe"]) await buy(name);
+    await expect(gold).toHaveText("Gold to spend: 155 gp · spent 155 gp · left 0 cp");
+    // A 2 gp Dagger and a second 5 gp Handaxe: all three ways refuse, with the reason.
+    assert.deepEqual(await ways("Dagger", "Handaxe"), { list: false, detail: false, more: false, why: "Not enough gold left" }, "nothing more can be bought at zero");
+    // Spent to the copper is legal: no conflict for the equipment.
+    await goToStep(host, "Review");
+    await expect(host.getByRole("region", { name: "Review", exact: true })).not.toContainText("The purchases cost");
+    await goToStep(host, "Starting equipment");
+    // One Handaxe fewer: 5 gp back, and all three ways open together.
+    await shop.getByRole("button", { name: "One fewer Handaxe", exact: true }).click();
+    await expect(gold).toHaveText("Gold to spend: 155 gp · spent 150 gp · left 5 gp");
+    await buy("Dagger");
+    await expect(gold).toHaveText("Gold to spend: 155 gp · spent 152 gp · left 3 gp");
+    assert.deepEqual(await ways("Dagger", "Dagger"), { list: true, detail: true, more: true, why: null }, "3 gp left covers a 2 gp Dagger every way");
+    await shop.getByRole("button", { name: "One more Dagger", exact: true }).click();
+    await expect(gold).toHaveText("Gold to spend: 155 gp · spent 154 gp · left 1 gp");
+    assert.deepEqual(await ways("Dagger", "Dagger"), { list: false, detail: false, more: false, why: "Not enough gold left" }, "1 gp left does not cover a 2 gp Dagger any way");
+    // Back to the kit: its 4 gp is the budget now. What was bought is kept, the overspend is
+    // said here and is a rules conflict on Review, with the way back to this step.
+    await host.getByRole("radio", { name: /^Fighter A/ }).check();
+    await expect(gold).toHaveText("Gold to spend: 4 gp · spent 154 gp · over by 150 gp");
+    await expect(shop.getByRole("list", { name: "Bought" }).getByRole("listitem")).toHaveCount(5);
+    await goToStep(host, "Review");
+    const over = host.getByRole("list", { name: "Check these" }).getByRole("listitem").filter({ hasText: "The purchases cost 154 gp; the starting gold is 4 gp." });
+    await expect(over).toContainText("Starting gold buys starting equipment; it cannot be overspent.");
+    await over.getByRole("button", { name: "Go to Starting equipment", exact: true }).click();
+    await expect(host.getByRole("region", { name: "Starting equipment", exact: true })).toBeVisible();
+    // The gold again: the same purchases fit, and the conflict is gone.
+    await host.getByRole("radio", { name: /^Fighter C/ }).check();
+    await expect(gold).toHaveText("Gold to spend: 155 gp · spent 154 gp · left 1 gp");
+    await goToStep(host, "Review");
+    await expect(host.getByRole("region", { name: "Review", exact: true })).not.toContainText("The purchases cost");
+    assert.deepEqual(errors, [], "starting gold");
+    await page.screenshot({ path: `${out}/integrity-gold.png` });
     await context.close();
   }
 }
