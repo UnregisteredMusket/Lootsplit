@@ -867,7 +867,7 @@ test("portrait-resume", async ({ devices, baseURL: origin }) => {
       exact: true,
     }),
   ).toBeVisible();
-  await expect(desktop.locator(".sync-save-detail")).toContainText("Turn saved to room. Changes are not committed");
+  await expect(desktop.locator(".sync-save-detail")).toContainText("Draft saved. The room has your draft. Submit your turn");
   await navigateAccountScenario(desktop, origin, "/account");
   await desktop.getByRole("button", { name: "Save current membership", exact: true }).click();
   await expect(

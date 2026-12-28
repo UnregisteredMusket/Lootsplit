@@ -1,27 +1,34 @@
 import { AppLink } from "@/components/app-link";
 import { TreasuryEntry } from "./gold-counter";
 import { SiteAnnouncement } from "./announcement";
-import { AreasCarousel, type Area } from "./areas-carousel";
 import { PromoVideo } from "./promo-video";
 import { Kicker, Shot } from "./parts";
 import { ItemLookupSection } from "./items";
 import { Website } from "./site";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import release from "@/lib/website/release.json";
 
-// Each card opens its Features section. The captions are the Copybook's short "welcome links"
-// (copy concept, 2026-12-28), which replace lists that repeated the Features directory.
-const areas: Area[] = [
-  ["character", "characters", "Characters & party", "What did you roll on that save? Check your sheet’s roll history."],
-  ["market", "markets", "Shops & trade", "You decide what the Brass Lantern sells and what it costs."],
-  ["maps", "maps", "Maps & tabletop", "Reveal the next room when the party opens the door."],
-  ["encounter", "encounters", "Encounters", "The DM can track hit points alongside the turn order."],
-  ["properties", "world", "NPCs, property & ships", "Check the ship’s cargo and passenger list."],
-  ["downtime", "downtime", "Downtime & finances", "Preview a week of rent and expenses before you approve it."],
-  ["room", "together", "Play together", "Your group can play live or take turns online."],
-  ["journal", "library", "Journal & library", "Follow a loot entry back to the encounter receipt."],
-];
+
+/**
+ * The end of the maker's note. On a phone it stays folded behind "Read the whole note" so the
+ * note does not fill two screens (owner's phone-first refresh, 2026-12-25); on wider screens the
+ * whole note always shows and the button is not drawn.
+ */
+function WhyRest({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="ls-why-rest" data-open={open || undefined}>
+      <div className="ls-why-rest-text">{children}</div>
+      {!open && (
+        <button type="button" className="ls-why-more" onClick={() => setOpen(true)}>
+          Read the whole note
+        </button>
+      )}
+    </div>
+  );
+}
 
 export function WelcomePage() {
   return (
@@ -122,25 +129,33 @@ export function WelcomePage() {
           <div className="ls-stack ls-center">
             <Kicker ornament>A note from the maker</Kicker>
             <h2 id="why" className="ls-display">
-              Why I built Lootsplitter
+              Why did I create Lootsplitter?
             </h2>
           </div>
-          {/* The Copybook's draft of the maker's note (2026-12-28); the maker reviews it first. */}
-          <p>I really hate shopping episodes.</p>
           <p>
-            The party takes down the big bad without a plan. Then we spend two sessions arguing over
-            two copper pieces because Bingo, the party’s pet monkey, needs a hat.
+            I really hate shopping episodes. You know the ones: they follow the party comically
+            killing your BBEG with no plan at all, which loads them up with a pile of treasure.
+            Then they spend the next two or three sessions arguing with multiple shopkeepers,
+            splitting hairs over 2 copper pieces to get a cool new hat for their pet monkey named
+            “Bingo”.
           </p>
           <p>
-            I spend enough time prepping as a DM. I built Lootsplitter so I could stock the shop
-            before the game and let my players do the shopping. I wanted more time to play.
+            <strong>That’s why I created Lootsplitter: to save you time, and to smite shopping episodes forever.</strong>{" "}
+            Manage your party, build encounters and assign loot, and set up shops for your players
+            to interact with, eliminating paper inventory sheets in your campaign.
           </p>
+          <WhyRest>
+            <p>
+              Plus… Open5e integration, service features such as blacksmithing, a bartering system,
+              property listings, a fully integrated map system with fog of war, and so much more!
+            </p>
+            <p>
+              Free to use, with no ads of any kind.{" "}
+              <AppLink href="/">Open the app</AppLink> or{" "}
+              <Link to="/downloads">download it for Android</Link>.
+            </p>
+          </WhyRest>
           <p className="ls-why-signature">— UnregisteredMusket</p>
-          <p className="ls-center">
-            <Link to="/features" hash="markets">
-              See how shops work
-            </Link>
-          </p>
         </div>
       </section>
 
@@ -217,20 +232,18 @@ export function WelcomePage() {
         </div>
       </section>
 
-      <section className="ls-paper ls-section" aria-labelledby="areas">
-        <div className="ls-wrap ls-stack ls-gap-xl">
-          <div className="ls-stack ls-measure">
-            <h2 id="areas" className="ls-display">
-              What else can <em>the party do?</em>
-            </h2>
-            <p className="ls-lead">
-              Reveal the next room on a map as the party explores. When the fighting starts, follow
-              the turn order and track hit points. Next week, open the session report for your
-              recap.
-            </p>
-          </div>
-          <AreasCarousel areas={areas} />
-          <Link className="ls-btn ls-btn-ink ls-self-center" to="/features">
+      {/* The feature catalog lives on Features; the home page gives a short route there
+          (copy concept, 2026-12-28). */}
+      <section className="ls-paper ls-section ls-section-tight" aria-labelledby="areas">
+        <div className="ls-wrap ls-measure ls-stack">
+          <h2 id="areas" className="ls-display">
+            What else can <em>the party do?</em>
+          </h2>
+          <p className="ls-lead">
+            Reveal the next room on a map as the party explores. When the fighting starts, follow
+            the turn order and track hit points. Next week, open the session report for your recap.
+          </p>
+          <Link className="ls-btn ls-btn-ink ls-self-start" to="/features">
             Browse all features
           </Link>
         </div>

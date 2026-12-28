@@ -831,7 +831,7 @@ export function invitationSessionOf(room: Pick<CloudRoom, "sessionId" | "invitat
 function requireInvitationSession(room: CloudRoom, sessionId?: string) {
   const current = invitationSessionOf(room);
   if (current && current !== sessionId)
-    throw Error("This invitation has expired. Ask the DM for the current session link.");
+    throw Error("This invitation has expired. Ask your DM for the current link.");
 }
 /** A signed-in account already seated as a player reopening its link gets its own seat back. */
 function seatedAccount(room: CloudRoom, userId?: string) {

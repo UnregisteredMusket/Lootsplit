@@ -243,7 +243,7 @@ export function CloudTable() {
       }
     } else {
       await copyText(`${text}\n${url}`);
-      toast.success("Invitation copied. Send it to your players.");
+      toast.success(`Invitation copied. Send this link to the players you want in ${campaignName}. If you close and reopen the room, send a fresh link.`);
     }
   }
 
@@ -254,7 +254,11 @@ export function CloudTable() {
     <div className="multiplayer-hub" aria-busy={busy}>
       {cloud.joined && cloud.viewOnly && (
         <div role="status" className="mb-4 rounded-xl border border-border p-4">
-          <p>Session ended · Room remains online for viewing sheets and campaign information.</p>
+          <p>
+            {host
+              ? "Session ended · Room remains online for viewing sheets and campaign information."
+              : "Player view only. You can view sheets and campaign information. Rolls and edits resume when the DM restarts play."}
+          </p>
           {host && <p className="mt-2 text-sm text-muted">DM preparation remains available. Resume play when players should act again.</p>}
           {host && (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -281,7 +285,7 @@ export function CloudTable() {
       )}
       {invitation && cloud.joined && invitation === cloud.code ? (
         <div className="mb-4 rounded-xl border border-border p-4" role="status">
-          <p>You are already connected to room {cloud.code}.</p>
+          <p>You’re already in {campaignName}. Return to Home to play.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button variant="secondary" onClick={dismissInvitation}>
               Stay in this room
@@ -293,13 +297,13 @@ export function CloudTable() {
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="modal-overlay fixed inset-0 z-40" />
           <AlertDialog.Content className="modal-pop rounded-xl border border-border bg-elevated p-4 text-fg">
-            <AlertDialog.Title className="font-display text-2xl">Invitation to a different room</AlertDialog.Title>
+            <AlertDialog.Title className="font-display text-2xl">Switch rooms?</AlertDialog.Title>
             <AlertDialog.Description className="mt-2 text-sm text-muted">
-              This link is for room {invitation}. This device is still in room {cloud.code}; you have not joined the invited room.
-              {cloud.pending > 0 ? " Stay here to submit or resolve pending actions before switching." : " Choose which room to use."}
+              You’re in {campaignName} (room {cloud.code}). This invitation opens room {invitation}; you haven’t joined it yet.
+              {cloud.pending > 0 ? " Finish your pending changes here before switching." : " Finish any pending changes before switching."}
             </AlertDialog.Description>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button variant="secondary" disabled={busy} onClick={() => void dismissInvitation()}>Stay in this room</Button>
+              <Button variant="secondary" disabled={busy} onClick={() => void dismissInvitation()}>Stay here</Button>
               <Button disabled={unavailable || cloud.pending > 0} onClick={() => setSwitchInvite(true)}>Switch rooms…</Button>
             </div>
           </AlertDialog.Content>
@@ -508,14 +512,14 @@ export function CloudTable() {
                 Back
               </Button>
               <h2 className="mt-3 text-3xl">
-                {lookedUp && joinCampaign ? `Joining ${joinCampaign}` : "Join your party"}
+                {lookedUp && joinCampaign ? `Joining ${joinCampaign}` : "Join your DM’s room"}
               </h2>
               <p className="mt-2 text-sm text-muted">
                 {lookedUp && characters.length
-                  ? "Choose your character, then join."
+                  ? `You’re joining ${joinCampaign || "this campaign"}. Choose the character your DM assigned you, then enter the name the party should see.`
                   : invitation && busy
                     ? "Finding the characters in this room…"
-                    : "Enter code → Choose character → Join"}
+                    : "Open the latest invitation from your DM, or enter the room code. Shared sessions need an internet connection."}
               </p>
               {characters.length > 0 ? (
                 <form
@@ -538,7 +542,7 @@ export function CloudTable() {
                       setJoining(false);
                       // Land on Home with a short tip strip (plan P3, Q16); the Room tab stays one tap away.
                       offerJoinTips();
-                      toast.success(`You're playing ${character}`);
+                      toast.success(`You’re playing ${character} in ${joinCampaign || "the campaign"}. Your sheet and inventory are on Home.`);
                       if (window.location.search === requestedSearch)
                         await router.navigate({ to: "/", search: { view: "home" }, replace: true });
                     });
@@ -594,8 +598,8 @@ export function CloudTable() {
               ) : null}
               {lookedUp && characters.length === 0 ? (
                 <p className="mt-4 text-muted" role="status">
-                  No characters are available. Ask the host to add a character or release one
-                  already assigned.
+                  No characters are available. Ask the DM to add a character or release one already
+                  assigned. Check with the DM before choosing a different character.
                 </p>
               ) : null}
               <form
@@ -826,8 +830,8 @@ export function CloudTable() {
                         >
                           Dismiss player
                         </Button>
-                        <Button variant="ghost" disabled={unavailable} onClick={async () => { if (await requestConfirm({ title: `Kick ${item.name || "this player"}?`, body: "Rejoining requires a fresh invitation. The join link changes; seated players keep playing. Pending turns must be resolved first.", tone: "danger", confirmLabel: "Kick player" })) run(() => manageParticipant("kick", item.id), REMOVED_NOTICE); }}>Kick</Button>
-                        <Button variant="ghost" disabled={unavailable} onClick={async () => { if (await requestConfirm({ title: `Ban ${item.name || "this player"} from this campaign?`, body: "Campaign access and reports will be blocked. The join link changes; seated players keep playing.", tone: "danger", confirmLabel: "Ban player" })) run(() => manageParticipant("ban", item.id), REMOVED_NOTICE); }}>Ban</Button>
+                        <Button variant="ghost" disabled={unavailable} onClick={async () => { if (await requestConfirm({ title: `Remove ${item.name || "this player"}?`, body: "Resolve pending turns first. This changes the invitation. Other seated players keep playing. The removed player will need a fresh link.", tone: "danger", confirmLabel: "Kick player" })) run(() => manageParticipant("kick", item.id), REMOVED_NOTICE); }}>Kick</Button>
+                        <Button variant="ghost" disabled={unavailable} onClick={async () => { if (await requestConfirm({ title: `Ban ${item.name || "this player"} from this campaign?`, body: "This blocks access to the campaign and its reports. The invitation changes. Other seated players stay connected.", tone: "danger", confirmLabel: "Ban player" })) run(() => manageParticipant("ban", item.id), REMOVED_NOTICE); }}>Ban</Button>
                       </>
                     ) : null}
                   </div>
@@ -858,9 +862,9 @@ export function CloudTable() {
       <Confirm
         open={keepOnline}
         onOpenChange={setKeepOnline}
-        title="End play and keep room online?"
-        body="Archive this session and keep player sheets and campaign information available to view. Player changes and rolls pause until you resume play. Resolve pending turns first. You can then leave the room online and return from My account."
-        confirmLabel="End play & keep room online"
+        title="End play and keep the room online?"
+        body="Finish pending turns first. This session will be archived. Players can read their sheets and campaign details, but edits and rolls pause until you resume play. You can then leave the room online and return from My account."
+        confirmLabel="End play and keep online"
         onConfirm={() => {
           setKeepOnline(false);
           run(() => endSessionKeepOnline(), "Session ended. Room remains online.");
@@ -871,15 +875,15 @@ export function CloudTable() {
         onOpenChange={(open) => {
           if (!open) setNextMode(null);
         }}
-        title={nextMode === "local" ? "Close room and revoke player access?" : cloud.viewOnly ? "Resume play in the selected mode?" : "Change session mode?"}
+        title={nextMode === "local" ? "Close the room for everyone?" : cloud.viewOnly ? "Resume play?" : "Change mode?"}
         body={
           nextMode === "local"
-            ? "This archives the session and closes the room for everyone. Player access is cleared; authorized reports remain in My account. Pending changes must be resolved first."
+            ? "Resolve pending changes first. Closing archives this session and ends player access. Authorized reports stay in My account. Players will need a new invitation."
             : cloud.viewOnly
-              ? "This resumes player gameplay in the selected mode. Existing sheets, records and room memberships remain."
-              : "Players must submit or discard pending changes before the mode can change."
+              ? `Players can act again in ${nextMode === "live" ? "Live" : "Turn-based"} play. Sheets, records and memberships stay in place.`
+              : `Players must submit or discard pending changes before you switch to ${nextMode === "live" ? "Live" : "Turn-based"} play.`
         }
-        confirmLabel={nextMode === "local" ? "Close room & revoke access" : cloud.viewOnly ? "Resume play" : "Change mode"}
+        confirmLabel={nextMode === "local" ? "Close room and revoke access" : cloud.viewOnly ? "Resume play" : "Change mode"}
         onConfirm={() => {
           const mode = nextMode;
           setNextMode(null);
@@ -891,8 +895,8 @@ export function CloudTable() {
         onOpenChange={(open) => {
           if (!open) setRelease(null);
         }}
-        title="Release this character?"
-        body="Their old connection will stop working. They can join again with a current session invitation. Pending actions must be resolved first."
+        title={`Release ${cloud.seats.find((p) => p.id === release)?.name || "this character"}?`}
+        body="Resolve pending actions first. The old connection will stop working. The player can return with a current invitation."
         confirmLabel="Release character"
         onConfirm={() => {
           const id = release;
@@ -904,7 +908,7 @@ export function CloudTable() {
         open={leaving}
         onOpenChange={setLeaving}
         title="Leave this room?"
-        body="Resolve pending changes first. Leaving releases your character and clears campaign access from this device. Authorized reports remain in My account."
+        body="Resolve pending work first. Leaving frees your character and removes room access from this device. You keep reports you’re authorized to see in My account."
         confirmLabel="Leave room"
         onConfirm={() => {
           setLeaving(false);

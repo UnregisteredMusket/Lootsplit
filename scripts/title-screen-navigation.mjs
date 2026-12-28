@@ -153,7 +153,7 @@ export async function prepareDmFixture(page, origin, { useAccountLink = false } 
     await page.goto(origin + "/");
     await continueIntoApp(page);
   }
-  const claim = page.getByRole("button", { name: "Claim this device’s existing DM campaign", exact: true });
+  const claim = page.getByRole("button", { name: "Claim device campaign", exact: true });
   const ready = page.getByRole("heading", { name: "Desk", exact: true, level: 1 });
   await claim.or(ready).first().waitFor();
   if (await claim.isVisible()) await claim.click();

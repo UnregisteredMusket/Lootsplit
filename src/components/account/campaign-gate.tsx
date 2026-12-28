@@ -210,7 +210,7 @@ export function CampaignGate({
       localStorage.getItem(id === "main" ? "quire.seat.v1" : `quire.seat.v1.${id}`) || "null",
     );
     if (seat?.role === "player") {
-      setError("This is a player copy. Resume a campaign you own from My account.");
+      setError("This copy belongs to a player seat. Open My account and resume a campaign you own.");
       return;
     }
     setBusy(true);
@@ -235,7 +235,7 @@ export function CampaignGate({
       setError(
         e instanceof Error
           ? e.message
-          : "The device campaign could not be claimed. Your save is unchanged.",
+          : "We couldn’t claim the campaign. Your device save is unchanged. Confirm the account and try again.",
       );
     } finally {
       setBusy(false);
@@ -243,20 +243,26 @@ export function CampaignGate({
   }
   return (
     <main className="mx-auto max-w-xl space-y-4 p-6">
-      <h1 className="text-3xl">{library ? "Choose your campaign" : "Welcome to Lootsplitter"}</h1>
+      <h1 className="text-3xl">{library ? "Choose a campaign" : "Are you hosting or joining?"}</h1>
       {!library ? (
         <>
-          <p>Create an account or sign in to proceed as a Dungeon Master in your own campaign</p>
+          <p>
+            DMs sign in to create or claim a campaign. Players can join with the current invitation
+            from their DM.
+          </p>
           <Link to="/account" className="settings-link">
-            Create an account or sign in
+            Sign in or create an account
           </Link>
           <Link to="/share" className="settings-link">
-            Join with a current session invitation
+            Join a room
           </Link>
         </>
       ) : (
         <>
-          <p>Your account owns your campaigns. Choose one to load its saved data.</p>
+          <p>
+            Choose a saved game below. If your campaign is only on this device, claim the local copy
+            with its DM account.
+          </p>
           <DeviceRecovery userId={library.user.id} />
           {library.members
             .filter((m) => m.role === "dm" && !m.archived)
@@ -274,11 +280,11 @@ export function CampaignGate({
             My account and saved campaigns
           </Link>
           <Button disabled={busy} variant="secondary" onClick={() => void claim()}>
-            Claim this device’s existing DM campaign
+            Claim device campaign
           </Button>
           <p className="text-sm">
-            Existing device saves are preserved. Claiming enables offline DM play; start a room to
-            save the shared campaign to your account.
+            Keep the existing campaign on this device and link it to your DM account for offline
+            play. To share it, start a room.
           </p>
         </>
       )}

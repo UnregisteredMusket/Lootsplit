@@ -1,3 +1,4 @@
+import { SUPPORT_MAILTO } from "@/lib/website/contact";
 import { filterAccountCampaigns } from "@/lib/account/campaign-library";
 import { membershipDisplayName } from "@/lib/quire/campaign-name";
 import { confirmContextChange, useDraftGuard } from "@/lib/quire/use-draft-guard";
@@ -208,7 +209,7 @@ function Account() {
         captcha,
       );
       setKey(result.key);
-      setNotice("Password changed. Save your replacement recovery key, then sign in.");
+      setNotice("Password changed. Save the new recovery key, then sign in with your new password.");
       setMode("signin");
       setRecoveryInput("");
       setPassword("");
@@ -384,15 +385,16 @@ function Account() {
           <div className="portal-title-row">
             <div>
               <p className="portal-eyebrow">CAMPAIGNS &amp; CHARACTERS</p>
-              <h1>{library ? "My account" : "Your Lootsplitter account"}</h1>
+              <h1>{library ? "My account" : "Sign in to Lootsplitter"}</h1>
               <p className="portal-lead">
                 {library ? (
                   <>
                     Signed in as <strong data-testid="account-name">{library.user.name}</strong>.
-                    Your campaigns, recovery copies and characters.
+                    Choose a campaign to resume, or open Characters to work on a sheet outside a
+                    game.
                   </>
                 ) : (
-                  "Sign in to return to your campaigns across devices. Guests join with a current invitation. Offline campaigns belong to their signed-in DM."
+                  "Host a game, return to a saved campaign or open your characters. If you have your DM’s current invitation, you can join as a guest."
                 )}
               </p>
             </div>
@@ -418,10 +420,10 @@ function Account() {
           {key && (
             <section className="portal-key" aria-label="Recovery key">
               <ShieldCheck />
-              <h2>Keep this recovery key somewhere safe</h2>
+              <h2>Save your new recovery key</h2>
               <p>
-                This key can reset your password. It replaces any previous key. Email reset is not
-                enabled; save this key outside Lootsplitter.
+                Keep this key somewhere private outside Lootsplitter. It replaces your previous key.
+                You’ll need it if you forget your password.
               </p>
               <code>{key}</code>
               <div className="portal-actions">
@@ -479,7 +481,7 @@ function Account() {
                           <p className="portal-subtle" data-testid="hosting-allowance">
                             {hostingLabel(library.hosting)}
                             {library.hosting.atLimit
-                              ? `. You can host up to ${library.hosting.limit} online campaigns; Reopen as DM and Restore shared records are unavailable until you are under the limit. ${HOSTING_LIMIT_HELP}`
+                              ? `. You’re hosting ${library.hosting.limit} online campaigns. To open another, close one of your rooms first. Check for pending changes before you close it. Until then, Reopen as DM and Restore shared records are unavailable. ${HOSTING_LIMIT_HELP}`
                               : ""}
                           </p>
                         )}
@@ -821,7 +823,8 @@ function Account() {
                   )}
                   {!library.members.length && (
                     <div className="portal-empty">
-                      No saved memberships yet. <Link to="/share">Open campaign sharing →</Link>
+                      No campaigns are saved here yet. Start a room as DM or open an invitation while
+                      signed in to save your place. <Link to="/share">Open campaign sharing →</Link>
                     </div>
                   )}
                 </section>
@@ -875,8 +878,10 @@ function Account() {
                   <p className="portal-eyebrow">REUSABLE PROFILES</p>
                   <h2>My characters</h2>
                   <p className="portal-subtle">
-                    Reusable names, portraits and notes. Adding a profile creates a new character
-                    with no money or inventory, in your current local DM campaign.
+                    Start with a saved character in another campaign. The original campaign keeps its
+                    money and gear: adding a profile creates a new character with no money or
+                    inventory, in your current local DM campaign. To edit a character already in
+                    play, open their campaign.
                   </p>
                   <div className="portal-library-grid">
                     {library.characters.map((c) => (
@@ -1126,8 +1131,8 @@ function Account() {
                       if (
                         library.hasRecoveryKey &&
                         !(await requestConfirm({
-                          title: "Replace your current recovery key?",
-                          body: "The old key will stop working.",
+                          title: "Replace your key?",
+                          body: "Your old key will stop working. Save the replacement before leaving this screen.",
                           tone: "danger",
                           confirmLabel: "Replace recovery key",
                         }))
@@ -1150,6 +1155,10 @@ function Account() {
                     <div>
                       <p className="portal-eyebrow">PRIVATE TO YOUR ACCOUNT</p>
                       <h2>Cloud backups</h2>
+                      <p className="portal-subtle">
+                        Check the campaign, backup date and contents before restoring. Private PDF
+                        books stay on the device that imported them.
+                      </p>
                     </div>
                     <div className="portal-actions">
                       <button
@@ -1388,11 +1397,24 @@ function Account() {
                     </div>
                     <h2>
                       {mode === "recover"
-                        ? "Recover your account"
+                        ? "Use a recovery key"
                         : mode === "signup"
-                          ? "A home for your adventures"
-                          : "Good to see you again"}
+                          ? "Create an account"
+                          : "Sign in"}
                     </h2>
+                    {mode === "recover" && (
+                      <p className="portal-subtle">
+                        Enter your email, recovery key and new password. Email resets aren’t
+                        available.
+                      </p>
+                    )}
+                    {mode === "signup" && (
+                      <p className="portal-subtle">
+                        Use the same account on your other devices to reopen saved campaigns and
+                        characters. Signing in leaves device campaigns where they are. You choose
+                        whether to make a cloud backup.
+                      </p>
+                    )}
                     <form onSubmit={authSubmit} className="portal-form">
                       {mode === "signup" && (
                         <label>
@@ -1486,20 +1508,21 @@ function Account() {
                   </section>
                   <aside className="portal-auth-aside">
                     <Users size={40} />
-                    <h2>
-                      Same party.
-                      <br />
-                      Less getting set up.
-                    </h2>
+                    <h2>Joining your DM’s game?</h2>
                     <p>
-                      Save your place in shared campaigns. Keep private cloud backups. Reuse
-                      character profiles without carrying money between worlds.
+                      If you have your DM’s current invitation, you can join as a guest without an
+                      account.
                     </p>
                     <p>
-                      Signing in does not upload any campaign automatically. Your PDFs stay on your
+                      Signing in doesn’t upload any campaign automatically. Your PDFs stay on your
                       device.
                     </p>
-                    <Link to="/share">Join a session as guest →</Link>
+                    <Link to="/share">Join as a guest →</Link>
+                    <h2>Trouble signing in?</h2>
+                    <p>
+                      Email support with the step that failed. Keep your password and recovery key
+                      private. <a href={SUPPORT_MAILTO}>Contact support</a>
+                    </p>
                   </aside>
                 </div>
                 <section id="account-support">

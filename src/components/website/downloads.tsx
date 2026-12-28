@@ -86,6 +86,18 @@ export function DownloadsPage() {
 
       <section className="ls-paper ls-section ls-section-tight" aria-label="Platforms">
         <div className="ls-wrap ls-stack ls-gap-lg">
+          {/* Backup guidance comes before the APK action (owner's implementation prompt). */}
+          <aside className="ls-notice" aria-labelledby="update-safety">
+            <ShieldCheck size={26} aria-hidden="true" />
+            <div>
+              <h2 id="update-safety">Updating?</h2>
+              <p>
+                Export a backup, check it and keep a copy outside the app. Leave Lootsplitter
+                installed and keep its data. Install the new APK over your current version. If you
+                have an early test build, read the installation guide first.
+              </p>
+            </div>
+          </aside>
           <div className="ls-cols2">
             <article className="ls-card ls-card-raised">
               <div className="ls-card-top">
@@ -146,17 +158,6 @@ export function DownloadsPage() {
               </Link>
             </article>
           </div>
-          <aside className="ls-notice" aria-labelledby="update-safety">
-            <ShieldCheck size={26} aria-hidden="true" />
-            <div>
-              <h2 id="update-safety">Updating?</h2>
-              <p>
-                Export a backup, check it and keep a copy outside the app. Leave Lootsplitter
-                installed and keep its data. Install the new APK over your current version. If you
-                have an early test build, read the installation guide first.
-              </p>
-            </div>
-          </aside>
           <div className="ls-whats-new">
             <h2 id="where-campaign">Where will my campaign be?</h2>
             <p>

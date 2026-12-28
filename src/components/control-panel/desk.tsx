@@ -199,7 +199,7 @@ function DmDeskContents({ top, compass }: { top?: ReactNode; compass: boolean })
         <div className="desk-connection-row">
           {!room.joined && (
             <p className="desk-status">
-              {ready ? "DM device campaign · Saved on device" : "Opening campaign…"}
+              {ready ? "DM device campaign · Saved on this device" : "Opening campaign…"}
             </p>
           )}
           {!compass && (

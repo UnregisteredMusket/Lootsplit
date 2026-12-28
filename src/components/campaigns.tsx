@@ -147,6 +147,10 @@ export function Campaigns({ heading = true }: { heading?: boolean }) {
           New campaign
         </Button>
       </form>
+      <p className="mt-2 text-sm text-muted">
+        Choose a name you’ll recognize on an invitation. A new campaign starts with its own party,
+        funds and history.
+      </p>
       {/* Destructive actions sit apart from Export and New campaign (design audit D7). */}
       <Fold title="Danger zone" hint="Delete the open campaign from this device.">
         <p className="mb-3 text-sm text-muted">
@@ -178,8 +182,8 @@ export function Campaigns({ heading = true }: { heading?: boolean }) {
             ? `Delete ${active.name} from this device?`
             : "Remove this campaign?"
         }
-        body="Delete this campaign’s shops, money, catalog and PDFs from this device? Export a copy first if you want to keep it. Device backups and other campaigns remain. This does not delete a hosted room or another player’s data. Deleting the last campaign opens a new campaign."
-        confirmLabel={removing === active.id ? "Delete campaign" : "Remove campaign"}
+        body={`Export a backup${removing === active.id ? ` of ${active.name}` : ""} first if you want to keep this device copy. Deleting it removes the local campaign: its shops, money, catalog and PDFs on this device. Device backups and other campaigns remain. This doesn’t delete a hosted room or another player’s data. Deleting the last campaign opens a new campaign.`}
+        confirmLabel={removing === active.id ? "Delete device copy" : "Remove campaign"}
         onConfirm={() => {
           const id = removing;
           setRemoving(null);

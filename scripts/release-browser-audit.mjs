@@ -95,11 +95,11 @@ try {
   await player.getByRole("button", { name: "Share join link", exact: true }).waitFor();
   console.log("Audit: player joined; test conflicting invitation");
   await visit(player, origin + "/share?join=TEST1234");
-  const invitation = player.getByRole("alertdialog", { name: "Invitation to a different room" });
+  const invitation = player.getByRole("alertdialog", { name: "Switch rooms?" });
   await invitation.waitFor();
   assert.ok((await invitation.innerText()).includes(`room ${code}`));
   assert.ok((await invitation.innerText()).includes("TEST1234"));
-  await invitation.getByRole("button", { name: "Stay in this room", exact: true }).click();
+  await invitation.getByRole("button", { name: "Stay here", exact: true }).click();
   assert.equal(new URL(player.url()).searchParams.has("join"), false);
   await player.getByRole("status").filter({ hasText: /Room online.*Play active.*Saved to room/ }).waitFor();
   console.log("Audit: interrupt purchase and restore queue");

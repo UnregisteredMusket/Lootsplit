@@ -39,7 +39,7 @@ const entries: Entry[] = [
 const filters: [Filter, string][] = [
   ["all", "All releases"],
   ["android", "Android"],
-  ["web", "Website and backend"],
+  ["web", "Website and server"],
 ];
 
 /** #android-releases and #web-backend links open the matching filter. */
@@ -83,6 +83,30 @@ function ChangeLists({ entry }: { entry: AndroidEntry }) {
 
 /** The newest releases shown in full; older ones fold to their summary line (W-7). */
 const EXPANDED_RELEASES = 2;
+
+/** Plain-language summaries for recent releases (copy concept, 2026-12-28), shown above the
+ * record's own notes, which stay whole. */
+const RELEASE_LEADS: Readonly<Record<string, string[]>> = {
+  "android-1.21.4": [
+    "Quick character gives you a ready-to-play sheet. You can also build it one choice at a time. DMs can draw and link maps, build stat blocks for NPCs and import book sheets from an index workbook as a private resource pack.",
+    "Playing a 2014 paladin? You can now choose your spells.",
+    "Before updating, export a backup. Keep the current app installed and follow the instructions on Downloads.",
+  ],
+  "web-2026-12-26-web-dda9a5aa": [
+    "Build a character at any level from 1 to 20 with the 2014 or 2024 rules. Choose Read more on a card to see the rules behind that choice. If you need someone for tonight’s game, Quick character supplies a name and a story idea.",
+    "You can download the character file or print the sheet to PDF without signing in. Sign in to keep a copy in My characters.",
+  ],
+};
+function ReleaseLead({ id }: { id: string }) {
+  const lead = RELEASE_LEADS[id];
+  return lead ? (
+    <div className="ls-release-lead">
+      {lead.map((p) => (
+        <p key={p}>{p}</p>
+      ))}
+    </div>
+  ) : null;
+}
 
 const entryId = (item: Entry) =>
   item.kind === "android" ? `android-${item.entry.version}` : `web-${item.entry.id}`;
@@ -194,6 +218,7 @@ function AndroidRelease({ entry, ...shape }: Shape & { entry: AndroidEntry }) {
         )
       }
     >
+      <ReleaseLead id={shape.id} />
       <ChangeLists entry={entry} />
       {!latest && (
         <p className="ls-fine">
@@ -281,11 +306,12 @@ function WebReleaseEntry({ entry, ...shape }: Shape & { entry: WebRelease }) {
     <ReleaseShell
       {...shape}
       date={entry.date}
-      label="Website and backend"
-      tag={<p className="ls-sc ls-web-tag">Published web & backend</p>}
+      label="Website and server"
+      tag={<p className="ls-sc ls-web-tag">Published website and server</p>}
       title={entry.title}
       summary={entry.summary}
     >
+      <ReleaseLead id={shape.id} />
       <WebChanges id={shape.id} entry={entry} />
       {/* Provenance stays on the page, folded to one line per release. */}
       <details className="ls-entry-details ls-checked">
@@ -312,7 +338,7 @@ function JumpList() {
   const web = entries.filter((item) => item.kind === "web");
   return (
     <nav className="ls-jump" aria-label="Jump to a release">
-      <p className="ls-sc">Jump to an Android version</p>
+      <p className="ls-sc">Browse Android versions</p>
       <ul className="ls-jump-list">
         {publishedAndroid.map((entry) => (
           <li key={entry.version}>
@@ -321,7 +347,7 @@ function JumpList() {
         ))}
       </ul>
       <details className="ls-jump-web">
-        <summary>Website and backend releases by date ({web.length})</summary>
+        <summary>Browse website and server releases by date ({web.length})</summary>
         <ul>
           {web.map((item) => (
             <li key={entryId(item)}>
@@ -383,23 +409,20 @@ export function UpdatesPage() {
   };
   return (
     <Website footer="ink">
-      <PageHero kicker="From the Lootsplitter ledger" title="Changelog">
+      <PageHero kicker="Release notes" title="Lootsplitter release notes">
         <p className="ls-lead ls-measure">
-          New releases, practical improvements, and what changed at the table. Every published
-          website and Android release, newest first.
+          Find your Android version or look up a website change by date. The newest releases appear
+          first. Website updates don’t install new features in the Android app.
         </p>
       </PageHero>
       <section className="ls-paper ls-section ls-section-tight" aria-label="Releases">
         <div className="ls-wrap">
           <div className="ls-changelog-notes">
             <p>
-              <strong>Android</strong> notes describe the separately published APKs; each installs
-              over the previous version. All earlier release notes and downloads remain available.
-            </p>
-            <p>
-              <strong>Website and backend</strong> changes have their own history. These notes do
-              not change the Android download or promise that an installed APK contains newer client
-              features.
+              <strong>Find an earlier release.</strong> For the installed Android app, check the
+              version number. If you opened Lootsplitter in a browser, including on an Android phone,
+              look up the date of the website update. Earlier release notes and Android downloads are
+              still available.
             </p>
           </div>
           <div className="ls-filters" role="group" aria-label="Show releases">

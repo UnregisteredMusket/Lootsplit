@@ -24,9 +24,9 @@ try {
   for (const [path, heading] of [
     ["welcome", "Split loot and"],
     ["features", "What do you need to do"],
-    ["help", "A little help, adventurer."],
+    ["help", "How can we help?"],
     ["privacy", "Privacy at Lootsplitter"],
-    ["updates", "Changelog"],
+    ["updates", "Lootsplitter release notes"],
     ["resources", "Resources &amp; credits"],
     ["donate", "Support Lootsplitter"],
     // The public item look-up (2026-12-24): the list and an item page arrive whole, price included.
@@ -78,13 +78,13 @@ try {
       ["welcome", "Split loot and"],
       ["features", "What do you need to do"],
       ["downloads", "Use Lootsplitter"],
-      ["updates", "Changelog"],
-      ["help", "A little help, adventurer."],
+      ["updates", "Lootsplitter release notes"],
+      ["help", "How can we help?"],
       ["resources", "Resources & credits"],
       ["donate", "Support Lootsplitter"],
       ["privacy", "Privacy at Lootsplitter"],
       ["community", "Find a group"],
-      ["account", "Your Lootsplitter account"],
+      ["account", "Sign in to Lootsplitter"],
     ]) {
       // The live /account page loads Cloudflare Turnstile, whose challenge traffic can keep the
       // network busy well past 20 s, so that page waits for load plus its heading instead of
@@ -120,64 +120,56 @@ try {
           await page.locator(".ls-seats img").evaluateAll((a) => a.map((n) => new URL(n.currentSrc || n.src).pathname)),
           ["/product/phone-desk.webp", "/product/phone-home.webp"],
         );
+        // On a phone the maker's note folds after its second paragraph; one tap shows the rest.
+        const more = page.getByRole("button", { name: "Read the whole note", exact: true });
+        if (width <= 700) {
+          assert.equal(await page.locator(".ls-why-rest-text p").first().isVisible(), false);
+          await more.click();
+          assert.equal(await page.locator(".ls-why-rest-text p").first().isVisible(), true);
+          assert.equal(await more.count(), 0);
+        } else {
+          assert.equal(await more.isVisible(), false);
+          assert.equal(await page.locator(".ls-why-rest-text p").first().isVisible(), true);
+        }
         assert.match(
           await page.getByRole("link", { name: "Read the player guide", exact: true }).getAttribute("href"),
           /^\/help\?guide=player#first-campaign$/,
         );
         // The maker's note, signed with the owner's public handle.
         const why = page.locator("section#why, section[aria-labelledby='why']");
-        assert.equal(await why.getByRole("heading", { name: "Why I built Lootsplitter", level: 2 }).count(), 1);
+        assert.equal(await why.getByRole("heading", { name: "Why did I create Lootsplitter?", level: 2 }).count(), 1);
         assert.equal(await why.locator(".ls-why-signature").innerText(), "— UnregisteredMusket");
         // The kobold mascot heads the note; the kobold mark is the header logo (owner's brand set, 2026-10-23).
         assert.match(await why.locator("img.ls-why-mascot").getAttribute("alt"), /kobold/);
         assert.equal(await page.locator(".ls-header .ls-brand img").getAttribute("src"), "/brand/kobold-icon-128.png");
-        await why.getByText("I really hate shopping episodes.", { exact: true }).waitFor();
+        await why.getByText("That’s why I created Lootsplitter: to save you time, and to smite shopping episodes forever.", { exact: true }).waitFor();
         // Owner, 2026-10-23: the note sits right under "Where it all began" (the loot section).
         assert.equal(
           await page.locator("main > section[aria-labelledby='loot'] + section").getAttribute("aria-labelledby"),
           "why",
         );
-        // W-4: "Everything around the ledger" is a row the visitor moves: no auto motion, no loop
-        // copy, cards snap, and each card opens its Features section.
-        const track = page.locator(".ls-carousel-track");
-        const cards = page.locator(".ls-carousel a.ls-area");
-        assert.equal(await cards.count(), 8);
-        for (const href of await cards.evaluateAll((a) => a.map((n) => n.getAttribute("href"))))
-          assert.match(href, /^\/features#[a-z]+$/);
-        assert.equal(await page.locator("[data-loop-copy]").count(), 0);
-        assert.equal(await page.getByRole("button", { name: /the scrolling$/ }).count(), 0);
-        if (width <= 700) {
-          // Phones see all eight areas at once in a two-column grid: nothing to scroll sideways.
-          assert.equal(await track.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), true, "the areas fit the phone");
-          assert.equal(await page.getByRole("button", { name: "Next areas", exact: true }).isVisible(), false);
-          const boxes = await cards.evaluateAll((a) => a.map((n) => { const r = n.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; }));
-          assert.equal(new Set(boxes.map((b) => b[0])).size, 2, "two columns");
-          assert.equal(new Set(boxes.map((b) => b[1])).size, 4, "four rows");
-        } else {
-          assert.equal(await track.evaluate((e) => getComputedStyle(e).scrollSnapType), "x mandatory");
-          assert.ok(await track.evaluate((e) => e.scrollWidth > e.clientWidth), "the row scrolls sideways");
-          await track.scrollIntoViewIfNeeded();
-          await page.mouse.move(1, 1);
-          const still = await track.evaluate((e) => e.scrollLeft);
-          await page.waitForTimeout(1500);
-          assert.equal(await track.evaluate((e) => e.scrollLeft), still, "the row never moves by itself");
-          const previous = page.getByRole("button", { name: "Previous areas", exact: true });
-          const next = page.getByRole("button", { name: "Next areas", exact: true });
-          assert.equal(await previous.isDisabled(), true);
-          await next.click();
-          await page.waitForFunction((s) => document.querySelector(".ls-carousel-track").scrollLeft > s + 100, still);
-          await previous.click();
-          await page.waitForFunction(() => document.querySelector(".ls-carousel-track").scrollLeft <= 2);
-        }
+        // Copy concept (owner's implementation prompt, 2026-12-28): the eight-card catalog is a
+        // short route into Features; the free item look-up sits right under its heading.
+        assert.equal(await page.locator(".ls-carousel").count(), 0);
+        assert.equal(
+          await page.locator("section[aria-labelledby='areas']").getByRole("link", { name: "Browse all features", exact: true }).getAttribute("href"),
+          "/features",
+        );
+        assert.equal(
+          await page.locator("#item-lookup + .ls-card").getByLabel("Item name", { exact: true }).count(),
+          1,
+          "the look-up follows its heading",
+        );
+        // The worked split and the picture's caption stay separate examples.
+        await page.getByText(/Each gets 33 gp, 3 sp and 3 cp\./).waitFor();
+        await page.getByText(/The Wayfarers keep 426 gp worth of coins/).waitFor();
+        assert.equal(await page.locator("#flow").count(), 1);
+        assert.equal(await page.locator("#roles").count(), 1);
         // Phones get phone-sized captures through <picture media> (W-4).
-        const sources = await page.locator(".ls-carousel picture source").evaluateAll((els) =>
+        const sources = await page.locator("section[aria-labelledby='loot'] picture source").evaluateAll((els) =>
           els.map((e) => ({ media: e.getAttribute("media"), src: e.getAttribute("srcset") })),
         );
-        assert.equal(sources.length, 8);
-        for (const source of sources) {
-          assert.equal(source.media, "(max-width: 699px)");
-          assert.match(source.src, /^\/product\/[a-z]+-phone\.webp$/);
-        }
+        assert.deepEqual(sources, [{ media: "(max-width: 699px)", src: "/product/loot-phone.webp" }]);
       }
       if (path === "privacy" && width === 1280) {
         // Owner decisions 2026-10-23: named as UnregisteredMusket, 30-day deletion, under-13 line.
@@ -384,7 +376,7 @@ try {
         // Filters are real client state with aria-pressed.
         const all = page.getByRole("button", { name: "All releases", exact: true });
         const android = page.getByRole("button", { name: "Android", exact: true });
-        const web = page.getByRole("button", { name: "Website and backend", exact: true });
+        const web = page.getByRole("button", { name: "Website and server", exact: true });
         assert.equal(await all.getAttribute("aria-pressed"), "true");
         const webEntries = page.locator('article[id^="web-"]');
         const androidEntries = page.locator('article[id^="android-"]');
@@ -530,7 +522,7 @@ try {
     await page.getByRole("heading", { level: 1 }).filter({ hasText: "Split loot and" }).waitFor();
     await page.evaluate(() => (window.websiteAuditMarker = "account"));
     await page.getByRole("navigation", { name: "Website footer" }).getByRole("link", { name: "My account", exact: true }).click();
-    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Your Lootsplitter account" }).waitFor();
+    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Sign in to Lootsplitter" }).waitFor();
     assert.equal(await page.evaluate(() => window.websiteAuditMarker), "account");
     assert.equal(await page.locator(".loot-opening").count(), 0, "My account link replayed the title screen");
     await page.getByRole("link", { name: "Downloads", exact: true }).first().click();
@@ -557,7 +549,7 @@ try {
     await continueIntoApp(page);
     await page
       .getByText(
-        "Create an account or sign in to proceed as a Dungeon Master in your own campaign",
+        "DMs sign in to create or claim a campaign. Players can join with the current invitation from their DM.",
         { exact: true },
       )
       .waitFor();

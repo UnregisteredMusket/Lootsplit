@@ -2542,7 +2542,7 @@
 .ls-item-results b { font-size: 18px; color: var(--paper-link); }
 .ls-item-results span { grid-column: 1; font-size: 14px; color: var(--paper-muted); }
 .ls-item-results em { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-style: normal; font-weight: 700; white-space: nowrap; }
-.ls-item-home { align-items: center; }
+.ls-item-home { align-items: stretch; }
 .ls-item-lookup-wide { max-width: 720px; width: 100%; margin-inline: auto; box-sizing: border-box; }
 .ls-cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
 .ls-item-jump { display: flex; flex-wrap: wrap; gap: 8px; }

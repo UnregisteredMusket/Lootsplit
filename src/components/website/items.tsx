@@ -56,17 +56,16 @@ export function ItemLookup({ items, label = "Item name", autoFocus = false }: { 
 export function ItemLookupSection() {
   return (
     <section className="ls-paper ls-section ls-section-tight" aria-labelledby="item-lookup">
-      <div className="ls-wrap ls-split ls-item-home">
-        <div className="ls-stack">
-          <Kicker ornament>No account needed</Kicker>
-          <h2 id="item-lookup" className="ls-display">Look up <em>5E item prices</em></h2>
-          <p className="ls-lead">
-            The book price for 50 feet of rope is 1 gp for hemp and 10 gp for silk. Pick an item to see how a shortage could
-            change its price in your town.
-          </p>
-          <p><AppLink href="/items">Browse 5E item prices →</AppLink></p>
-        </div>
+      {/* The working look-up sits right under its heading, phones included (copy concept). */}
+      <div className="ls-wrap ls-measure ls-stack ls-item-home">
+        <Kicker ornament>No account needed</Kicker>
+        <h2 id="item-lookup" className="ls-display">Look up <em>5E item prices</em></h2>
         <div className="ls-card ls-card-raised"><ItemLookup /></div>
+        <p>
+          The book price for 50 feet of rope is 1 gp for hemp and 10 gp for silk. Pick an item to see how a shortage could
+          change its price in your town.
+        </p>
+        <p><AppLink href="/items">Browse 5E item prices →</AppLink></p>
       </div>
     </section>
   );

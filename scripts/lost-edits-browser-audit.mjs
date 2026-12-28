@@ -159,7 +159,7 @@ try {
   await notice.waitFor();
   await page.locator(".party-inventory").waitFor();
   assert.equal(
-    await page.getByRole("heading", { name: "Welcome to Lootsplitter" }).count(),
+    await page.getByRole("heading", { name: "Are you hosting or joining?" }).count(),
     0,
     "D1: one failed account check replaced the campaign with Welcome",
   );
@@ -181,7 +181,7 @@ try {
       : route.continue(),
   );
   await reloadApplication(page);
-  await page.getByRole("heading", { name: "Welcome to Lootsplitter" }).waitFor();
+  await page.getByRole("heading", { name: "Are you hosting or joining?" }).waitFor();
   assert.equal(await page.evaluate(() => localStorage.getItem("lootsplit.offline-owner")), null);
   await page.unroute("**/api/account/auth/get-session");
   // The account is still signed in: the next check opens the campaign again.

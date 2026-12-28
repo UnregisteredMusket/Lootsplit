@@ -110,8 +110,9 @@ export function BugReports({ userId, role }: { userId?: string; role?: string })
       <p className="portal-eyebrow">HELP IMPROVE LOOTSPLITTER</p>
       <h2 id="bug-title">Bug reports</h2>
       <p>
-        Tell us what went wrong. Reports are private to you, the owner and administrators. Check
-        here for responses; email notifications are not sent.
+        Report a bug or check an earlier reply here. Replies appear in My account. We don’t send
+        them by email. Reports are private to you, the owner and administrators. For a problem with
+        a Find a group listing, open the listing and choose the report option there.
       </p>
       <p>
         Can’t sign in, or want to ask a question instead? Email{" "}

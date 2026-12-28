@@ -276,7 +276,7 @@ export async function checkLocalAudio(page, context, width) {
       await title.click();
       await expect(
         guest.getByText(
-          "Create an account or sign in to proceed as a Dungeon Master in your own campaign",
+          "DMs sign in to create or claim a campaign. Players can join with the current invitation from their DM.",
         ),
       ).toBeVisible();
       assert.equal(await guest.locator(".local-audio-panel").count(), 0);

@@ -762,7 +762,7 @@ try {
   await host.page.getByRole("button", { name: "End play & keep room online", exact: true }).click();
   await host.page
     .getByRole("alertdialog")
-    .getByRole("button", { name: "End play & keep room online", exact: true })
+    .getByRole("button", { name: "End play and keep online", exact: true })
     .click();
   await expect(
     host.page.getByRole("button", { name: "Leave room online", exact: true }),
@@ -955,8 +955,8 @@ try {
   await visit(host.page, "/share");
   await host.page.getByRole("button", { name: "Close room & revoke access", exact: true }).click();
   await host.page
-    .getByRole("alertdialog", { name: "Close room and revoke player access?", exact: true })
-    .getByRole("button", { name: "Close room & revoke access", exact: true })
+    .getByRole("alertdialog", { name: "Close the room for everyone?", exact: true })
+    .getByRole("button", { name: "Close room and revoke access", exact: true })
     .click();
   await guestPage.getByRole("button", { name: "Export unsent recovery", exact: true }).waitFor();
   await guestPage.screenshot({
