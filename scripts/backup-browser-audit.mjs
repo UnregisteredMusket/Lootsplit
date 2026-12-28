@@ -488,7 +488,7 @@ try {
     .locator('nav[aria-label="Sections"]:visible')
     .getByRole("link", { name: "Party", exact: true })
     .click();
-  assert.match(await leaveWarning, /Discard unsaved session name/);
+  assert.match(await leaveWarning, /Your edits to session name haven’t been saved/);
   await expect(sessions.getByLabel("Session name", { exact: true })).toHaveValue(
     "Preserved next session",
   );

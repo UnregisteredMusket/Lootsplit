@@ -75,7 +75,7 @@ export async function auditCharacterPlacement(page, guest, origin, npcId, width,
   ).toBeEnabled();
   const discardWarning = answerThemedDialog(page);
   await navigateApplication(page, origin + "/party");
-  assert.match(await discardWarning, /Discard unsaved .*session time/i);
+  assert.match(await discardWarning, /Your edits to .*session time.* haven’t been saved/i);
   await chooseOption(select, npcId);
   await expect(panel.getByText(/^In party ·/)).toBeVisible();
   await expect(panel.getByRole("heading", { name: /^Downtime:/ })).toHaveCount(0);
