@@ -9,7 +9,8 @@
 //  6. A PDF sheet edited by hand shows its edits and opens either way, replacing nothing.
 //  7. A rejected account save keeps the editor and the edit; a stale one offers both ways out
 //     and never overwrites or duplicates silently.
-//  8. Phones: one bottom strip, the summary opens from it, no sideways scroll at 320 to 1440.
+//  8. Phones: one bottom strip, the summary opens from it, no sideways scroll at 320 to 1440,
+//     every control at least 44 px each way, and the first choice on the first screen at 200% zoom.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -21,6 +22,20 @@ const out = (process.env.AUDIT_RESULTS_DIR || "test-results") + "/character-buil
 await mkdir(out, { recursive: true });
 
 const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+/** Controls in the builder a finger would find smaller than 44 px in either direction. */
+const smallTargets = (page) =>
+  page.evaluate(() => {
+    const host = document.querySelector(".ls-builder-host");
+    const shown = (n) => {
+      const r = n.getBoundingClientRect();
+      const cs = getComputedStyle(n);
+      return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none";
+    };
+    return [...host.querySelectorAll("button, a[href], select, input:not([type=checkbox]):not([type=radio]):not([type=file]), textarea, label:has(input[type=checkbox]), label:has(input[type=radio]), summary")]
+      .filter(shown)
+      .filter((n) => n.getBoundingClientRect().height < 44 || n.getBoundingClientRect().width < 44)
+      .map((n) => `${(n.getAttribute("aria-label") || n.textContent || n.tagName).trim().replace(/\s+/g, " ").slice(0, 30)} ${Math.round(n.getBoundingClientRect().width)}×${Math.round(n.getBoundingClientRect().height)}`);
+  });
 
 /** The page with the account API answered here: signed in, with a list this script controls. */
 async function fakeAccount(context, state) {
@@ -198,6 +213,7 @@ async function integrityChecks(browser) {
     await page.keyboard.press("Escape");
     await expect(menu).toHaveCount(0);
     assert.equal(await sideways(page), false, "390: no sideways scroll");
+    assert.deepEqual(await smallTargets(page), [], "390: every control on this step is at least 44 px each way");
     await page.screenshot({ path: `${out}/integrity-phone.png` });
     // A Quick character says what it is.
     await goToStep(host, "Start");
@@ -205,6 +221,14 @@ async function integrityChecks(browser) {
     await quickWizard(page, host);
     const suggested = host.getByRole("region", { name: "Suggested build" });
     await expect(suggested).toContainText("Kept as you set it: Wizard, level 3");
+    // Touch sizes on the fuller steps of a finished character.
+    assert.deepEqual(await smallTargets(page), [], "390, Review: touch sizes");
+    for (const step of ["Spells", "Options", "Class and level"]) {
+      await goToStep(host, step);
+      assert.deepEqual(await smallTargets(page), [], `390, ${step}: touch sizes`);
+      assert.equal(await sideways(page), false, `390, ${step}: no sideways scroll`);
+    }
+    await goToStep(host, "Review");
     await expect(suggested.getByRole("list", { name: "Why these choices" })).toContainText("Ability scores: the standard array, highest in Intelligence");
     await expect(host.getByRole("status").filter({ hasText: /^(Rules checked|Manual review)/ })).toBeVisible();
     const before = await host.getByLabel("Character name", { exact: true }).inputValue();
@@ -224,6 +248,19 @@ async function integrityChecks(browser) {
     await next(host, "Class and level");
     assert.equal(await sideways(page), false, `${width}: no sideways scroll on Class and level`);
     await page.screenshot({ path: `${out}/integrity-${width}.png` });
+    await context.close();
+  }
+
+  // 200% zoom of a 1440×900 window and of a 768×1024 tablet: half the CSS width, twice the density.
+  for (const [name, viewport] of [["1440×900 at 200%", { width: 720, height: 450 }], ["768×1024 at 200%", { width: 384, height: 512 }]]) {
+    const context = await browser.newContext({ viewport, deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    await page.goto(origin + "/character-builder", { waitUntil: "domcontentloaded" });
+    const host = page.locator(".ls-builder-host");
+    await expect(host.getByRole("region", { name: "Start", exact: true })).toBeVisible({ timeout: 60000 });
+    assert.equal(await sideways(page), false, `${name}: no sideways scroll`);
+    const mode = await host.locator('[data-field="mode"]').evaluate((n) => n.getBoundingClientRect().top + scrollY);
+    assert.ok(mode < viewport.height, `${name}: the build mode is on the first screen (${Math.round(mode)} of ${viewport.height} px)`);
     await context.close();
   }
 
