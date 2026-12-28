@@ -14,6 +14,7 @@ import { characterName, storySeed } from "./names.ts";
 import type { ItemInfo } from "./game-ready.ts";
 import {
   ABILITIES,
+  CALC_VERSION,
   STANDARD_ARRAY,
   blankBuild,
   buildSheet,
@@ -318,7 +319,8 @@ export function quickFromSeed(data: BuilderData, opts: QuickOptions, seed: numbe
   const build: CharacterBuild = {
     ...made.build,
     story: storyText(made.build.name, rng),
-    quick: { seed, locked: lockedParts(data, opts), options: { ...options, level: Math.max(1, Math.min(20, Math.round(opts.level ?? 1))) } },
+    // The seed makes the same suggestion again only under the same rules, so those are named too.
+    quick: { seed, rev: CALC_VERSION, locked: lockedParts(data, opts), options: { ...options, level: Math.max(1, Math.min(20, Math.round(opts.level ?? 1))) } },
   };
   return { build, result: buildSheet(build, buildDataFor(build, data)), notes: made.notes };
 }

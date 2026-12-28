@@ -9,6 +9,7 @@ import {
   affordable,
   blankBuild,
   buildStatus,
+  CALC_VERSION,
   choosable,
   rolledTotals,
   buildSheet,
@@ -460,9 +461,13 @@ export function CharacterBuilder({
     if (!first || !result) return undefined;
     const sheetData = { cls: first, background, credits: credits() };
     // A DM saving a character into their own campaign approves it for that campaign.
-    const stamped: CharacterBuild = approver
-      ? { ...build, approval: { by: approver, at: new Date().toISOString().slice(0, 10) } }
-      : build;
+    const stamped: CharacterBuild = {
+      ...build,
+      calc: CALC_VERSION,
+      ...(approver
+        ? { approval: { by: approver, at: new Date().toISOString().slice(0, 10) } }
+        : {}),
+    };
     return editing
       ? applyBuild(
           editing,
@@ -2673,6 +2678,16 @@ export function CharacterBuilder({
             {stand.status === "checked" && `: every check for the ${build.edition} rules passes.`}
             {build.approval && ` Campaign approved by ${build.approval.by}, ${build.approval.at}.`}
           </p>
+          <p className="cb-note">
+            Rules profile: {build.edition} rules (SRD {build.edition === "2024" ? "5.2.1" : "5.1"})
+            {result.books.length > 0 &&
+              `, with ${result.books.length} third-party ${result.books.length === 1 ? "book" : "books"}`}
+            {useCampaign && ", and this campaign's index"} · builder rules of {CALC_VERSION}.
+            {editing &&
+              original &&
+              original.calc !== CALC_VERSION &&
+              ` This character was last saved with ${original.calc ? `the builder rules of ${original.calc}` : "an earlier version of the builder"}: what those rules now work out differently is under What changes, and nothing is rewritten until you save.`}
+          </p>
           {build.quick && !editing && (
             <section className="cb-suggested" aria-label="Suggested build">
               <h4>Suggested build</h4>
@@ -2832,11 +2847,19 @@ export function CharacterBuilder({
               · coins {formatCopper(result.copper)}
             </p>
           )}
-          {build.story && (
-            <>
-              <h4>Story seed</h4>
-              <SourceText text={build.story} />
-            </>
+          {!editing && (
+            <label className="cb-story">
+              Personality & background (optional)
+              <textarea
+                rows={build.story ? 6 : 2}
+                maxLength={4000}
+                value={build.story ?? ""}
+                onChange={(e) => set({ story: e.target.value || undefined })}
+              />
+              <small>
+                Goes in the sheet's Personality & background box, where you can keep changing it.
+              </small>
+            </label>
           )}
           {result.todo.length > 0 && (
             <>

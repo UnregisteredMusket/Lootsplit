@@ -329,6 +329,13 @@ export type Improvement = {
 };
 
 /** A build's choices, stored with the sheet so it can be edited and levelled later. */
+/**
+ * The version of the builder's own rules (this file and game-ready.ts), as the date they last
+ * changed what a build works out to. A saved build records it, so a character checked by older
+ * rules can be told apart and what changed can be shown before anything is saved again.
+ */
+export const CALC_VERSION = "2026-12-28";
+
 export type CharacterBuild = {
   v: 2;
   /** 2024 (SRD 5.2) or 2014 (SRD 5.1) rules; third-party and campaign options can join either. */
@@ -368,6 +375,8 @@ export type CharacterBuild = {
    * spells stand in for the book until the player fills it.
    */
   spellbook?: Record<string, string[]>;
+  /** The builder rules (CALC_VERSION) that last checked this build, set when it is saved. */
+  calc?: string;
   /** A DM's recorded exceptions to rules conflicts (see BuildException). */
   exceptions?: BuildException[];
   /** Recorded when a DM saves the character into their campaign. */
@@ -376,7 +385,7 @@ export type CharacterBuild = {
    * Made by Quick character: the seed and what the player fixed, so the same suggestion can be
    * made again and "reroll" keeps the fixed parts.
    */
-  quick?: { seed: number; locked: string[]; options: { level: number; classKey?: string; speciesKey?: string; lineageKey?: string; backgroundKey?: string; subclassKey?: string; gold?: boolean; scores?: "standard" | "rolled" } };
+  quick?: { seed: number; rev?: string; locked: string[]; options: { level: number; classKey?: string; speciesKey?: string; lineageKey?: string; backgroundKey?: string; subclassKey?: string; gold?: boolean; scores?: "standard" | "rolled" } };
   /** Every other choice a legal character makes (game-ready.ts `Choice.id` → values). */
   choices?: Record<string, string[]>;
   /** Quick character mode's story seed, written into the sheet's description on creation. */

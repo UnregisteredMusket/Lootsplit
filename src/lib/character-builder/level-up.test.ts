@@ -4,7 +4,7 @@ import test from "node:test";
 import { buildDataFor, quickCharacter, quickFromSeed, rollDice, seeded } from "./generator.ts";
 import { levelUpSummary, replacementRules } from "./level-up.ts";
 import { builderDataFrom } from "./load.ts";
-import { buildSheet, buildStatus, rolledTotals } from "./rules.ts";
+import { CALC_VERSION, buildSheet, buildStatus, rolledTotals } from "./rules.ts";
 
 type Edition = "2024" | "2014";
 const load = (edition: Edition) => {
@@ -44,7 +44,8 @@ test("a quick character from a seed is the same every time and records what was 
   const a = quickFromSeed(data["2024"], opts, 424242);
   const b = quickFromSeed(data["2024"], opts, 424242);
   assert.deepEqual(a.build, b.build);
-  assert.deepEqual(a.build.quick, { seed: 424242, locked: ["Wizard", "level 5"], options: { level: 5, classKey: opts.classKey } });
+  // The seed, what was fixed, and the builder rules it was drawn under (the same seed gives the same suggestion only under the same rules).
+  assert.deepEqual(a.build.quick, { seed: 424242, rev: CALC_VERSION, locked: ["Wizard", "level 5"], options: { level: 5, classKey: opts.classKey } });
   assert.ok(a.build.story?.startsWith("Trait: "));
   assert.ok(a.notes.some((n) => /^Ability scores: the standard array, highest in Intelligence/.test(n)), a.notes.join(" | "));
   const other = quickFromSeed(data["2024"], opts, 424243);
