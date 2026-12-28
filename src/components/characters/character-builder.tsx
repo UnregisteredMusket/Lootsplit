@@ -106,20 +106,6 @@ type ReadMore = {
   choose?: { label: string; chosen: boolean; run: () => void };
 };
 
-/** Which step settles a "Still to choose" line. */
-function stepOf(todo: string, choices: Choice[]): StepId {
-  if (/^Starting equipment/.test(todo)) return "equipment";
-  if (choices.some((c) => todo.startsWith(c.label))) return "choices";
-  if (/^Name the/.test(todo)) return "review";
-  if (/subclass|class skills|at least one level/i.test(todo)) return "class";
-  if (/ability bonuses|ability scores? for \+|Point buy|score/i.test(todo)) return "scores";
-  if (/Ability Score Improvement|Epic Boon|\(feat\)|Choose .+ \d+ \(/i.test(todo))
-    return "improvements";
-  if (/cantrips|prepared spells|spells known/i.test(todo)) return "spells";
-  if (/Enter roll/i.test(todo)) return "hp";
-  return "choices";
-}
-
 /** Text that keeps its line breaks (SRD tables stay readable). */
 function SourceText({ text }: { text: string }) {
   return <div className="cb-source">{text}</div>;
@@ -278,7 +264,31 @@ export function CharacterBuilder({
   ];
   const current = steps.includes(step) ? step : "review";
   const index = steps.indexOf(current);
-  const go = (to: StepId) => {
+  // A reminder names its step and its field (ids from the rules engine). After the step is
+  // drawn, the field's first control is scrolled into view and focused, so the player lands on
+  // the thing to fix rather than on the reminder they tapped.
+  const [focusField, setFocusField] = useState<{ field: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!focusField) return;
+    const root = top.current;
+    if (!root) return;
+    const tries = [focusField.field, focusField.field.split(":")[0]!];
+    const esc = (v: string) => v.replace(/["\\]/g, "\\$&");
+    const host =
+      tries.map((f) => root.querySelector<HTMLElement>(`[data-field="${esc(f)}"]`)).find(Boolean) ??
+      root.querySelector<HTMLElement>(".cb-main");
+    if (!host) return;
+    const control = host.matches("input, select, textarea, button")
+      ? host
+      : (host.querySelector<HTMLElement>(
+          "input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])",
+        ) ?? host);
+    if (control === host && !host.hasAttribute("tabindex")) host.setAttribute("tabindex", "-1");
+    control.scrollIntoView?.({ block: "center" });
+    control.focus({ preventScroll: true });
+  }, [focusField]);
+  const go = (to: StepId, field?: string) => {
+    setFocusField(field ? { field, n: Date.now() } : null);
     setStep(to);
     setQuery("");
     setSummaryOpen(false);
@@ -508,7 +518,7 @@ export function CharacterBuilder({
               : [...picked, v],
       );
     return (
-      <fieldset key={c.id} className="cb-choice" aria-label={c.label}>
+      <fieldset key={c.id} className="cb-choice" aria-label={c.label} data-field={`choice:${c.id}`}>
         <legend>
           {c.label} {c.count > 1 ? `(choose ${c.count}: ${picked.length} chosen)` : ""}
         </legend>
@@ -778,7 +788,12 @@ export function CharacterBuilder({
         return (
           <>
             {search("Search species")}
-            <div className="cb-cards" role="list" aria-label="Species to choose from">
+            <div
+              className="cb-cards"
+              role="list"
+              aria-label="Species to choose from"
+              data-field="species"
+            >
               {roots.map((s) =>
                 card({
                   id: s.key,
@@ -829,7 +844,7 @@ export function CharacterBuilder({
               </>
             )}
             {build.edition === "2014" && choice && (
-              <fieldset className="cb-choice">
+              <fieldset className="cb-choice" data-field="species-bonuses">
                 <legend>
                   {(lineage ?? species)!.name}: +{choice.amount} to {choice.count} abilities of your
                   choice
@@ -1012,6 +1027,7 @@ export function CharacterBuilder({
                       <div
                         className="cb-cards"
                         role="list"
+                        data-field="class"
                         aria-label={
                           i === 0 ? "Classes to choose from" : `Class ${i + 1} to choose from`
                         }
@@ -1070,7 +1086,12 @@ export function CharacterBuilder({
                   {cls?.subclassLevel && c.levels >= cls.subclassLevel && (
                     <>
                       <h4>Subclass</h4>
-                      <div className="cb-cards" role="list" aria-label={`${cls.name} subclass`}>
+                      <div
+                        className="cb-cards"
+                        role="list"
+                        aria-label={`${cls.name} subclass`}
+                        data-field={`subclass:${cls.key}`}
+                      >
                         {subs.map((s) =>
                           card({
                             id: s.key,
@@ -1108,7 +1129,7 @@ export function CharacterBuilder({
             )}
             <p role="status">Character level {level}</p>
             {first && (
-              <fieldset className="cb-choice">
+              <fieldset className="cb-choice" data-field="class-skills">
                 <legend>
                   {first.name} skills: choose {first.skills.count} ({build.classSkills.length}{" "}
                   chosen)
@@ -1180,7 +1201,12 @@ export function CharacterBuilder({
         return (
           <>
             {search("Search backgrounds")}
-            <div className="cb-cards" role="list" aria-label="Backgrounds to choose from">
+            <div
+              className="cb-cards"
+              role="list"
+              aria-label="Backgrounds to choose from"
+              data-field="background"
+            >
               {data.backgrounds
                 .filter((b) => matches(`${b.name} ${b.skills.join(" ")}`))
                 .map((b) =>
@@ -1203,7 +1229,7 @@ export function CharacterBuilder({
                 )}
             </div>
             {background && build.edition === "2024" && background.abilities.length > 0 && (
-              <fieldset className="cb-choice">
+              <fieldset className="cb-choice" data-field="bonuses">
                 <legend>
                   Ability bonuses ({background.abilities.map(abilityName).join(", ")})
                 </legend>
@@ -1298,7 +1324,7 @@ export function CharacterBuilder({
         };
         return (
           <>
-            <div className="cb-switch" role="radiogroup" aria-label="Method">
+            <div className="cb-switch" role="radiogroup" aria-label="Method" data-field="scores">
               {(
                 [
                   ["standard", "Standard array"],
@@ -1433,6 +1459,7 @@ export function CharacterBuilder({
                 <div
                   key={s.slot}
                   role="group"
+                  data-field={`improvement:${s.slot}`}
                   aria-label={`${s.cls.name} ${s.level}`}
                   className="cb-class"
                 >
@@ -1588,7 +1615,7 @@ export function CharacterBuilder({
             {build.hp.method === "rolled" && (
               <div className="cb-scores">
                 {Array.from({ length: extraLevels }, (_, i) => (
-                  <label key={i} className="cb-score">
+                  <label key={i} className="cb-score" data-field={`hp:${i}`}>
                     <span>Level {i + 2} roll</span>
                     <input
                       aria-label={`Level ${i + 2} hit point roll`}
@@ -1628,6 +1655,14 @@ export function CharacterBuilder({
               const shown = list.filter((s) => matches(s.name) || chosen.includes(s.key));
               const count = (cantrip: boolean) =>
                 chosen.filter((k) => (data.spells.get(k)?.level === 0) === cantrip).length;
+              // A spellbook (Wizard): levelled spells go into the book first, and the prepared
+              // ones are picked from it. A build from before the book treats its prepared spells
+              // as the book until the player changes it.
+              const levelOf = (key: string) => data.spells.get(key)?.level ?? 0;
+              const book = need.book
+                ? (build.spellbook?.[cls.key] ?? chosen.filter((k) => levelOf(k) > 0))
+                : [];
+              const inBook = (key: string) => book.includes(key);
               const toggle = (key: string) =>
                 set({
                   spells: {
@@ -1636,20 +1671,41 @@ export function CharacterBuilder({
                       ? chosen.filter((k) => k !== key)
                       : [...chosen, key],
                   },
+                  // Preparing a spell that isn't in the book yet writes it in as well.
+                  ...(need.book && levelOf(key) > 0 && !chosen.includes(key) && !inBook(key)
+                    ? { spellbook: { ...build.spellbook, [cls.key]: [...book, key] } }
+                    : {}),
+                });
+              const toggleBook = (key: string) =>
+                set({
+                  spellbook: {
+                    ...build.spellbook,
+                    [cls.key]: inBook(key) ? book.filter((k) => k !== key) : [...book, key],
+                  },
+                  // A spell taken out of the book can't stay prepared.
+                  ...(inBook(key) && chosen.includes(key)
+                    ? { spells: { ...build.spells, [cls.key]: chosen.filter((k) => k !== key) } }
+                    : {}),
                 });
               const granted = result.granted.filter((g) => list.some((s) => s.key === g.spell.key));
               return (
-                <fieldset key={cls.key} className="cb-choice">
+                <fieldset key={cls.key} className="cb-choice" data-field={`spells:${cls.key}`}>
                   <legend>
                     {cls.name} {levels}:{" "}
                     {need.counted
-                      ? `${need.cantrips ? `${count(true)} of ${need.cantrips} cantrips · ` : ""}${count(false)} of ${need.prepared} ${build.edition === "2014" && !["Cleric", "Druid", "Wizard", "Paladin"].includes(cls.name) ? "spells known" : "prepared spells"}`
+                      ? `${need.cantrips ? `${count(true)} of ${need.cantrips} cantrips · ` : ""}${count(false)} of ${need.prepared} ${build.edition === "2014" && !["Cleric", "Druid", "Wizard", "Paladin"].includes(cls.name) ? "spells known" : "prepared spells"}${need.book ? ` · ${book.length} of ${need.book} in the spellbook` : ""}`
                       : `${chosen.length} chosen (no spell table for this class: check its book)`}{" "}
                     (up to level {need.maxLevel})
                   </legend>
                   {granted.length > 0 && (
                     <p className="cb-note">
                       Always prepared, free: {granted.map((g) => g.spell.name).join(", ")}.
+                    </p>
+                  )}
+                  {!!need.book && (
+                    <p className="cb-note">
+                      Tick a spell to write it in the spellbook, then tick Prepared on the ones you
+                      prepare. Cantrips are not kept in the book.
                     </p>
                   )}
                   {Array.from(new Set(shown.map((s) => s.level))).map((lv) => (
@@ -1665,19 +1721,41 @@ export function CharacterBuilder({
                           .map((s) => (
                             <span
                               key={s.key}
-                              className={chosen.includes(s.key) ? "cb-chip is-chosen" : "cb-chip"}
+                              className={
+                                chosen.includes(s.key) || (lv > 0 && inBook(s.key))
+                                  ? "cb-chip is-chosen"
+                                  : "cb-chip"
+                              }
                             >
                               <label>
                                 <input
                                   type="checkbox"
-                                  checked={chosen.includes(s.key)}
-                                  onChange={() => toggle(s.key)}
+                                  aria-label={
+                                    need.book && lv > 0 ? `${s.name}, in the spellbook` : undefined
+                                  }
+                                  checked={
+                                    need.book && lv > 0 ? inBook(s.key) : chosen.includes(s.key)
+                                  }
+                                  onChange={() =>
+                                    need.book && lv > 0 ? toggleBook(s.key) : toggle(s.key)
+                                  }
                                 />
                                 {s.name}
                                 {s.book && <small> · {s.book}</small>}
                                 {s.concentration && <small> C</small>}
                                 {s.ritual && <small> R</small>}
                               </label>
+                              {!!need.book && lv > 0 && inBook(s.key) && (
+                                <label>
+                                  <input
+                                    type="checkbox"
+                                    aria-label={`${s.name}, prepared`}
+                                    checked={chosen.includes(s.key)}
+                                    onChange={() => toggle(s.key)}
+                                  />
+                                  Prepared
+                                </label>
+                              )}
                               <button
                                 type="button"
                                 className="cb-link"
@@ -1914,7 +1992,7 @@ export function CharacterBuilder({
     return (
       <>
         <div className="cb-row">
-          <label>
+          <label data-field="name">
             Character name
             <input
               value={build.name}
@@ -2014,14 +2092,16 @@ export function CharacterBuilder({
             <>
               <h4>Still to choose</h4>
               <ul aria-label="Still to choose">
-                {result.todo.map((t) => (
-                  <li key={t}>
+                {result.issues.map((t) => (
+                  <li key={t.text}>
                     <button
                       type="button"
                       className="cb-link"
-                      onClick={() => go(stepOf(t, result.choices))}
+                      data-issue-step={t.step}
+                      data-issue-field={t.field}
+                      onClick={() => go(t.step, t.field)}
                     >
-                      {t}
+                      {t.text}
                     </button>
                   </li>
                 ))}
@@ -2076,14 +2156,16 @@ export function CharacterBuilder({
         </dl>
         {result.todo.length > 0 && (
           <ul aria-label="To choose">
-            {result.todo.slice(0, 8).map((t) => (
-              <li key={t}>
+            {result.issues.slice(0, 8).map((t) => (
+              <li key={t.text}>
                 <button
                   type="button"
                   className="cb-link"
-                  onClick={() => go(stepOf(t, result.choices))}
+                  data-issue-step={t.step}
+                  data-issue-field={t.field}
+                  onClick={() => go(t.step, t.field)}
                 >
-                  {t}
+                  {t.text}
                 </button>
               </li>
             ))}

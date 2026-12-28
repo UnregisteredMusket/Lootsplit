@@ -61,6 +61,20 @@ try {
       await host.getByRole("radio", { name: "Step by step", exact: true }).check();
       await expect(quick).toHaveCount(0);
     }
+    // Reminders go to the step and control that settle them (review, 2026-12-28: species, class
+    // and background reminders all opened Options). Routed by id, so rewording can't break it.
+    if (width > 1000) {
+      const host = page.locator(".ls-builder-host");
+      for (const [field, step, list] of [["species", "Species", "Species to choose from"], ["class", "Class and level", "Classes to choose from"], ["background", "Background", "Backgrounds to choose from"]]) {
+        await host.locator(`[data-issue-field="${field}"]`).first().click();
+        await expect(host.locator(".cb-main h3")).toHaveText(step);
+        assert.equal(await page.evaluate((name) => !!document.activeElement?.closest(`[aria-label="${name}"]`), list), true, `${field}: focus is in ${list}`);
+      }
+      await host.locator('[data-issue-field="name"]').first().click();
+      await expect(host.locator(".cb-main h3")).toHaveText("Review");
+      assert.equal(await page.evaluate(() => document.activeElement?.tagName === "INPUT" && !!document.activeElement.closest('[data-field="name"]')), true, "name: focus is in the name box");
+      await host.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Rules/ }).click();
+    }
     const card = await buildFighter(page);
     const stat = (name) => card.locator(".ls-builder-stats > div").filter({ has: page.getByText(name, { exact: true }) }).locator("dd");
     await expect(stat("AC")).toHaveText("16");

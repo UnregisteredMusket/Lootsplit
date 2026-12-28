@@ -224,6 +224,8 @@ export type Ready = {
   armorTraining: string[];
   weaponTraining: string[];
   todo: string[];
+  /** Each "still to choose" line with the id of the choice that settles it. */
+  issues: { text: string; field: string }[];
   warnings: string[];
 };
 
@@ -245,7 +247,7 @@ const spellByName = (spells: Map<string, SpellRules> | undefined, name: string, 
 export function readiness(ctx: ReadyContext): Ready {
   const { build, entries, species, lineage, background, scores, level } = ctx;
   const edition = build.edition;
-  const r: Ready = { choices: [], skills: [], expertise: [], languages: [], tools: [], feats: [], spells: [], resources: [], lines: [], extraCantrips: {}, inspiration: false, speed: 0, initiative: 0, masteries: [], styles: [], armorTraining: [], weaponTraining: [], todo: [], warnings: [] };
+  const r: Ready = { choices: [], skills: [], expertise: [], languages: [], tools: [], feats: [], spells: [], resources: [], lines: [], issues: [], extraCantrips: {}, inspiration: false, speed: 0, initiative: 0, masteries: [], styles: [], armorTraining: [], weaponTraining: [], todo: [], warnings: [] };
   const prof = proficiencyBonus(level);
   const mod = (k: AbilityKey) => modifier(scores[k]);
   // Subclass training (2014 Life Domain's heavy armour, 2024 Lore's or Valor's …).
@@ -271,7 +273,10 @@ export function readiness(ctx: ReadyContext): Ready {
     const got = picks(build, c.id);
     const valid = got.filter((v) => c.options.some((o) => o.value === v));
     if (valid.length < got.length) r.warnings.push(`${c.label}: ${got.filter((v) => !valid.includes(v)).join(", ")} isn't one of the options.`);
-    if (valid.length < c.count) r.todo.push(`${c.label}: choose ${c.count - valid.length} more.`);
+    if (valid.length < c.count) {
+      r.todo.push(`${c.label}: choose ${c.count - valid.length} more.`);
+      r.issues.push({ text: r.todo.at(-1)!, field: `choice:${c.id}` });
+    }
     if (valid.length > c.count) r.warnings.push(`${c.label}: ${valid.length} chosen, ${c.count} allowed.`);
     return valid.slice(0, c.count);
   };
@@ -691,10 +696,11 @@ export const STARTING_WEALTH_2014: Record<string, number> = { Barbarian: 50, Bar
  * SRD 5.1's starting equipment ("(a) a greataxe or (b) any martial melee weapon"), as one choice
  * per line; "any … weapon" options ask which weapon.
  */
-export function kit2014(text: string, items: Map<string, ItemInfo> | undefined, build: CharacterBuild, className: string): { choices: Choice[]; items: { name: string; quantity: number }[]; todo: string[] } {
+export function kit2014(text: string, items: Map<string, ItemInfo> | undefined, build: CharacterBuild, className: string): { choices: Choice[]; items: { name: string; quantity: number }[]; todo: string[]; issues: { text: string; field: string }[] } {
   const choices: Choice[] = [];
   const out: { name: string; quantity: number }[] = [];
   const todo: string[] = [];
+  const issues: { text: string; field: string }[] = [];
   // "(if proficient)" is dropped: the attack list already says when a weapon isn't proficient.
   const lines = text
     .split(/\n+/)
@@ -718,7 +724,10 @@ export function kit2014(text: string, items: Map<string, ItemInfo> | undefined, 
         const c: Choice = { id: `${id}:weapon`, group: `Starting equipment · ${className}`, label: `Starting equipment: ${p}`, count: n, options: weaponsOf(kind).map((w) => ({ value: w.name, label: w.name })) };
         choices.push(c);
         const got = (build.choices?.[c.id] ?? []).slice(0, n);
-        if (got.length < n) todo.push(`${c.label}: choose ${n - got.length}.`);
+        if (got.length < n) {
+          todo.push(`${c.label}: choose ${n - got.length}.`);
+          issues.push({ text: todo.at(-1)!, field: `choice:${c.id}` });
+        }
         for (const g of got) out.push({ name: g, quantity: 1 });
         continue;
       }
@@ -739,8 +748,10 @@ export function kit2014(text: string, items: Map<string, ItemInfo> | undefined, 
     choices.push(c);
     const got = build.choices?.[c.id]?.[0];
     const chosen = parts.find((p) => p.key === got);
-    if (!chosen) todo.push(`${c.label}: choose (a)${parts.length > 2 ? ", (b) or (c)" : " or (b)"}.`);
-    else addText(chosen.text, `kit2014:${i}`);
+    if (!chosen) {
+      todo.push(`${c.label}: choose (a)${parts.length > 2 ? ", (b) or (c)" : " or (b)"}.`);
+      issues.push({ text: todo.at(-1)!, field: `choice:${c.id}` });
+    } else addText(chosen.text, `kit2014:${i}`);
   });
-  return { choices, items: out, todo };
+  return { choices, items: out, todo, issues };
 }

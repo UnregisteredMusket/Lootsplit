@@ -569,6 +569,11 @@ export type BuildResult = {
   books: string[];
   warnings: string[];
   todo: string[];
+  /**
+   * Every `todo` line again, with the step and the field that settle it. The builder routes a
+   * reminder by these ids, never by reading the English text (which may be reworded).
+   */
+  issues: BuildIssue[];
   /** Game-ready parts (game-ready.ts). */
   choices: Choice[];
   attacks: Attack[];
@@ -586,6 +591,11 @@ export type BuildResult = {
   granted: GrantedSpell[];
   inspiration: boolean;
 };
+
+/** The builder step a reminder belongs to. */
+export type IssueStep = "review" | "species" | "class" | "background" | "scores" | "choices" | "improvements" | "hp" | "spells" | "equipment";
+/** A "still to choose" line: `field` names the control (`data-field` in the builder) that settles it. */
+export type BuildIssue = { text: string; step: IssueStep; field: string };
 
 /**
  * Levelled spells in a core Wizard's spellbook: six at level 1 and two more for each Wizard
@@ -614,20 +624,26 @@ const abilityName = (k: AbilityKey) => ABILITIES.find((a) => a.key === k)!.name;
 export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult {
   const { species, background, lineage } = data;
   const warnings: string[] = [],
-    todo: string[] = [];
+    todo: string[] = [],
+    issues: BuildIssue[] = [];
+  /** A missing decision: the line the player reads, and where it is settled. */
+  const need = (text: string, step: IssueStep, field: string) => {
+    todo.push(text);
+    issues.push({ text, step, field });
+  };
   const level = totalLevel(build);
   const entries = build.classes.filter((c) => c.key).map((c) => ({ ...c, cls: data.classes.get(c.key) }));
   const first = entries[0]?.cls;
-  if (!build.name.trim()) todo.push("Name the character.");
-  if (!species) todo.push("Choose a species.");
-  if (!first) todo.push("Choose a class.");
-  if (!background) todo.push("Choose a background.");
+  if (!build.name.trim()) need("Name the character.", "review", "name");
+  if (!species) need("Choose a species.", "species", "species");
+  if (!first) need("Choose a class.", "class", "class");
+  if (!background) need("Choose a background.", "background", "background");
   if (level > 20) warnings.push(`${level} levels in all: the rules stop at 20.`);
   const seen = new Set<string>();
   for (const e of entries) {
     if (seen.has(e.key)) warnings.push(`${e.cls?.name ?? "A class"} is listed twice; give it one row.`);
     seen.add(e.key);
-    if (e.levels < 1) todo.push(`Give ${e.cls?.name ?? "each class"} at least one level.`);
+    if (e.levels < 1) need(`Give ${e.cls?.name ?? "each class"} at least one level.`, "class", `class:${e.key}`);
   }
   // Ability scores: base, the background's bonuses (2024) or the species' own (2014), then
   // improvements and feats.
@@ -635,23 +651,24 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   const choice = lineage?.bonusChoice ?? species?.bonusChoice ?? null;
   const bonusTotal = Object.values(build.bonuses).reduce((a, b) => a + (b ?? 0), 0);
   if (backgroundBonuses) {
-    if (bonusTotal !== 3) todo.push("Spend the background's ability bonuses (+2 and +1, or +1 three times).");
+    if (bonusTotal !== 3) need("Spend the background's ability bonuses (+2 and +1, or +1 three times).", "scores", "bonuses");
     for (const [k, v] of Object.entries(build.bonuses) as [AbilityKey, number][])
       if (v && background && !background.abilities.includes(k)) warnings.push(`${background.name} doesn't list ${abilityName(k)} for its bonus.`);
     if (Object.values(build.bonuses).some((v) => (v ?? 0) > 2)) warnings.push("A background bonus is +2 at most.");
   } else if (choice) {
-    if (bonusTotal !== choice.count * choice.amount) todo.push(`Choose ${choice.count} ability score${choice.count > 1 ? "s" : ""} for +${choice.amount} (${(lineage ?? species)!.name}).`);
+    if (bonusTotal !== choice.count * choice.amount) need(`Choose ${choice.count} ability score${choice.count > 1 ? "s" : ""} for +${choice.amount} (${(lineage ?? species)!.name}).`, "species", "species-bonuses");
     if (Object.values(build.bonuses).some((v) => (v ?? 0) > choice.amount)) warnings.push(`Each chosen ability gets +${choice.amount}.`);
   } else if (bonusTotal) warnings.push("These ability bonuses aren't offered by this species or background.");
   if (species && lineage && lineage.parent !== species.key) warnings.push(`${lineage.name} is a lineage of another species.`);
   if (build.scores.method === "point-buy") {
     const spent = pointBuySpent(build.scores.base);
     if (!Number.isFinite(spent)) warnings.push("Point buy scores run from 8 to 15.");
-    else if (spent !== POINT_BUDGET) (spent > POINT_BUDGET ? warnings : todo).push(`Point buy: ${spent} of ${POINT_BUDGET} points spent.`);
+    else if (spent > POINT_BUDGET) warnings.push(`Point buy: ${spent} of ${POINT_BUDGET} points spent.`);
+    else if (spent < POINT_BUDGET) need(`Point buy: ${spent} of ${POINT_BUDGET} points spent.`, "scores", "scores");
   }
   if (build.scores.method === "standard") {
     const sorted = ABILITIES.map((a) => build.scores.base[a.key]).sort((a, b) => b - a);
-    if (sorted.join() !== [...STANDARD_ARRAY].join()) todo.push("Assign the standard array (15, 14, 13, 12, 10, 8), each once.");
+    if (sorted.join() !== [...STANDARD_ARRAY].join()) need("Assign the standard array (15, 14, 13, 12, 10, 8), each once.", "scores", "scores");
   }
   const fixed = (k: AbilityKey) => (species?.bonuses[k] ?? 0) + (lineage?.bonuses[k] ?? 0);
   const scores = Object.fromEntries(ABILITIES.map((a) => [a.key, build.scores.base[a.key] + fixed(a.key) + (build.bonuses[a.key] ?? 0)])) as Record<AbilityKey, number>;
@@ -669,17 +686,17 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     const choice = build.improvements.find((i) => i.slot === s.slot);
     const label = `${s.cls.name} ${s.level} (${s.epic ? "Epic Boon" : "Ability Score Improvement"})`;
     if (!choice) {
-      todo.push(`Choose ${label}.`);
+      need(`Choose ${label}.`, "improvements", `improvement:${s.slot}`);
       continue;
     }
     if (choice.kind === "asi" && !s.epic) {
       const total = Object.values(choice.asi ?? {}).reduce((a, b) => a + (b ?? 0), 0);
-      if (total !== 2) todo.push(`${label}: +2 to one ability or +1 to two.`);
+      if (total !== 2) need(`${label}: +2 to one ability or +1 to two.`, "improvements", `improvement:${s.slot}`);
       for (const [k, v] of Object.entries(choice.asi ?? {}) as [AbilityKey, number][]) scores[k] += v ?? 0;
     } else {
       const feat = choice.feat ? data.feats?.get(choice.feat) : undefined;
       if (!feat) {
-        todo.push(`${label}: choose a feat.`);
+        need(`${label}: choose a feat.`, "improvements", `improvement:${s.slot}`);
         continue;
       }
       if (s.epic && feat.type !== "Epic Boon") warnings.push(`${feat.name} isn't an Epic Boon.`);
@@ -689,7 +706,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       if (feat.abilityChoice.length) {
         const k = choice.featAbility && feat.abilityChoice.includes(choice.featAbility) ? choice.featAbility : feat.abilityChoice.length === 1 ? feat.abilityChoice[0] : undefined;
         if (k) scores[k] += 1;
-        else todo.push(`${label}: choose the ability ${feat.name} raises.`);
+        else need(`${label}: choose the ability ${feat.name} raises.`, "improvements", `improvement:${s.slot}`);
       }
     }
   }
@@ -701,7 +718,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   // Skills: the background's two and the starting class's chosen ones.
   const skillSet = new Set([...(background?.skills ?? []), ...build.classSkills]);
   if (first) {
-    if (build.classSkills.length !== first.skills.count) todo.push(`Choose ${first.skills.count} class skills (${build.classSkills.length} chosen).`);
+    if (build.classSkills.length !== first.skills.count) need(`Choose ${first.skills.count} class skills (${build.classSkills.length} chosen).`, "class", "class-skills");
     for (const s of build.classSkills) if (!first.skills.from.includes(s)) warnings.push(`${s} isn't on the ${first.name} skill list.`);
     for (const s of build.classSkills) if (background?.skills.includes(s)) warnings.push(`${s} comes from the background already; pick another.`);
   }
@@ -710,7 +727,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   for (const e of entries) {
     if (!e.cls?.subclassLevel || e.levels < e.cls.subclassLevel) continue;
     const sub = e.subclass ? data.subclasses?.get(e.subclass) : undefined;
-    if (!sub) todo.push(`Choose a ${e.cls.name} subclass.`);
+    if (!sub) need(`Choose a ${e.cls.name} subclass.`, "class", `subclass:${e.key}`);
     else {
       if (sub.classKey !== e.cls.key) warnings.push(`${sub.name} belongs to another class.`);
       subclassOf.set(e.key, sub);
@@ -731,7 +748,9 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     skills: skillSet,
     level,
   });
-  todo.push(...ready.todo);
+  for (const i of ready.issues) need(i.text, i.field.startsWith("choice:kit") || /^Starting equipment/.test(i.text) ? "equipment" : "choices", i.field);
+  // Anything readiness listed without an id still shows, under Options.
+  for (const t of ready.todo) if (!todo.includes(t)) need(t, "choices", "choices");
   warnings.push(...ready.warnings);
   for (const s of ready.skills) skillSet.add(s);
   const expertise = new Set(ready.expertise.filter((s) => skillSet.has(s)));
@@ -761,7 +780,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     else {
       const k = kit2014(first.equipmentText, data.items, build, first.name);
       kitChoices = k.choices;
-      todo.push(...k.todo);
+      for (const i of k.issues) need(i.text, "equipment", i.field);
       kitLines.push(...k.items);
     }
   } else readKit(classKit);
@@ -810,7 +829,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       for (let l = e === entries[0] ? 2 : 1; l <= e.levels; l++) {
         const die = e.cls?.hitDie ?? 8;
         const roll = build.hp.method === "rolled" ? build.hp.rolls[rolled] : undefined;
-        if (build.hp.method === "rolled" && (roll === undefined || roll < 1 || roll > die)) todo.push(`Enter roll ${rolled + 1} (1 to ${die}).`);
+        if (build.hp.method === "rolled" && (roll === undefined || roll < 1 || roll > die)) need(`Enter roll ${rolled + 1} (1 to ${die}).`, "hp", `hp:${rolled}`);
         hp += build.hp.method === "rolled" && roll ? roll : die / 2 + 1;
         rolled++;
       }
@@ -836,8 +855,10 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     const cantrips = chosen.filter((s) => s.level === 0).length,
       prepared = chosen.length - cantrips;
     if (allowed.counted) {
-      if (cantrips !== allowed.cantrips) (cantrips > allowed.cantrips ? warnings : todo).push(`${e.cls.name}: ${cantrips} of ${allowed.cantrips} cantrips.`);
-      if (prepared !== allowed.prepared) (prepared > allowed.prepared ? warnings : todo).push(`${e.cls.name}: ${prepared} of ${allowed.prepared} prepared spells.`);
+      if (cantrips > allowed.cantrips) warnings.push(`${e.cls.name}: ${cantrips} of ${allowed.cantrips} cantrips.`);
+      else if (cantrips < allowed.cantrips) need(`${e.cls.name}: ${cantrips} of ${allowed.cantrips} cantrips.`, "spells", `spells:${e.key}`);
+      if (prepared > allowed.prepared) warnings.push(`${e.cls.name}: ${prepared} of ${allowed.prepared} prepared spells.`);
+      else if (prepared < allowed.prepared) need(`${e.cls.name}: ${prepared} of ${allowed.prepared} prepared spells.`, "spells", `spells:${e.key}`);
     }
     for (const s of chosen) {
       if (!s.classes.includes(e.cls.name)) warnings.push(`${s.name} isn't on the ${e.cls.name} spell list.`);
@@ -849,7 +870,8 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       // spells stand in for it, and the rest of the book is still to choose.
       const written = build.spellbook?.[e.key];
       const book = (written ?? chosen.filter((s) => s.level > 0).map((s) => s.key)).map((k) => data.spells?.get(k)).filter((s): s is SpellRules => !!s && s.level > 0);
-      if (book.length !== bookSize) (book.length > bookSize ? warnings : todo).push(`${e.cls.name}: ${book.length} of ${bookSize} spells in the spellbook.`);
+      if (book.length > bookSize) warnings.push(`${e.cls.name}: ${book.length} of ${bookSize} spells in the spellbook.`);
+      else if (book.length < bookSize) need(`${e.cls.name}: ${book.length} of ${bookSize} spells in the spellbook.`, "spells", `spells:${e.key}`);
       for (const s of book) {
         if (!s.classes.includes(e.cls.name)) warnings.push(`${s.name} isn't on the ${e.cls.name} spell list.`);
         else if (s.level > allowed.maxLevel) warnings.push(`${s.name} is level ${s.level}; ${e.cls.name} ${e.levels} casts up to level ${allowed.maxLevel}.`);
@@ -965,6 +987,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     saves: proficientSaves,
     granted,
     bookOnly,
+    issues,
     spellAbility: castFirst,
     inspiration: ready.inspiration,
   };

@@ -7,7 +7,7 @@ import test from "node:test";
 import { buildDataFor, quickCharacter, seeded } from "./generator.ts";
 import { builderDataFrom } from "./load.ts";
 import { BUILDER_SPELL_SOURCE, toPlaySheet } from "./play-sheet.ts";
-import { buildSheet, type AbilityKey, type CharacterBuild } from "./rules.ts";
+import { blankBuild, buildSheet, type AbilityKey, type CharacterBuild } from "./rules.ts";
 
 type Edition = "2024" | "2014";
 const load = (edition: Edition) => {
@@ -207,4 +207,29 @@ test("a Wizard with too few spells in the book, or a prepared spell outside it, 
   assert.ok(short.todo.some((t) => /5 of 6 spells in the spellbook/.test(t)), short.todo.join(" | "));
   const outside = rebuilt("2024", { ...build, spellbook: { [cls.key]: [] } });
   assert.ok(outside.warnings.some((w) => /isn't in the spellbook/.test(w)), outside.warnings.join(" | "));
+});
+
+// Reminders carry ids: the step and the field that settle them (review: all three of the
+// species, class and background reminders opened Options). The ids are asserted, not the text.
+test("every reminder names its step and field; an empty build's go to Species, Class, Background and the name", () => {
+  const empty = buildSheet({ ...blankBuild(), edition: "2024" }, buildDataFor({ ...blankBuild(), edition: "2024" }, data["2024"]));
+  const where = (field: string) => empty.issues.find((i) => i.field === field)?.step;
+  assert.equal(where("species"), "species");
+  assert.equal(where("class"), "class");
+  assert.equal(where("background"), "background");
+  assert.equal(where("name"), "review");
+  for (const edition of EDITIONS)
+    for (const name of CLASSES)
+      for (const level of [1, 5, 12, 20]) {
+        // Strip a finished build back so every kind of reminder appears.
+        const { build } = make(edition, name, level);
+        const bare = rebuilt(edition, { ...build, name: "", improvements: [], spells: {}, spellbook: {}, choices: {}, classSkills: [], classes: build.classes.map((c) => ({ ...c, subclass: undefined })) });
+        assert.deepEqual(bare.issues.map((i) => i.text), bare.todo, `${edition} ${name} ${level}: one issue per reminder, in order`);
+        for (const i of bare.issues) {
+          assert.ok(i.step && i.field, `${edition} ${name} ${level}: ${i.text}`);
+          if (/improvement|Epic Boon/i.test(i.field)) assert.equal(i.step, "improvements");
+          if (i.field.startsWith("spells:")) assert.equal(i.step, "spells");
+          if (i.field.startsWith("subclass:") || i.field === "class-skills") assert.equal(i.step, "class");
+        }
+      }
 });
