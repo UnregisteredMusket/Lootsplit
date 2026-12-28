@@ -628,7 +628,8 @@ function EncounterLibrary({ allowDevice }: { allowDevice: boolean }) {
                 <summary>Saved encounters</summary>
                 <h2 className="sr-only">Saved encounters</h2>
                 <p className="text-sm text-muted">
-                  Private drafts, active battles and award receipts.
+                  Build a new encounter or open a saved one. To award treasure, run the encounter in
+                  a campaign.
                 </p>
                 {library.encounters.some((r) => r.code === code && r.status !== "awarded") && (
                   <div className="encounter-select-bar" role="group" aria-label="Select encounters">
@@ -2292,9 +2293,9 @@ function EncounterEditor({
                 this tracker.
               </p>
               <p>
-                Enter physical initiative rolls, adjust HP and conditions, and choose any active
-                combatant. Scores stay in place while you enter them. Press Sort initiative when
-                ready; ties keep their roster order and blank scores go last. Next turn follows that
+                Enter the scores, then choose Sort initiative. Ties keep their current order. Blank
+                scores go last. You can adjust HP and conditions and choose any active combatant;
+                scores stay in place while you enter them. Next turn follows that
                 saved order; Previous turn steps back. Each combatant shows its side: ◆ ally, ■ neutral, ▲
                 enemy. Effects and defeated turns are handled by the DM.
               </p>
@@ -3843,9 +3844,11 @@ function EncounterEditor({
               <div className="encounter-award">
                 <h3>Transfer reviewed loot</h3>
                 <p>
-                  This updates the selected players’ or party’s campaign inventory and ledger
-                  together. The stored receipt prevents this encounter from awarding twice,
-                  including after a connection failure.
+                  Check each recipient and the total. Confirming updates the campaign inventory and
+                  ledger together and saves one receipt. The stored receipt prevents this encounter
+                  from awarding twice, including after a connection failure: if a transfer is
+                  unconfirmed, check the encounter receipt and connection status before retrying,
+                  keep this review open and don’t create a second award.
                 </p>
                 <section
                   aria-label="Recipient award preview"

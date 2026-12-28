@@ -54,18 +54,19 @@ export function BackupPreview({ id, shared }: { id: string; shared: boolean }) {
               <p>
                 <strong>Captured:</strong>{" "}
                 {summary.capturedAt === null
-                  ? "Original time unknown"
+                  ? "Original backup time unknown. Use the record counts and campaign name to check the copy"
                   : new Date(summary.capturedAt).toLocaleString()}
                 .
               </p>
               <p>
-                <strong>Restore as new:</strong> a separate device campaign; your current campaign
-                stays intact.
+                <strong>Restore as new campaign:</strong> this creates a separate device campaign from
+                this backup. Your current campaign stays intact.
               </p>
               {shared && (
                 <p>
-                  <strong>Restore shared records:</strong> a separate DM-only view-only room with
-                  fresh credentials. Players must be invited and assigned again.
+                  <strong>Restore shared records:</strong> you’ll get a separate DM-only room in
+                  viewing mode, with fresh credentials. Invite players again and reassign characters
+                  before they can play.
                 </p>
               )}
               <dl className="account-backup-counts">
@@ -79,13 +80,12 @@ export function BackupPreview({ id, shared }: { id: string; shared: boolean }) {
               <p>
                 {summary.supplementalRecovery
                   ? "Supplemental shared history is present. Shared restore validates that history on the server; these counts are not a completeness certificate."
-                  : "This version does not include supplemental encounter/roll/assignment recovery history."}
+                  : "Incomplete history: this version doesn’t include the extra encounter, roll or assignment history. Check the record counts before restoring."}
               </p>
               <p>
-                Cloud copies exclude device-private PDFs and extracted reference content. Full or
-                encrypted device exports remain available separately. Your separate account
-                encounter library is not part of this backup; device encounter drafts are included
-                only when counted above.
+                Private PDFs and extracted reference material stay on the device. Full or encrypted
+                device exports remain available separately. Your separate account encounter library
+                isn’t part of this backup. Check the counts above for device encounter drafts.
               </p>
               {summary.diagnostics.length > 0 && (
                 <details>

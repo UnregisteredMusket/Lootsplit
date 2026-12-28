@@ -1302,7 +1302,7 @@ export function EconomyProvider({ children }: { children: ReactNode }) {
           toast.success(
             pending
               ? "Split saved as pending. Check sync status."
-              : "Coins split. It appears once in Activity and the party chat.",
+              : "The split is recorded. Open Activity to check each share you can see.",
           );
           return null;
         } catch (error) {

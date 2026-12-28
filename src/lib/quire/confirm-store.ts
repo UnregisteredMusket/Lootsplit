@@ -169,8 +169,8 @@ export function confirmDiscard(subjects: string[]) {
   const named =
     list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
   return requestConfirm({
-    title: "Discard unsaved changes?",
-    body: `Discard unsaved ${named} changes and leave this view?`,
+    title: "Leave without saving?",
+    body: `Your edits to ${named || "this record"} haven’t been saved. Stay here to finish them or leave and discard these edits.`,
     tone: "discard",
   });
 }

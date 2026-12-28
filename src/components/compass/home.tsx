@@ -48,7 +48,7 @@ export function PlayerCompassHome() {
               onOpen={open}
               onDieTap={() => requestSheetSection("dice")}
               dieLabel={hasCharacter ? "Die. Press for your dice tray; drag it to an area, then outward to a screen" : "Die. Drag it to an area, then outward to a screen"}
-              hint={hasCharacter ? "Tap the die for dice, or drag it to an area" : "Tap an area, or drag the die to it"}
+              hint={hasCharacter ? "Tap the die for dice, or drag it to an area" : "Tap an area to see its tools. You can also drag the die to a tool and release it."}
             />
             <DiePicker />
           </section>
@@ -84,7 +84,7 @@ export function DmCompassHome() {
               onOpen={open}
               onDieTap={() => go("/share?tab=rolls")}
               dieLabel="Die. Press for the campaign's rolls; drag it to an area, then outward to a screen"
-              hint="Tap an area, or drag the die to it and out to a screen"
+              hint="Tap an area to see its tools. You can also drag the die to a tool and release it."
             />
             <DiePicker />
           </section>

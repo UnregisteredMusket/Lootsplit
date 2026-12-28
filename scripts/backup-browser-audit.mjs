@@ -204,7 +204,7 @@ try {
   dialog = page.getByRole("dialog");
   await dialog.getByLabel("Password", { exact: true }).fill("changed-password");
   await dialog.getByRole("button", { name: "Continue", exact: true }).click();
-  preview = page.getByRole("alertdialog", { name: "Replace the current campaign?", exact: true });
+  preview = page.getByRole("alertdialog", { name: "Load this device backup?", exact: true });
   await expect(preview).toContainText("replace the contents of the current device campaign");
   await expect(
     preview.getByText("Extracted articles", { exact: true }).locator(".."),
@@ -221,7 +221,7 @@ try {
   await dialog.getByLabel("Password", { exact: true }).fill("changed-password");
   await dialog.getByRole("button", { name: "Continue", exact: true }).click();
   await page
-    .getByRole("alertdialog", { name: "Replace the current campaign?", exact: true })
+    .getByRole("alertdialog", { name: "Load this device backup?", exact: true })
     .getByRole("button", { name: "Load backup", exact: true })
     .click();
   await page.getByText("Copy restored on this device.", { exact: true }).waitFor();

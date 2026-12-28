@@ -299,12 +299,12 @@ export function MarketHome({ onSettings }: { onSettings: () => void }) {
       {ready && filtered.length === 0 ? (
         <div className="mt-4">
           <EmptyState
-            title={shown.length === 0 ? "No shops are open" : "Nothing matches"}
+            title={shown.length === 0 ? (dm ? "No shops are open" : "No open shops here") : "Nothing matches"}
             body={
               shown.length === 0
                 ? dm
-                  ? "Create a shop from Market settings."
-                  : "Wait for the dungeon master to open one."
+                  ? "Name your shop, choose its location and set a buying rate in Market settings. Add your own stock or generate a starting list."
+                  : "There are no open shops you can use here. Check your party’s location or ask the DM when the market opens."
                 : where === "party"
                   ? "No shop here matches. Try All locations."
                   : "Try another name."

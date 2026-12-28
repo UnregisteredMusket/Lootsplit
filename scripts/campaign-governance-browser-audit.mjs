@@ -367,7 +367,7 @@ try {
   await guestPage.getByLabel("Repayment in copper", { exact: true }).fill("1");
   await guestPage.getByRole("button", { name: "Make repayment", exact: true }).click();
   await expect.poll(() => blockedRepayments).toBe(1);
-  await expect(guestPage.getByText(/Action accepted as pending/)).toBeVisible();
+  await expect(guestPage.getByText(/Pending: not applied yet\./)).toBeVisible();
   await expect(guestPage.getByLabel("Repayment in copper", { exact: true })).toHaveValue("");
   const pendingGuest = await guestPage.evaluate(async () =>
     (await import("/src/lib/quire/cloud-client.ts")).pendingActions(),

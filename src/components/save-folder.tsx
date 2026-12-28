@@ -294,6 +294,13 @@ export function SaveFolder() {
           }}
         />
       )}
+      <h3 className="text-base">Where do you want to keep this campaign?</h3>
+      <p className="mb-2 text-sm text-muted">
+        A device backup stays here. Export a file before changing devices or clearing app data. You
+        can also save a private backup in your account. <b>Device backup:</b> clearing local app or
+        browser data can remove it. <b>Export a file:</b> save the file outside Lootsplitter and
+        check that you can find it before you update or move to another device.
+      </p>
       <p className="text-sm text-muted">
         Save stores a named backup on this device. Export downloads it. Import adds a backup file to
         this list. Load replaces the current campaign with the selected backup. Download backup

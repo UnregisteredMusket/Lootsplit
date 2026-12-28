@@ -372,7 +372,12 @@ function DmDeskContents({ top, compass }: { top?: ReactNode; compass: boolean })
                     );
                   })}
                 </div>
-                {!party.length && <p>No characters yet. Add your party to see their readouts.</p>}
+                {!party.length && (
+                  <p>
+                    Add a character in Party. Mark them as a player character if someone will
+                    control them. <AppLink href="/party">Open Party</AppLink>
+                  </p>
+                )}
                 <AppLink href="/party" className="information-action">
                   View all characters →
                 </AppLink>
@@ -385,7 +390,7 @@ function DmDeskContents({ top, compass }: { top?: ReactNode; compass: boolean })
               <>
                 <h2>Party funds</h2>
                 <strong className="information-value">{formatCopper(fund)}</strong>
-                <small>Shared party purses</small>
+                <small>In shared purses. Character and NPC purses are counted separately.</small>
                 {totals ? (
                   <>
                     <p>Current session · all campaign accounts</p>
@@ -406,11 +411,11 @@ function DmDeskContents({ top, compass }: { top?: ReactNode; compass: boolean })
                         </div>
                       ))}
                     </div>
-                    <small>Account transfers excluded from received and spent.</small>
+                    <small>Moving coins between campaign accounts doesn’t change these totals.</small>
                     {session && <LedgerCoverage since={session.startedAt} ledger={ledger} />}
                   </>
                 ) : (
-                  <p>Start a play session to chart received and spent coins.</p>
+                  <p>No active session. Start a session to see what the party receives and spends.</p>
                 )}
                 <dl className="information-totals">
                   <div>

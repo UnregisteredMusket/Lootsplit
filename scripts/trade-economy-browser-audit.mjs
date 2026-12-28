@@ -481,7 +481,7 @@ async function reversalAndPlayerViews(page, width) {
   await modal.getByRole("button", { name: "Reverse trade", exact: true }).click();
   await expect.poll(() => blockedReversals).toBeGreaterThan(0);
   await expect(
-    modal.getByRole("status").filter({ hasText: "Action accepted as pending." }),
+    modal.getByRole("status").filter({ hasText: "Pending: not applied yet." }),
   ).toBeVisible();
   await expect.poll(async () => (await read(page)).tradeEconomy.receipts.length).toBe(3);
   await expect(reason).toHaveValue("Correct the recorded timber sale");
