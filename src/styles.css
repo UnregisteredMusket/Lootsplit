@@ -5711,6 +5711,8 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
 .cb-summary-body { display:flex; flex-direction:column; gap:8px; }
 .cb-actions { grid-area:actions; display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; position:sticky; bottom:0; padding:8px 0; background:var(--color-bg); }
 .cb-more { display:flex; flex-direction:column; gap:10px; }
+/* In a dialog the action row pins to the panel's very bottom, over its padding and in its colour, so nothing scrolls past underneath it. */
+.cb-more .cb-actions { --cb-dialog-pad:max(1.5rem, env(safe-area-inset-bottom)); bottom:calc(-1 * var(--cb-dialog-pad)); margin-bottom:calc(-1 * var(--cb-dialog-pad)); padding-bottom:calc(8px + var(--cb-dialog-pad)); border-top:1px solid var(--color-border); }
 .cb-more section { display:flex; flex-direction:column; gap:4px; }
 .cb-more h4 { margin:0; }
 .cb-source { white-space:pre-wrap; font-size:var(--text-small); line-height:1.5; overflow-wrap:anywhere; }
@@ -5767,7 +5769,15 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
   .cb-preview strong { font-size:var(--text-small); }
   .cb-preview strong, .cb-preview span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .cb-back-word { display:none; }
-  .cb .cb-link, .cb-chip { min-height:36px; }
+  /* Touch widths: what a finger has to hit is at least 44 px each way. A chip's label fills the
+     chip, so the whole chip takes the tap; a link inside a sentence gets its height from padding
+     that the line does not grow for. */
+  .cb-chip { min-height:44px; padding-block:0; }
+  .cb-chip label, .cb-switch label, .cb-check, .cb-option, .cb details > summary { min-height:44px; }
+  .cb details > summary { display:flex; align-items:center; }
+  .cb input:not([type="checkbox"]):not([type="radio"]), .cb select, .cb .cb-search { min-height:44px; }
+  .cb .cb-link { display:inline-flex; align-items:center; justify-content:center; min-height:44px; min-width:44px; }
+  .cb p .cb-link, .cb li > span .cb-link { display:inline; min-height:0; min-width:0; padding-block:13px; margin-block:-13px; }
 }
 @media (max-width: theme(--bp-phone)) {
   .cb-scores { grid-template-columns:repeat(2, minmax(0, 1fr)); }
