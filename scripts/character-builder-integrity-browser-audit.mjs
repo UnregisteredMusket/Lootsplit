@@ -139,6 +139,8 @@ async function integrityChecks(browser) {
     await expect(ask.getByRole("list", { name: "This keeps" })).toContainText("Name, ability scores and story");
     await ask.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(host.getByRole("group", { name: "Starting class" })).toContainText("Wizard");
+    // Cancelled, the dialog hands the focus back to the button that opened it.
+    await expect(host.getByRole("button", { name: "Choose Fighter", exact: true })).toBeFocused();
     await host.getByRole("button", { name: "Choose Fighter", exact: true }).click();
     await page.getByRole("dialog", { name: "Change Wizard to Fighter?" }).getByRole("button", { name: "Change class", exact: true }).click();
     await expect(host.getByRole("group", { name: "Starting class" })).toContainText("Fighter");
@@ -423,6 +425,14 @@ async function integrityChecks(browser) {
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog", { name: "Jump to a step" })).toHaveCount(0);
     assert.equal(await menu.evaluate((n) => n === document.activeElement), true, "focus is back on the step menu button");
+    // And Read more, to its own link.
+    await goToStep(host, "Class and level");
+    const readMore = host.getByRole("button", { name: "Read more about Fighter", exact: true }).first();
+    await readMore.click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(readMore).toBeFocused();
     assert.deepEqual(errors, [], "standard array");
     await context.close();
   }
