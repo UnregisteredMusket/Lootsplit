@@ -2703,3 +2703,7 @@
 }
 .ls-builder-section { padding-top: 0; }
 .ls-builder-saved h2 { font-size: clamp(1.5rem, 3vw, 2.1rem); }
+
+/* Help home: the two guide cards (copy concept, 2026-12-28). */
+.ls-site .ls-help-seats { margin-top: 1.5rem; text-align: left; }
+.ls-site .ls-help-seats h2 { font-size: 1.5rem; line-height: 1.2; margin: 0 0 0.5rem; }
