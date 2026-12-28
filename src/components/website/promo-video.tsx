@@ -78,7 +78,7 @@ export function PromoVideo() {
         loop
         playsInline
         preload="none"
-        aria-label="Lootsplitter in 30 seconds: the compass Home, the DM’s Desk, splitting loot, character sheets, shops and trade, and battle maps and encounters"
+        aria-label="Watch the 30-second tour of the Desk, character sheets, loot, shops and maps."
         onPlay={() => {
           setPlaying(true);
           setStarted(true);
@@ -94,14 +94,14 @@ export function PromoVideo() {
           <span className="ls-promo-start-icon">
             <Play size={26} aria-hidden="true" />
           </span>
-          <span className="ls-promo-start-label">Play the video</span>
+          <span className="ls-promo-start-label">Play video</span>
         </button>
       ) : (
         <button
           type="button"
           className="ls-promo-toggle"
           onClick={toggle}
-          aria-label={playing ? "Pause the video" : "Play the video"}
+          aria-label={playing ? "Pause video" : "Play video"}
         >
           {playing ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
         </button>

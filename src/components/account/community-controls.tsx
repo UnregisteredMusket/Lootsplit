@@ -150,6 +150,13 @@ export function CommunityControls({ profileRevision }: { profileRevision: number
                 {label}
               </label>
             ))}
+            <p className="portal-subtle">
+              {draft.visibility === "off"
+                ? "Your listing is hidden. Only you can edit your listing here."
+                : draft.visibility === "members"
+                  ? "Signed-in Lootsplitter members can see your listing and any contact details you include."
+                  : "Anyone can see your listing, including your Discord username if you add one."}
+            </p>
           </fieldset>
           <label>
             Handle (your profile address: lootsplitter.com/community/

@@ -51,7 +51,7 @@ try {
       report.push({ path, width, overflow, fonts: fonts.length });
       await page.screenshot({ path: `${output}/${path}-${width}.png`, fullPage: true });
       if (width < 1100 && path === "welcome") {
-        await page.getByRole("button", { name: "Menu", exact: true }).click();
+        await page.locator(".ls-menu-button").click();
         await page.screenshot({ path: `${output}/${path}-${width}-menu.png` });
         await page.keyboard.press("Escape");
       }

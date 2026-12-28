@@ -74,7 +74,10 @@ export function GoldSpentCounter({
           </>
         )}
       </div>
-      <p className="ls-ledger-note">Across shared campaigns</p>
+      <p className="ls-ledger-note">
+        Spent across shared campaigns currently online in Lootsplitter. This total can change after
+        corrections or deleted rooms.
+      </p>
       <details>
         <summary>About this total</summary>
         <p>

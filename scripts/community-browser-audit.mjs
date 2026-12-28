@@ -51,12 +51,12 @@ try {
   {
     const listed = (await (await anon.request.get(origin + "/api/account/community/directory")).json()).total;
     await openApplication(anonPage, origin + "/community");
-    const invite = anonPage.getByRole("heading", { name: /^Be (the|one of the) first tables? listed$/, level: 2 });
+    const invite = anonPage.getByRole("heading", { name: /^(No public profiles to show|Set up a listing)$/, level: 2 });
     const filters = anonPage.getByRole("form", { name: "Filter profiles" });
     if (listed === 0) {
-      await anonPage.getByRole("heading", { name: "Be the first table listed", level: 2 }).waitFor();
+      await anonPage.getByRole("heading", { name: "No public profiles to show", level: 2 }).waitFor();
       assert.equal(await filters.count(), 0, "no filters without profiles");
-      await anonPage.getByText("A profile shows", { exact: true }).waitFor();
+      await anonPage.getByText("Who can see my profile?", { exact: true }).waitFor();
       assert.equal(
         await anonPage.getByRole("link", { name: "Set up my profile", exact: true }).getAttribute("href"),
         "/account#account-community",
@@ -86,12 +86,12 @@ try {
 
   // 2. Members-only: hidden from a logged-out visitor, visible to a signed-in member.
   await openApplication(anonPage, `${origin}/community/${handle}`);
-  await anonPage.getByRole("heading", { name: "Profile not found", level: 1 }).waitFor();
+  await anonPage.getByRole("heading", { name: "Listing unavailable", level: 1 }).waitFor();
   await openApplication(viewer.page, origin + "/community");
   await viewer.page.getByRole("link", { name: /Community DM/ }).first().waitFor();
   await viewer.page.getByLabel("Role").selectOption("player");
   await viewer.page.getByRole("button", { name: "Search", exact: true }).click();
-  await viewer.page.getByText("No profiles match yet.").waitFor();
+  await viewer.page.getByText(/^No profiles match your search\./).waitFor();
   await viewer.page.getByLabel("Role").selectOption("dm");
   await viewer.page.getByRole("button", { name: "Search", exact: true }).click();
   await viewer.page.getByRole("link", { name: /Community DM/ }).first().click();
@@ -118,7 +118,7 @@ try {
   // 4. A member reports it; staff hide it; it leaves the directory.
   await viewer.page.reload();
   await viewer.page.getByRole("button", { name: "Report this profile" }).click();
-  await viewer.page.getByLabel("What is wrong with this profile?").fill("Audit report");
+  await viewer.page.getByLabel("Describe what concerned you. Leave out private campaign details.").fill("Audit report");
   await viewer.page.getByRole("button", { name: "Send report" }).click();
   await viewer.page.getByText("Thanks. Site staff will review this profile.").waitFor();
   await openApplication(staff.page, origin + "/account#account-administration");
@@ -132,9 +132,9 @@ try {
   // Hidden from the directory: either other public profiles remain, or the empty state invites
   // the visitor to be the first table listed (W-6).
   await anonPage
-    .getByText("No profiles match yet.")
+    .getByText(/^No profiles match your search\./)
     .or(anonPage.getByText(/^\d+ profiles?$/))
-    .or(anonPage.getByRole("heading", { name: "Be the first table listed", level: 2 }))
+    .or(anonPage.getByRole("heading", { name: "No public profiles to show", level: 2 }))
     .first()
     .waitFor();
   assert.equal(await anonPage.getByRole("link", { name: /Community DM/ }).count(), 0);

@@ -103,10 +103,12 @@ export function CharacterBuilderPage() {
       );
       const next: Saved = { id: r.id, revision: r.revision, campaign_code: "", body: sheet };
       setStage({ kind: "done", sheet, saved: next });
-      setNotice(`${sheet.name} is saved to your account. It is in Characters › My characters in the app, ready to add to a campaign.`);
+      setNotice(`${sheet.name} is in My characters. Open the app to add them to a campaign.`);
       await refresh();
     } catch (e) {
-      setError(errorText(e));
+      setError(
+        `We couldn’t confirm the account save. Download a character file before you leave this page, then check My characters.${e instanceof Error && e.message ? ` (${e.message})` : ""}`,
+      );
     } finally {
       setBusy(false);
     }
@@ -128,19 +130,19 @@ export function CharacterBuilderPage() {
         // A Lootsplitter PDF sheet carries the whole character; other PDFs open in the app's importer.
         const [{ readPdfPlain }, { embeddedCharacter }] = await Promise.all([import("@/lib/quire/pdf"), import("@/lib/character-builder/pdf-embed")]);
         const parsed = sheetSchema.safeParse(embeddedCharacter((await readPdfPlain(file)).fields));
-        if (!parsed.success) throw Error("That PDF isn't a Lootsplitter sheet. Other character sheets import in the app: Characters › Import a new character.");
+        if (!parsed.success) throw Error("That file didn’t open. Choose a character file or PDF sheet you downloaded from Lootsplitter. Other PDF sheets belong in the app’s sheet import: Characters › Import a new character.");
         keep(parsed.data as PlaySheet);
         show({ kind: "done", sheet: parsed.data as PlaySheet });
         return;
       }
       if (file.size > 2 * 1024 * 1024) throw Error("Choose a character file smaller than 2 MB.");
       const parsed = sheetSchema.safeParse(JSON.parse(await file.text()));
-      if (!parsed.success) throw Error("That file isn't a Lootsplitter character file.");
+      if (!parsed.success) throw Error("That file didn’t open. Choose a character file you downloaded from Lootsplitter.");
       const sheet = parsed.data as PlaySheet;
       keep(sheet);
       show({ kind: "done", sheet });
     } catch (e) {
-      setError(e instanceof SyntaxError ? "That file isn't a Lootsplitter character file." : errorText(e));
+      setError(e instanceof SyntaxError ? "That file didn’t open. Choose a character file you downloaded from Lootsplitter." : errorText(e));
     }
   }
 
@@ -148,13 +150,11 @@ export function CharacterBuilderPage() {
   const current = stage.kind === "done" ? stage : null;
   return (
     <Website footer="paper">
-      <PageHero kicker="Free, no account needed" title="Build a character," accent="free.">
+      <PageHero kicker="No account needed" title="Build a" accent="5E character">
         <p className="ls-lead">
-          Fifth-edition characters from level 1 to 20, with the 2024 or 2014 rules from the openly licensed System
-          Reference Documents: species, background, classes and subclasses, multiclassing, feats, spells and spell
-          slots, hit points and starting equipment.
+          Pick the 2014 or 2024 rules and a level from 1 to 20. Build the sheet yourself or start with Quick character and
+          change the result. You can download a file or print a PDF without an account.
         </p>
-        <p className="ls-fine">Download it, print it or save it as a PDF. Create a free account to keep it online and bring it into a campaign.</p>
       </PageHero>
 
       <section className="ls-ink ls-section ls-builder-section" aria-label="Character builder">
@@ -252,13 +252,15 @@ export function CharacterBuilderPage() {
                 )
               ) : signedIn === false ? (
                 <p>
-                  Want to keep it online? <Link to="/account">Create a free account or sign in</Link>, then come back to save it. Until then it stays on
+                  To keep a copy online, <Link to="/account">sign in or create an account</Link> and choose Save to my account. Until then it stays on
                   this device: the character file brings it back anywhere.
                 </p>
               ) : null}
               {notice && <p role="status">{notice}</p>}
               <p className="ls-fine">
-                The character file and the PDF sheet both open in the app with Characters › Import a new character, or here with Open a character file. The PDF is a fillable three-page sheet (identity, abilities, combat and features; details and spells; features in full) that keeps the whole character inside it.
+                <b>Keep your character.</b> Download the character file to open it again here or in Lootsplitter. The PDF sheet is fillable and
+                prints for the table; it keeps the whole character inside it, so it opens here with Open a character file and in the app with
+                Characters › Import a new character. Print or save as PDF uses your browser’s print dialog.
               </p>
             </article>
           )}
@@ -268,6 +270,10 @@ export function CharacterBuilderPage() {
             </p>
           )}
 
+          <p className="ls-fine">
+            <b>Already have a file?</b> Choose Open a character file to load a sheet you previously downloaded. For a character already in a
+            campaign, open that campaign to change their gear or coins.
+          </p>
           <div className="ls-builder-tools">
             <button type="button" className="ls-btn ls-btn-ghost" onClick={() => void pdfSheet(null)}>
               Blank character sheet (PDF)
@@ -314,10 +320,10 @@ export function CharacterBuilderPage() {
       <section className="ls-paper ls-section" aria-labelledby="builder-licences">
         <div className="ls-wrap ls-measure ls-stack">
           <Kicker>Rules and licences</Kicker>
-          <h2 id="builder-licences" className="ls-display">Where the rules come from</h2>
+          <h2 id="builder-licences" className="ls-display">Rules and licenses</h2>
           <p>
-            The builder uses only openly licensed rules text, bundled with Lootsplitter so it works offline. Third-party
-            books are optional; every option from one names its book, and the finished sheet credits it with its licence.
+            The builder uses openly licensed options. Each third-party choice names its book, and the sheet credits the
+            sources you used. The rules text is bundled with Lootsplitter, so the builder works offline.
             Third-party Open Game Content is used under the <a href="https://lootsplitter.com/licenses/ogl-1.0a.txt" target="_blank" rel="noreferrer">Open Game License v1.0a</a> (full
             text and Section 15) or the ORC License, as each book requires.
           </p>

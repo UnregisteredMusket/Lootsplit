@@ -7,8 +7,8 @@ import { Website } from "./site";
 
 type Audience = "all" | "players" | "dm";
 const AUDIENCES: [Audience, string][] = [
-  ["all", "Everything"],
-  ["players", "For players"],
+  ["all", "All features"],
+  ["players", "Player tools"],
   ["dm", "DM tools"],
 ];
 const shows = (audience: Audience, dm?: boolean) =>
@@ -164,11 +164,12 @@ export function FeaturesPage() {
     () =>
       q.length < 2
         ? []
-        : SEARCH_INDEX.filter(
-            (f) =>
-              shows(audience, f.dm) &&
-              `${f.title} ${f.text} ${f.area.title}`.toLowerCase().includes(q),
-          ).slice(0, 12),
+        : SEARCH_INDEX.filter((f) => {
+            if (!shows(audience, f.dm)) return false;
+            // Every word must appear, so "split coins" finds a coin split (copy concept, 2026-12-28).
+            const text = `${f.title} ${f.text} ${f.area.title}`.toLowerCase();
+            return q.split(/\s+/).every((word) => text.includes(word.replace(/s$/, "")));
+          }).slice(0, 12),
     [q, audience],
   );
 
@@ -185,24 +186,13 @@ export function FeaturesPage() {
     });
   }
 
-  const totals = useMemo(
-    () => ({
-      major: FEATURE_AREAS.reduce((n, a) => n + a.major.length, 0),
-      minor: FEATURE_AREAS.reduce((n, a) => n + a.minor.length, 0),
-    }),
-    [],
-  );
 
   return (
     <Website footer="ink">
-      <PageHero kicker="The whole campaign" title="Features">
+      <PageHero kicker="Features" title="What do you need to do" accent="at the table?">
         <p className="ls-lead ls-measure">
-          It started with splitting loot. The same ledger now records shops, trade, property,
-          ships, travel and downtime. Every feature is free.
-        </p>
-        <p className="ls-fine">
-          {totals.major} major features and {totals.minor} smaller ones in {FEATURE_AREAS.length}{" "}
-          areas. <DmTag /> marks tools for the Dungeon Master.
+          Search for a job like splitting coins or stocking a shop. You can also choose an area
+          below. The <DmTag /> badge marks tools for the Dungeon Master. Every feature is free.
         </p>
       </PageHero>
 
@@ -210,11 +200,11 @@ export function FeaturesPage() {
         <div className="ls-wrap ls-stack ls-gap-lg" ref={panelTop}>
           <div className="ls-feature-tools">
             <label className="ls-feature-search">
-              <span>Find a feature</span>
+              <span>Search features</span>
               <input
                 type="search"
                 value={query}
-                placeholder="Try “fog”, “loans” or “barter”"
+                placeholder="Try “split coins” or “shop stock”."
                 maxLength={60}
                 onChange={(e) => setQuery(e.target.value)}
                 aria-controls={`${tabsId}-results`}
@@ -239,9 +229,14 @@ export function FeaturesPage() {
             {q.length >= 2 && (
               <div className="ls-feature-results">
                 <p className="ls-fine">
-                  {results.length === 0
-                    ? "No features match. Try a shorter word."
-                    : `${results.length} match${results.length === 1 ? "" : "es"}`}
+                  {results.length === 0 ? (
+                    <>
+                      <b>No matching features.</b> Clear the role filter or try a shorter search. For
+                      a step-by-step answer, open Help. <Link to="/help">Search the guides</Link>
+                    </>
+                  ) : (
+                    `${results.length} match${results.length === 1 ? "" : "es"}`
+                  )}
                 </p>
                 <ul>
                   {results.map((r) => (

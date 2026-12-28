@@ -20,7 +20,7 @@ const siteLinks = [
   ["/character-builder", "Character builder"],
   ["/items", "Item prices"],
   ["/downloads", "Downloads"],
-  ["/updates", "Changelog"],
+  ["/updates", "Release notes"],
   ["/help", "Help"],
   ["/resources", "Resources"],
   ["/donate", "Donate"],
@@ -31,6 +31,12 @@ const siteLinks = [
 /** Item prices (the public look-up, 2026-12-24) is reached from the home page and the footer. */
 const footerOnly = new Set<string>(["/updates", "/resources", "/privacy", "/items"]);
 const headerLinks = siteLinks.filter(([to]) => !footerOnly.has(to));
+/** The footer's longer names (copy concept, 2026-12-28). */
+const FOOTER_LABELS: Partial<Record<string, string>> = {
+  "/items": "Check an item price",
+  "/updates": "Release notes",
+  "/resources": "Resources and credits",
+};
 
 export function Website({
   children,
@@ -100,10 +106,11 @@ export function Website({
             className="ls-menu-button"
             aria-expanded={menuOpen}
             aria-controls={navId}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
             onClick={() => setMenuOpen((open) => !open)}
           >
             {menuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
-            <span>Menu</span>
+            <span aria-hidden="true">Menu</span>
           </button>
         </div>
       </header>
@@ -127,7 +134,7 @@ function SiteFooter({
       : state.status === "development"
         ? "development preview"
         : state.status === "failed"
-          ? "release unavailable"
+          ? "unavailable"
           : "checking…";
   return (
     <footer className={`ls-footer ${tone === "paper" ? "ls-paper ls-paper-open" : "ls-footer-ink"}`}>
@@ -139,13 +146,18 @@ function SiteFooter({
             </Link>
             <p className="ls-footer-motto">Keep the books. Tell the story.</p>
             <p className="ls-footer-blurb">
-              A companion for your tabletop adventures. DMs need an account. Players can join as
-              guests with a current session invitation.
+              Lootsplitter is free and has no ads. Donations help pay for hosting.{" "}
+              <Link to="/donate">Support Lootsplitter</Link>
+            </p>
+            <p className="ls-footer-blurb">
+              <strong>Free tools.</strong> Use either tool without making an account:{" "}
+              <AppLink href="/items">Check an item price</AppLink> ·{" "}
+              <Link to="/character-builder">Build a 5E character</Link>
             </p>
             {/* Legal check 2026-12-26: rules text is openly licensed; no publisher affiliation. */}
             <p className="ls-footer-blurb">{INDEPENDENCE_NOTICE}</p>
             <p className="ls-footer-contact">
-              <span>Contact &amp; support</span>
+              <span>Contact support</span>
               <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>
             </p>
           </div>
@@ -159,7 +171,7 @@ function SiteFooter({
               {siteLinks.map(([to, label]) => (
                 <li key={to}>
                   <Link to={to} aria-current={current(to)}>
-                    {label}
+                    {FOOTER_LABELS[to] ?? label}
                   </Link>
                 </li>
               ))}
@@ -184,11 +196,14 @@ function SiteFooter({
         </div>
         <div className="ls-footer-bottom">
           <Link to="/downloads" hash="release-details" className="ls-footer-identity">
-            Web {web} · Android {release.version} (code {release.versionCode})
+            Web {web} · Android {release.version} (build {release.versionCode})
           </Link>
           <Link to="/downloads" hash="release-details">
-            Release details and verification
+            Check a release
           </Link>
+          {state.status === "failed" && (
+            <span>If the check fails, open release details to see the published versions.</span>
+          )}
         </div>
       </div>
     </footer>

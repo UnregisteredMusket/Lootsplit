@@ -98,6 +98,27 @@ const STEP_LABEL: Record<StepId, string> = {
   review: "Review",
 };
 
+/** One line under each step's heading (copy concept, 2026-12-28). */
+const STEP_INTRO: Record<StepId, string> = {
+  rules:
+    "Which edition does your group use? Choose the 2024 or 2014 rules. Turn on third-party books if your DM allows them. You’ll see the source beside each option.",
+  species: "Pick a species to see its traits. Choose a lineage if the rules ask for one.",
+  class:
+    "Choose your starting class and its level. If you’re multiclassing, add your other classes and check the total level.",
+  background:
+    "Choose how your character spent their time before adventuring. Open a background to see what it adds to the sheet.",
+  scores: "Assign your scores. The larger number includes bonuses from your character choices.",
+  choices:
+    "Choose the skills, tools, languages and other options your build calls for. Open a choice to read the full rule.",
+  improvements: "Review each eligible level. Pick an improvement or a feat from the options for that class.",
+  hp: "Review hit points for the levels you’ve added. Check the total on your sheet before you move on.",
+  spells:
+    "Choose spells for each class. Spells already granted by your build are listed separately. C means concentration. R means ritual.",
+  equipment: "Take the starting kit or spend the starting gold on gear. Any unspent coins stay on your sheet.",
+  review:
+    "Check the name, hit points, attacks, spells and equipment. Read any notes under Check these before you finish.",
+};
+
 /** The full source text of something, shown in the "Read more" panel. */
 type ReadMore = {
   title: string;
@@ -659,9 +680,9 @@ export function CharacterBuilder({
             {!editing && mode === "quick" && (
               <section className="cb-quick" aria-label="Quick character">
                 <p className="cb-note">
-                  A complete, legal character in one go: species, class, background, scores placed
-                  for the class, every option, spells, equipment, a name and a story seed. Change
-                  anything afterwards.
+                  Choose a level. Set a class or species if you have one in mind, or leave either
+                  open. Lootsplitter fills in the sheet and suggests a name and a starting story. You
+                  can change the result before you finish.
                 </p>
                 <div className="cb-row">
                   <label>
@@ -1386,7 +1407,7 @@ export function CharacterBuilder({
             </div>
             <p className="cb-note">
               The large number is the final score, with species, background, improvement and feat
-              bonuses.
+              bonuses included.
             </p>
           </>
         );
@@ -2031,6 +2052,10 @@ export function CharacterBuilder({
           {result.warnings.length > 0 && (
             <>
               <h4>Check these</h4>
+              <p className="cb-note">
+                These choices may fall outside the selected rules. You can keep them. Check with your
+                DM if your table uses different rules.
+              </p>
               <ul aria-label="Check these" className="cb-warnings">
                 {result.warnings.map((t) => (
                   <li key={t}>{t}</li>
@@ -2122,6 +2147,7 @@ export function CharacterBuilder({
           </nav>
           <section className="cb-main" aria-label={STEP_LABEL[current]}>
             <h3>{STEP_LABEL[current]}</h3>
+            <p className="cb-note cb-intro">{STEP_INTRO[current]}</p>
             {stepBody()}
           </section>
           {!quickOnRules && summary}

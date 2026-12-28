@@ -8,79 +8,20 @@ import { ItemLookupSection } from "./items";
 import { Website } from "./site";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { useState, type ReactNode } from "react";
 import release from "@/lib/website/release.json";
-import { OPEN_APP } from "@/lib/website/labels";
 
+// Each card opens its Features section. The captions are the Copybook's short "welcome links"
+// (copy concept, 2026-12-28), which replace lists that repeated the Features directory.
 const areas: Area[] = [
-  [
-    "character",
-    "characters",
-    "Characters & party",
-    "Full sheets, dice, imports from PDF or scans, shared purses.",
-  ],
-  [
-    "market",
-    "markets",
-    "Shops, trade & barter",
-    "Merchants with stock, commodity exchanges, player trades.",
-  ],
-  [
-    "maps",
-    "maps",
-    "Maps & tabletop",
-    "Linked scenes, tokens, fog of war, pings and a player display.",
-  ],
-  [
-    "encounter",
-    "encounters",
-    "Encounters",
-    "SRD creatures, generator, initiative tracker, loot tables.",
-  ],
-  [
-    "properties",
-    "world",
-    "NPCs, property & ships",
-    "Locations, NPC inventories, deeds, staff, cargo and voyages.",
-  ],
-  [
-    "downtime",
-    "downtime",
-    "Downtime & finances",
-    "Banks and loans, training, recurring income, DM approval.",
-  ],
-  [
-    "room",
-    "together",
-    "Play together",
-    "Live and Turn-based rooms, invitations, guests, party chat.",
-  ],
-  [
-    "journal",
-    "library",
-    "Journal & library",
-    "Session reports, SRD lookups, your private PDF books.",
-  ],
+  ["character", "characters", "Characters & party", "What did you roll on that save? Check your sheet’s roll history."],
+  ["market", "markets", "Shops & trade", "You decide what the Brass Lantern sells and what it costs."],
+  ["maps", "maps", "Maps & tabletop", "Reveal the next room when the party opens the door."],
+  ["encounter", "encounters", "Encounters", "The DM can track hit points alongside the turn order."],
+  ["properties", "world", "NPCs, property & ships", "Check the ship’s cargo and passenger list."],
+  ["downtime", "downtime", "Downtime & finances", "Preview a week of rent and expenses before you approve it."],
+  ["room", "together", "Play together", "Your group can play live or take turns online."],
+  ["journal", "library", "Journal & library", "Follow a loot entry back to the encounter receipt."],
 ];
-
-/**
- * The end of the maker's note. On a phone it stays folded behind "Read the whole note" so the
- * note does not fill two screens (owner's phone-first refresh, 2026-12-25); on wider screens the
- * whole note always shows and the button is not drawn.
- */
-function WhyRest({ children }: { children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="ls-why-rest" data-open={open || undefined}>
-      <div className="ls-why-rest-text">{children}</div>
-      {!open && (
-        <button type="button" className="ls-why-more" onClick={() => setOpen(true)}>
-          Read the whole note
-        </button>
-      )}
-    </div>
-  );
-}
 
 export function WelcomePage() {
   return (
@@ -91,27 +32,34 @@ export function WelcomePage() {
         <div className="ls-hero-shade" />
         <div className="ls-wrap ls-hero-grid">
           <div className="ls-stack ls-hero-copy">
-            <Link className="ls-release-pill" to="/updates" hash={`android-${release.version}`}>
-              <span className="ls-sc">New</span> Android {release.version} is here{" "}
-              <ArrowRight size={14} aria-hidden="true" />
-            </Link>
-            <Kicker>Free campaign manager for 5E and other tabletop RPGs</Kicker>
+            <Kicker>Free campaign tools for 5E and other tabletop RPGs</Kicker>
             <h1 id="welcome-title" className="ls-display ls-display-hero">
-              Split the loot. <em>Run the whole campaign.</em>
+              Split loot and <em>track party gold</em>
             </h1>
             <p className="ls-lead">
-              Loot, shops, characters, maps and encounters in one place, shared with your whole
-              party.
+              Give Mira the longbow and put the gold in the party fund. Lootsplitter records both in
+              the same ledger.
             </p>
             <div className="ls-actions">
               <AppLink className="ls-btn ls-btn-gold" href="/">
-                {OPEN_APP}
+                Open Lootsplitter
               </AppLink>
-              <Link className="ls-btn ls-btn-ghost" to="/features">
-                Tour the features
-              </Link>
+              <a className="ls-btn ls-btn-ghost" href="#loot">
+                See a sample split
+              </a>
             </div>
-            <p className="ls-fine ls-free-line">100% free, supported by donations</p>
+            <p className="ls-fine ls-free-line">
+              DMs need a free account to host. Players can join as guests with a current invite
+              link.{" "}
+              <Link to="/help" search={{ guide: "player" } as never} hash="first-campaign">
+                How to join
+              </Link>
+            </p>
+            {/* The release announcement stays, after the opening (copy concept, 2026-12-28). */}
+            <Link className="ls-release-pill ls-self-start" to="/updates" hash={`android-${release.version}`}>
+              <span className="ls-sc">New</span> Android {release.version} is here{" "}
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
           </div>
           <PromoVideo />
         </div>
@@ -120,24 +68,46 @@ export function WelcomePage() {
       <section className="ls-paper ls-section" aria-labelledby="loot">
         <div className="ls-wrap ls-split">
           <div className="ls-stack">
-            <Kicker ornament>Where it all began</Kicker>
+            <Kicker ornament>A worked split</Kicker>
             <h2 id="loot" className="ls-display">
-              Loot, settled <em>fairly.</em>
+              Who gets the <em>last copper?</em>
             </h2>
             <p className="ls-lead">
-              Award the hoard after a fight, review it, and send it once to one purse or split the
-              coins evenly across the party. Every coin is recorded, down to the copper.
+              Say you split 100 gp from the party fund among three characters. Each gets 33 gp,
+              3 sp and 3 cp. By default, the last copper stays in the fund. You can give it to a
+              character instead or rotate who gets the extra coin.
             </p>
-            <ul className="ls-ticks">
-              <li>Even coin splits to the copper, with the leftover sent where you choose</li>
-              <li>A party treasure pool: claim Need, Greed or Pass, and the DM resolves fairly</li>
-              <li>A review step before the one-time transfer, so nothing is paid twice</li>
-            </ul>
+            <p>
+              Check the shares before you confirm. If someone asks about the split next week, open
+              Activity to see the receipt.
+            </p>
+            <p>
+              <Link to="/help" hash="currency">
+                How coin splits work
+              </Link>
+            </p>
+            <h3 id="sword">And who gets the sword?</h3>
+            <p>
+              Two players want the same sword? Put it in the treasure pool. Players mark Need,
+              Greed or Pass. The DM decides who gets it.
+            </p>
+            <p>
+              <Link to="/features" hash="money">
+                See the treasure pool
+              </Link>
+            </p>
           </div>
-          <Shot name="loot" tone="paper" />
+          <div className="ls-stack ls-shot-captioned">
+            <Shot name="loot" tone="paper" />
+            <p className="ls-fine">
+              <strong>One encounter, two destinations.</strong> In this encounter preview, Mira gets
+              the +1 longbow. The Wayfarers keep 426 gp worth of coins in the party fund.
+            </p>
+          </div>
         </div>
       </section>
 
+      {/* Owner, 2026-10-23: the maker's note sits right under the loot section. */}
       <section className="ls-ink ls-section" aria-labelledby="why">
         <div className="ls-wrap ls-measure ls-stack ls-gap-lg ls-why">
           <img
@@ -152,126 +122,34 @@ export function WelcomePage() {
           <div className="ls-stack ls-center">
             <Kicker ornament>A note from the maker</Kicker>
             <h2 id="why" className="ls-display">
-              Why did I create Lootsplitter?
+              Why I built Lootsplitter
             </h2>
           </div>
+          {/* The Copybook's draft of the maker's note (2026-12-28); the maker reviews it first. */}
+          <p>I really hate shopping episodes.</p>
           <p>
-            I really hate shopping episodes. You know the ones: they follow the party comically
-            killing your BBEG with no plan at all, which loads them up with a pile of treasure.
-            Then they spend the next two or three sessions arguing with multiple shopkeepers,
-            splitting hairs over 2 copper pieces to get a cool new hat for their pet monkey named
-            “Bingo”.
+            The party takes down the big bad without a plan. Then we spend two sessions arguing over
+            two copper pieces because Bingo, the party’s pet monkey, needs a hat.
           </p>
           <p>
-            <strong>That’s why I created Lootsplitter: to save you time, and to smite shopping episodes forever.</strong>{" "}
-            Manage your party, build encounters and assign loot, and set up shops for your players
-            to interact with, eliminating paper inventory sheets in your campaign.
+            I spend enough time prepping as a DM. I built Lootsplitter so I could stock the shop
+            before the game and let my players do the shopping. I wanted more time to play.
           </p>
-          <WhyRest>
-            <p>
-              Plus… Open5e integration, service features such as blacksmithing, a bartering system,
-              property listings, a fully integrated map system with fog of war, and so much more!
-            </p>
-            <p>
-              Free to use, with no ads of any kind.{" "}
-              <AppLink href="/">Open the app</AppLink> or{" "}
-              <Link to="/downloads">download it for Android</Link>.
-            </p>
-          </WhyRest>
           <p className="ls-why-signature">— UnregisteredMusket</p>
-        </div>
-      </section>
-
-      {/* After the maker's note, which stays right under the loot section (owner, 2026-10-23). */}
-      <ItemLookupSection />
-
-      {/* The free character builder (owner, 2026-12-26: "on the homepage" as well as the menu). */}
-      <section className="ls-ink ls-section ls-section-tight" aria-labelledby="builder-home">
-        <div className="ls-wrap ls-split">
-          <div className="ls-stack">
-            <Kicker ornament>Free, no account</Kicker>
-            <h2 id="builder-home" className="ls-display">
-              Build a character <em>in minutes.</em>
-            </h2>
-            <p className="ls-lead">
-              A fifth-edition character builder from level 1 to 20, with the 2024 or 2014 rules: classes and
-              subclasses, multiclassing, feats, spells and slots, worked out for you.
-            </p>
-            <ul className="ls-ticks">
-              <li>Download it as a character file, or print it and save it as a PDF</li>
-              <li>Create a free account to keep it online and bring it into a campaign</li>
-              <li>Openly licensed rules only, every source credited on the sheet</li>
-            </ul>
-            <div className="ls-actions">
-              <Link className="ls-btn ls-btn-gold" to="/character-builder">
-                Build a character
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="ls-paper ls-section" aria-labelledby="areas">
-        <div className="ls-wrap ls-stack ls-gap-xl">
-          <div className="ls-stack ls-measure">
-            <Kicker>Everything around the ledger</Kicker>
-            <h2 id="areas" className="ls-display">
-              Eight parts of one campaign
-            </h2>
-            <p className="ls-lead">
-              Purchases, voyages, property income and loot all post to the same ledger.
-            </p>
-          </div>
-          <AreasCarousel areas={areas} />
-          <Link className="ls-btn ls-btn-ink ls-self-center" to="/features">
-            See every feature
-          </Link>
-        </div>
-      </section>
-
-      <section className="ls-ink ls-section" aria-labelledby="flow">
-        <div className="ls-wrap ls-stack ls-gap-xl">
-          <div className="ls-stack ls-center">
-            <Kicker ornament>How a campaign flows</Kicker>
-            <h2 id="flow" className="ls-display">
-              Prepare. Play. <em>Pick up next time.</em>
-            </h2>
-          </div>
-          <div className="ls-cols3">
-            <article className="ls-step">
-              <p className="ls-numeral" aria-hidden="true">
-                I
-              </p>
-              <h3>Prepare</h3>
-              <p>Create an account to host a campaign.</p>
-            </article>
-            <article className="ls-step">
-              <p className="ls-numeral" aria-hidden="true">
-                II
-              </p>
-              <h3>Play</h3>
-              <p>Invite players into a Live or Turn-based room; guests can join without an account.</p>
-            </article>
-            <article className="ls-step">
-              <p className="ls-numeral" aria-hidden="true">
-                III
-              </p>
-              <h3>Between sessions</h3>
-              <p>End the session to close access and keep the campaign with its DM, or keep the room online.</p>
-            </article>
-          </div>
-          <p className="ls-fine ls-center">
-            The DM can work offline on an owned device campaign; shared sessions need a
-            connection.{" "}
-            <Link to="/help">Read the Help guide</Link>.
+          <p className="ls-center">
+            <Link to="/features" hash="markets">
+              See how shops work
+            </Link>
           </p>
         </div>
       </section>
 
-      <section className="ls-paper ls-section" aria-labelledby="roles">
+      {/* #flow and #roles stay link targets (copy concept, 2026-12-28): the session stages and
+          the two seats are one "Hosting or joining a game?" section. */}
+      <section id="flow" className="ls-paper ls-section" aria-labelledby="roles">
         <div className="ls-wrap ls-stack ls-gap-xl">
           <h2 id="roles" className="ls-display ls-center">
-            One app, two seats at the table
+            Hosting or <em>joining a game?</em>
           </h2>
           <div className="ls-seats">
             <figure>
@@ -285,33 +163,76 @@ export function WelcomePage() {
           </div>
           <div className="ls-cols2">
             <div className="ls-card">
-              <Kicker>For Dungeon Masters</Kicker>
-              <h3>Shops, combat and approvals</h3>
-              <ul className="ls-ticks">
-                <li>Review Inbox for payments, loans, imports and training</li>
-                <li>Encounter builder, initiative tracker and player display</li>
-              </ul>
+              <Kicker>Dungeon Masters</Kicker>
+              <p>
+                Sign in to host. Open a Live or Turn-based room and send the invitation to your
+                players. After the session you can keep the room online for viewing or close it
+                and end player access.
+              </p>
               <Link className="ls-btn ls-btn-ink ls-self-start" to="/account">
-                Start a campaign
+                Sign in to host
               </Link>
             </div>
             <div className="ls-card">
-              <Kicker>For players</Kicker>
-              <h3>Your character, your coin</h3>
-              <ul className="ls-ticks">
-                <li>Join from an invitation link, no account needed</li>
-                <li>Character sheet with dice and roll history</li>
-              </ul>
+              <Kicker>Players</Kicker>
+              <p>
+                Open your DM’s current invitation. Pick your assigned character, enter your name
+                and select Join room. If the session has closed, ask your DM for a fresh link.
+              </p>
               <Link
                 className="ls-btn ls-btn-ink ls-self-start"
                 to="/help"
                 search={{ guide: "player" } as never}
                 hash="first-campaign"
               >
-                More in the player guide
+                Read the player guide
               </Link>
             </div>
           </div>
+        </div>
+      </section>
+
+      <ItemLookupSection />
+
+      {/* The free character builder (owner, 2026-12-26: "on the homepage" as well as the menu). */}
+      <section className="ls-ink ls-section ls-section-tight" aria-labelledby="builder-home">
+        <div className="ls-wrap ls-split">
+          <div className="ls-stack">
+            <Kicker ornament>No account needed</Kicker>
+            <h2 id="builder-home" className="ls-display">
+              Build a <em>5E character</em>
+            </h2>
+            <p className="ls-lead">
+              Choose the 2014 or 2024 rules and a level from 1 to 20. Use the openly licensed
+              options to build your sheet. Download the character file or save a PDF without
+              signing in.
+            </p>
+            <p>Create a free account to save your character online and bring them into a campaign.</p>
+            <div className="ls-actions">
+              <Link className="ls-btn ls-btn-gold" to="/character-builder">
+                Build a character
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="ls-paper ls-section" aria-labelledby="areas">
+        <div className="ls-wrap ls-stack ls-gap-xl">
+          <div className="ls-stack ls-measure">
+            <h2 id="areas" className="ls-display">
+              What else can <em>the party do?</em>
+            </h2>
+            <p className="ls-lead">
+              Reveal the next room on a map as the party explores. When the fighting starts, follow
+              the turn order and track hit points. Next week, open the session report for your
+              recap.
+            </p>
+          </div>
+          <AreasCarousel areas={areas} />
+          <Link className="ls-btn ls-btn-ink ls-self-center" to="/features">
+            Browse all features
+          </Link>
         </div>
       </section>
 
@@ -324,45 +245,30 @@ export function WelcomePage() {
       <section className="ls-ink ls-section" aria-labelledby="platforms">
         <div className="ls-wrap ls-stack ls-gap-lg">
           <div className="ls-stack ls-center">
-            <Kicker ornament>Browser and Android</Kicker>
             <h2 id="platforms" className="ls-display">
-              Start in the browser, <em>or take it with you.</em>
+              Browser <em>or Android?</em>
             </h2>
+            <p className="ls-lead ls-measure">
+              Play in your browser or install the signed Android app. Shared rooms need internet.
+              Your browser and Android app keep separate local saves. Use a shared room or transfer
+              a backup to pick up on another device.
+            </p>
           </div>
-          <div className="ls-cols2">
-            <div className="ls-card ls-card-ink">
-              <Kicker>Browser · no download</Kicker>
-              <h3>Always the latest version</h3>
-              <p>
-                Open Lootsplitter in your PC’s or phone’s browser. Open screens in separate windows
-                across monitors, or cast the player display to a TV.
-              </p>
-              <AppLink className="ls-btn ls-btn-gold ls-self-start" href="/">
-                {OPEN_APP}
-              </AppLink>
-            </div>
-            <div className="ls-card ls-card-ink">
-              <Kicker>Android 7.0+ · signed APK</Kicker>
-              <h3>Version {release.version}</h3>
-              <p>
-                Take the Android app to your next session: device campaigns that work offline,
-                native sharing and file saving.
-              </p>
-              <Link className="ls-btn ls-btn-gold ls-self-start" to="/downloads">
-                Download for Android
-              </Link>
-            </div>
+          <div className="ls-actions ls-self-center">
+            <AppLink className="ls-btn ls-btn-gold" href="/">
+              Open Lootsplitter
+            </AppLink>
+            <Link className="ls-btn ls-btn-ghost" to="/downloads">
+              Android download and setup
+            </Link>
           </div>
           <p className="ls-fine ls-center">
-            Comparing the browser and Android apps?{" "}
             <Link to="/downloads" hash="platform-comparison">
-              See Browser or Android
+              Compare versions
             </Link>
-            .
           </p>
         </div>
       </section>
-
     </Website>
   );
 }
