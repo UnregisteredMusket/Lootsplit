@@ -288,7 +288,7 @@ export async function checkLocalAudio(page, context, width) {
       );
       await guest.goto(origin + "/resources");
       await expect(
-        guest.getByRole("heading", { name: /Resources/, exact: false }).first(),
+        guest.getByRole("heading", { name: /credits/i, exact: false }).first(),
       ).toBeVisible();
       assert.equal(
         await guest.evaluate(async () =>
