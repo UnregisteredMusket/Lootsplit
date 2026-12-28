@@ -137,3 +137,13 @@ The SRD data the app searches is committed in `src/lib/quire/srd/` (owner, 2026-
 ## Worker bundle size (owner, 2026-12-24)
 
 Cloudflare refuses a release whose Worker source map is over 60 MiB or whose script is over 10 MiB after gzip; the site then stays on its previous build (this happened on 2026-12-22, #583). `scripts/worker-size.mjs` measures the bundle that `release-artifact.mjs prepare` makes, in the build job of every pull request and of main: it prints the sizes, raises a GitHub warning above 58 MiB / 9 MiB, and fails the build above 59 MiB / 9.5 MiB. On 2026-12-24 main measured 57.52 MiB and 6.91 MiB. Most of the bundle is the bundled Open5e reference data. New data for server code is served as static assets and read through `env.ASSETS` (see `cloudflare/creature-assets.mjs`), never imported into `cloudflare/` code. Raising the lines needs the owner's say-so.
+
+## Where the words live (copy concept, 2026-12-28)
+
+The website and app wording follows the owner's Copybook (Dec 28 copy concept). To change it later:
+
+- **Public pages:** `src/components/website/*.tsx` (one file per page; the shared header and footer are `site.tsx`). Page titles and search descriptions are `PUBLIC_PAGE_META` in `src/lib/deployment/public-urls.mjs`, which also feeds the share tags; item pages build theirs in `src/routes/items.$item.tsx`.
+- **Feature directory:** `src/lib/website/feature-catalog.ts`. `summary`/`text` is the short line; `details` is the full specification. When you rename an entry, keep the old name in `aliases` (Features search reads it) and rename it in `feature-access.ts` too.
+- **Help:** each topic's first answer is in `src/lib/help/answers.ts` (by guide and topic ID); the full instructions stay in `content.ts` (DM) and `player-content.ts` (players). `answers.test.ts` fails if a topic has no answer or an answer has no topic.
+- **App states:** room and save status sentences are in `src/lib/quire/room-state.ts`; the pending notice is `mutationNotice` in `mutation-outcome.ts`; the leave-without-saving question is `confirmDiscard` in `confirm-store.ts`. Never call a pending change done.
+- **Verify a copy change:** run the unit tests for the file you touched (`node --experimental-strip-types --test …`), `tsc` and ESLint, then the browser audit that covers the screen (`npm run verify:focus -- website`, `help`, `community` and so on). Most audits find controls by their visible name, so a renamed button or heading needs its audit updated in the same change. Add a website changelog note for any visible change (§7).

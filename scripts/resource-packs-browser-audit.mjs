@@ -190,7 +190,7 @@ try {
     await expect(page.locator(".library-record-list a")).toHaveCount(2);
     await librarySearch.fill("no-such-entry");
     await expect(page.locator(".library-record-list a")).toHaveCount(0);
-    await expect(page.getByText("No entries match your search.", { exact: true })).toBeVisible();
+    await expect(page.getByText(/^No entries match your search\./)).toBeVisible();
     await librarySearch.fill("");
     await chooseOption(page.getByLabel("Library record type", { exact: true }), "");
     await section.getByRole("link", { name: "Use creatures in Encounters →", exact: true }).click();

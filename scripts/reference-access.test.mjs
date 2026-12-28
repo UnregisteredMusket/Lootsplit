@@ -70,7 +70,7 @@ test("actual encounter lifecycle restricts lookup across unchanged room revision
       "Encounter metadata updates even when the room revision does not change",
     );
     assert.ok(!JSON.stringify(active).includes(first));
-    await assert.rejects(assertReferenceLookup(input, "creatures"), /paused while an encounter/);
+    await assert.rejects(assertReferenceLookup(input, "creatures"), /paused for this encounter/);
     await assertReferenceLookup({ ...input, token: "dm-token" }, "creatures");
     await assert.rejects(
       assertReferenceLookup({ ...input, token: "guessed" }, "spells"),
