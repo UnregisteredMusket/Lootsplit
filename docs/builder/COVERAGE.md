@@ -4,7 +4,7 @@ The owner's review package is `Lootsplitter_Builder_Requirements.md` (88 require
 14 P1; 60 class fixtures; 12 integration cases), an analysis, a prototype and a brief. The brief
 asks for a coverage tracker that keeps what was built apart from what was checked. This is it.
 
-- Branch `feature/builder-rules-corrections`: 22 commits on main `178adfa2` (which holds the copy
+- Branch `feature/builder-rules-corrections`: 23 commits on main `178adfa2` (which holds the copy
   concept, #616). It is on GitHub for safekeeping only: **no pull request, not merged, not
   deployed, nothing released.** The brief says not to, and merging to main would also put #616
   live, which is the owner's call.
@@ -18,7 +18,7 @@ asks for a coverage tracker that keeps what was built apart from what was checke
 
 Short names used below: `cb/` is `src/lib/character-builder/`, and a test named `corrections`
 is `cb/corrections.test.ts`. The **integrity audit** is
-`scripts/character-builder-integrity-browser-audit.mjs` (parts 1 to 10), the **page audit**
+`scripts/character-builder-integrity-browser-audit.mjs` (parts 1 to 11), the **page audit**
 `scripts/public-character-builder-browser-audit.mjs`, the **app audit**
 `scripts/character-builder-browser-audit.mjs`.
 
@@ -26,11 +26,11 @@ is `cb/corrections.test.ts`. The **integrity audit** is
 
 | What | Result |
 |---|---|
-| Requirements (88) | Done: 39 (36 P0, 3 P1) · Partial: 38 (31 P0, 7 P1) · Existing, unchanged: 5 (4 P0, 1 P1) · Not built: 6 (3 P0, 3 P1) |
+| Requirements (88) | Done: 38 (35 P0, 3 P1) · Partial: 39 (32 P0, 7 P1) · Existing, unchanged: 5 (4 P0, 1 P1) · Not built or not run: 6 (3 P0, 3 P1) |
 | Class fixtures (60) | 60 pass; 38 failed before the engine work. In 6 one step is the table's, in 1 copying is not modelled, and in 3 the subclass asked for is not in the SRD |
 | Integration cases (12) | 11 pass with their evidence; X12's unit parts pass and its campaign display was **not run** |
 | 480-cell baseline | Quick: 480 of 480. Guided: 480 of 480 (15,172 reminders followed). 0 discrepancies on either path |
-| Builder unit tests | 172 of 172 pass |
+| Builder unit tests | 175 of 175 pass |
 | `npm run verify:quick` | 3,005 tests: 3,001 pass, 0 fail, 4 skipped; typecheck clean; lint 0 errors (123 warnings) |
 | Browser audits | integrity, page and app audits pass against the local development server |
 | Production builds | `npm run build:cloudflare` and `npm run build:mobile` pass |
@@ -42,6 +42,7 @@ is `cb/corrections.test.ts`. The **integrity audit** is
 
 | | Before (main) | After (this branch) |
 |---|---|---|
+| Initiative on a built character's sheet | The app showed and rolled Dexterity twice: +6 for a character Review called +3. The builder wrote the whole bonus where the sheet keeps what it adds to Dexterity. Live since the builder shipped; not in the review | The sheet holds what is added to Dexterity; the app, the PDF and print agree with Review; a 2014 Bard's and Champion's half proficiency is in it |
 | The numbers | Most 2014 casters were saved with Intelligence as their casting ability; the 2014 Cleric lost its improvement at 12 and the Warlock at 16; a Monk's die and speed and a Barbarian's speed were wrong; there was no spellbook; gold bought a crossbow with arrows; 20 arrows cost 20 lots. Of the 60 fixtures 22 passed | Each class casts with its own ability, in every output; whole improvement schedules; class numbers by edition and level; a spellbook apart from the prepared spells; paired ammunition; lots. 60 of 60 pass |
 | An unfinished character | A reload returned to step 1 with nothing kept | A draft on the device, reopened at its step; several at once |
 | A finished character | One was kept, and Build another removed it; after a reload a save to the account made a second copy | A shelf that never drops one; each keeps its account id and revision |
@@ -68,7 +69,9 @@ is `cb/corrections.test.ts`. The **integrity audit** is
 copy concept's wording.
 
 Beyond the review's six engineering findings, the checks themselves found these, and this pass
-fixed them: a multiclass Paladin 5 / Fighter 1 had 3 slots where the Paladin table gives 4 and 2
+fixed them. The first is the one that matters at a table today: **every character the builder
+has made rolls initiative in the app with its Dexterity modifier counted twice** (section 11 says
+what happens to characters already saved). The others: a multiclass Paladin 5 / Fighter 1 had 3 slots where the Paladin table gives 4 and 2
 (the supplied case X05 caught it); the page scrolled sideways at 320 px because licence lines did
 not wrap; a broken rule's line was hard to read against its panel (2.2 to 1); a refused save's
 reason sat under the pinned buttons in a dialog; and a dialog closed from the keyboard dropped the
@@ -127,7 +130,7 @@ what is missing. **Existing, unchanged** was in the app before and this branch d
 | **A03** · Point buy (P0) | **Done.** 27 points for scores from 8 to 15 at the book's costs; an overspend is a conflict that names the points and the step. | Verified: X01; app audit (27 points is Rules checked, 28 is a Rules conflict). | — |
 | **A04** · Roll evidence (P0) | **Partial.** Four d6 for each of six scores are kept, lowest first, and the six totals must each be used once. Rolling again replaces the dice, so there is no history of rerolls; typed-in scores are kept apart as Manual review. | Verified: `level-up`. | Keep earlier rolls if the owner wants a reroll history. |
 | **A05** · Modifiers and caps (P0) | **Done.** Each score explains its parts; a modifier rounds down, below zero too; the limit is 20, or 24 or 25 with Primal Champion and 25 with Body and Mind. | Verified: X02, `fixtures` (Barbarian 20, Monk 20), `corrections` (numbers explain themselves). | — |
-| **A06** · Checks and saves (P0) | **Done.** Proficiency from total level; half proficiency (Jack of All Trades, the 2014 Remarkable Athlete), Expertise, explicit bonuses (Thaumaturge, Magician); saving throws, initiative and passive Perception. One known omission: the 2014 Jack of All Trades is not added to initiative. | Verified: `fixtures`, X02, X07, `printable` (saves, skills, passive Perception). | Decide whether to follow the 2014 ruling on initiative. |
+| **A06** · Checks and saves (P0) | **Done.** Proficiency from total level; half proficiency (Jack of All Trades, the 2014 Remarkable Athlete), Expertise, explicit bonuses (Thaumaturge, Magician); saving throws and passive Perception; initiative with Alert and, under the 2014 rules, half proficiency, since initiative is a Dexterity check. The sheet's own initiative value holds what is added to Dexterity (fixed in this pass: it held the whole bonus, and the app counted Dexterity twice). | Verified: `fixtures`, X02, X07, `printable` (saves, skills, passive Perception), `corrections` (initiative is a Dexterity check), `outputs` (initiative: the app's roll, the PDF and print), app audit (the sheet's button reads what Review showed). | — |
 | **A07** · HP and Hit Dice (P0) | **Done.** The first class's maximum at level 1; the average or the player's rolls after that; never less than 1 a level; a Constitution change re-counts every level; Hit Dice by class; Draconic Resilience and Dwarven Toughness. | Verified: X09, `corrections` (a level never adds less than 1 hit point), `fixtures`, `rules`. | — |
 | **A08** · AC and speed (P0) | **Partial.** The best one of armour, either Unarmored Defense and Draconic Resilience, never added together; a shield; Dexterity limits; Defense; the classes' speed bonuses. Not modelled: encumbrance and size. Armour worn without training, or heavy armour without its Strength, is pointed out as advice; the speed penalty is said, not applied. | Verified for what exists: `fixtures` (14-01, 14-13, 14-16, 14-22 and others), `corrections` (speed; numbers explain themselves), `outputs` (Monk 5). | Encumbrance, if the owner wants it in the builder. |
 
@@ -150,7 +153,7 @@ what is missing. **Existing, unchanged** was in the app before and this branch d
 |---|---|---|---|
 | **S01** · Spell identity (P0) | **Partial.** Spells are kept per class; the spellbook apart from the prepared spells; a granted spell carries its source and "always prepared"; ritual and concentration are shown; each casting class has its own ability. Not stored: how a spell was learned, and free uses per source beyond the resources listed. | Verified: `corrections` (the spellbook; a multiclass caster), `fixtures`. | — |
 | **S02** · Casting arithmetic (P0) | **Done.** 8 + proficiency + the class's own casting modifier, and the attack bonus likewise, per class on a multiclass sheet. Never the first class's ability or Intelligence by default. | Verified: `corrections` (three tests), `outputs` (Cleric, Ranger and Paladin in every output), `baseline`. | — |
-| **S03** · Eligibility (P0) | **Done.** A class chooses from its own list up to its own spell level; a subclass's expanded list is offered and not granted; Magical Secrets opens other lists for a counted number; the picker says why extra spells appear. A spell that is not offered has no line saying why. | Verified: `fixtures` (Bard, Warlock), X06, `corrections`. | — |
+| **S03** · Eligibility (P0) | **Partial.** A class chooses from its own list up to its own spell level; a subclass's expanded list is offered and not granted; Magical Secrets opens other lists for a counted number; the picker says why extra spells appear. A spell that is not offered has no line saying why. | Verified: `fixtures` (Bard, Warlock), X06, `corrections`. | A reason beside a spell that cannot be chosen. |
 | **S04** · Spellbook (P0) | **Partial.** The book, the prepared spells and the cantrips are apart; 6 spells and 2 more a level; Signature Spells; rituals marked. Spells copied in play are added on the sheet, not in the builder. | Verified: `corrections` (two tests), `fixtures` (14-34, 14-35, 24-23, 24-24). | Copying, with its cost, if the owner wants it in the builder. |
 | **S05** · Multiclass slots (P0) | **Done.** One spellcasting class uses its own table; two or more share the multiclass table, half casters rounded by the edition's rule; slots do not open higher spell choices. | Verified: X05, X06, `corrections` (spell slots: one spellcasting class uses its own table), `outputs`. | — |
 | **S06** · Pact Magic (P0) | **Partial.** Pact slots are apart and come back on a short rest; Mystic Arcanum is chosen per spell level with its own once-a-long-rest line; Eldritch Master. Not modelled: components and focus per casting, and concentration, which are the table's. | Verified: `fixtures` (Warlock), `baseline`. | — |
@@ -176,7 +179,7 @@ what is missing. **Existing, unchanged** was in the app before and this branch d
 |---|---|---|---|
 | **Q01** · Locked inputs (P0) | **Partial.** Quick takes the level and, where the player sets them, the class, species, lineage, background, subclass and kit or gold; the result is a Suggested build that lists what was kept as set. A combination that cannot work is not caught before generating: it comes back as a Draft or a conflict. | Verified: `level-up` (records what was fixed), `generator` (fixed choices are kept), integrity audit part 5. | Check the fixed inputs against each other before generating. |
 | **Q02** · Valid generation (P0) | **Done.** Built in dependency order through the same choices the steps ask, judged by the same checker; anything unresolved comes back as a Draft with reminders; a Quick character is Rules checked only by passing every check. | Verified: `generator` (every class, level and edition), `baseline` (480 cells, each Rules checked with no conflict). | — |
-| **Q03** · Independent checks (P0) | **Done.** The tests carry their own tables, typed from the class tables the specification cites, not read from the data the builder reads. | `baseline`, `guided`, `fixtures`, `corrections`. | — |
+| **Q03** · Independent checks (P0) | **Done.** The tests carry their own tables, typed from the class tables the specification cites, not read from the data the builder reads. One check was not independent and missed a defect because of it: the outputs test read the sheet's initiative value the way the builder wrote it. It now reads it through the app's own roll formula. | `baseline`, `guided`, `fixtures`, `corrections`, `outputs`. | Read every sheet number in the outputs test through the app's own formulas, as initiative now is. |
 | **Q04** · Result categories (P0) | **Done.** Draft, Rules conflict, Manual review, DM exception and Rules checked, with advice apart and Campaign approved as a separate stamp. Every issue stays listed with what holds the status back. | Verified: `corrections` (the status is Draft, then Rules conflict, then Manual review; every finding carries a rule sentence, a step and a field), app audit. | — |
 | **Q05** · Explain and recover (P0) | **Partial.** Each finding gives what is wrong, the rule in a sentence, its step and field and a link there. The legal alternatives are what the step then offers, not a list inside the finding. Everything is checked again whenever a build is opened, edited or imported, since nothing is cached; joining a campaign does not check again on the server. | Verified: `corrections`, page audit, integrity audit. | A server-side check on joining a campaign, with R04. |
 | **Q06** · No silent edits (P0) | **Done.** A change of class, species, background or rules says first what it clears and keeps; Cancel changes nothing; Undo restores. | Verified: `changes` (7 tests), integrity audit parts 2 and 3. | — |
@@ -203,7 +206,7 @@ what is missing. **Existing, unchanged** was in the app before and this branch d
 | **D01** · Anonymous drafts (P0) | **Done.** A versioned draft is saved on the device after each change and reopens at its step with no account; storage that is missing or full is said; a draft can leave as a file. | Verified: `drafts` (6 tests), integrity audit part 1. | — |
 | **D02** · Multiple characters (P0) | **Partial.** A shelf of up to 30 characters and 20 drafts that never drops one; each keeps its account id and revision; "Save mine as a new character"; Discard and Remove from this device ask first. A removal cannot be restored. | Verified: `local-characters` (4 tests), `drafts`, integrity audit parts 1 and 7. | A short-lived restore after a removal. |
 | **D03** · Save failures (P0) | **Done.** A refused save, no answer, and a newer version in the account each keep the editor open with the edit and say what happened, beside the buttons; nothing is overwritten or duplicated; trying again is safe. | Verified: integrity audit part 7 (the page, against an account answered by the audit: a refusal, no connection, a stale revision), app audit (the app, against a local test account: one save answered 409, then the retry). A 403 takes the same path and was not simulated on its own. | — |
-| **D04** · Round trip (P0) | **Done.** The character file carries the sheet and the build (edition, choices, spellbook, coins, resources, notes) and reopens as the same character; a file this version does not understand is refused with a reason; opening a file adds a character and replaces nothing. | Verified: `outputs` (7 tests), X08, `drafts`, integrity audit. | — |
+| **D04** · Round trip (P0) | **Done.** The character file carries the sheet and the build (edition, choices, spellbook, coins, resources, notes) and reopens as the same character; a file this version does not understand is refused with a reason; opening a file adds a character and replaces nothing. | Verified: `outputs` (8 tests), X08, `drafts`, integrity audit. | — |
 | **D05** · PDF semantics (P0) | **Done.** Each output is named for what it is (character file, PDF sheet, print, blank sheet). A PDF typed on after download lists its edits and asks which version to open; an edit that cannot be read back is listed, never applied or dropped. | Verified: `pdf-edits` (4 tests), integrity audit part 6 (the page). The app importer's version of the choice is built and **not walked in a browser**. | Walk the importer's choice in the app audit. |
 | **D06** · Sheet completeness (P0) | **Partial.** The PDF's usual fields, a third page when the features do not fit, every casting class's numbers and every slot level; a long name in several scripts and the credits come through whole. There are no pages for forms, and an inventory longer than its box was not tested. | Verified: `sheet-pdf` (4 tests), `outputs` (a level 20 caster with a long name), `corrections` (a long character's features are shortened feature by feature and say so). | A long inventory; form pages after P04. |
 | **D07** · Edit integrity (P0) | **Done.** Review shows the merged record that is saved; "Kept from your sheet" lists what stays; text that cannot fit is refused with the reason, never cut. | Verified: `corrections` (five tests), `outputs`. | — |
@@ -217,7 +220,7 @@ what is missing. **Existing, unchanged** was in the app before and this branch d
 | **T02** · Data ingestion (P0) | **Partial.** The data files are pinned in the repository with a manifest of row counts; tests compare progressions, slots and lists with typed tables; the previous data is the previous commit. There is no reviewed list of ids or a conflict report for a data refresh. | Verified for the content in use: `baseline`, `guided`, `corrections`, `sources`. | A refresh script that prints what changed against the manifest. |
 | **T03** · Exhaustive baseline (P0) | **Done.** 2 editions × 12 classes × 20 levels, through Quick and through the guided path, against independent tables. Each class's one SRD subclass is exercised; third-party subclasses and options are not. | Verified: 480 of 480 cells on each path, 0 discrepancies (section 6). | — |
 | **T04** · Combination tests (P0) | **Partial.** X01 to X12; legal and illegal multiclass paths, duplicate grants, missing inputs and the edition change. "Before, at and after every grant" holds for the grants the fixtures name, not for every feature. | Verified: `fixtures`, `corrections`, `changes`. | — |
-| **T05** · Differential outputs (P0) | **Partial.** Review, the saved sheet, the reopened file, the PDF's fields, the character inside the PDF, print and the level-up merge agree. The campaign record was not compared (X12). | Verified: `outputs` (7 tests). | X12. |
+| **T05** · Differential outputs (P0) | **Partial.** Review, the saved sheet as the app reads it, the reopened file, the PDF's fields, the character inside the PDF, print and the level-up merge agree. The campaign record was not compared (X12). | Verified: `outputs` (8 tests), integrity audit part 11, app audit. | X12. |
 | **T06** · Quick build suite (P0) | **Done.** Fixed seeds for every class, level and edition: no choice left open, no conflict, no negative balance. Seeds that failed are kept as tests. | Verified: `generator`, `baseline`, `corrections` (gold: 12 classes × 2 editions × 6 seeds). | — |
 | **T07** · Release criteria (P0) | **Partial.** This file is the coverage statement; the product says what it checks under "What the builder checks"; Rules checked means the SRD rules and no more. Nothing is released. | n/a | The owner's decision to open a pull request. |
 | **T08** · Usability evaluation (P1) | **Not run.** Not run: no people were available. Scripts walked the flows, which is not a usability result. | Not run | A session with a new player and a DM on a phone and a desktop. |
@@ -335,7 +338,8 @@ each cell. The screens are walked by the three audits on a handful of characters
 
 ## 7. One character through every output
 
-`cb/outputs.test.ts` builds a character and compares Review's numbers with the saved sheet, the
+`cb/outputs.test.ts` builds a character and compares Review's numbers with the saved sheet (its
+initiative read the way the app's sheet rolls it), the
 reopened character file, the PDF's fields, the character stored inside the PDF, the print view and
 the sheet after a level-up.
 
@@ -348,6 +352,7 @@ the sheet after a level-up.
 | A multiclass caster | Every slot level, also where no spell has that level | Agree |
 | A level 20 caster with a 100-character name in four scripts | The name whole, nothing cut, the credits | Agree |
 | A level-up of a damaged character with its own rows | The merged sheet is what Review showed; the player's things are kept | Agree |
+| Initiative: a 2014 Fighter with DEX 16, a 2024 Rogue, a 2014 Bard 9, a 2014 Champion 7, a Wizard with DEX 8, and a sheet made by hand | Review's total against the app's own roll formula, the PDF's box and print | Agree. Before the fix the app's roll was Review's total plus the Dexterity modifier again |
 
 **Not compared:** the campaign's record of the character and its display to other players (X12).
 The specification's "edit preview" check also asks for the ledger; the builder does not write to
@@ -408,11 +413,11 @@ Run on the final tree of this branch, on this machine.
 
 | Command | Result |
 |---|---|
-| `node --experimental-strip-types --test src/lib/character-builder/*.test.ts` | 172 tests, 172 pass, 0 fail |
+| `node --experimental-strip-types --test src/lib/character-builder/*.test.ts` | 175 tests, 175 pass, 0 fail |
 | `npm run verify:quick` | 3,005 tests: 3,001 pass, 0 fail, 4 skipped; typecheck clean; lint 0 errors (123 warnings) |
 | `npm run build:cloudflare` | Pass |
 | `npm run build:mobile` | Pass |
-| `node scripts/character-builder-integrity-browser-audit.mjs` | Pass (10 parts) |
+| `node scripts/character-builder-integrity-browser-audit.mjs` | Pass (11 parts) |
 | `node scripts/public-character-builder-browser-audit.mjs` | Pass |
 | `node scripts/character-builder-browser-audit.mjs` | Pass (1280 and 390 px) |
 | `node --test scripts/design-tokens.test.mjs` | 6 pass |
@@ -438,10 +443,14 @@ The audits need `AUDIT_ORIGIN=http://127.0.0.1:8080`, a running `npm run dev` an
   "What changes" lists what will differ, and "Kept from your sheet" lists what stays. A value the
   player changed by hand on the sheet is kept and reported; a value the builder wrote follows the
   build. An old Wizard's prepared spells stand in for the book until the player fills it.
-- **Characters saved with a wrong number before this branch** (a 2014 caster's spell DC and attack
-  bonus worked out with Intelligence, a Monk's die or speed, a missing improvement) are corrected
-  when their player opens Level up / Edit build and saves. Nothing repairs them in bulk, and there
-  is no repair preview beyond Review's lists (D08).
+- **Characters saved with a wrong number before this branch** (initiative with Dexterity twice
+  on every built character; a 2014 caster's spell DC and attack bonus worked out with
+  Intelligence; a Monk's die or speed; a missing improvement) are corrected when their player
+  opens Level up / Edit build and saves. For initiative Review says so in words: "Initiative on
+  the sheet +6 → +3: an earlier version of the builder counted Dexterity twice." Until then such
+  a character's sheet, and a PDF or print made from it after this branch is live, show the
+  doubled number. Nothing repairs characters in bulk, and there is no repair preview beyond
+  Review's lists (D08). Whether to repair them without the player is the owner's call (section 15).
 - **Rollback** is reverting the merge. There is no data to undo. One thing to know: a device that
   used this branch keeps its finished characters on the shelf, which the version on main does not
   read, so after a rollback the page would show none kept on the device until the branch is live
@@ -493,8 +502,7 @@ Counts are the rows in `src/lib/quire/srd/manifest.json` (Open5e v2, CC-BY-4.0).
 - **Not built:** campaign policy for sources and score methods (R04, P08), forms and companions
   (P04, P05), a preview of who sees the story (O08).
 - **Not modelled:** the order levels were taken in, a later class's reduced training, encumbrance,
-  off-hand attacks, copying spells, separate uses when two sources grant one spell, the 2014 Jack
-  of All Trades on initiative.
+  off-hand attacks, copying spells, separate uses when two sources grant one spell.
 
 ## 14. Words added
 
@@ -518,9 +526,12 @@ choose" and the step names did, and were reused.
 
 ## 15. Next steps, in order
 
-1. **The owner's decision:** open a pull request for this branch, or not yet. Merging it would
+1. **The owner's decisions.** Open a pull request for this branch, or not yet: merging it would
    also put the copy concept (#616) live, since main carries it and main's last run failed on a
-   known flake.
+   known flake. And the initiative defect, which is live today: wait for this branch, or take a
+   small fix of its own to main first (four lines and a test); and whether older characters
+   should be put right without their player (a notice on the sheet, or a correction when it is
+   opened), which this branch does not do.
 2. **X12 on a local campaign:** a builder-made character joins through the import request, with a
    second display open; compare the campaign's record with Review, and repeat the request. This
    closes E07, T05 and the campaign half of T01.

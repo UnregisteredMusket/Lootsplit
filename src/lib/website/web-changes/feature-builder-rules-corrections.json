@@ -2,10 +2,10 @@
   "title": "Character builder: rules corrections, drafts and a rebuilt phone layout",
   "summary": "The builder now gets several class rules right that it had wrong, keeps unfinished characters, and says honestly how far a character has been checked.",
   "items": [
-    "Clerics, Druids, Paladins, Rangers and other casters save with their own spellcasting ability; before, most 2014 casters were saved with Intelligence. A built character's sheet no longer counts Dexterity twice in its initiative: for a character made earlier, open Level up / Edit build and save, and Review lists the change.",
+    "Clerics, Druids, Paladins, Rangers and other casters save with their own spellcasting ability; before, most 2014 casters were saved with Intelligence.",
+    "A built character's sheet no longer counts Dexterity twice in its initiative. For a character made earlier, open Level up / Edit build and save; Review lists the change.",
     "Fixed: the 2014 Cleric's improvement at level 12 and Warlock's at 16, a Monk's Martial Arts die and speed, a Barbarian's speed, Draconic Resilience, Primal Champion, a multiclass Paladin's spell slots, and a 2014 Bard's and Champion's initiative.",
-    "A 2014 Circle of the Land druid now chooses one land; The Fiend's expanded spells are choices and no longer prepared for free.",
-    "A Wizard's spellbook is kept apart from the prepared spells; a Bard's Magical Secrets and a Warlock's Mystic Arcanum can be chosen.",
+    "A 2014 Circle of the Land druid chooses one land; The Fiend's expanded spells are choices, not free. A Wizard's spellbook is kept apart from the prepared spells; a Bard's Magical Secrets and a Warlock's Mystic Arcanum can be chosen.",
     "An unfinished character is kept as a draft on your device and opens at the step you left; a second character no longer replaces the first.",
     "Changing class, species, background or rules shows what it clears and keeps first, and Undo puts it back.",
     "Review says Draft, Rules conflict, Manual review or Rules checked, with the rule behind each problem and a link to fix it; a broken rule's line is now easy to read, and a DM can record an exception.",
