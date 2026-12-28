@@ -1,5 +1,5 @@
 import { blankSheet, sheetSchema, type PlaySheet } from "../characters/model.mjs";
-import { ABILITIES, SKILLS, upgradeBuild, type BackgroundRules, type BuildResult, type CharacterBuild, type ClassRules } from "./rules.ts";
+import { ABILITIES, SKILLS, castingAbility, upgradeBuild, type BackgroundRules, type BuildResult, type CharacterBuild, type ClassRules } from "./rules.ts";
 
 /** The marker a built sheet carries in `source`, followed by its build (for Edit build later). */
 export const BUILD_SOURCE = "lootsplitter-build:v1:";
@@ -26,10 +26,8 @@ export function kitItems(kit: string): { items: { name: string; quantity: number
   return { items, gp };
 }
 
-const spellAbilityOf = (cls?: ClassRules) => {
-  const casting = cls && cls.caster !== "NONE" ? cls.primary : "";
-  return ABILITIES.find((a) => casting.toLowerCase().includes(a.name.toLowerCase()))?.key;
-};
+/** The class's own spellcasting ability (never guessed from its primary abilities). */
+const spellAbilityOf = (cls?: ClassRules) => (cls ? castingAbility(cls) : undefined);
 
 /** The fields a build decides (everything else on the sheet is the player's). */
 type SheetData = { cls?: ClassRules; background?: BackgroundRules; credits?: string[] };
@@ -63,13 +61,15 @@ function builtFields(build: CharacterBuild, result: BuildResult, data: SheetData
     // Third-party and campaign content is credited on the sheet it went into.
     builtFeatures: [sheet.features, sheet.proficiencies, data.credits?.length ? `Sources: ${data.credits.join(" ")}` : ""].filter(Boolean).join("\n\n"),
     spells: [
-      ...result.spells.map((s) => ({ spell: s, note: "" })),
+      ...result.spells.map((s) => ({ spell: s, note: "", prepared: true })),
+      // In the spellbook but not prepared today.
+      ...(result.bookOnly ?? []).map((s) => ({ spell: s, note: "Spellbook", prepared: false })),
       // Species, feat and subclass spells, with where they come from.
-      ...(result.granted ?? []),
-    ].map(({ spell: s, note }) => ({
+      ...(result.granted ?? []).map((g) => ({ ...g, prepared: true })),
+    ].map(({ spell: s, note, prepared }) => ({
       name: s.name.slice(0, 120),
       level: s.level,
-      prepared: true,
+      prepared,
       description: s.desc.slice(0, 12000),
       formula: "",
       source: [BUILDER_SPELL_SOURCE, note, s.book].filter(Boolean).join(" · ").slice(0, 4000),
@@ -94,7 +94,7 @@ export function toPlaySheet(build: CharacterBuild, result: BuildResult, data: Sh
     // Quick character mode's story seed (trait, ideal, bond, flaw, hook), when there is one.
     ...(build.story ? { description: build.story.slice(0, 4000) } : {}),
     ac: Number(result.sheet.armorClass) || 10,
-    spellAbility: spellAbilityOf(data.cls) ?? base.spellAbility,
+    spellAbility: result.spellAbility ?? spellAbilityOf(data.cls) ?? base.spellAbility,
     slots: slots.map((s) => ({ ...s, used: 0 })),
     equipment: items.map((i) => ({
       name: i.name.slice(0, 120),
@@ -147,7 +147,7 @@ export function applyBuild(
     ...existing,
     ...fields,
     hp: Math.max(0, f.maxHp - damage),
-    spellAbility: spellAbilityOf(data.cls) ?? existing.spellAbility,
+    spellAbility: result.spellAbility ?? spellAbilityOf(data.cls) ?? existing.spellAbility,
     slots: slots.map((s) => ({ ...s, used: Math.min(s.max, existing.slots.find((x) => x.level === s.level)?.used ?? 0) })),
     spells: [...existing.spells.filter((s) => !fromBuilder(s.source)), ...spells].slice(0, 200),
     resources: mergedResources,

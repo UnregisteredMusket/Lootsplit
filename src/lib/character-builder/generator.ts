@@ -11,6 +11,7 @@
  * buildSheet still lists, until nothing is left (or a few passes have gone by).
  */
 import { characterName } from "./names.ts";
+import type { ItemInfo } from "./game-ready.ts";
 import {
   STANDARD_ARRAY,
   blankBuild,
@@ -147,6 +148,18 @@ export function completeBuild(start: CharacterBuild, data: BuilderData, rng: Rng
         next.spells[need.classKey] = [...chosen.map((s) => s.key), ...add.map((s) => s.key)];
         changed = true;
       }
+      // A spellbook: the prepared spells, then others the class can cast, up to the book's size.
+      if (need.book) {
+        const prepared = [...chosen, ...add].filter((s) => s.level > 0).map((s) => s.key);
+        const had = (next.spellbook?.[need.classKey] ?? []).filter((k) => !prepared.includes(k));
+        const others = castable.filter((s) => !prepared.includes(s.key) && !had.includes(s.key)).sort((a, b) => a.level - b.level || (rng() < 0.5 ? -1 : 1));
+        const book = [...prepared, ...had, ...others.map((s) => s.key)].slice(0, Math.max(need.book, prepared.length));
+        const before = next.spellbook?.[need.classKey] ?? [];
+        if (book.length !== before.length || book.some((k, i) => k !== before[i])) {
+          next.spellbook = { ...next.spellbook, [need.classKey]: book };
+          changed = true;
+        }
+      }
     }
     if (!changed) break;
     build = next;
@@ -156,6 +169,29 @@ export function completeBuild(start: CharacterBuild, data: BuilderData, rng: Rng
 }
 
 /** A complete random character. */
+/** The ammunition a weapon fires: bolts for a crossbow, arrows for a bow, bullets for a sling, needles for a blowgun. */
+export function ammunitionFor(weapon: string, items: ItemInfo[]): ItemInfo | undefined {
+  const kind = /crossbow/i.test(weapon) ? /bolt/i : /bow/i.test(weapon) ? /^arrows?\b/i : /^sling/i.test(weapon) ? /sling/i : /blowgun/i.test(weapon) ? /needle/i : null;
+  return kind ? items.find((i) => !i.weapon && kind.test(i.name) && !/^case\b|quiver/i.test(i.name) && (!/sling/i.test(weapon) || /bullet/i.test(i.name))) : undefined;
+}
+
+/**
+ * The spellcasting focuses a core class can use (2014 PHB class entries and p. 151; SRD 5.2.1
+ * class entries): arcane for Sorcerer, Warlock and Wizard; a holy symbol for Cleric and Paladin;
+ * a druidic focus for Druid and, in the 2024 rules, Ranger; a musical instrument for Bard.
+ */
+export function focusesFor(cls: ClassRules, items: ItemInfo[]): ItemInfo[] {
+  const kind: RegExp | null = /^(Sorcerer|Warlock|Wizard)$/.test(cls.name)
+    ? /^(arcane focus\b.*|crystal|orb|rod|staff|wand)$/i
+    : /^(Cleric|Paladin)$/.test(cls.name)
+      ? /^(holy symbol\b.*|amulet|emblem|reliquary)$/i
+      : cls.name === "Druid" || (cls.name === "Ranger" && cls.rules === "2024")
+        ? /^(druidic focus\b.*|sprig of mistletoe|totem|wooden staff|yew wand)$/i
+        : null;
+  if (kind) return items.filter((i) => !i.weapon && kind.test(i.name));
+  return cls.name === "Bard" ? items.filter((i) => /musical instrument/i.test(i.category)) : [];
+}
+
 export function quickCharacter(data: BuilderData, opts: QuickOptions, rng: Rng = Math.random): { build: CharacterBuild; result: BuildResult } {
   const srd = <T extends { book: string }>(rows: T[]) => rows.filter((r) => !r.book);
   const classes = srd([...data.classes.values()]);
@@ -275,8 +311,14 @@ export function shopFor(build: CharacterBuild, data: BuilderData, rng: Rng): { b
   const main = weapons.find((w) => w.copper <= left);
   buy(main?.name);
   if (main && !main.weapon!.twoHanded && /shield/.test(armorText)) buy("Shield");
-  if (main?.weapon?.ranged) buy(items.find((i) => /^(arrows|bolts|crossbow bolts?|arrow)\b/i.test(i.name))?.name, 1);
-  if (cls && cls.caster !== "NONE") buy(pick(items.filter((i) => /focus|holy symbol|component pouch|amulet|emblem|druidic/i.test(i.name) && i.copper <= left), rng)?.name);
+  // Ammunition that fits the weapon, a lot of it (or twenty loose pieces where it's sold singly).
+  const ammo = main && ammunitionFor(main.name, items);
+  if (ammo) buy(ammo.name, /\(\d+\)\s*$/.test(ammo.name) ? 1 : 20);
+  // A spellcasting focus the class can use; a component pouch serves any of them.
+  if (cls && cls.caster !== "NONE") {
+    const fits = focusesFor(cls, items).filter((i) => i.copper <= left);
+    buy((fits.length ? pick(fits, rng) : items.find((i) => /^component pouch$/i.test(i.name)))?.name);
+  }
   buy(items.find((i) => /explorer'?s pack/i.test(i.name))?.name);
   const next = { ...build, purchases: basket };
   return completeBuild(next, data, rng);

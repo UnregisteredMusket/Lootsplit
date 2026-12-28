@@ -4,7 +4,7 @@
  * Lootsplitter is a tool, not a game (owner, 2026-12-08): nothing here refuses a choice; problems
  * come back as `warnings` for the DM to accept or fix.
  */
-import { STARTING_WEALTH_2014, armorClass, attacksFor, findItem, kit2014, readiness, unsplit, type Attack, type Choice, type GrantedSpell, type ItemInfo, type Resource } from "./game-ready.ts";
+import { STARTING_WEALTH_2014, armorClass, attacksFor, findItem, kit2014, lotAware, readiness, unsplit, type Attack, type Choice, type GrantedSpell, type ItemInfo, type Resource } from "./game-ready.ts";
 export type AbilityKey = "str" | "dex" | "con" | "int" | "wis" | "cha";
 export const ABILITIES: { key: AbilityKey; name: string }[] = [
   { key: "str", name: "Strength" },
@@ -117,6 +117,16 @@ function labelled(text: string): Record<string, string> {
 const featureText = (row: Row, type: string) =>
   ((row.features as { feature_type?: string; desc?: string }[] | undefined) ?? []).find((f) => f.feature_type === type)?.desc ?? "";
 const documentOf = (row: Row) => (row.document as { key?: string; name?: string } | undefined) ?? {};
+/**
+ * Class levels that grant an Ability Score Improvement in the core class tables (2014 PHB class
+ * tables; SRD 5.2.1 pp. 28–80, where level 19 is the Epic Boon and is tracked on its own).
+ * "" is every class without extra improvements.
+ */
+export const CORE_IMPROVEMENT_LEVELS: Record<string, number[]> = {
+  "": [4, 8, 12, 16, 19],
+  Fighter: [4, 6, 8, 12, 14, 16, 19],
+  Rogue: [4, 8, 10, 12, 16, 19],
+};
 /** The SRD documents; anything else is a third-party book and is credited. */
 const SRD_DOCUMENTS = new Set(["srd-2024", "srd-2014", "srd"]);
 const isSubclassFeature = (name: string) =>
@@ -168,7 +178,14 @@ export function classRules(row: Row): ClassRules {
     bookKey: SRD_DOCUMENTS.has(doc.key ?? "") ? "" : String(doc.key ?? ""),
     features: all.filter((f) => f.level === 1).map((f) => ({ name: f.name, desc: f.desc })),
     allFeatures: all.filter((f) => f.level > 0),
-    asiLevels: [...new Set(all.filter((f) => isImprovement(f.name)).map((f) => f.level))].sort((a, b) => a - b),
+    asiLevels: [
+      ...new Set([
+        ...all.filter((f) => isImprovement(f.name)).map((f) => f.level),
+        // Correction layer: the bundled SRD records miss some class-table rows (2014 Cleric 12,
+        // Warlock 16), so a core class always has its handbook schedule as well.
+        ...(SRD_DOCUMENTS.has(doc.key ?? "") ? (CORE_IMPROVEMENT_LEVELS[name] ?? CORE_IMPROVEMENT_LEVELS[""]!).filter((l) => rules === "2014" || l !== 19) : []),
+      ]),
+    ].sort((a, b) => a - b),
     epicBoonLevel: all.find((f) => /^Epic Boon$/i.test(f.name))?.level ?? null,
     // Open5e leaves some subclass features without a level (2024 Bard); those classes pick at 3.
     subclassLevel: subclass.length ? Math.min(...subclass.map((f) => f.level || 3)) : null,
@@ -331,6 +348,12 @@ export type CharacterBuild = {
   improvements: Improvement[];
   /** Spell keys chosen, per class key. */
   spells: Record<string, string[]>;
+  /**
+   * A Wizard's spellbook, by class key: every levelled spell in the book, prepared or not
+   * (cantrips are not book entries). Absent on builds made before 2026-12-28, where the prepared
+   * spells stand in for the book until the player fills it.
+   */
+  spellbook?: Record<string, string[]>;
   /** Every other choice a legal character makes (game-ready.ts `Choice.id` → values). */
   choices?: Record<string, string[]>;
   /** Quick character mode's story seed, written into the sheet's description on creation. */
@@ -529,7 +552,12 @@ export type BuildData = {
 
 export type BuildResult = {
   /** Per casting class: how many cantrips and prepared/known spells it needs, and up to what level. */
-  spellNeeds: { classKey: string; cantrips: number; prepared: number; maxLevel: number; counted: boolean }[];
+  /** `book`: how many levelled spells the class keeps in a spellbook (Wizard), when it has one. */
+  spellNeeds: { classKey: string; cantrips: number; prepared: number; maxLevel: number; counted: boolean; book?: number }[];
+  /** Spells in a spellbook that are not prepared today. */
+  bookOnly: SpellRules[];
+  /** The ability the first casting class casts with; undefined for a character without spells. */
+  spellAbility?: AbilityKey;
   sheet: BuiltSheet;
   scores: Record<AbilityKey, number>;
   level: number;
@@ -558,6 +586,24 @@ export type BuildResult = {
   granted: GrantedSpell[];
   inspiration: boolean;
 };
+
+/**
+ * Levelled spells in a core Wizard's spellbook: six at level 1 and two more for each Wizard
+ * level after it (2014 PHB p. 107; SRD 5.2.1 p. 78). Copied spells are the player's to add on
+ * the sheet. 0 for every other class.
+ */
+export const spellbookSize = (cls: ClassRules, levels: number): number => (cls.name === "Wizard" && !cls.book && levels >= 1 ? 6 + 2 * (levels - 1) : 0);
+
+/**
+ * Speed a class adds. Unarmored Movement (Monk, no armor or shield): +10 ft at level 2, +15 at 6,
+ * +20 at 10, +25 at 14, +30 at 18. Fast Movement (Barbarian, no heavy armor): +10 ft at level 5.
+ * The same in the 2014 and 2024 rules; the larger of the two applies, they are not added.
+ */
+export function classSpeedBonus(o: { monkLevel: number; barbarianLevel: number; armor?: string; shield: boolean }): number {
+  const monk = o.monkLevel >= 2 && !o.armor && !o.shield ? (o.monkLevel >= 18 ? 30 : o.monkLevel >= 14 ? 25 : o.monkLevel >= 10 ? 20 : o.monkLevel >= 6 ? 15 : 10) : 0;
+  const barbarian = o.barbarianLevel >= 5 && o.armor !== "heavy" ? 10 : 0;
+  return Math.max(monk, barbarian);
+}
 
 /** The ability each SRD class casts with (Open5e doesn't say; primary ability otherwise). */
 const CASTING_ABILITY: Record<string, AbilityKey> = { Bard: "cha", Cleric: "wis", Druid: "wis", Paladin: "cha", Ranger: "wis", Sorcerer: "cha", Warlock: "cha", Wizard: "int" };
@@ -720,6 +766,8 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     }
   } else readKit(classKit);
   readKit(backgroundKit);
+  // A Wizard has the class spellbook whatever was done with the starting gold.
+  if (entries.some((e) => e.cls && spellbookSize(e.cls, e.levels)) && !kitLines.some((l) => /spellbook/i.test(l.name))) kitLines.push({ name: "Spellbook", quantity: 1 });
   const purchases = (build.purchases ?? []).filter((p) => p.quantity > 0);
   let spent = 0;
   for (const p of purchases) {
@@ -744,9 +792,10 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
         : bgTool && /\(same as above\)/i.test(l.name)
           ? bgTool
           : l.name.charAt(0).toUpperCase() + l.name.slice(1);
-    return { ...l, name, info: findItem(data.items, name) };
+    return lotAware({ ...l, name, info: findItem(data.items, name) });
   });
   const has = (name: string) => entries.some((e) => e.cls && new RegExp(name, "i").test(e.cls.name));
+  const coreLevel = (name: string) => entries.find((e) => e.cls?.name === name && !e.cls.book)?.levels ?? 0;
   // Armour class from the armour and shield actually carried (with the training to use them).
   const armorText = [first?.armor ?? "", ...entries.slice(1).map(() => "")].join(" ");
   const worn = armorClass({ items: items.map((i) => i.info), scores, armorText, extraTraining: ready.armorTraining, unarmored: has("barbarian") ? "barbarian" : has("monk") ? "monk" : "", styles: ready.styles });
@@ -771,12 +820,14 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   // Spells: each casting class's choices, counted against its allowance.
   const spells: SpellRules[] = [];
   const spellNeeds: BuildResult["spellNeeds"] = [];
+  const bookOnly: SpellRules[] = [];
   for (const e of entries) {
     if (!e.cls) continue;
     const cast = castingAbility(e.cls);
     const base = spellAllowance(e.cls, e.levels, cast ? modifier(scores[cast]) : 0);
     const allowed = { ...base, cantrips: base.cantrips + (ready.extraCantrips[e.key] ?? 0) };
-    if (allowed.maxLevel || allowed.cantrips) spellNeeds.push({ classKey: e.key, ...allowed });
+    const bookSize = spellbookSize(e.cls, e.levels);
+    if (allowed.maxLevel || allowed.cantrips) spellNeeds.push({ classKey: e.key, ...allowed, ...(bookSize ? { book: bookSize } : {}) });
     const chosen = (build.spells[e.key] ?? []).map((k) => data.spells?.get(k)).filter((s): s is SpellRules => !!s);
     if (!allowed.maxLevel && !allowed.cantrips) {
       if (chosen.length) warnings.push(`${e.cls.name} has no spellcasting at level ${e.levels}.`);
@@ -792,6 +843,19 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       if (!s.classes.includes(e.cls.name)) warnings.push(`${s.name} isn't on the ${e.cls.name} spell list.`);
       if (s.level > allowed.maxLevel && s.level > 0) warnings.push(`${s.name} is level ${s.level}; ${e.cls.name} ${e.levels} casts up to level ${allowed.maxLevel}.`);
       if (!spells.some((x) => x.key === s.key)) spells.push(s);
+    }
+    if (bookSize) {
+      // The book holds levelled spells only. An older build has no book yet: its prepared
+      // spells stand in for it, and the rest of the book is still to choose.
+      const written = build.spellbook?.[e.key];
+      const book = (written ?? chosen.filter((s) => s.level > 0).map((s) => s.key)).map((k) => data.spells?.get(k)).filter((s): s is SpellRules => !!s && s.level > 0);
+      if (book.length !== bookSize) (book.length > bookSize ? warnings : todo).push(`${e.cls.name}: ${book.length} of ${bookSize} spells in the spellbook.`);
+      for (const s of book) {
+        if (!s.classes.includes(e.cls.name)) warnings.push(`${s.name} isn't on the ${e.cls.name} spell list.`);
+        else if (s.level > allowed.maxLevel) warnings.push(`${s.name} is level ${s.level}; ${e.cls.name} ${e.levels} casts up to level ${allowed.maxLevel}.`);
+        if (!chosen.some((c) => c.key === s.key) && !bookOnly.some((x) => x.key === s.key)) bookOnly.push(s);
+      }
+      if (written) for (const s of chosen) if (s.level > 0 && !book.some((b) => b.key === s.key)) warnings.push(`${s.name} is prepared but isn't in the spellbook.`);
     }
   }
   const granted = ready.spells.filter((g) => !spells.some((s) => s.key === g.spell.key));
@@ -824,7 +888,12 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       : [],
   );
   const proficientSaves = first?.saves ?? [];
-  const speedBase = ready.speed || (lineage?.speed && lineage.speed !== 30 ? lineage.speed : (species?.speed ?? 30));
+  const speedBase = (ready.speed || (lineage?.speed && lineage.speed !== 30 ? lineage.speed : (species?.speed ?? 30))) + classSpeedBonus({
+    monkLevel: coreLevel("Monk"),
+    barbarianLevel: coreLevel("Barbarian"),
+    armor: worn.worn?.armor?.category,
+    shield: !!worn.shield,
+  });
   const sheet: BuiltSheet = {
     name: build.name.trim(),
     // "Hill Dwarf" already names its species; "Lightfoot" becomes "Lightfoot Halfling".
@@ -895,6 +964,8 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     expertise: [...expertise],
     saves: proficientSaves,
     granted,
+    bookOnly,
+    spellAbility: castFirst,
     inspiration: ready.inspiration,
   };
 }

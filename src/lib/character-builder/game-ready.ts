@@ -61,7 +61,8 @@ export function itemIndex(rows: Row[]): Map<string, ItemInfo> {
             type: String(w.damage_type?.name ?? "").toLowerCase(),
             simple: !!w.is_simple,
             martial: !!w.is_martial,
-            ranged: has("ammunition") || /ranged/i.test(String(w.name ?? "")) || (!has("thrown") && !!range),
+            // The dart and the net are simple and martial *ranged* weapons, though thrown.
+            ranged: has("ammunition") || /ranged/i.test(String(w.name ?? "")) || (!has("thrown") && !!range) || /^(dart|net)$/i.test(String(r.name)),
             finesse: has("finesse"),
             light: has("light"),
             heavy: has("heavy"),
@@ -112,6 +113,18 @@ export function findItem(index: Map<string, ItemInfo> | undefined, raw: string):
   // "Arrows" is listed as "Arrows (20)" in some SRDs; "Crossbow Bolts" as "Bolts".
   for (const [k, v] of index) if (k.startsWith(norm(name)) || norm(name).startsWith(k.replace(/\d+$/, "")) && k.length > 4 && /\d+$/.test(k)) return v;
   return undefined;
+}
+
+/**
+ * Ammunition is sold by the lot ("Arrows (20)": 1 gp and 1 lb for all twenty). A kit that says
+ * "20 arrows" means one lot, not twenty: whole lots become lots, and a loose count is priced
+ * and weighed per piece.
+ */
+export function lotAware<T extends { name: string; quantity: number; info?: ItemInfo }>(line: T): T {
+  const lot = line.info && Number(/\((\d+)\)\s*$/.exec(line.info.name)?.[1] ?? 0);
+  if (!lot || lot < 2 || /\(\d+\)\s*$/.test(line.name) || line.quantity < 2) return line;
+  if (line.quantity % lot === 0) return { ...line, name: line.info!.name, quantity: line.quantity / lot };
+  return { ...line, info: { ...line.info!, copper: Math.round(line.info!.copper / lot), weight: line.info!.weight / lot } };
 }
 
 const COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20 };
@@ -592,13 +605,17 @@ export function attacksFor(opts: {
   const signedN = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
   const out: Attack[] = [];
   const seen = new Set<string>();
-  const martialArts = opts.monkLevel ? (opts.monkLevel >= 17 ? "1d12" : opts.monkLevel >= 11 ? "1d10" : opts.monkLevel >= 5 ? "1d8" : opts.edition === "2024" ? "1d6" : "1d4") : "";
+  const martialArts = martialArtsDie(opts.edition, opts.monkLevel);
   for (const it of opts.items) {
     const w = it.info?.weapon;
     if (!w || seen.has(it.info!.key)) continue;
     seen.add(it.info!.key);
     const proficient = [opts.weapons, ...opts.extraTraining].some((t) => weaponProficient(t, it.info!));
-    const monkWeapon = !!opts.monkLevel && (w.simple || (w.martial && w.light)) && !w.heavy && !w.twoHanded;
+    // Monk weapons are melee weapons: simple ones without heavy or two-handed, plus the
+    // shortsword (2014) or any light martial melee weapon (2024). A dart or a shortbow is not one.
+    const melee = !w.ranged;
+    const monkWeapon =
+      !!opts.monkLevel && melee && !w.heavy && !w.twoHanded && (w.simple || (opts.edition === "2024" ? w.martial && w.light : /^shortsword$/i.test(it.info!.name)));
     const ability: AbilityKey = w.ranged && !w.thrown ? "dex" : w.finesse || monkWeapon ? (m("dex") >= m("str") ? "dex" : "str") : "str";
     let bonus = m(ability) + (proficient ? opts.prof : 0);
     if (w.ranged && opts.styles.includes("Archery")) bonus += 2;
@@ -631,6 +648,16 @@ export function attacksFor(opts: {
     out.push({ name: c.name.slice(0, 120), bonus: attack ? opts.spellAttack : 0, damage: `${DIE_UP(dmg[1]!, steps)} ${dmg[2]!.toLowerCase()}`, notes: attack ? "spell attack" : `${save} save DC ${opts.spellDc}` });
   }
   return out.slice(0, 50);
+}
+
+/**
+ * The Martial Arts die by Monk level. 2014 PHB p. 72: d4, d6 at 5, d8 at 11, d10 at 17.
+ * 2024 (SRD 5.2.1 p. 50): d6, d8 at 5, d10 at 11, d12 at 17. "" for no Monk levels.
+ */
+export function martialArtsDie(edition: "2024" | "2014", monkLevel: number): string {
+  if (!monkLevel) return "";
+  const step = monkLevel >= 17 ? 3 : monkLevel >= 11 ? 2 : monkLevel >= 5 ? 1 : 0;
+  return (edition === "2024" ? ["1d6", "1d8", "1d10", "1d12"] : ["1d4", "1d6", "1d8", "1d10"])[step]!;
 }
 
 /** The armour worn and shield carried, from the items, and the AC they give. */
