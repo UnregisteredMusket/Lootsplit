@@ -103,9 +103,10 @@ export function ItemIdentityDialog({ holding, onClose }: { holding: Holding | nu
         }}
       >
         <p className="text-sm text-muted">
-          Until you identify it, everyone else sees this name, description and value instead of the
-          true item, in inventories, sheets, Activity, receipts and on the player display. It sells
-          at this value; without one, nobody can sell it.
+          Enter the name players should see. Until you identify it, everyone else sees this name,
+          description and value instead of the true item, in inventories, sheets, Activity, receipts
+          and on the player display. It sells at this value; without a public value, the item
+          can’t be sold. Keep the true name out of chat and shared notes.
         </p>
         <Field label="Name players see">
           <TextInput aria-label="Name players see" value={name} maxLength={160} onChange={(e) => setName(e.target.value)} placeholder="Plain brass ring" />

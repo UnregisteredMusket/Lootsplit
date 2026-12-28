@@ -4,7 +4,6 @@
 import { AppLink } from "@/components/app-link";
 import { Kicker, PageHero } from "./parts";
 import { Website } from "./site";
-import { OPEN_APP } from "@/lib/website/labels";
 import { WEALTHS } from "@/lib/quire/labels";
 import { SEASON_NAMES } from "@/lib/quire/scale";
 import { formatCopper } from "@/lib/quire/money";
@@ -21,7 +20,7 @@ type Slim = Pick<PublicItem, "slug" | "name" | "group" | "rarity" | "copper" | "
  * The look-up box. The item index (about 1,200 names) is fetched when the box is first used, so
  * the home page does not carry it. Results are app links, as the navigation rule asks.
  */
-export function ItemLookup({ items, label = "Look up an item", autoFocus = false }: { items?: readonly Slim[]; label?: string; autoFocus?: boolean }) {
+export function ItemLookup({ items, label = "Item name", autoFocus = false }: { items?: readonly Slim[]; label?: string; autoFocus?: boolean }) {
   const [query, setQuery] = useState("");
   const [loaded, setLoaded] = useState<readonly Slim[] | undefined>(items);
   const [failed, setFailed] = useState(false);
@@ -38,7 +37,7 @@ export function ItemLookup({ items, label = "Look up an item", autoFocus = false
       <input id={id} type="search" value={query} autoFocus={autoFocus} autoComplete="off" placeholder="Longsword, Bag of Holding, rope…"
         onFocus={load} onChange={(e) => { load(); setQuery(e.target.value); }} aria-describedby={`${id}-status`} />
       <p id={`${id}-status`} className="ls-item-status" role="status">
-        {failed ? "The item list could not be loaded. Browse every item instead." : !typed ? "Type two letters or more." : !loaded ? "Loading the item list…" : results.length ? `${results.length === 8 ? "First 8 matches" : `${results.length} ${results.length === 1 ? "match" : "matches"}`}` : "No item by that name in the System Reference Document."}
+        {failed ? "Item prices didn’t load. Check your connection and try again." : !typed ? "Enter at least two letters. Try rope." : !loaded ? "Loading the item list…" : results.length === 1 ? `1 item matches “${query.trim()}”.` : results.length ? `${results.length === 8 ? "The first 8 items" : `${results.length} items`} match “${query.trim()}”. Choose a result to see its price in your world.` : "No match in the 5E rules list. Try a shorter name or browse all items."}
       </p>
       {results.length > 0 && (
         <ul className="ls-item-results">
@@ -57,17 +56,16 @@ export function ItemLookup({ items, label = "Look up an item", autoFocus = false
 export function ItemLookupSection() {
   return (
     <section className="ls-paper ls-section ls-section-tight" aria-labelledby="item-lookup">
-      <div className="ls-wrap ls-split ls-item-home">
-        <div className="ls-stack">
-          <Kicker ornament>Free, no account</Kicker>
-          <h2 id="item-lookup" className="ls-display">What does it <em>cost?</em></h2>
-          <p className="ls-lead">
-            Look up any item from the fifth-edition System Reference Document, then price it for your own world: a poor
-            village or a princely city, winter or harvest, war, shortage, and what one gold piece is worth.
-          </p>
-          <p><AppLink href="/items">Browse every item →</AppLink></p>
-        </div>
+      {/* The working look-up sits right under its heading, phones included (copy concept). */}
+      <div className="ls-wrap ls-measure ls-stack ls-item-home">
+        <Kicker ornament>No account needed</Kicker>
+        <h2 id="item-lookup" className="ls-display">Look up <em>5E item prices</em></h2>
         <div className="ls-card ls-card-raised"><ItemLookup /></div>
+        <p>
+          The book price for 50 feet of rope is 1 gp for hemp and 10 gp for silk. Pick an item to see how a shortage could
+          change its price in your town.
+        </p>
+        <p><AppLink href="/items">Browse 5E item prices →</AppLink></p>
       </div>
     </section>
   );
@@ -82,16 +80,28 @@ export function ItemsPage({ items }: { items: readonly PublicItem[] }) {
   }, [items]);
   return (
     <Website>
-      <PageHero kicker="5E System Reference Document" title="Item prices," accent="for your world.">
+      <PageHero kicker="No account needed" title="Look up" accent="5E item prices">
         <p className="ls-lead ls-measure">
-          {items.length.toLocaleString("en-US")} items with their book price. Open one to see what a shop would charge in your
-          world, using the same price rules Lootsplitter runs a campaign's shops on.
+          Check an item’s book price, then see what a merchant might charge in your town. You can change the season, the
+          shop’s wealth or the supply of goods without signing in.
         </p>
       </PageHero>
       <section className="ls-paper ls-section ls-section-tight" aria-label="Look up an item">
         <div className="ls-wrap ls-stack ls-gap-lg">
           <div className="ls-card ls-card-raised ls-item-lookup-wide"><ItemLookup items={items} /></div>
-          <nav className="ls-item-jump" aria-label="Kinds of item">
+          <div className="ls-card">
+            <h2>Hemp or silk?</h2>
+            <p>
+              Fifty feet of hempen rope costs 1 gp by the book. The same length of silk rope costs 10 gp. Open either one to
+              try the shop settings.
+            </p>
+            <p>
+              <AppLink href="/items/rope-hempen-50-feet">Hempen rope, 50 feet</AppLink> ·{" "}
+              <AppLink href="/items/rope-silk-50-feet">Silk rope, 50 feet</AppLink>
+            </p>
+          </div>
+          <p className="ls-fine">Choose a category to jump to its list. Magic items have their own headings.</p>
+          <nav className="ls-item-jump" aria-label="Browse by category">
             {groups.map(([name, list]) => <a key={name} href={`#${groupId(name)}`}>{name.replace(/^.*: /, "")}{name.startsWith("Magic") ? " (magic)" : ""} <span>{list.length}</span></a>)}
           </nav>
           {groups.map(([name, list]) => (
@@ -115,14 +125,13 @@ function ItemsCallToAction() {
   return (
     <section className="ls-ink ls-section ls-section-tight" aria-labelledby="items-campaign">
       <div className="ls-wrap ls-stack ls-center">
-        <h2 id="items-campaign" className="ls-display">Run this for your <em>whole campaign.</em></h2>
+        <h2 id="items-campaign" className="ls-display">Use these price rules <em>in a campaign</em></h2>
         <p className="ls-lead ls-measure">
-          Lootsplitter is a free campaign manager. Set these price modifiers once and every shop, season and market event
-          follows them, with party funds, character sheets, maps and encounters alongside.
+          Set the local conditions for your campaign’s shops, then change them when the party reaches the next town.
         </p>
         <div className="ls-cta-row">
-          <AppLink className="ls-btn ls-btn-gold" href="/">{OPEN_APP}</AppLink>
-          <AppLink className="ls-btn ls-btn-ghost" href="/features">See the features</AppLink>
+          <AppLink className="ls-btn ls-btn-gold" href="/">Open Lootsplitter</AppLink>
+          <AppLink className="ls-btn ls-btn-ghost" href="/features#markets">Explore shops and trade</AppLink>
         </div>
       </div>
     </section>
@@ -194,8 +203,8 @@ export function ItemEconomy({ item, s, setS }: { item: PublicItem; s: EconomySet
       <div className="ls-wrap ls-stack ls-gap-lg">
         <div className="ls-stack">
           <Kicker ornament>Price modifiers</Kicker>
-          <h2 id="item-economy" className="ls-display">Price it for <em>your world.</em></h2>
-          <p className="ls-lead ls-measure">These are the price modifiers a Dungeon Master sets in Lootsplitter. Move them and the shop's price follows, to the copper.</p>
+          <h2 id="item-economy" className="ls-display">What changes <em>the price?</em></h2>
+          <p className="ls-lead ls-measure">Choose the shop’s wealth and adjust local conditions. The quote updates as you change the settings. Reset the modifiers to see the starting price again.</p>
         </div>
         <div className="ls-item-sim">
           <form className="ls-card ls-item-controls" onSubmit={(e) => e.preventDefault()} aria-label="Price modifiers">
@@ -215,30 +224,31 @@ export function ItemEconomy({ item, s, setS }: { item: PublicItem; s: EconomySet
               <Slider label="Inflation" low="Deflation" high="Hyperinflation" min={0.5} max={2.5} step={0.05} value={s.inflation} display={inflationName(s.inflation)} hint={inflationHint(s.inflation)} onChange={(v) => set("inflation", v)} />
             </fieldset>
             <fieldset className="ls-item-group-box">
-              <legend><span>Your gold piece</span><output>{`1 gp = $${Math.round(s.gpDollars).toLocaleString("en-US")}`}</output></legend>
+              <legend><span>What is a gold piece worth here?</span><output>{`1 gp = $${Math.round(s.gpDollars).toLocaleString("en-US")}`}</output></legend>
               <Slider label="What is 1 gp worth?" low="$25" high="$2,000" min={25} max={2000} step={25} value={s.gpDollars} display={`$${Math.round(s.gpDollars).toLocaleString("en-US")}`} onChange={(v) => set("gpDollars", v)} />
-              <p className="ls-fine">The usual fifth-edition reading is about $100: a modest lifestyle costs 1 gp a day.</p>
+              <p className="ls-fine">Set a dollar value for 1 gp to compare purchasing power. The starting value is $100. Turn on repricing only if you also want the coin prices to change.</p>
               <label className="ls-item-check"><input type="checkbox" checked={s.keepRealValue} onChange={(e) => set("keepRealValue", e.target.checked)} /> Re-price in gold so the item keeps its real value (list prices assume 1 gp is $100)</label>
             </fieldset>
             <button type="button" className="ls-btn ls-btn-ink ls-btn-small" disabled={!changed} onClick={() => setS(DEFAULT_ECONOMY)}>Reset the modifiers</button>
           </form>
           <div className="ls-stack ls-item-out" aria-live="polite">
             <div className="ls-card ls-card-raised ls-item-price">
-              <p className="ls-sc">A shop charges</p>
+              <p className="ls-sc">You pay</p>
               <p className="ls-item-big">{now.coins}</p>
+              <p>You pay {now.coins} at this shop. The shop pays you {formatCopper(sim.buysCopper)} if you sell one.</p>
               <p>About {now.dollars} at ${Math.round(s.gpDollars).toLocaleString("en-US")} to the gold piece.</p>
-              <p>A {s.wealth} shop buys one for {formatCopper(sim.buysCopper)}.</p>
             </div>
             <div className="ls-card">
               <h3>Why this price?</h3>
+              <p>Start with the book price. The rows below show how each setting changes the shop’s final price. Lootsplitter estimates the shop price. It isn’t a rule from the book.</p>
               <dl className="ls-item-why">
                 {sim.lines.map((line) => <div key={line.label}><dt>{line.label}</dt><dd>{line.text}</dd></div>)}
                 <div className="ls-item-why-total"><dt>Shop price</dt><dd>{now.coins}</dd></div>
               </dl>
             </div>
             <div className="ls-card">
-              <h3>Through the year</h3>
-              <p>The same shop's price in each season, everything else as set.</p>
+              <h3>Same shop, different seasons</h3>
+              <p>The only setting that changes is the season.</p>
               <ol className="ls-item-seasons">
                 {sim.seasons.map((x) => (
                   <li key={x.name} aria-current={x.current ? "true" : undefined}>
@@ -270,24 +280,25 @@ export function ItemPage({ detail }: { detail: PublicItemDetail }) {
   ];
   return (
     <Website>
-      <PageHero kicker={`5E item · ${itemKind(item)}`} title={item.name}>
+      <PageHero kicker={`${itemKind(item)} · ${lead?.book ?? "5E rules"}`} title={item.name}>
         {sim ? (
           <dl className="ls-item-tiles">
             <div><dt>Book price</dt><dd className="ls-item-hero-price">{bookPrice(item)}</dd></div>
-            <div className="is-shop"><dt>A shop charges</dt><dd aria-live="polite">{formatCopper(sim.copper)}</dd></div>
+            <div className="is-shop"><dt>You pay at this shop</dt><dd aria-live="polite">{formatCopper(sim.copper)}</dd></div>
           </dl>
         ) : (
           <p className="ls-item-hero-price">{bookPrice(item)}</p>
         )}
         <p className="ls-lead ls-measure">{priceBasis(item)}{item.basis === "rarity" ? " Halve it for an item that is used up." : ""}</p>
-        <p><AppLink href="/items">← Every item</AppLink></p>
+        <p><AppLink href="/items">← All item prices</AppLink></p>
       </PageHero>
       <ItemEconomy item={item} s={s} setS={setS} />
       <section className="ls-paper ls-section ls-section-tight" aria-labelledby="item-facts">
         <div className="ls-wrap ls-item-about">
           <div className="ls-card">
-            <h2 id="item-facts">At a glance</h2>
+            <h2 id="item-facts">Item details</h2>
             <dl className="ls-item-facts">{facts.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            <p className="ls-fine">Rules from {sources.map((x) => x.book).join(" and ")}. <AppLink href="/resources">Sources and licenses</AppLink></p>
           </div>
           <div className="ls-stack">
             {sources.map((source, i) => (
@@ -301,7 +312,7 @@ export function ItemPage({ detail }: { detail: PublicItemDetail }) {
       </section>
       <section className="ls-paper ls-section ls-section-tight" aria-label="Sources">
         <div className="ls-wrap ls-stack">
-          <div className="ls-card ls-item-lookup-wide"><ItemLookup label="Look up another item" /></div>
+          <div className="ls-card ls-item-lookup-wide"><ItemLookup label="Look up another item" /><p className="ls-fine">Enter two or more letters, or go back to the <AppLink href="/items">item list</AppLink>.</p></div>
           <ItemCredits editions={[...new Set(sources.map((s) => s.edition))]} />
         </div>
       </section>

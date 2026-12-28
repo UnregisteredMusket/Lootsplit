@@ -66,7 +66,7 @@ try {
   const link = page.getByRole("link", { name: "Make a donation" });
   await link.waitFor();
   assert.equal(await link.getAttribute("href"), "https://example.com/support");
-  await page.getByRole("link", { name: "Resources", exact: true }).first().click();
+  await page.getByRole("link", { name: "Resources and credits", exact: true }).first().click();
   assert.equal(
     await page.getByRole("link", { name: "Visit Open5e" }).getAttribute("href"),
     "https://open5e.com",

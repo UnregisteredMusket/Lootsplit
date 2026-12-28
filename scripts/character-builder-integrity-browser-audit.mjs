@@ -235,7 +235,8 @@ async function integrityChecks(browser) {
     const card = page.getByRole("article", { name: "Pdf Example" });
     await expect(card).toBeVisible({ timeout: 20000 });
     await expect(card).toContainText("On this device only");
-    const [download] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Download PDF sheet" }).click()]);
+    // The first PDF of a session loads the PDF writer, which a cold development server builds on demand.
+    const [download] = await Promise.all([page.waitForEvent("download", { timeout: 90000 }), card.getByRole("button", { name: "Download PDF sheet" }).click()]);
     const { readFile } = await import("node:fs/promises");
     const { PDFDocument } = await import("pdf-lib");
     const doc = await PDFDocument.load(await readFile(await download.path()));
@@ -322,7 +323,9 @@ async function integrityChecks(browser) {
     await host.getByLabel("Character name", { exact: true }).fill("Save Example III");
     state.fail = "offline";
     await host.getByRole("button", { name: "Save build", exact: true }).click();
-    await expect(host.getByRole("alert")).toContainText("couldn't be reached");
+    // No answer from the account: the save can't be confirmed either way, and the page says so.
+    await expect(host.getByRole("alert")).toContainText("We couldn’t confirm the account save.");
+    await expect(host.getByRole("alert")).toContainText("Your changes are kept on this device.");
     state.fail = "";
     await host.getByRole("button", { name: "Save build", exact: true }).click();
     await expect(page.getByRole("article", { name: "Save Example III" })).toContainText("Saved to your account", { timeout: 20000 });

@@ -34,7 +34,7 @@ export function FavoritesList() {
     <div>
       {articles === null ? <p className="text-muted">Opening saved entries…</p> : null}
       {articles && articles.length === 0 ? (
-        <p className="max-w-prose text-muted">Save an entry while you are reading it. It stays on this device.</p>
+        <p className="max-w-prose text-muted">Nothing saved here yet. Mark an entry as a favorite while reading to find it here next time. Favorites stay on this device.</p>
       ) : null}
       {articles && articles.length > 0 ? (
         <ul className="divide-y divide-border border-y border-border">

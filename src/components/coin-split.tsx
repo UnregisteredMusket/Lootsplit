@@ -399,10 +399,11 @@ export function SplitCoins({
     const list = others.length > 1 ? `${others.slice(0, -1).join(", ")} and ${others.at(-1)}` : others[0];
     return (
       <div className="coin-split" aria-busy={busy}>
-        <h3 className="font-display text-xl">Split {formatCopper(plan.copper)}?</h3>
+        <h3 className="font-display text-xl">Confirm the split</h3>
         <div className="coin-split-confirm">
           <p>
-            From <strong>{source?.name}</strong> to {plan.n} characters:
+            <strong>{formatCopper(plan.copper)}</strong> from <strong>{source?.name}</strong> ·{" "}
+            {plan.n} characters
           </p>
           <ul>
             <li>
@@ -426,7 +427,7 @@ export function SplitCoins({
             )}
           </Button>
           <Button variant="ghost" disabled={busy} onClick={() => setStage("form")}>
-            Back to edit
+            Back
           </Button>
         </div>
         {busy && (
@@ -447,8 +448,8 @@ export function SplitCoins({
     <form className="coin-split" onSubmit={submit}>
       {error && (
         <div className="coin-split-alert" role="alert">
-          <strong>Nothing was split.</strong>
-          {error} Your choices are kept.
+          <strong>No coins moved.</strong>
+          {error} Review the new amount and try again. Your choices are kept.
         </div>
       )}
       <label className="coin-split-field">

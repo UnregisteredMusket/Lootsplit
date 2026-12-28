@@ -8,16 +8,16 @@ import { PageHero } from "./parts";
 export function NotFoundPage() {
   return (
     <Website>
-      <PageHero kicker="Page not found" title="This page wandered off">
+      <PageHero kicker="Page not found" title="Page unavailable">
         <p className="ls-lead ls-measure">
-          The link may be old or mistyped.
+          We couldn’t find that page. Check the address, return to Welcome or open Help.
         </p>
         <nav aria-label="Where to go next" className="ls-actions ls-not-found-actions">
           <Link className="ls-btn ls-btn-gold" to="/welcome">
-            Home
+            Return to Welcome
           </Link>
           <Link className="ls-btn ls-btn-ghost" to="/help">
-            Help
+            Open Help
           </Link>
           <AppLink className="ls-btn ls-btn-ghost" href="/">
             {OPEN_APP}

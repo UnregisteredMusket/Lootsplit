@@ -142,59 +142,59 @@ export function landingRedirect({ method = "GET", url, accept, cookie }) {
 /** @type {Readonly<Record<string, {title: string, description: string}>>} */
 export const PUBLIC_PAGE_META = Object.freeze({
   "/welcome": {
-    title: "Lootsplitter \u2014 free 5E loot splitter and campaign ledger",
+    title: "Lootsplitter \u00b7 Free 5E Loot Splitter & Party Gold Tracker",
     description:
-      "Split loot fairly and run your whole tabletop campaign: party funds, character sheets, shops, maps and encounters. 100% free, in the browser and on Android.",
+      "Split coins down to the last copper, assign treasure and track party gold in Lootsplitter. Run shops for your 5E group in a browser or on Android.",
   },
   "/features": {
-    title: "Features for DMs and players \u00b7 Lootsplitter",
+    title: "5E campaign tools for DMs and players \u00b7 Lootsplitter",
     description:
-      "Loot splits, party funds, character sheets, shops and trade, maps with fog of war, encounters, downtime and live rooms: everything Lootsplitter does.",
+      "Explore Lootsplitter\u2019s 5E tools for players and DMs. Find party funds, shops, encounters, maps, session reports and backup options.",
   },
   "/downloads": {
-    title: "Download Lootsplitter for Android or play in your browser",
+    title: "Android download and browser setup \u00b7 Lootsplitter",
     description:
-      "Play in your browser on a computer or phone, or install the free signed Android app. Latest version, checksum and install guide.",
+      "Use Lootsplitter in a browser or get the free Android APK. Check the current version, back up a campaign and learn how to update without losing local saves.",
   },
   "/updates": {
-    title: "Changelog \u00b7 Lootsplitter",
+    title: "Android and website release notes \u00b7 Lootsplitter",
     description:
-      "Every Lootsplitter release, newest first: new features, improvements and fixes for the website and the Android app.",
+      "Read Lootsplitter\u2019s Android release notes by version and website changes by date. Check new tools, fixes and downloads for the version you use.",
   },
   "/help": {
-    title: "Help and guides \u00b7 Lootsplitter",
+    title: "Player and DM guides \u00b7 Lootsplitter",
     description:
-      "Guides for Dungeon Masters and players: setting up a campaign, splitting loot, shops, maps, encounters, backups and joining a shared room.",
+      "Find Lootsplitter instructions for inviting players, joining a room, sharing loot, running shops and recovering campaign work.",
   },
   "/resources": {
-    title: "Resources and credits \u00b7 Lootsplitter",
+    title: "Sources, licenses and credits \u00b7 Lootsplitter",
     description:
-      "The open game content, sounds, fonts and art Lootsplitter uses, with their sources and licenses.",
+      "Find the sources and licenses for Lootsplitter\u2019s 5E rules, shop prices, map symbols, music, artwork, software and fonts.",
   },
   "/donate": {
-    title: "Support Lootsplitter",
+    title: "Support the project \u00b7 Lootsplitter",
     description:
-      "Lootsplitter is 100% free, supported by donations. Chip in on Ko-fi to help cover hosting and keep it free for every table.",
+      "Donations through Ko-fi help cover Lootsplitter\u2019s hosting and development costs. Lootsplitter is free to use whether or not you donate.",
   },
   "/community": {
-    title: "Find a 5E group or players \u00b7 Lootsplitter",
+    title: "Find a tabletop group or players \u00b7 Lootsplitter",
     description:
-      "The Lootsplitter Looking for Group directory: Dungeon Masters looking for players and players looking for a table, by game, role and time zone.",
+      "Look for a tabletop group, find players or choose who can see your own Lootsplitter profile. Browse public listings and sign in for members-only profiles.",
   },
   "/items": {
-    title: "5E item prices for your world \u00b7 Lootsplitter",
+    title: "5E item prices and shop estimates \u00b7 Lootsplitter",
     description:
-      "Look up the price of any 5E SRD item, then see what a shop would charge in your world: shop wealth, season, shortage, war and what 1 gp is worth.",
+      "Find a 5E item\u2019s book price and estimate the cost at a local shop. Compare seasons, shortages and shop wealth in Lootsplitter.",
   },
   "/character-builder": {
-    title: "Free 5E character builder \u00b7 Lootsplitter",
+    title: "Free 5E character builder for 2014 and 2024 \u00b7 Lootsplitter",
     description:
-      "Build a 5E character, level 1 to 20, with the 2024 or 2014 SRD rules: subclasses, multiclassing, feats and spells. Free, no account; download or print it.",
+      "Build a level 1\u201320 character with the 2014 or 2024 rules. Edit a quick character, download a character file or print a sheet without signing in.",
   },
   "/privacy": {
-    title: "Privacy \u00b7 Lootsplitter",
+    title: "Privacy notice \u00b7 Lootsplitter",
     description:
-      "What Lootsplitter stores, where and for how long: no ads, no trackers, campaigns on your device unless you share them, and how to delete your account.",
+      "Read Lootsplitter\u2019s privacy policy. Find local and shared campaign storage, profile visibility, cookies, outside services and account deletion instructions.",
   },
 });
 

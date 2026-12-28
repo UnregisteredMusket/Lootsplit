@@ -22,16 +22,16 @@ try {
   // Public pages are drawn in the server HTML, not "Checking campaign access…" while the
   // account check runs (QA pass 2026-11). My account still waits for it, so it is not listed.
   for (const [path, heading] of [
-    ["welcome", "Split the loot."],
-    ["features", "Features"],
-    ["help", "A little help, adventurer."],
+    ["welcome", "Split loot and"],
+    ["features", "What do you need to do"],
+    ["help", "How can we help?"],
     ["privacy", "Privacy at Lootsplitter"],
-    ["updates", "Changelog"],
-    ["resources", "Resources &amp; credits"],
+    ["updates", "Lootsplitter release notes"],
+    ["resources", "Lootsplitter sources, credits and licenses"],
     ["donate", "Support Lootsplitter"],
     // The public item look-up (2026-12-24): the list and an item page arrive whole, price included.
-    ["items", "Item prices,"],
-    ["items/longsword", "A shop charges"],
+    ["items", "Look up"],
+    ["items/longsword", "You pay at this shop"],
   ]) {
     const html = await (await fetch(`${origin}/${path}`, { headers: { accept: "text/html" } })).text();
     // The gate's placeholder (a status <main>), not the words: the Updates page may quote them.
@@ -75,16 +75,16 @@ try {
       (r.url().startsWith(origin) ? failures : externalFailures).push(entry);
     });
     for (const [path, heading] of [
-      ["welcome", "Split the loot."],
-      ["features", "Features"],
-      ["downloads", "One party."],
-      ["updates", "Changelog"],
-      ["help", "A little help, adventurer."],
-      ["resources", "Resources & credits"],
+      ["welcome", "Split loot and"],
+      ["features", "What do you need to do"],
+      ["downloads", "Use Lootsplitter"],
+      ["updates", "Lootsplitter release notes"],
+      ["help", "How can we help?"],
+      ["resources", "Lootsplitter sources, credits and licenses"],
       ["donate", "Support Lootsplitter"],
       ["privacy", "Privacy at Lootsplitter"],
-      ["community", "Find your"],
-      ["account", "Your Lootsplitter account"],
+      ["community", "Find a group"],
+      ["account", "Sign in to Lootsplitter"],
     ]) {
       // The live /account page loads Cloudflare Turnstile, whose challenge traffic can keep the
       // network busy well past 20 s, so that page waits for load plus its heading instead of
@@ -107,12 +107,13 @@ try {
         const ld = await page.locator('script[type="application/ld+json"]').allTextContents();
         assert.equal(ld.length, 1, "one JSON-LD block on the home page");
         assert.deepEqual(JSON.parse(ld[0])["@graph"].map((n) => n["@type"]), ["WebSite", "Organization"]);
-        await page.getByText("100% free, supported by donations", { exact: true }).waitFor();
+        await page.getByText("DMs need a free account to host.", { exact: false }).first().waitFor();
       }
       if (path === "welcome") {
-        // Refresh (owner, 2026-12-25): the first line says what Lootsplitter is, the compass Desk
-        // and Home stand side by side, and the joining steps live in the player guide.
-        await page.getByText("Free campaign manager for 5E and other tabletop RPGs", { exact: true }).first().waitFor();
+        // Refresh (owner, 2026-12-25; copy concept 2026-12-28): the first line says what
+        // Lootsplitter is, the compass Desk and Home stand side by side, and the joining steps
+        // live in the player guide.
+        await page.getByText("Free campaign tools for 5E and other tabletop RPGs", { exact: true }).first().waitFor();
         assert.equal(await page.getByRole("list", { name: "How joining works", exact: true }).count(), 0);
         assert.deepEqual(await page.locator(".ls-seats figcaption").allInnerTexts(), ["Desk, for the Dungeon Master", "Home, for players"]);
         assert.deepEqual(
@@ -131,10 +132,10 @@ try {
           assert.equal(await page.locator(".ls-why-rest-text p").first().isVisible(), true);
         }
         assert.match(
-          await page.getByRole("link", { name: "More in the player guide", exact: true }).getAttribute("href"),
+          await page.getByRole("link", { name: "Read the player guide", exact: true }).getAttribute("href"),
           /^\/help\?guide=player#first-campaign$/,
         );
-        // The maker's note closes the home page, signed with the owner's public handle.
+        // The maker's note, signed with the owner's public handle.
         const why = page.locator("section#why, section[aria-labelledby='why']");
         assert.equal(await why.getByRole("heading", { name: "Why did I create Lootsplitter?", level: 2 }).count(), 1);
         assert.equal(await why.locator(".ls-why-signature").innerText(), "— UnregisteredMusket");
@@ -147,47 +148,28 @@ try {
           await page.locator("main > section[aria-labelledby='loot'] + section").getAttribute("aria-labelledby"),
           "why",
         );
-        // W-4: "Everything around the ledger" is a row the visitor moves: no auto motion, no loop
-        // copy, cards snap, and each card opens its Features section.
-        const track = page.locator(".ls-carousel-track");
-        const cards = page.locator(".ls-carousel a.ls-area");
-        assert.equal(await cards.count(), 8);
-        for (const href of await cards.evaluateAll((a) => a.map((n) => n.getAttribute("href"))))
-          assert.match(href, /^\/features#[a-z]+$/);
-        assert.equal(await page.locator("[data-loop-copy]").count(), 0);
-        assert.equal(await page.getByRole("button", { name: /the scrolling$/ }).count(), 0);
-        if (width <= 700) {
-          // Phones see all eight areas at once in a two-column grid: nothing to scroll sideways.
-          assert.equal(await track.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), true, "the areas fit the phone");
-          assert.equal(await page.getByRole("button", { name: "Next areas", exact: true }).isVisible(), false);
-          const boxes = await cards.evaluateAll((a) => a.map((n) => { const r = n.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; }));
-          assert.equal(new Set(boxes.map((b) => b[0])).size, 2, "two columns");
-          assert.equal(new Set(boxes.map((b) => b[1])).size, 4, "four rows");
-        } else {
-          assert.equal(await track.evaluate((e) => getComputedStyle(e).scrollSnapType), "x mandatory");
-          assert.ok(await track.evaluate((e) => e.scrollWidth > e.clientWidth), "the row scrolls sideways");
-          await track.scrollIntoViewIfNeeded();
-          await page.mouse.move(1, 1);
-          const still = await track.evaluate((e) => e.scrollLeft);
-          await page.waitForTimeout(1500);
-          assert.equal(await track.evaluate((e) => e.scrollLeft), still, "the row never moves by itself");
-          const previous = page.getByRole("button", { name: "Previous areas", exact: true });
-          const next = page.getByRole("button", { name: "Next areas", exact: true });
-          assert.equal(await previous.isDisabled(), true);
-          await next.click();
-          await page.waitForFunction((s) => document.querySelector(".ls-carousel-track").scrollLeft > s + 100, still);
-          await previous.click();
-          await page.waitForFunction(() => document.querySelector(".ls-carousel-track").scrollLeft <= 2);
-        }
+        // Copy concept (owner's implementation prompt, 2026-12-28): the eight-card catalog is a
+        // short route into Features; the free item look-up sits right under its heading.
+        assert.equal(await page.locator(".ls-carousel").count(), 0);
+        assert.equal(
+          await page.locator("section[aria-labelledby='areas']").getByRole("link", { name: "Browse all features", exact: true }).getAttribute("href"),
+          "/features",
+        );
+        assert.equal(
+          await page.locator("#item-lookup + .ls-card").getByLabel("Item name", { exact: true }).count(),
+          1,
+          "the look-up follows its heading",
+        );
+        // The worked split and the picture's caption stay separate examples.
+        await page.getByText(/Each gets 33 gp, 3 sp and 3 cp\./).waitFor();
+        await page.getByText(/The Wayfarers keep 426 gp worth of coins/).waitFor();
+        assert.equal(await page.locator("#flow").count(), 1);
+        assert.equal(await page.locator("#roles").count(), 1);
         // Phones get phone-sized captures through <picture media> (W-4).
-        const sources = await page.locator(".ls-carousel picture source").evaluateAll((els) =>
+        const sources = await page.locator("section[aria-labelledby='loot'] picture source").evaluateAll((els) =>
           els.map((e) => ({ media: e.getAttribute("media"), src: e.getAttribute("srcset") })),
         );
-        assert.equal(sources.length, 8);
-        for (const source of sources) {
-          assert.equal(source.media, "(max-width: 699px)");
-          assert.match(source.src, /^\/product\/[a-z]+-phone\.webp$/);
-        }
+        assert.deepEqual(sources, [{ media: "(max-width: 699px)", src: "/product/loot-phone.webp" }]);
       }
       if (path === "privacy" && width === 1280) {
         // Owner decisions 2026-10-23: named as UnregisteredMusket, 30-day deletion, under-13 line.
@@ -207,17 +189,16 @@ try {
           { muted: true, loop: true, inline: true, poster: "/media/lootsplitter-promo-poster.webp" },
         );
         await page.waitForFunction(() => document.querySelector(".ls-promo-video")?.currentTime > 0.5);
-        await page.getByRole("button", { name: "Pause the video", exact: true }).click();
+        await page.getByRole("button", { name: "Pause video", exact: true }).click();
         assert.equal(await video.evaluate((v) => v.paused), true);
-        await page.getByRole("button", { name: "Play the video", exact: true }).click();
+        await page.getByRole("button", { name: "Play video", exact: true }).click();
         assert.equal(await video.evaluate((v) => v.paused), false);
         // Visitors who ask for reduced motion see the poster until they press play.
         const calm = await browser.newPage({ viewport: { width: 1280, height: 900 }, reducedMotion: "reduce" });
         await openApplication(calm, `${origin}/welcome`, { waitUntil: "networkidle" });
         await calm.waitForTimeout(1500);
         assert.equal(await calm.locator(".ls-promo-video").evaluate((v) => v.paused), true);
-        await calm.getByRole("button", { name: "Play the video", exact: true }).waitFor();
-        assert.equal(await calm.locator(".ls-carousel-track").evaluate((e) => e.scrollLeft), 0);
+        await calm.getByRole("button", { name: "Play video", exact: true }).waitFor();
         await calm.close();
         // W-5: the video waits until it is on screen (preload="none").
         assert.equal(await video.getAttribute("preload"), "none");
@@ -230,7 +211,7 @@ try {
           if (/\/media\/lootsplitter-promo\.(webm|mp4)/.test(r.url())) media.push(r.url());
         });
         await openApplication(phone, `${origin}/welcome`, { waitUntil: "networkidle" });
-        const start = phone.getByRole("button", { name: "Play the video", exact: true });
+        const start = phone.getByRole("button", { name: "Play video", exact: true });
         await start.waitFor();
         await phone.waitForTimeout(1500);
         assert.equal(await phone.locator(".ls-promo-video").evaluate((v) => v.paused), true);
@@ -238,7 +219,7 @@ try {
         assert.ok((await start.boundingBox()).height >= 44);
         await start.click();
         await phone.waitForFunction(() => document.querySelector(".ls-promo-video")?.currentTime > 0.3);
-        await phone.getByRole("button", { name: "Pause the video", exact: true }).click();
+        await phone.getByRole("button", { name: "Pause video", exact: true }).click();
         assert.equal(await phone.locator(".ls-promo-video").evaluate((v) => v.paused), true);
         await phone.close();
         // Data saver on a large screen also gets the poster first.
@@ -247,7 +228,7 @@ try {
           Object.defineProperty(navigator, "connection", { configurable: true, value: { saveData: true } }),
         );
         await openApplication(saver, `${origin}/welcome`, { waitUntil: "networkidle" });
-        await saver.getByRole("button", { name: "Play the video", exact: true }).waitFor();
+        await saver.getByRole("button", { name: "Play video", exact: true }).waitFor();
         assert.equal(await saver.locator(".ls-promo-video").evaluate((v) => v.paused), true);
         await saver.close();
       }
@@ -260,7 +241,7 @@ try {
       for (const old of ["Open app", "Open browser app", "Start your ledger"])
         assert.equal(await page.getByRole("link", { name: old, exact: true }).count(), 0);
       const footerNav = page.getByRole("navigation", { name: "Website footer" });
-      for (const label of ["Home", "Features", "Downloads", "Changelog", "Help", "Resources", "Donate", "Privacy"])
+      for (const label of ["Home", "Features", "Downloads", "Release notes", "Help", "Resources and credits", "Donate", "Privacy"])
         assert.equal(await footerNav.getByRole("link", { name: label, exact: true }).count(), 1, `${path} footer ${label}`);
       assert.equal(
         await footerNav.getByRole("link", { name: "Instagram ↗", exact: true }).getAttribute("href"),
@@ -269,7 +250,7 @@ try {
       const identity = page.locator(".ls-footer-identity");
       assert.match(
         await identity.innerText(),
-        new RegExp(`Android ${release.version.replaceAll(".", "\\.")} \\(code ${release.versionCode}\\)`),
+        new RegExp(`Android ${release.version.replaceAll(".", "\\.")} \\(build ${release.versionCode}\\)`),
       );
       assert.match(await identity.getAttribute("href"), /\/downloads#release-details$/);
       assert.equal(await page.getByText("About this app & releases", { exact: true }).count(), path === "downloads" ? 1 : 0);
@@ -291,16 +272,19 @@ try {
         );
       if (width <= 768) {
         // The header collapses into an accessible menu button on phones and tablets.
-        const menu = page.getByRole("button", { name: "Menu", exact: true });
+        // Its name says what it does: Open menu, then Close menu (copy concept, 2026-12-28).
+        const menu = page.locator(".ls-menu-button");
+        assert.equal(await menu.getAttribute("aria-label"), "Open menu");
         const nav = page.locator(".ls-header nav");
         assert.equal(await nav.isVisible(), false);
         assert.equal(await menu.getAttribute("aria-expanded"), "false");
         await menu.click();
         assert.equal(await menu.getAttribute("aria-expanded"), "true");
+        assert.equal(await menu.getAttribute("aria-label"), "Close menu");
         for (const label of ["Home", "Features", "Downloads", "Help", "Donate", "My account"])
           await nav.getByRole("link", { name: label, exact: true }).waitFor();
         // Changelog and Resources moved to the footer (owner decision 2026-10-23), beside Home.
-        for (const label of ["Changelog", "Resources", "Privacy"])
+        for (const label of ["Release notes", "Resources and credits", "Privacy"])
           assert.equal(await nav.getByRole("link", { name: label, exact: true }).count(), 0);
         await page.keyboard.press("Escape");
         assert.equal(await menu.getAttribute("aria-expanded"), "false");
@@ -357,7 +341,10 @@ try {
           els.every((el) => el.querySelector(".ls-dm")),
         );
         assert.ok(tagged, "DM filter shows only DM tools");
-        await page.getByRole("radio", { name: "Everything" }).click();
+        await page.getByRole("radio", { name: "All features" }).click();
+        // Every word counts, so a job described in plain words finds its feature.
+        await page.getByRole("searchbox").fill("split coins");
+        assert.ok((await page.locator(".ls-feature-results button").count()) > 0, "split coins finds a feature");
         // Search finds a feature in another area and opens it.
         await page.getByRole("searchbox").fill("fog");
         await page.locator(".ls-feature-results button").first().click();
@@ -388,7 +375,7 @@ try {
         // Filters are real client state with aria-pressed.
         const all = page.getByRole("button", { name: "All releases", exact: true });
         const android = page.getByRole("button", { name: "Android", exact: true });
-        const web = page.getByRole("button", { name: "Website and backend", exact: true });
+        const web = page.getByRole("button", { name: "Website and server", exact: true });
         assert.equal(await all.getAttribute("aria-pressed"), "true");
         const webEntries = page.locator('article[id^="web-"]');
         const androidEntries = page.locator('article[id^="android-"]');
@@ -466,12 +453,14 @@ try {
         assert.equal(identityText.includes("Installed app version"), false);
         await details.getByRole("link", { name: "Web & backend history", exact: true }).waitFor();
         assert.equal(await page.locator(".ls-hash").textContent(), release.sha256);
-        await page.getByText(`Permanently signed Android release, version code ${release.versionCode}.`, { exact: false }).waitFor();
-        await page.getByRole("heading", { name: "Browser or Android?", exact: true }).waitFor();
-        assert.equal(await page.locator(".ls-compare tbody tr").count(), 7);
+        await page.getByText("Compare the SHA-256 checksum of your file", { exact: false }).waitFor();
+        await page.getByRole("heading", { name: "Compare the two versions", exact: true }).waitFor();
+        // The owner-only home-screen widgets are not offered to the public (copy concept, 2026-12-28).
+        assert.equal(await page.locator(".ls-compare tbody tr").count(), 6);
+        assert.equal(await page.locator(".ls-compare").getByText(/widget/i).count(), 0);
         // The update notice keeps its guidance without naming old versions.
         const notice = await page.locator(".ls-notice").innerText();
-        assert.match(notice, /Export a backup first/);
+        assert.match(notice, /Export a backup, check it/);
         assert.doesNotMatch(notice, /1\.3\.[01]/);
       }
       assert.equal(
@@ -485,13 +474,13 @@ try {
     // modifiers move the shop's price; an unknown item is a 404, never a made-up page.
     await page.goto(`${origin}/welcome`, { waitUntil: "networkidle" });
     await waitForHydration(page);
-    await page.getByLabel("Look up an item", { exact: true }).fill("ogre pow");
+    await page.getByLabel("Item name", { exact: true }).fill("ogre pow");
     const found = page.locator(".ls-item-results a").first();
     await found.waitFor();
     assert.match(await found.innerText(), /Gauntlets of Ogre Power[\s\S]*400 gp/);
     await found.click();
     await page.getByRole("heading", { level: 1, name: "Gauntlets of Ogre Power", exact: true }).waitFor();
-    assert.match(await page.title(), /^Gauntlets of Ogre Power price \(5E\): Uncommon, 400 gp/);
+    assert.equal(await page.title(), "Gauntlets of Ogre Power · 5E item price · Lootsplitter");
     assert.equal(await page.locator("meta[name=robots]").count(), 0, "an item page is offered to search engines");
     assert.equal(await page.locator(".loot-opening").count(), 0, "an item page shows no title screen");
     const shopPrice = page.locator(".ls-item-big");
@@ -508,8 +497,8 @@ try {
     assert.match(await page.locator(".ls-item-credit").innerText(), /System Reference Document 5\.2 .*Creative Commons Attribution 4\.0/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `item page overflows ${width}`);
     await page.screenshot({ path: `${output}/item-${width}.png`, fullPage: true });
-    await page.getByRole("link", { name: "← Every item", exact: true }).click();
-    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Item prices," }).waitFor();
+    await page.getByRole("link", { name: "← All item prices", exact: true }).click();
+    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Look up" }).waitFor();
     assert.ok((await page.locator(".ls-item-group a").count()) > 1000);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `item list overflows ${width}`);
     assert.equal((await page.goto(`${origin}/items/no-such-item`, { waitUntil: "networkidle" })).status(), 404);
@@ -517,41 +506,41 @@ try {
     // app's title screen or sign-in gate.
     const missing = await page.goto(`${origin}${NOT_FOUND_AUDIT_PATH}`, { waitUntil: "networkidle" });
     assert.equal(missing.status(), 404);
-    await page.getByRole("heading", { level: 1, name: "This page wandered off", exact: true }).waitFor();
+    await page.getByRole("heading", { level: 1, name: "Page unavailable", exact: true }).waitFor();
     await waitForHydration(page);
     assert.equal(await page.title(), "Page not found · Lootsplitter");
     assert.equal(await page.locator(".loot-opening").count(), 0, "404 shows no title screen");
-    assert.equal(await page.getByText("Create an account or sign in", { exact: false }).count(), 0);
+    assert.equal(await page.getByText("Sign in or create an account", { exact: false }).count(), 0);
     const onward = page.getByRole("navigation", { name: "Where to go next" });
-    for (const label of ["Home", "Help", "Open the app"])
+    for (const label of ["Return to Welcome", "Open Help", "Open the app"])
       assert.equal(await onward.getByRole("link", { name: label, exact: true }).count(), 1, `404 ${label}`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `404 overflows ${width}`);
     await page.screenshot({ path: `${output}/not-found-${width}.png`, fullPage: true });
     // A website link into My account keeps the document and shows no title screen.
-    await onward.getByRole("link", { name: "Home", exact: true }).click();
-    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Split the loot." }).waitFor();
+    await onward.getByRole("link", { name: "Return to Welcome", exact: true }).click();
+    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Split loot and" }).waitFor();
     await page.evaluate(() => (window.websiteAuditMarker = "account"));
     await page.getByRole("navigation", { name: "Website footer" }).getByRole("link", { name: "My account", exact: true }).click();
-    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Your Lootsplitter account" }).waitFor();
+    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Sign in to Lootsplitter" }).waitFor();
     assert.equal(await page.evaluate(() => window.websiteAuditMarker), "account");
     assert.equal(await page.locator(".loot-opening").count(), 0, "My account link replayed the title screen");
     await page.getByRole("link", { name: "Downloads", exact: true }).first().click();
-    await page.getByRole("heading", { name: "One party. Your platform." }).waitFor();
-    const download = page.getByRole("link", { name: "Download for Android", exact: true });
+    await page.getByRole("heading", { level: 1 }).filter({ hasText: "Use Lootsplitter" }).waitFor();
+    const download = page.getByRole("link", { name: "Download the Android APK", exact: true });
     assert.equal(await download.getAttribute("href"), "/download/android");
-    await page.getByText("Why isn’t this on Google Play?", { exact: true }).waitFor();
-    await page.getByText("Runs in a current browser. There is no desktop installer.", { exact: true }).waitFor();
+    await page.getByText("Installing outside Google Play", { exact: true }).waitFor();
+    await page.getByText("There’s no desktop installer.", { exact: false }).first().waitFor();
     // The footer's release link opens the folded technical details.
     await page.locator(".ls-footer-identity").click();
     await page.waitForURL(/\/downloads#release-details$/);
     await page.locator(".ls-hash").waitFor({ state: "visible" });
     assert.equal(await page.locator(".ls-hash").textContent(), release.sha256);
-    await page.getByRole("link", { name: "Installation & update guide" }).click();
+    await page.getByRole("link", { name: "Install or update Lootsplitter" }).click();
     assert.match(page.url(), /\/help#android$/);
     // Client-side navigation to the public Features tour keeps the document.
     await page.evaluate(() => (window.websiteAuditMarker = "kept"));
     await page.getByRole("link", { name: "Features", exact: true }).first().click();
-    await page.getByRole("heading", { level: 1, name: "Features", exact: true }).waitFor();
+    await page.getByRole("heading", { level: 1, name: /What do you need to do/ }).waitFor();
     assert.equal(new URL(page.url()).pathname, "/features");
     assert.equal(await page.evaluate(() => window.websiteAuditMarker), "kept");
     assert.equal(await page.locator(".loot-opening").count(), 0);
@@ -559,11 +548,11 @@ try {
     await continueIntoApp(page);
     await page
       .getByText(
-        "Create an account or sign in to proceed as a Dungeon Master in your own campaign",
+        "DMs sign in to create or claim a campaign. Players can join with the current invitation from their DM.",
         { exact: true },
       )
       .waitFor();
-    await page.getByRole("link", { name: "Create an account or sign in", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Sign in or create an account", exact: true }).waitFor();
     assert.equal(await page.evaluate(async () => (await indexedDB.databases()).length), 0);
     assert.equal(new URL(page.url()).pathname, "/");
     // Opening the app marks this browser, so the bare address now goes straight into the app.

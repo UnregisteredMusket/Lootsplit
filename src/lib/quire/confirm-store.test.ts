@@ -85,10 +85,10 @@ test("discard questions use the standard wording and tone", () =>
       assert.equal(open?.kind, "confirm");
       if (open?.kind !== "confirm") return;
       assert.equal(open.options.tone, "discard");
-      assert.equal(open.options.title, "Discard unsaved changes?");
+      assert.equal(open.options.title, "Leave without saving?");
       assert.equal(
         open.options.body,
-        "Discard unsaved character and map tool draft changes and leave this view?",
+        "Your edits to character and map tool draft haven’t been saved. Stay here to finish them or leave and discard these edits.",
       );
       settleDialog(open.id, false);
       assert.equal(await answer, false);

@@ -94,7 +94,7 @@ try {
   await check("recover").click();
   await page.locator("form button.portal-button").click();
   await page
-    .getByText("Password changed. Save your replacement recovery key, then sign in.")
+    .getByText("Password changed. Save the new recovery key, then sign in with your new password.")
     .waitFor();
   await check("signin").waitFor({ timeout: 5000 });
   await page.getByLabel("Password").fill("replacement human check password");

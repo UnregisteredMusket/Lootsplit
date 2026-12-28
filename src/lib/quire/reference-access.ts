@@ -40,7 +40,7 @@ export function referenceAccess(
   if (encounterActive && !p.allowDuringEncounters)
     return {
       allowed: false,
-      reason: "Reference lookup is paused while an encounter is active. Your DM can allow it.",
+      reason: "Reference searches are paused for this encounter. Ask your DM when they’ll be available again.",
     };
   if (section ? !p.sections.includes(section) : !p.sections.length)
     return { allowed: false, reason: "This reference index is disabled by your DM." };

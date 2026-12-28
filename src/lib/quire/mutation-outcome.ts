@@ -11,6 +11,6 @@ export async function acceptedMutation(
 
 export function mutationNotice(outcome: EconomyMutationOutcome, committed = "Saved.") {
   return outcome.status === "pending"
-    ? "Action accepted as pending. Submit your turn or check Multiplayer sync status."
+    ? "Pending: not applied yet. Submit your turn, or check Pending changes in Multiplayer, before you count it as done."
     : committed;
 }

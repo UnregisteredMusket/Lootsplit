@@ -77,7 +77,7 @@ try {
       await page.unroute("**/api/account/site-analytics");
       await serve(body, status);
       await page.reload();
-      await page.getByRole("heading", { name: /Start in the browser/ }).waitFor();
+      await page.getByRole("heading", { name: /Browser or Android\?/ }).waitFor();
       await page.waitForLoadState("networkidle");
       assert.equal(await page.getByText("The treasury", { exact: true }).count(), 0, label);
       assert.equal(await page.locator(".ls-ledger-entry").count(), 0, label);

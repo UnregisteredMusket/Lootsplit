@@ -26,8 +26,8 @@ test("every public page has its own title and description, short enough for sear
       `${p} description ${description.length} chars`,
     );
   }
-  assert.match(PUBLIC_PAGE_META["/welcome"].title, /free 5E loot splitter/);
-  assert.match(PUBLIC_PAGE_META["/welcome"].description, /100% free/);
+  assert.match(PUBLIC_PAGE_META["/welcome"].title, /Free 5E Loot Splitter/);
+  assert.match(PUBLIC_PAGE_META["/welcome"].description, /last copper/);
   assert.equal(publicPageMeta("/help/"), PUBLIC_PAGE_META["/help"]);
   for (const p of ["/", "/account", "/share", "/features/ships"])
     assert.equal(publicPageMeta(p), null, p);
@@ -62,7 +62,7 @@ test("share tags take the page's own title and description", () => {
   }).join("\n");
   assert.ok(
     tags.includes(
-      `<meta property="og:title" content="Download Lootsplitter for Android or play in your browser">`,
+      `<meta property="og:title" content="Android download and browser setup · Lootsplitter">`,
     ),
   );
   assert.ok(tags.includes("og:description") && !tags.includes("Site-wide"));

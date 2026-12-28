@@ -29,16 +29,16 @@ export function roomSaveDetail(state: RoomStatusInput, { online = true } = {}) {
   if (!state.joined || state.lastSync === 0) return "";
   if (!online)
     return state.pending
-      ? "Pending work remains in this document. Reconnect to confirm its server copy."
+      ? "You’re offline. Keep this page open. Reconnect and check Pending changes before leaving."
       : "Reconnect to confirm the latest campaign state.";
   if (state.pending) {
     if (state.error || state.status === "attention")
-      return "Pending changes are retained. Retry or inspect them before leaving.";
+      return "Update unconfirmed. Check the receipt before repeating the action. If it’s still pending, retry that action from the pending list.";
     if (!state.live && state.staged === state.pending)
-      return "Turn saved to room. Changes are not committed until you submit your turn.";
+      return "Draft saved. The room has your draft. Submit your turn to apply the changes and pass control.";
     return state.live
-      ? "Changes are pending on this device; campaign confirmation is still needed."
-      : "Turn changes are pending in this document; their server draft is not fully confirmed.";
+      ? "Waiting for the room to confirm your change."
+      : "Your changes are here. Keep this page open until the room confirms your draft.";
   }
   return "";
 }
@@ -53,7 +53,7 @@ export function roomStatusLabels(
       mode: ephemeral ? "Guest" : "Local",
       room: "No shared room",
       play: ephemeral ? "Join a room to play" : "DM device campaign",
-      save: !ready ? "Opening campaign…" : ephemeral ? "In this document only" : "Saved on device",
+      save: !ready ? "Opening campaign…" : ephemeral ? "In this document only" : "Saved on this device",
       turn: "",
     };
   const lifecycle = roomLifecycleLabels(state);

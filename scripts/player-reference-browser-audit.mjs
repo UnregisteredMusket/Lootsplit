@@ -262,7 +262,7 @@ try {
       page.getByText("A shared handout remains readable during an encounter.", { exact: true }),
     ).toBeVisible();
     await openApplication(page, origin + "/catalog?pane=open5e&kind=creatures");
-    await expect(page.getByText(/Reference lookup is paused while an encounter/)).toBeVisible();
+    await expect(page.getByText(/Reference searches are paused for this encounter/)).toBeVisible();
     assert.equal(await page.getByRole("button", { name: "Search Open5e", exact: true }).count(), 0);
     await page.screenshot({ path: `${output}/blocked-${width}.png`, fullPage: true });
     await openApplication(dmPage, origin + "/library#reference-access");
@@ -283,7 +283,7 @@ try {
     await expect(page.getByLabel("Search by name", { exact: true })).toBeEnabled();
     await setReferenceControl("Allow creatures lookup", true);
     await setReferenceControl("Allow lookup during active encounters", false);
-    await expect(page.getByText(/Reference lookup is paused while an encounter/)).toBeVisible();
+    await expect(page.getByText(/Reference searches are paused for this encounter/)).toBeVisible();
     await openApplication(dmPage, origin + `/encounters?encounter=${id}`);
     await dmPage.getByRole("button", { name: "Conclude & review loot", exact: true }).click();
     await answerThemedDialog(dmPage);

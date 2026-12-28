@@ -996,8 +996,8 @@ function CharacterEditor({
             className="sheet-lock"
             role="img"
             tabIndex={0}
-            aria-label="Character editing is locked by the DM. Rolls, health, resources, equipped items and consumption remain available."
-            title="Character editing is locked by the DM. Rolls, health, resources, equipped items and consumption remain available."
+            aria-label="Character editing is locked by the DM. You can still roll and change health, resources, equipped items and uses. Ask the DM about anything that’s locked."
+            title="Character editing is locked by the DM. You can still roll and change health, resources, equipped items and uses. Ask the DM about anything that’s locked."
           >
             <Lock size={16} aria-hidden="true" />
           </span>

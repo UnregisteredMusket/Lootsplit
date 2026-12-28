@@ -28,6 +28,35 @@ export function PrivacyPage() {
         <div className="ls-wrap ls-reading ls-privacy">
           <p>This page explains what Lootsplitter stores, where, for how long and how to remove it.</p>
 
+          {/* A topic guide into the notice (copy concept, 2026-12-28). The notice itself is unchanged. */}
+          <nav className="ls-card ls-privacy-guide" aria-labelledby="privacy-guide">
+            <h2 id="privacy-guide">Find a topic in the privacy notice</h2>
+            <p>Use this guide to find the relevant section in the full notice below.</p>
+            <h3>Campaigns, characters and profiles</h3>
+            <p>
+              The device section covers local saves and backups. The server section explains shared
+              campaigns, saved characters and who can see your community profile.{" "}
+              <a href="#device">What stays on your device</a> ·{" "}
+              <a href="#server">Accounts, profiles and shared rooms</a> ·{" "}
+              <a href="#public-numbers">Public campaign totals</a>
+            </p>
+            <h3>Sign-in and other services</h3>
+            <p>
+              See what the site records during sign-in, which cookies it sets and where other
+              services take part. <a href="#security">Security limits</a> ·{" "}
+              <a href="#cookies">Cookies</a> · <a href="#others">Other services that handle data</a>
+            </p>
+            <h3>Delete data or ask a question</h3>
+            <p>
+              For account deletion, email support from your account’s email address. Read the
+              deletion section for the timing, campaign recovery copies and what happens to bug
+              reports. <a href="#deleting">Deleting your data</a> ·{" "}
+              <a href="#children">Children’s accounts</a> ·{" "}
+              <a href="#changes">Policy changes and contact</a> · <Support /> ·{" "}
+              <Link to="/updates">Changelog</Link>
+            </p>
+          </nav>
+
           <h2 id="device">What stays on your device</h2>
           <p>
             If you play without an account, or in Local mode, your campaigns live only in your

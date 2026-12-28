@@ -308,8 +308,9 @@ function DisplaySession({ dm }: { dm: boolean }) {
         <Modal open={open} onOpenChange={setOpen} title="Player display">
           <div className="space-y-4">
             <p>
-              Send a player-safe map and tracker to a TV or second screen. Keep this DM window open
-              to control it.
+              Send a player-safe map and tracker to a TV or second screen. Keep the DM window open.
+              Choose Blank display to clear the TV. Open Player display from the desktop website;
+              the Android app can’t open it.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => launch(false)}>Open player window</Button>
@@ -354,8 +355,10 @@ function DisplaySession({ dm }: { dm: boolean }) {
               </Select>
             </Field>
             <p className="text-sm text-muted">
-              Only maps marked visible to players can be selected. The entire image is shown; use a
-              player-ready image. DM-only markers and tokens are excluded.
+              Show on the TV? The TV shows the whole map image without extra fog of war. Check it for
+              secret rooms and DM notes before sharing, and choose which combatants to reveal. Only
+              maps marked visible to players can be selected. DM-only markers and tokens are
+              excluded.
             </p>
             <Field label="Campaign encounter">
               <Select

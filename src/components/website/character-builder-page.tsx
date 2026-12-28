@@ -46,7 +46,8 @@ const problemOf = (key: string, e: unknown): SaveProblem => {
   const status = (e as { status?: number } | null)?.status;
   if (status === 409) return { key, kind: "stale", message: "Your account has a newer version of this character, saved from somewhere else." };
   if (status === 401) return { key, kind: "signed-out", message: "You are signed out. Sign in again, then save." };
-  if (status === undefined) return { key, kind: "offline", message: "The account service couldn't be reached. Check the connection, then save again." };
+  // No answer at all: the save may or may not have reached the account.
+  if (status === undefined) return { key, kind: "offline", message: "We couldn’t confirm the account save. Download a character file before you leave this page, then check My characters." };
   return { key, kind: "other", message: errorText(e) };
 };
 
@@ -158,7 +159,7 @@ export function CharacterBuilderPage() {
         entry?.account && !asNew ? { id: entry.account.id, revision: entry.account.revision, sheet } : { sheet },
       );
       update(key, { sheet, account: { id: r.id, revision: r.revision }, unsaved: false, stale: false });
-      setNotice(`${sheet.name} is saved to your account. It is in Characters › My characters in the app, ready to add to a campaign.`);
+      setNotice(`${sheet.name} is in My characters. Open the app to add them to a campaign.`);
       void refresh();
       return null;
     } catch (e) {
@@ -203,7 +204,7 @@ export function CharacterBuilderPage() {
         const [{ readPdfPlain }, { embeddedCharacter, pdfVisibleEdits }] = await Promise.all([import("@/lib/quire/pdf"), import("@/lib/character-builder/pdf-embed")]);
         const { fields } = await readPdfPlain(file);
         const parsed = sheetSchema.safeParse(embeddedCharacter(fields));
-        if (!parsed.success) throw Error("That PDF isn't a Lootsplitter sheet. Other character sheets import in the app: Characters › Import a new character.");
+        if (!parsed.success) throw Error("That file didn’t open. Choose a character file or PDF sheet you downloaded from Lootsplitter. Other PDF sheets belong in the app’s sheet import: Characters › Import a new character.");
         const sheet = parsed.data as PlaySheet;
         // Anything typed onto the sheet since it was made: shown, and chosen, before it opens.
         const found = pdfVisibleEdits(fields, sheet);
@@ -223,10 +224,10 @@ export function CharacterBuilderPage() {
       const draft = parseDraft(raw);
       if (draft) return show({ kind: "build", draft: { ...draft, id: crypto.randomUUID() } });
       const parsed = sheetSchema.safeParse(raw);
-      if (!parsed.success) throw Error("That file isn't a Lootsplitter character file.");
+      if (!parsed.success) throw Error("That file didn’t open. Choose a character file you downloaded from Lootsplitter.");
       opened(parsed.data as PlaySheet);
     } catch (e) {
-      setError(e instanceof SyntaxError ? "That file isn't a Lootsplitter character file." : errorText(e));
+      setError(e instanceof SyntaxError ? "That file didn’t open. Choose a character file you downloaded from Lootsplitter." : errorText(e));
     }
   }
 
@@ -244,10 +245,14 @@ export function CharacterBuilderPage() {
     <Website footer="paper">
       <section className="ls-ink ls-builder-head" aria-labelledby="builder-title">
         <div className="ls-wrap">
-          <Kicker>Free, no account needed</Kicker>
+          <Kicker>No account needed</Kicker>
           <h1 id="builder-title" className="ls-display">
-            Build a character, <em>free.</em>
+            Build a <em>5E character</em>
           </h1>
+          <p className="ls-builder-lead">
+            Pick the 2014 or 2024 rules and a level from 1 to 20. Build the sheet yourself or start with Quick character and
+            change the result. You can download a file or print a PDF without an account.
+          </p>
         </div>
       </section>
 
@@ -328,7 +333,7 @@ export function CharacterBuilderPage() {
                   if (entry?.account && signedIn) {
                     const failed = await saveToAccount(stage.key, next);
                     // Keep the editor open on a failed save: the builder shows this message.
-                    if (failed) throw Error(`Not saved to your account. ${failed.message} Your changes are kept on this device.`);
+                    if (failed) throw Error(`${failed.kind === "offline" ? "" : "Not saved to your account. "}${failed.message} Your changes are kept on this device.`);
                   }
                   show({ kind: "done", key: stage.key });
                 }}
@@ -366,24 +371,30 @@ export function CharacterBuilderPage() {
                 ))}
               </dl>
               {/* Each way out, named for what it is for and whether it comes back. */}
-              <ul className="ls-builder-outputs" aria-label="Keep or print this character">
+              <p className="ls-fine">
+                <b>Keep your character.</b>
+              </p>
+              <ul className="ls-builder-outputs" aria-label="Keep your character">
                 <li>
                   <button type="button" className="ls-btn ls-btn-ink" onClick={() => void downloadJson(sheetFileName(sheet, "json"), sheet)}>
                     Download character file
                   </button>
-                  <span>The editable backup. It reopens here and in the app with every choice intact.</span>
+                  <span>Download the character file to open it again here or in Lootsplitter.</span>
                 </li>
                 <li>
                   <button type="button" className="ls-btn ls-btn-ink" onClick={() => void pdfSheet(sheet)}>
                     Download PDF sheet
                   </button>
-                  <span>A fillable three-page sheet. It reopens too; anything typed onto it is shown for you to accept first.</span>
+                  <span>
+                    The PDF sheet is fillable and prints for the table; it keeps the whole character inside it, so it opens here with Open a
+                    character file and in the app with Characters › Import a new character. Anything typed onto it is shown for you to accept first.
+                  </span>
                 </li>
                 <li>
                   <button type="button" className="ls-btn ls-btn-ink" onClick={() => printSheet(sheet)}>
                     Print or save as PDF
                   </button>
-                  <span>For the table, on paper. A printed sheet can't be reopened.</span>
+                  <span>Print or save as PDF uses your browser’s print dialog. A printed sheet can’t be opened again.</span>
                 </li>
               </ul>
               <div className="ls-actions">
@@ -410,14 +421,15 @@ export function CharacterBuilderPage() {
                 )
               ) : signedIn === false ? (
                 <p>
-                  Want to keep it online? <Link to="/account">Create a free account or sign in</Link>, then come back to save it. Until then it stays on
+                  To keep a copy online, <Link to="/account">sign in or create an account</Link> and choose Save to my account. Until then it stays on
                   this device: the character file brings it back anywhere.
                 </p>
               ) : null}
               {(problem?.key === current.key || current.stale) && (
                 <div role="alert" className="ls-builder-problem">
                   <p>
-                    <b>Not saved to your account.</b> {problem?.key === current.key ? problem.message : "Your account has a newer version of this character, saved from somewhere else."} Your changes are kept on this device.
+                    {!(problem?.key === current.key && problem.kind === "offline") && <b>Not saved to your account. </b>}
+                    {problem?.key === current.key ? problem.message : "Your account has a newer version of this character, saved from somewhere else."} Your changes are kept on this device.
                   </p>
                   {current.stale ? (
                     replacing ? (
@@ -463,6 +475,10 @@ export function CharacterBuilderPage() {
             </p>
           )}
 
+          <p className="ls-fine">
+            <b>Already have a file?</b> Choose Open a character file to load a sheet you previously downloaded. For a character already in a
+            campaign, open that campaign to change their gear or coins.
+          </p>
           <div className="ls-builder-tools">
             <label className="ls-btn ls-btn-ghost ls-builder-file">
               Open a character file
@@ -560,29 +576,13 @@ export function CharacterBuilderPage() {
         </div>
       </section>
 
-      <section className="ls-paper ls-section" aria-labelledby="builder-about">
-        <div className="ls-wrap ls-measure ls-stack">
-          <Kicker>About the builder</Kicker>
-          <h2 id="builder-about" className="ls-display">What it makes</h2>
-          <p className="ls-lead">
-            Fifth-edition characters from level 1 to 20, with the 2024 or 2014 rules from the openly licensed System
-            Reference Documents: species, background, classes and subclasses, multiclassing, feats, spells and spell
-            slots, hit points and starting equipment.
-          </p>
-          <p className="ls-fine">Download it, print it or save it as a PDF. Create a free account to keep it online and bring it into a campaign.</p>
-          <p className="ls-fine">
-            The character file and the PDF sheet both open in the app with Characters › Import a new character, or here with Open a character file. The PDF is a fillable three-page sheet (identity, abilities, combat and features; details and spells; features in full) that keeps the whole character inside it.
-          </p>
-        </div>
-      </section>
-
       <section className="ls-paper ls-section" aria-labelledby="builder-licences">
         <div className="ls-wrap ls-measure ls-stack">
           <Kicker>Rules and licences</Kicker>
-          <h2 id="builder-licences" className="ls-display">Where the rules come from</h2>
+          <h2 id="builder-licences" className="ls-display">Rules and licenses</h2>
           <p>
-            The builder uses only openly licensed rules text, bundled with Lootsplitter so it works offline. Third-party
-            books are optional; every option from one names its book, and the finished sheet credits it with its licence.
+            The builder uses openly licensed options. Each third-party choice names its book, and the sheet credits the
+            sources you used. The rules text is bundled with Lootsplitter, so the builder works offline.
             Third-party Open Game Content is used under the <a href="https://lootsplitter.com/licenses/ogl-1.0a.txt" target="_blank" rel="noreferrer">Open Game License v1.0a</a> (full
             text and Section 15) or the ORC License, as each book requires.
           </p>

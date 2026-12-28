@@ -91,11 +91,11 @@ export function DeviceBackupPreview({
         <AlertDialog.Overlay className="modal-overlay fixed inset-0 z-40" />
         <AlertDialog.Content className="modal-pop rounded-xl border border-border bg-elevated p-4 text-fg">
           <AlertDialog.Title className="font-display text-2xl leading-tight tracking-tight">
-            {operation === "load" ? "Replace the current campaign?" : "Import this backup?"}
+            {operation === "load" ? "Load this device backup?" : "Import this backup?"}
           </AlertDialog.Title>
           <AlertDialog.Description className="mt-2 text-sm text-muted">
             {operation === "load"
-              ? "Review the validated contents before replacing campaign data."
+              ? "This replaces the current local campaign with this backup. Export the current version first if you want to keep it. Resolve shared work and disconnect before loading."
               : "Review the validated contents before storing a new device copy."}
           </AlertDialog.Description>
           <div className="mt-4">{contents}</div>
