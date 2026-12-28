@@ -12,10 +12,15 @@ import { LedgerArt } from "@/components/ledger-art";
 import { Modal } from "@/components/ui";
 import { CharacterBuilder } from "./character-builder";
 import { readBuild } from "@/lib/character-builder/play-sheet";
+import { roomCampaignName } from "@/lib/quire/campaign-name";
 import { AttunementLine } from "./attunement-line";
 
 /** How an approval or exception names the DM who made it. */
-const dmLabel = (campaign?: string) => (campaign ? `the DM of ${campaign}` : "the DM");
+const dmLabel = (campaign?: string) => {
+  // A campaign still carrying the default name has no name to give.
+  const name = roomCampaignName(campaign);
+  return name ? `the DM of ${name}` : "the DM";
+};
 
 function CampaignInventoryArt({
   item,

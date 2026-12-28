@@ -118,6 +118,57 @@ async function build(viewport) {
     await expect(third.locator(".cb-status").first()).toContainText("Rules conflict");
     await third.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(third).toHaveCount(0);
+    // A refused save (review: "Reject a save in a test account. The draft must stay visible and
+    // editable"). A character the free builder page saved to this disposable account is opened in
+    // Characters; the account answers one save as it does when another device saved first; the
+    // builder stays open on its step with the reason and the edit, and the next save, answered,
+    // goes through once.
+    await page.goto(origin + "/character-builder", { waitUntil: "domcontentloaded" });
+    const host = page.locator(".ls-builder-host");
+    await expect(host.getByRole("region", { name: "Start", exact: true })).toBeVisible({ timeout: 60000 });
+    await host.getByRole("radio", { name: "Quick character", exact: true }).check();
+    await host.getByRole("combobox", { name: "Quick character level" }).selectOption("3");
+    await host.getByRole("combobox", { name: "Quick character class" }).selectOption({ label: "Wizard" });
+    await host.getByRole("button", { name: "Make a quick character", exact: true }).click();
+    await expect(host.getByRole("region", { name: "Review", exact: true })).toBeVisible();
+    await host.getByLabel("Character name", { exact: true }).fill("Refusal Example");
+    await host.getByRole("button", { name: /^Finish character/ }).click();
+    const card = page.getByRole("article", { name: "Refusal Example" });
+    await card.getByRole("button", { name: "Save to my account", exact: true }).click();
+    await expect(card).toContainText("Saved to your account", { timeout: 20000 });
+    await openApplication(page, origin + "/characters");
+    const library = page.locator("details").filter({ has: page.locator("summary", { hasText: "My characters" }) });
+    if (!(await library.evaluate((d) => d.open))) await library.locator("summary").click();
+    const list = page.getByRole("combobox", { name: "Choose character" });
+    await expect(list.locator("option", { hasText: "Refusal Example" })).toHaveCount(1, { timeout: 20000 });
+    await list.selectOption({ label: "Refusal Example" });
+    await expect(page.getByRole("heading", { name: "Refusal Example", exact: true })).toBeVisible({ timeout: 20000 });
+    await page.getByRole("button", { name: "Level up / Edit build", exact: true }).click();
+    const edit = page.getByRole("dialog", { name: "Edit build" });
+    await expect(edit.getByRole("region", { name: "Class and level", exact: true })).toBeVisible({ timeout: 20000 });
+    await goToStep(edit, "Review");
+    // Her own player is not the DM of a campaign she is in: no exception control, no approval.
+    await expect(edit.locator(".cb-status").first()).not.toContainText("Campaign approved");
+    await edit.getByLabel("Character name", { exact: true }).fill("Refusal Example II");
+    let refusals = 0;
+    await page.route("**/api/account/sheets/save", (route) => {
+      refusals += 1;
+      return route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "This character changed on another device. Export your draft before reloading." }) });
+    }, { times: 1 });
+    await edit.getByRole("button", { name: "Save build", exact: true }).click();
+    await expect(edit.getByRole("alert")).toContainText("Not saved. This character changed on another device.");
+    // The reason is on screen, above the buttons it is about (it used to sit under the pinned row).
+    await expect(edit.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    const [said, row] = await Promise.all([edit.getByRole("alert").boundingBox(), edit.getByRole("button", { name: "Save build", exact: true }).boundingBox()]);
+    assert.ok(said.y + said.height <= row.y + 1, "the reason sits above the Save build button");
+    assert.equal(refusals, 1);
+    await expect(edit.getByRole("region", { name: "Review", exact: true })).toBeVisible();
+    await expect(edit.getByLabel("Character name", { exact: true })).toHaveValue("Refusal Example II");
+    await page.screenshot({ path: `${out}/refused-${viewport.width}.png` });
+    await edit.getByRole("button", { name: "Save build", exact: true }).click();
+    await expect(edit).toHaveCount(0, { timeout: 20000 });
+    await expect(page.getByRole("heading", { name: "Refusal Example II", exact: true })).toBeVisible({ timeout: 20000 });
+    await expect(list.locator("option", { hasText: "Refusal Example" })).toHaveCount(1);
   }
   await context.close();
 }

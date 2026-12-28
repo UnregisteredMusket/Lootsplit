@@ -333,6 +333,13 @@ async function integrityChecks(browser) {
     await expect(host.getByRole("alert")).toContainText("Not saved to your account.");
     await expect(host.getByRole("alert")).toContainText("Your changes are kept on this device.");
     await expect(host.getByLabel("Character name", { exact: true })).toHaveValue("Save Example II");
+    // The message is on screen with the buttons it is about, at the desk and on a phone.
+    await expect(host.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(host.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    assert.equal(await sideways(page), false, "a refused save at 390 px: no sideways scroll");
+    await page.screenshot({ path: `${out}/integrity-refused-390.png` });
+    await page.setViewportSize({ width: 1280, height: 900 });
     assert.equal(state.characters[0].body.name, "Save Example", "the account still has the old version");
     // Leaving the editor shows the changed copy, marked, with a way to try again.
     await host.getByRole("button", { name: "Cancel", exact: true }).click();

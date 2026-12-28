@@ -3160,9 +3160,10 @@ export function CharacterBuilder({
           {!quickOnRules && summary}
         </>
       )}
-      {error && <p role="alert">{error}</p>}
-      {/* One strip at the bottom: back, the character so far (phones), and the way forward. */}
+      {/* One strip at the bottom: back, the character so far (phones), and the way forward.
+          What a save answered is its first row, in view with the buttons it is about. */}
       <div className="cb-actions">
+        {error && <p role="alert">{error}</p>}
         {(!inline || editing) && (
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
