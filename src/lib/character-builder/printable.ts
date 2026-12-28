@@ -85,9 +85,12 @@ export function printableSheet(sheet: PlaySheet): string {
   const spellsByLevel = new Map<number, string[]>();
   for (const s of sheet.spells) spellsByLevel.set(s.level, [...(spellsByLevel.get(s.level) ?? []), s.name]);
   const slot = (lv: number) => sheet.slots.find((s) => s.level === lv)?.max;
+  // Every slot is printed, also at a level with no spell of its own (a multiclass caster's
+  // higher slots are for casting lower spells at a higher level).
+  for (const s of sheet.slots) if (s.max > 0 && !spellsByLevel.has(s.level)) spellsByLevel.set(s.level, []);
   const spellRows = [...spellsByLevel.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([lv, names]) => `<tr><th>${lv ? `Level ${lv}${slot(lv) ? ` (${slot(lv)} slot${slot(lv) === 1 ? "" : "s"})` : ""}` : "Cantrips"}</th><td>${names.map(esc).join(", ")}</td></tr>`)
+    .map(([lv, names]) => `<tr><th>${lv ? `Level ${lv}${slot(lv) ? ` (${slot(lv)} slot${slot(lv) === 1 ? "" : "s"})` : ""}` : "Cantrips"}</th><td>${names.length ? names.map(esc).join(", ") : "No spell of this level: the slots cast lower spells at a higher level."}</td></tr>`)
     .join("");
   const notices = sheetNotices(sheet).map((t) => `<p>${esc(t)}</p>`).join("");
   return `<!DOCTYPE html>
@@ -120,7 +123,7 @@ footer p { margin: 4px 0; }
 <section><h2>Skills</h2><table>${n.skills.map((s) => `<tr><th>${s.rank === 2 ? "◆ " : s.rank ? "● " : "○ "}${esc(s.name)}</th><td>${signed(s.bonus)}</td></tr>`).join("")}</table></section>
 </div>
 ${sheet.attacks.length ? `<h2>Attacks</h2><table>${sheet.attacks.map((a) => `<tr><th>${esc(a.name)}</th><td>${signed(a.bonus)} · ${esc(a.damage)}${a.notes ? ` · ${esc(a.notes)}` : ""}</td></tr>`).join("")}</table>` : ""}
-${sheet.spells.length ? `<h2>Spells</h2><p class="sub">Spell save DC ${n.spellDc} · Spell attack ${signed(n.spellAttack)}</p><table>${spellRows}</table>` : ""}
+${sheet.spells.length || sheet.slots.some((x) => x.max > 0) ? `<h2>Spells</h2><p class="sub">Spell save DC ${n.spellDc} · Spell attack ${signed(n.spellAttack)}</p><table>${spellRows}</table>` : ""}
 ${sheet.equipment.length ? `<h2>Equipment</h2><p>${sheet.equipment.map((e) => esc(e.quantity > 1 ? `${e.name} ×${e.quantity}` : e.name)).join(", ")}</p>` : ""}
 ${sheet.features ? `<h2>Features and traits</h2><div class="pre">${esc(sheet.features)}</div>` : ""}
 ${sheet.notes ? `<h2>Notes</h2><div class="pre">${esc(sheet.notes)}</div>` : ""}
