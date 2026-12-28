@@ -1178,6 +1178,8 @@
   display: none;
 }
 @media (max-width: 700px) {
+  .ls-site .ls-builder-outputs li { grid-template-columns: minmax(0, 1fr); }
+  .ls-site .ls-builder-outputs .ls-btn { width: 100%; }
   .ls-scroll-hint {
     display: block;
     margin-bottom: -16px;
@@ -2702,4 +2704,18 @@
   padding: 0;
 }
 .ls-builder-section { padding-top: 0; }
+/* Builder page, 2026-12-28 review: a short header, so the first choice is on the first screen. */
+.ls-builder-head { padding: clamp(14px, 3vw, 28px) 0 clamp(10px, 2vw, 18px); }
+.ls-builder-head .ls-wrap { display: flex; flex-direction: column; gap: 4px; }
+.ls-builder-head h1.ls-display { margin: 0; font-size: clamp(1.7rem, 5vw, 2.6rem); line-height: 1.1; color: var(--on-ink); }
+.ls-builder-head h1 em { color: var(--gold); }
+.ls-builder-state { margin: 0; font-size: 0.875rem; font-weight: 600; }
+.ls-builder-outputs { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ls-builder-outputs li { display: grid; grid-template-columns: minmax(210px, auto) 1fr; gap: 6px 14px; align-items: center; }
+.ls-builder-outputs li span { font-size: 0.9rem; }
+.ls-builder-conflict ul, .ls-builder-problem ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.ls-builder-problem { border-left: 3px solid var(--paper-link); padding-left: 12px; display: grid; gap: 8px; }
+.ls-builder-problem p { margin: 0; }
+.ls-builder-saved small { opacity: 0.8; }
+.ls-builder-tools { align-items: center; }
 .ls-builder-saved h2 { font-size: clamp(1.5rem, 3vw, 2.1rem); }

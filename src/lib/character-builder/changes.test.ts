@@ -88,3 +88,32 @@ test("there and back: a round trip keeps the name, scores, class, level and spec
   assert.deepEqual(back.next.scores, build.scores);
   assert.equal(back.next.name, build.name);
 });
+
+import { changeBackground, changeSpecies } from "./changes.ts";
+
+test("a new background keeps its ability bonuses only when it lists the same abilities (2024)", () => {
+  const { build } = make("2024", "Fighter", 1);
+  const d = data["2024"];
+  const now = d.backgrounds.find((b) => b.key === build.background)!;
+  const chosen = Object.entries(build.bonuses).filter(([, v]) => v).map(([k]) => k);
+  for (const other of d.backgrounds.filter((b) => !b.book && b.key !== now.key)) {
+    const plan = changeBackground(build, other.key, d);
+    const fits = chosen.every((k) => (other.abilities as string[]).includes(k));
+    assert.equal(Object.keys(plan.next.bonuses).length > 0, fits, other.name);
+    assert.equal(plan.cleared.some((c) => /^Ability bonuses:/.test(c)), !fits, other.name);
+    assert.ok(plan.cleared.includes(`Background: ${now.name}`));
+  }
+});
+
+test("a new species clears the lineage, and the chosen bonuses under the 2014 rules only", () => {
+  const elf14 = data["2014"].species.find((s) => s.name === "Elf" && !s.parent)!;
+  const start14 = quickCharacter(data["2014"], { edition: "2014", level: 1, classKey: cls("2014", "Wizard").key, speciesKey: elf14.key }, seeded(2)).build;
+  const plan14 = changeSpecies(start14, human("2014").key, data["2014"]);
+  assert.equal(plan14.next.lineage, undefined);
+  if (start14.lineage) assert.ok(plan14.cleared.some((c) => /^Lineage:/.test(c)));
+  const { build } = make("2024", "Wizard", 1);
+  const dwarf = data["2024"].species.find((s) => s.name === "Dwarf" && !s.parent)!;
+  const plan24 = changeSpecies(build, dwarf.key, data["2024"]);
+  assert.deepEqual(plan24.next.bonuses, build.bonuses, "2024 bonuses come from the background and stay");
+  assert.equal(plan24.next.species, dwarf.key);
+});

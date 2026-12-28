@@ -603,7 +603,7 @@ export type BuildResult = {
   /** Conflicts, things only a person can check, and advice: each with its rule and where to fix it. */
   findings: BuildFinding[];
   /** How the main numbers are made up, for "explain this number" in the summary. */
-  explain: { ac: string; hp: string; speed: string; initiative: string; spells: string[] };
+  explain: { ac: string; hp: string; speed: string; initiative: string; spells: string[]; scores: Record<AbilityKey, string> };
   /** Game-ready parts (game-ready.ts). */
   choices: Choice[];
   attacks: Attack[];
@@ -800,6 +800,17 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   const scores = Object.fromEntries(ABILITIES.map((a) => [a.key, build.scores.base[a.key] + fixed(a.key) + (build.bonuses[a.key] ?? 0)])) as Record<AbilityKey, number>;
   // Multiclassing: judged once the improvements are in (below), against both sets of scores.
   const scoresAtCreation = { ...scores };
+  // Where each score comes from, for "explain this number".
+  const scoreParts = Object.fromEntries(
+    ABILITIES.map((a) => [
+      a.key,
+      [
+        `${build.scores.base[a.key]} base`,
+        fixed(a.key) ? `${signed(fixed(a.key))} ${(lineage?.bonuses[a.key] ? lineage : species)?.name ?? "species"}` : "",
+        build.bonuses[a.key] ? `${signed(build.bonuses[a.key]!)} ${build.edition === "2024" ? (background?.name ?? "background") : ((lineage ?? species)?.name ?? "species")}` : "",
+      ].filter(Boolean),
+    ]),
+  ) as Record<AbilityKey, string[]>;
   const slots = improvementSlots(build, data.classes);
   const feats: FeatRules[] = [];
   const taken: { feat: FeatRules; slot: (typeof slots)[number] }[] = [];
@@ -813,7 +824,10 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     if (choice.kind === "asi" && !s.epic) {
       const total = Object.values(choice.asi ?? {}).reduce((a, b) => a + (b ?? 0), 0);
       if (total !== 2) need(`${label}: +2 to one ability or +1 to two.`, "improvements", `improvement:${s.slot}`);
-      for (const [k, v] of Object.entries(choice.asi ?? {}) as [AbilityKey, number][]) scores[k] += v ?? 0;
+      for (const [k, v] of Object.entries(choice.asi ?? {}) as [AbilityKey, number][]) {
+        scores[k] += v ?? 0;
+        if (v) scoreParts[k].push(`${signed(v)} ${s.cls.name} ${s.level}`);
+      }
     } else {
       const feat = choice.feat ? data.feats?.get(choice.feat) : undefined;
       if (!feat) {
@@ -827,8 +841,10 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       taken.push({ feat, slot: s });
       if (feat.abilityChoice.length) {
         const k = choice.featAbility && feat.abilityChoice.includes(choice.featAbility) ? choice.featAbility : feat.abilityChoice.length === 1 ? feat.abilityChoice[0] : undefined;
-        if (k) scores[k] += 1;
-        else need(`${label}: choose the ability ${feat.name} raises.`, "improvements", `improvement:${s.slot}`);
+        if (k) {
+          scores[k] += 1;
+          scoreParts[k].push(`+1 ${feat.name}`);
+        } else need(`${label}: choose the ability ${feat.name} raises.`, "improvements", `improvement:${s.slot}`);
       }
     }
   }
@@ -1169,6 +1185,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     hp: hpParts.join(" "),
     speed: speedParts.join(" "),
     initiative: [`${signed(mod("dex"))} (Dexterity)`, ready.initiative ? `${signed(ready.initiative)} (Alert)` : ""].filter(Boolean).join(" "),
+    scores: Object.fromEntries(ABILITIES.map((a) => [a.key, scoreParts[a.key].join(" ")])) as Record<AbilityKey, string>,
     spells: casting.map((c) => `${c.className}: spell save DC ${c.dc} = 8 + ${prof} proficiency ${signed(mod(c.ability))} ${abilityName(c.ability)}; spell attack ${signed(c.attack)}.`),
   };
   const equipped = new Set([worn.worn?.key, worn.shield?.key].filter(Boolean));

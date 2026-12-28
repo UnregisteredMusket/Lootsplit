@@ -201,3 +201,20 @@ export function changeEdition(build: CharacterBuild, to: "2024" | "2014", from: 
   if (build.spellbook) proposed.spellbook = mapped(build.spellbook);
   return planned({ build, data: from }, { build: proposed, data: target });
 }
+
+/** Another species: the lineage goes with the old one; under the 2014 rules so do its chosen ability bonuses. */
+export function changeSpecies(build: CharacterBuild, toKey: string, data: BuilderData): ChangePlan {
+  if (build.species === toKey) return { next: build, kept: [], cleared: [] };
+  const proposed: CharacterBuild = { ...build, species: toKey, lineage: undefined, ...(build.edition === "2014" ? { bonuses: {} } : {}) };
+  return planned({ build, data }, { build: proposed, data });
+}
+
+/** Another background: under the 2024 rules its ability bonuses stay only if the new background lists the same abilities. */
+export function changeBackground(build: CharacterBuild, toKey: string, data: BuilderData): ChangePlan {
+  if (build.background === toKey) return { next: build, kept: [], cleared: [] };
+  const to = data.backgrounds.find((b) => b.key === toKey);
+  const chosen = Object.entries(build.bonuses).filter(([, v]) => v) as [AbilityKey, number][];
+  const fits = build.edition !== "2024" || (!!to && chosen.every(([k]) => to.abilities.includes(k)));
+  const proposed: CharacterBuild = { ...build, background: toKey, bonuses: fits ? build.bonuses : {}, backgroundEquipment: "A" };
+  return planned({ build, data }, { build: proposed, data });
+}

@@ -46,7 +46,7 @@ try {
     // and the quick character's Level is a drop-down of 1 to 20.
     {
       const host = page.locator(".ls-builder-host");
-      const next = host.getByRole("button", { name: "Next: Species", exact: true });
+      const next = host.getByRole("button", { name: "Next: Class and level", exact: true });
       const quick = host.getByRole("region", { name: "Quick character" });
       await expect(next).toBeVisible({ timeout: 20000 });
       await expect(quick).toHaveCount(0);
@@ -73,7 +73,7 @@ try {
       await host.locator('[data-issue-field="name"]').first().click();
       await expect(host.locator(".cb-main h3")).toHaveText("Review");
       assert.equal(await page.evaluate(() => document.activeElement?.tagName === "INPUT" && !!document.activeElement.closest('[data-field="name"]')), true, "name: focus is in the name box");
-      await host.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /Rules/ }).click();
+      await host.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: /^1 Start/ }).click();
     }
     const card = await buildFighter(page);
     const stat = (name) => card.locator(".ls-builder-stats > div").filter({ has: page.getByText(name, { exact: true }) }).locator("dd");

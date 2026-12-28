@@ -39,14 +39,14 @@ async function build(viewport) {
     const other = page.getByRole("dialog", { name: "Build a character" });
     await other.getByRole("radio", { name: "2014 rules (SRD 5.1)" }).check();
     await other.getByRole("checkbox", { name: /third-party books/ }).check();
-    await next(other, "Species");
+    await goToStep(other, "Species");
     await expect(other.getByRole("button", { name: "Choose Hill Dwarf" })).toHaveCount(0);
     await other.getByRole("button", { name: "Choose Dwarf", exact: true }).click();
     const hill = other.getByRole("listitem", { name: "Hill Dwarf", exact: true });
     await expect(hill).toContainText("Wisdom +1");
     await hill.getByRole("button", { name: "Choose Hill Dwarf" }).click();
     await expect(other.getByRole("complementary", { name: "Summary" })).toContainText("Hill Dwarf");
-    await next(other, "Class and level");
+    await goToStep(other, "Class and level");
     await other.getByRole("button", { name: "Choose Witch (Black Flag SRD)", exact: true }).click({ timeout: 20000 });
     await expect(other.getByRole("group", { name: "Starting class" })).toContainText("Hit die d8");
     await page.screenshot({ path: `${out}/sources-${viewport.width}.png` });
