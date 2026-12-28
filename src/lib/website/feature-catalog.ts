@@ -10,11 +10,19 @@ import type { ProductShot } from "./product-shots";
 export type MajorFeature = {
   title: string;
   summary: string;
+  /** Earlier names, so a renamed entry is still found by search (copy concept, 2026-12-28). */
+  aliases?: string[];
   details: string[];
   dm?: boolean;
   help?: string;
 };
-export type MinorFeature = { title: string; text: string; dm?: boolean; help?: string };
+export type MinorFeature = {
+  title: string;
+  text: string;
+  dm?: boolean;
+  help?: string;
+  aliases?: string[];
+};
 export type FeatureArea = {
   id: string;
   chip: string;
@@ -30,13 +38,13 @@ export const FEATURE_AREAS: FeatureArea[] = [
     id: "money",
     chip: "Loot & money",
     title: "Loot & money",
-    lead: "Every coin and item the party owns, in one shared ledger.",
+    lead: "Split 100 gp among three adventurers. Each gets 33 gp, 3 sp and 3 cp. The preview shows where the last copper goes before anyone gets paid.",
     shots: ["ledger", "loot"],
     major: [
       {
         title: "Coins and purses",
         summary:
-          "Five coin denominations held in character, NPC and party fund purses, with conversion, payments and transfers.",
+          "Characters and NPCs have their own purses. A party can keep several shared funds, each with its own balance in copper, silver, electrum, gold and platinum.",
         details: [
           "Copper, silver, electrum, gold and platinum, calculated in whole copper",
           "Several party funds per campaign, plus player and NPC purses",
@@ -48,7 +56,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Even coin split",
         summary:
-          "Divide an amount from a party fund or purse evenly among chosen party characters in one transaction.",
+          "Pick the characters who share the coins and preview the amounts before paying. By default any leftover copper goes to a party fund or stays in the original purse if there’s no fund.",
         details: [
           "Shares rounded down to whole copper and paid in gold, silver and copper",
           "Leftover goes to the party fund, stays in the source, one character, or rotates",
@@ -60,7 +68,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Treasure pool claims",
         summary:
-          "Put party fund items in a pool; characters mark Need, Greed or Pass and the DM resolves claims.",
+          "Mark Need, Greed or Pass on items in the treasure pool. The DM can choose who gets each item, settle claims with a d100 roll or use round-robin order.",
         details: [
           "Resolve one item at a time, at random by d100, or round-robin",
           "Pooled items stay in the fund but cannot be given, sold or equipped",
@@ -72,7 +80,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Fairness ledger",
         summary:
-          "Party → Fairness adds up the loot each character has received, campaign to date or for one session.",
+          "Party → Fairness compares the value of each character’s loot awards with the party average for a session or the campaign. Open a total to see which receipts counted.",
         details: [
           "Counts coin splits, encounter awards and treasure pool items at their recorded value",
           "Shows each character's gap against the party average; tap a total for its receipts",
@@ -84,7 +92,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Sell & split",
         summary:
-          "Sell items from a party fund at an open shop and split the proceeds evenly among chosen characters in one action.",
+          "Choose gear from a party fund and check the offer from an open shop. Confirm once to sell those items and pay equal shares to the characters you selected.",
         details: [
           "The shop pays its usual buy rate, in whole copper per unit",
           "Leftover copper follows the same rules as a coin split",
@@ -96,7 +104,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Make change",
         summary:
-          "Exchange coins inside one purse at book rates, for example 3 gp into 30 sp, without changing what they are worth.",
+          "Turn 2 gp into 20 sp in your character’s purse. If you trade 12 sp for gold, you get 1 gp and keep the other 2 sp.",
         details: [
           "Choose how many coins to give and which coin to get; the preview shows both",
           "Coins too few to make a whole larger coin stay as they are",
@@ -106,9 +114,10 @@ export const FEATURE_AREAS: FeatureArea[] = [
         help: "currency",
       },
       {
-        title: "Return to party (DM)",
+        title: "Return a character’s belongings (DM)",
         summary:
-          "When a character leaves the party, choose whether their items and coins come back to a party fund or the treasure pool.",
+          "A departing character keeps their belongings by default. The DM can return selected coins and gear to a party fund and put the gear up for claims.",
+        aliases: ["Return to party (DM)"],
         details: [
           "Nothing moves unless you choose; the character keeps everything by default",
           "Tick items, lower a stack's quantity and enter how many coins",
@@ -120,7 +129,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Economy health (DM)",
         summary:
-          "See where the party's money comes from and where it goes: loot, sales and income against purchases, upkeep and fees.",
+          "Only the DM sees this breakdown of income and costs. Transfers within the party appear separately so they don’t inflate the totals.",
         details: [
           "Worked out from the ledger you already have; nothing is stored",
           "Money moved between party members is shown separately and left out of the totals",
@@ -132,7 +141,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Unidentified items",
         summary:
-          "Mark an item unidentified with the name, description and value players see until you identify it.",
+          "Players might see only a ‘tarnished ring’ until the DM or a sage identifies it. Shops use the value the DM shows players and won’t buy it without one.",
         details: [
           "Set it on an existing item, when adding loot, or in an encounter's loot review",
           "Inventories, sheets, receipts, Activity and the player display show only what players see",
@@ -145,7 +154,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Activity ledger",
         summary:
-          "Every purchase, sale, transfer, payment and adjustment is recorded, searchable and reversible where supported.",
+          "Find a sale in Activity or open a split to check who got paid. Reversing an eligible transaction adds a correction and keeps the original entry.",
         details: [
           "Void a supported entry to record a reversal instead of deleting it",
           "Splits and pool resolutions appear as one expandable row",
@@ -157,7 +166,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Bank and loans",
         summary:
-          "Loans with interest and installments, plus player requests to spend coins that the DM approves.",
+          "Ask the DM for a loan or permission to pay an expense from your purse. Loan payments cover interest first, and overdue amounts stay visible.",
         details: [
           "Simple or compound interest per in-game period",
           "Repayments cover interest before principal; arrears stay visible",
@@ -170,36 +179,37 @@ export const FEATURE_AREAS: FeatureArea[] = [
     minor: [
       {
         title: "Add loot",
-        text: "Add custom items or property, or search SRD equipment and magic items.",
+        text: "The DM can award a custom item or property, or look up gear and magic items in the System Reference Document (SRD).",
         dm: true,
       },
       {
         title: "My Finances",
-        text: "Players see their own loans, recurring charges and payment history.",
+        text: "Check your outstanding loans and recurring charges alongside the payments you’ve already made.",
         help: "loans",
       },
       {
         title: "Party companion funds",
-        text: "Optionally let players see coins of NPCs travelling with the party, read-only.",
+        text: "The DM can let players check the coin balances of NPCs traveling with them while keeping those purses read-only.",
         dm: true,
       },
       {
-        title: "Exactly-once retries",
-        text: "Pressing Buy, Give or Split again after an error never applies it twice.",
+        title: "Retry a transfer",
+        text: "If a supported transfer loses its confirmation, retry that same action. The campaign can recognize the request and avoid paying twice.",
+        aliases: ["Exactly-once retries"],
       },
       {
         title: "Item details",
-        text: "Quantities, values, weight, equipped state, notes, categories and search for every holding.",
+        text: "Search for an item to see who carries it, how many they have and whether it’s equipped. The record also shows weight, value and notes.",
         help: "characters",
       },
       {
         title: "Ledger CSV export",
-        text: "Download every ledger line and activity event of the campaign, archived sessions included, as a spreadsheet; players get only their own view.",
+        text: "Download a spreadsheet of ledger entries and activity, including archived sessions. Players can export only what they’re allowed to see.",
         help: "modes",
       },
       {
         title: "Property deeds",
-        text: "A filled deed image is attached to each purchased property and follows it.",
+        text: "When a property changes hands, the new owner gets the deed image with it.",
         help: "property-operations",
       },
     ],
@@ -208,13 +218,13 @@ export const FEATURE_AREAS: FeatureArea[] = [
     id: "characters",
     chip: "Characters",
     title: "Characters & party",
-    lead: "Full character sheets that share one wallet and inventory with the campaign.",
+    lead: "Buy a shield at the market and it appears on your campaign sheet. The party’s inventory shows the same shield under your name.",
     shots: ["character", "party"],
     major: [
       {
         title: "Character sheets",
         summary:
-          "Editable sheets with abilities, skills, attacks, spells and slots, resources, features and equipment.",
+          "Play puts hit points, attacks, spells and dice within reach during a turn. In Edit, change the parts of your sheet the DM has unlocked.",
         details: [
           "Play view for vitals, attacks, spells and dice; Edit view for changes",
           "HP, temporary HP, AC, initiative, speed, death saves and inspiration",
@@ -226,7 +236,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Sheet import",
         summary:
-          "Import characters from JSON, filled PDF forms or scanned pages read on your own device.",
+          "Bring in a JSON file, a filled PDF or a photo of your sheet. Check the numbers your device reads from a scan before sending a campaign import to the DM for review.",
         details: [
           "Text recognition for scans and photos runs locally",
           "Review every tab before saving; partial imports keep other fields",
@@ -238,7 +248,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Dice and rolls",
         summary:
-          "Roll from the sheet with advantage and custom formulas, or record physical dice totals.",
+          "Roll a check with advantage or enter a physical roll if your DM allows it. You still decide what the result means and apply damage or conditions yourself.",
         details: [
           "Ability checks, saves, skills, attacks, damage and spells",
           "Shared rooms use server-generated dice; results go to roll history",
@@ -250,7 +260,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "XP and milestones",
         summary:
-          "Award XP or milestones to chosen characters, split evenly or in full, and see who is ready to level up.",
+          "The DM can divide XP among selected characters or award a milestone. Your sheet tells you when you’re ready to level up and waits for you to save the change.",
         details: [
           "Even splits give every character the same whole number; you choose who gets any remainder",
           "Encounter loot reviews suggest XP from the defeated enemies",
@@ -262,7 +272,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Attunement",
         summary:
-          "Track which magic items each character is attuned to, with a limit of 3 per character by default.",
+          "Your sheet shows which items use your attunement slots. You start with a limit of three unless the DM changes it, and giving an item away ends your attunement.",
         details: [
           "Open5e magic items carry their attunement requirement; set it on any other item",
           "Set a character's limit from 0 to 10",
@@ -274,7 +284,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Player Home",
         summary:
-          "Players get one-tap buttons for their sheet, bank, finances, properties, journal and party chat.",
+          "From Home, open your sheet, check your finances or message the party. You can also request downtime training here.",
         details: [
           "Opens the assigned character's full sheet",
           "Inventory puts searchable item cards first",
@@ -284,7 +294,8 @@ export const FEATURE_AREAS: FeatureArea[] = [
       },
       {
         title: "Placement and permissions",
-        summary: "The DM controls which sheet fields players may edit and where each character is.",
+        summary:
+          "A character who leaves the party keeps the same sheet and purse. The DM decides where each character is and which fields their player may edit.",
         details: [
           "Per-field edit permissions, including inventory and currency",
           "Character edit reports with before and after values",
@@ -298,45 +309,46 @@ export const FEATURE_AREAS: FeatureArea[] = [
     minor: [
       {
         title: "Portraits",
-        text: "Upload or reset portraits for characters and NPCs.",
+        text: "Give a character or NPC a portrait, or reset it when you change the artwork.",
       },
       {
         title: "Reusable profiles",
-        text: "Save names, portraits and notes to your account and add them to campaigns.",
+        text: "A profile in your account lets you reuse a name, portrait and notes across campaigns. Its private coins and gear stay separate.",
       },
       {
         title: "Charisma pricing",
-        text: "Charisma above 10 lowers shop prices by 1% per point, up to 20%.",
+        text: "Pay from a character’s purse to save 1% per point of Charisma above 10, up to 20%. Party funds get no discount.",
         help: "currency",
       },
       {
         title: "Charges and uses",
-        text: "Track uses on wands, potions and kits: Use spends one, the last use removes the item or leaves it at 0, and only the DM recharges.",
+        text: "Choose Use to spend a charge. The last use can remove a potion or leave a wand empty until the DM recharges it.",
         help: "characters",
       },
       {
         title: "3D dice",
-        text: "Dice are thrown on screen for each roll and land on the recorded result; on by default, off with reduced motion.",
+        text: "Animated dice land on the recorded roll for supported dice sizes. Reduced motion leaves the written result on screen.",
         help: "rolls",
       },
       {
         title: "Split the party",
-        text: "Divide the party into up to six groups at different places; shops and NPCs follow each character's group.",
+        text: "The DM can send up to six groups to different locations. Each character sees the shops and NPCs available where their group is.",
         dm: true,
         help: "split-party",
       },
       {
         title: "Retry sheet load",
-        text: "A failed sheet load can be retried without losing your seat or pending actions.",
+        text: "If the sheet won’t open, Retry character sheet keeps your seat and any pending actions.",
       },
       {
-        title: "Player and NPC types",
-        text: "Mark each character as a player or NPC; only players can be assigned.",
+        title: "Player characters and NPCs",
+        text: "The DM marks each character as a player character or an NPC. Only player characters can take a player seat.",
+        aliases: ["Player and NPC types"],
         dm: true,
       },
       {
         title: "Draft protection",
-        text: "Unsaved sheet edits ask before you leave, reload or switch.",
+        text: "Before you switch sheets, leave or reload, the app asks whether to discard unsaved changes.",
       },
     ],
   },
@@ -344,13 +356,13 @@ export const FEATURE_AREAS: FeatureArea[] = [
     id: "markets",
     chip: "Shops & trade",
     title: "Shops, trade & barter",
-    lead: "Merchants, commodity markets and deals between players and NPCs, all posted to the ledger.",
+    lead: "The smith wants more for a sword than you expected. Open Why this price? to check the quote before you spend the party’s gold.",
     shots: ["market", "trade", "barter"],
     major: [
       {
         title: "Shops",
         summary:
-          "Generate or build shops with keepers, stock, prices and buy/sell rates, then buy and sell.",
+          "A DM can build a shop by hand or generate stock to suit the merchant’s trade and budget. Players can check what’s in stock at open shops and buy or sell there.",
         details: [
           "Generate stock by category, wealth and variety; finite or unlimited quantities",
           "Add exact catalog items, custom items and services",
@@ -362,7 +374,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Trade Exchanges",
         summary:
-          "Regional commodity markets with bid and ask quotes, finite stock, treasuries and seasonal prices.",
+          "Check a local exchange’s prices for buying and selling goods. Available stock and the exchange’s own funds limit how much can change hands.",
         details: [
           "Sixty editable fantasy commodities, plus reviewed JSON, CSV or TSV imports",
           "Classic DM prices, or Automatic seasonal proposals the DM approves",
@@ -374,7 +386,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Trading & Barter",
         summary:
-          "Players and NPCs exchange coins, carried goods and property deeds through offers and counteroffers.",
+          "Offer another player or a willing NPC coins, carried gear or an eligible deed. Both sides can counter, and the exchange happens only after acceptance and a final check.",
         details: [
           "The recipient accepts or declines; either side can cancel",
           "Funds, ownership and location are rechecked on acceptance",
@@ -386,7 +398,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "NPC barter conversations",
         summary:
-          "NPCs without a player controller answer offers in a conversation, with a Persuasion roll set by fairness.",
+          "If no player speaks for an NPC willing to barter, you can check the Persuasion difficulty before sending an offer. The DM decides how to resolve it.",
         details: [
           "Players see the DC and plain-language odds before sending",
           "DM decides, server rolls with DM confirmation, or automatic",
@@ -398,7 +410,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Temple, workshop and inn",
         summary:
-          "NPCs run paid services at their shop: temple spellcasting, scribe, alchemist and tailor commissions, and inn stays.",
+          "Ask a local NPC for a spell, order work from a craftsperson or book a room. The DM must approve Raise Dead and Resurrection before the temple takes payment.",
         details: [
           "Prices default to the SRD 5.2.1 lists; the DM can edit or start blank",
           "Raise Dead and Resurrection wait for DM review and are charged on approval",
@@ -415,7 +427,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Blacksmith commissions",
         summary:
-          "Players order custom weapons and armor from a permitted smith NPC, built during approved downtime.",
+          "At a participating forge, review the design and price of custom armor or a weapon before paying. The smith works during approved downtime and holds the finished piece for pickup.",
         details: [
           "DM sets skill level, materials, styles, engraving and approved enchantments",
           "Players review the full design and price before paying",
@@ -427,7 +439,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Merchant purses",
         summary:
-          "Give a shop a purse in coin: what it pays for items comes out of it, and what characters buy goes in.",
+          "When the DM limits a merchant’s purse, your purchases add coins to it. If the merchant can’t cover a sale, the whole deal falls through.",
         details: [
           "A sale the purse can't cover is refused whole before anyone confirms",
           "Optional refill when the shop restocks; it never refills by itself",
@@ -440,7 +452,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Market events",
         summary:
-          "Named, timed price changes such as a blight or a harvest festival, for the whole realm, one place or one shop.",
+          "A flooded road could raise the price of provisions in one town for a week. The DM sets the dates and can keep the cause secret.",
         details: [
           "Multiply prices of all items or one category by 0.1 to 10",
           "Start day and length in Session Time days",
@@ -453,7 +465,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Settlement sizes",
         summary:
-          "Give each city or town a size, from Thorp to Metropolis, that sets new shops' wealth and optional limits.",
+          "A hamlet’s new shop might stock only common gear under the DM’s settlement rules. The rarity limit applies to newly generated stock and leaves existing shops alone.",
         details: [
           "Pathfinder's eight sizes, or five simple steps; rename any size",
           "New shops there start with the size's wealth, plus an optional purse and refill",
@@ -467,55 +479,56 @@ export const FEATURE_AREAS: FeatureArea[] = [
     minor: [
       {
         title: "Black-market vendors",
-        text: "Hidden vendors with a price premium, revealed or hidden during play.",
+        text: "The DM decides when players can find a hidden vendor and how much extra the vendor charges.",
         dm: true,
         help: "black-market",
       },
       {
         title: "Shop schedules",
-        text: "Opening days and scheduled restocks on the in-game calendar.",
+        text: "A shop can open on market days and refill its shelves on a separate schedule set by the DM.",
         dm: true,
         help: "dm-feature-screens",
       },
       {
         title: "Price modifiers",
-        text: "Season, shortages, war, plague, roads, scarcity and inflation, with preview and repricing.",
+        text: "The DM can preview what a shortage or a change of season would do to prices before updating open shops.",
         dm: true,
         help: "economy",
       },
       {
         title: "Why this price?",
-        text: "Shop, market, property, exchange and barter prices open a breakdown: list price, markup, Charisma, market events and factions, in whole copper.",
+        text: "Open a price to check how the merchant’s markup, your Charisma and local conditions affect the total. Secret adjustments can stay unnamed.",
         help: "currency",
       },
       {
         title: "Shop lists",
-        text: "Save up to 60 named stock lists of up to 200 items and swap a shop's stock to one; the replaced stock is saved so you can swap back.",
+        text: "Switch a shop from summer supplies to winter gear with a saved stock list. The DM can swap the old stock back in later.",
         dm: true,
         help: "shop-lists",
       },
       {
         title: "Market readout",
-        text: "DM Desk shows season, inflation and top commodity quotes.",
+        text: "The DM Desk shows the current season, inflation and leading commodity prices together.",
         dm: true,
       },
       {
         title: "Trade reversals",
-        text: "Correct a supported exchange trade with a reason; goods and money restore together.",
+        text: "On eligible exchange receipts, the DM can record why a trade needs reversing and restore the goods and payment together.",
         dm: true,
       },
       {
-        title: "Sale exceptions",
-        text: "Configure which item categories each merchant buys; services cannot be resold.",
+        title: "Items a shop won’t buy",
+        text: "Each merchant can buy only the kinds of goods the DM allows. You can’t resell a service.",
+        aliases: ["Sale exceptions"],
         dm: true,
       },
       {
         title: "Location-aware shopping",
-        text: "Players see and use shops at the party's current location.",
+        text: "Your shopping options change when your group moves. Check the Market to see which shops serve your current location.",
       },
       {
         title: "Season review",
-        text: "Approve a market season with end-of-session downtime.",
+        text: "The DM can review the next market season with downtime at the end of a session. Advancing the clock during play leaves the season alone.",
         dm: true,
       },
     ],
@@ -524,13 +537,13 @@ export const FEATURE_AREAS: FeatureArea[] = [
     id: "world",
     chip: "World",
     title: "NPCs, property & ships",
-    lead: "Places, NPCs with their own stock and coin, property with staff and rent, and ships with cargo.",
+    lead: "The party has a ship to catch and an estate back home. A paid manager can order supplies within a budget while the crew is away.",
     shots: ["properties", "ships"],
     major: [
       {
         title: "Locations",
         summary:
-          "Regions, cities, towns and areas with descriptions and images, each with assigned shops.",
+          "A town can have its own districts, shops and illustrations. When the party leaves town, the DM can place the group on a road, a river or open water.",
         details: [
           "Set the party location; players see shops there and in parent places",
           "Import a name list from TXT, CSV, TSV or JSON",
@@ -541,7 +554,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "People & NPCs",
         summary:
-          "NPCs with portraits, locations, inventories, funds and private dialogue with the characters who meet them.",
+          "Talk privately with an NPC you’ve met at your location. The DM can put a player in charge of speaking and trading for that NPC.",
         details: [
           "Players meet visible NPCs at their location",
           "A player character can be set to speak and trade for an NPC",
@@ -553,7 +566,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Property",
         summary:
-          "Browse and buy listed property, then store goods, run projects, hire staff and collect rent.",
+          "Compare up to three listings before you buy. Once you own a place, store goods there or ask the DM to approve new construction and hires.",
         details: [
           "Filter, sort and compare up to three listings",
           "Storage with access rules; deposits keep their owner",
@@ -565,7 +578,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Ships and shipyards",
         summary:
-          "Own ships with vehicle stats, crew, cargo and passengers, berthed at docks or private shipyards.",
+          "Check a ship’s cargo, crew and condition before requesting a voyage. Sailing advances with approved downtime, while repairs and upgrades use the property’s project list.",
         details: [
           "Separate hull, helm, movement and weapon AC, HP and thresholds",
           "Repairs and upgrades run as property projects",
@@ -577,7 +590,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Factions and Favor",
         summary:
-          "Guilds, cults and houses that judge the party: each character has renown from −1000 to 1000 with each faction.",
+          "Your character earns Favor by gaining renown with a faction. The party’s standing can change what the faction’s merchants charge the group.",
         details: [
           "Seven tiers from Vilified to Idolized; rename them and move where they start",
           "The party's tier changes prices at the shops and places a faction controls",
@@ -589,7 +602,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Quests",
         summary:
-          "A quest log you write and reveal to the whole party or chosen characters, with objectives, a chronicle and map areas.",
+          "The DM can share a quest with selected characters and mark its objectives on a map. Completing it can award renown, but the DM still hands out any promised gear.",
         details: [
           "Hidden objectives and DM notes are never sent to players' devices",
           "Mark objectives done or failed; players see Quest updated",
@@ -604,36 +617,37 @@ export const FEATURE_AREAS: FeatureArea[] = [
     minor: [
       {
         title: "Estate workshop",
-        text: "Building presets, materials, work recipes and post offices, with JSON import.",
+        text: "Building plans, materials and work recipes let the DM define what the party can build. The workshop also accepts reviewed JSON files.",
         dm: true,
       },
       {
         title: "Managers and budgets",
-        text: "Delegate a paid manager to trade and order supplies within limits.",
+        text: "A manager with a paid contract can trade or order supplies within the authority and spending limit you grant.",
       },
       {
         title: "Boarding",
-        text: "Characters board ships and travel aboard with their sheets and inventory.",
+        text: "Once the DM approves boarding, your character travels with the ship and keeps the same sheet and gear.",
       },
       {
         title: "Hidden NPCs",
-        text: "Keep NPCs out of player view until you reveal them.",
+        text: "A contact can stay off the players’ list until the DM reveals them.",
         dm: true,
         help: "location-npcs",
       },
       {
         title: "Favor market",
-        text: "Players ask to spend Favor on a faction's favors, items, secrets or services; nothing is spent until the DM approves.",
+        text: "Ask a faction for a service, an item or a secret. You spend Favor only when the DM approves your request.",
         help: "favor-market",
       },
       {
         title: "Ship and shipyard presets",
-        text: "Create owned ship or private shipyard listings from presets.",
+        text: "Ship and shipyard templates give the DM a starting point for a listing. The party still has to buy the property.",
         dm: true,
       },
       {
-        title: "Set up operations",
-        text: "Repair older offline property purchases that lack an operating record.",
+        title: "Set up an older property",
+        text: "If an older offline purchase has a deed but no operating record, the DM can add that record without charging the buyer again.",
+        aliases: ["Set up operations"],
         dm: true,
       },
     ],
@@ -642,13 +656,13 @@ export const FEATURE_AREAS: FeatureArea[] = [
     id: "maps",
     chip: "Maps",
     title: "Maps & online tabletop",
-    lead: "Linked maps for the world and the battle, shared with players in real time.",
+    lead: "Tap the smith’s pin to see whether the forge is open. If your character is in town, you can talk to the smith and order a blade from the map.",
     shots: ["maps"],
     major: [
       {
         title: "Connected maps",
         summary:
-          "Import regional, city, dungeon, battle and other maps and link them with entrances and breadcrumbs.",
+          "A door on the town map can open a separate dungeon map. The DM can link images, video maps and Universal VTT imports, then choose when to share them.",
         details: [
           "PNG, JPEG, WebP, animated images and MP4 or WebM video",
           "Universal VTT imports bring grid, walls, doors and lights",
@@ -660,7 +674,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Place cards",
         summary:
-          "Tap a pinned shop, NPC, property or exchange to open its card and use it from the map.",
+          "Open a pin to buy from a shop, speak to an NPC or check a property’s storage. The same location and access rules apply as in the rest of the app.",
         details: [
           "Buy, barter, commission, store goods or post letters from the card",
           "NPC pins open the conversation hub",
@@ -669,9 +683,10 @@ export const FEATURE_AREAS: FeatureArea[] = [
         ],
       },
       {
-        title: "Here sheet",
+        title: "What’s nearby?",
         summary:
-          "Lists everything you can use at the party's current location, with filters and links to pins.",
+          "The Here sheet lists the people and services within reach of your group. Browsing a distant town’s pins won’t let you shop there.",
+        aliases: ["Here sheet"],
         details: [
           "Shops and trade, people, services and property",
           "Browsing another map shows its shared pins read-only",
@@ -681,7 +696,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Tokens and grid",
         summary:
-          "Calibrate a grid and move character, ship and creature tokens with measured distances.",
+          "Measure a path or mark the reach of a spell. Players can move only their own tokens when the DM and turn rules allow it.",
         details: [
           "Diagonal rules include alternating 5/10/5",
           "Measure with waypoints; circle, cone, line and rectangle templates",
@@ -693,7 +708,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Journey planner",
         summary:
-          "Draw a route across a map to see each leg's distance, travel days at your pace and terrain.",
+          "Draw a path or type a route to see the miles and travel days for each leg. Planning a journey leaves everyone where they are until travel begins.",
         details: [
           "Waypoints snap to places and to tile centres on gridded maps",
           "Leg list with miles, days at the chosen pace and terrain",
@@ -705,7 +720,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Fog, walls and vision",
         summary:
-          "Reveal or conceal areas, add walls, doors and lights, and show players only what they can see.",
+          "The DM can reveal rooms by hand or let walls, doors, light and darkvision determine what the party or each character sees.",
         details: [
           "Brush, rectangle and polygon fog with 20-step undo",
           "Consolidate fog to remove hidden shapes without changing the view",
@@ -718,44 +733,45 @@ export const FEATURE_AREAS: FeatureArea[] = [
     minor: [
       {
         title: "Place on map",
-        text: "Pin a record with a crosshair, choose visibility and an optional portrait pin.",
+        text: "With the crosshair over a place, the DM can add a party or DM-only pin. Moving the pin leaves the location itself unchanged.",
         dm: true,
       },
       {
         title: "Map scale bar",
-        text: "Calibrate a scale on maps without a grid so measuring and routes use real distances.",
+        text: "On a map without a grid, the DM can mark a known distance so the ruler and route planner use the right scale.",
         dm: true,
       },
       {
         title: "Five-color pings",
-        text: "Everyone can ping the map in five colors and shapes.",
+        text: "Point out a doorway with a quick ping. The five choices differ in shape as well as color.",
       },
       {
         title: "Shared and DM markers",
-        text: "Place shared or DM-only markers live.",
+        text: "A shared marker can show everyone the meeting point. A second marker can keep the ambush site visible only to the DM.",
         dm: true,
       },
       {
         title: "Personal drawings",
-        text: "Freehand lines and text on your own device, with undo and redo.",
+        text: "Sketch a route or add a note that stays on this device. Undo and redo apply to your own marks.",
       },
       {
         title: "Scene activation",
-        text: "Prepare scenes privately, activate one for players, share your camera once.",
+        text: "When the DM activates a scene, players can follow along. Share this view brings them to the same spot once, then each player can pan independently.",
         dm: true,
       },
       {
-        title: "Player-view preview",
-        text: "Check what the party or one character sees before they do.",
+        title: "Preview the players’ view",
+        text: "Before opening a scene, the DM can check the party’s view or look through one character’s eyes.",
+        aliases: ["Player-view preview"],
         dm: true,
       },
       {
         title: "Keyboard and screen readers",
-        text: "Keyboard tools and announcements for moves, pings and scene changes.",
+        text: "Move around the map with the keyboard. Screen reader announcements cover token movement, pings and scene changes.",
       },
       {
         title: "Remembered view",
-        text: "Maps reopens at your last map, position and zoom.",
+        text: "Maps remembers your position and zoom on this device for maps you can still access. A guest’s view lasts only while the page stays open.",
       },
     ],
   },
@@ -763,13 +779,13 @@ export const FEATURE_AREAS: FeatureArea[] = [
     id: "encounters",
     chip: "Encounters",
     title: "Encounters",
-    lead: "Build, run and reward combat, then send the loot where it belongs.",
+    lead: "In a Live campaign encounter, players can see combatant names, turn order and their own hit points without a map. The DM reveals enemy tokens on the map separately.",
     shots: ["encounter"],
     major: [
       {
         title: "Encounter builder",
         summary:
-          "Add creatures from every bundled Open5e book (SRD 2014 and 2024, Tome of Beasts and the other third-party books) and your imported creatures, or generate a group by party level, size and difficulty.",
+          "Pick enemies from the included Open5e books or imports, or generate a group for your party’s size and level. The difficulty estimate uses the 2014 XP rules.",
         details: [
           "Filter creatures by name, type, book, environment and source",
           "Difficulty uses 2014 XP thresholds and group multipliers",
@@ -782,7 +798,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Initiative tracker",
         summary:
-          "Track initiative, rounds, HP, AC and conditions, sorting the order when you are ready.",
+          "Enter initiative in any order, then choose Sort initiative when everyone has rolled. Damage and healing on an imported party member also update that character’s sheet.",
         details: [
           "Sort initiative keeps ties and puts blanks last",
           "Damage and healing adjustments on condensed rows",
@@ -794,7 +810,8 @@ export const FEATURE_AREAS: FeatureArea[] = [
       },
       {
         title: "Loot awards",
-        summary: "Draw from guaranteed items and weighted loot tables, review, then transfer once.",
+        summary:
+          "After combat the DM reviews fixed loot and table results, then chooses who gets the coins and gear. Items nobody has settled on can go to the treasure pool for claims.",
         details: [
           "Choose a recipient per item, or send items to the treasure pool",
           "Coins go to one purse or split evenly among the party",
@@ -805,7 +822,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Battle on the map",
         summary:
-          "Start an encounter on a battle map, import its roster as tokens and return to exploration afterwards.",
+          "An encounter’s roster becomes a set of tokens on the battle map. Enemies stay hidden until the DM reveals them, and the party can return to its previous view afterward.",
         details: [
           "Enemy tokens start hidden until you reveal them",
           "Players see the round and the active revealed token",
@@ -815,7 +832,8 @@ export const FEATURE_AREAS: FeatureArea[] = [
       },
       {
         title: "TV / player display",
-        summary: "Show a map, chosen combatants and confirmed loot on a TV or second screen.",
+        summary:
+          "The desktop website can show selected combatants, a shared map and confirmed loot on a second screen. Use artwork safe for players to see in full because this display adds no fog.",
         details: [
           "Off by default; starts blank until you reveal",
           "Rotate, zoom and calibrate tile size for miniatures",
@@ -828,27 +846,28 @@ export const FEATURE_AREAS: FeatureArea[] = [
     minor: [
       {
         title: "Resource-pack creatures",
-        text: "Add creatures from imported resource packs to an encounter.",
+        text: "Complete creature records from the campaign’s imported packs appear in the DM’s enemy index alongside the included books.",
         dm: true,
       },
       {
         title: "Offline encounters",
-        text: "Device encounters work without an account and are included in device backups.",
+        text: "DMs can run encounters offline in a campaign they’ve already claimed and saved on that device. A full device backup includes those encounters.",
         dm: true,
       },
       {
         title: "Account drafts",
-        text: "Signed-in DMs keep private encounter drafts outside any campaign.",
+        text: "Prepare a private encounter in your account. To award loot, open it in a campaign and complete the encounter there.",
         dm: true,
       },
       {
-        title: "Reference lookup pause",
-        text: "Player lookups pause during active encounters unless you allow them.",
+        title: "Reference access during combat",
+        text: "Player reference searches pause by default while a campaign encounter is active. The DM can allow lookups during combat.",
+        aliases: ["Reference lookup pause"],
         dm: true,
       },
       {
         title: "Player encounter view",
-        text: "Players get an Encounter screen with the turn order, the round, the turn and their own HP, with or without a battle map.",
+        text: "During an encounter the DM shares in a Live room, open Encounter to check the round, whose turn it is and your HP.",
       },
     ],
   },
@@ -856,13 +875,13 @@ export const FEATURE_AREAS: FeatureArea[] = [
     id: "downtime",
     chip: "Downtime",
     title: "Sessions & downtime",
-    lead: "Campaign time, money owed and what characters do between sessions.",
+    lead: "The party spends a week in town. Will the sword be ready before rent comes due? The DM can preview the week’s work and expenses before advancing time.",
     shots: ["downtime"],
     major: [
       {
         title: "Downtime preview",
         summary:
-          "Preview 1 to 3,650 in-game days of income, interest, expenses and projects, then approve at next session.",
+          "See which projects will advance, what the party will earn and which bills will come due. The DM approves the preview at the next session before any money moves.",
         details: [
           "Nothing changes until the DM approves the stored preview",
           "Income settles first, then loans, then expenses",
@@ -873,7 +892,8 @@ export const FEATURE_AREAS: FeatureArea[] = [
       },
       {
         title: "Hourly downtime and training",
-        summary: "Characters spend approved downtime hours on activities and training with NPCs.",
+        summary:
+          "Training an NPC takes hours from both participants at the same place or aboard the same ship. The pupil’s level can’t exceed the trainer’s, and the DM applies any rewards separately.",
         details: [
           "Martial, Academic and Skill / Profession training with a subject",
           "Recipients must be equal or lower level than the trainer",
@@ -884,7 +904,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Party journeys",
         summary:
-          "Plan a trip on the map and travel it with downtime: the DM approves departure, progress and arrival.",
+          "Propose a route and see how long the trip will take at your pace, with optional costs for rations and mounts. The DM approves the journey and confirms arrival.",
         details: [
           "Players propose a route; the DM approves it with the downtime preview",
           "Paces of 18, 24 or 30 miles a day, set by the DM",
@@ -895,7 +915,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Session Time",
         summary:
-          "Advance 1 to 24 hours during play, with optional rests and prorated property work.",
+          "During a recorded session the DM can advance the clock by 1 to 24 hours and include a rest. Cross into a new day and the app checks bills, deliveries and shop schedules.",
         details: [
           "Settles finances, shop schedules and deliveries at crossed days",
           "Travel and rest grant no labor unless you enable it",
@@ -906,7 +926,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Recurring finances",
         summary:
-          "Recurring income and expenses on in-game periods, optionally tied to an owned item or property.",
+          "The DM can schedule rent, wages and upkeep by the campaign calendar. Any amount left unpaid stays visible as a debt.",
         details: [
           "Rent, wages and upkeep use the same schedules",
           "Unpaid expenses stay as arrears",
@@ -918,7 +938,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Review Inbox",
         summary:
-          "One queue for payment and loan requests, character imports, training, proposals and treasure pool claims.",
+          "Each request tells the DM who asked and what approval would do. Filter the queue to settle loot claims, review training or check payments.",
         details: [
           "Approve or decline with history kept",
           "Property projects, hires, boarding and voyages wait here too",
@@ -930,28 +950,28 @@ export const FEATURE_AREAS: FeatureArea[] = [
     minor: [
       {
         title: "Named play sessions",
-        text: "Start and end recorded sessions with coin movement summaries.",
+        text: "Each session the DM names and records has a summary of party income and spending. Transfers between party purses stay out of those totals.",
         dm: true,
       },
       {
         title: "Away activities",
-        text: "Send characters away for hours or days; they return when time passes.",
+        text: "When the DM sends a character away for a few hours or days, the character returns as soon as that much time has passed in the game.",
         dm: true,
       },
       {
         title: "Financial Settings",
-        text: "Price modifiers, shop defaults and every recurring schedule on one screen.",
+        text: "Shop defaults, price changes and recurring payments share one settings page for the DM.",
         dm: true,
         help: "dm-feature-screens",
       },
       {
         title: "Review Reports",
-        text: "Financial overview, session summaries, edit reports and price history.",
+        text: "A DM investigating a change in spending can compare session summaries, check price history and look up edits to character sheets.",
         dm: true,
       },
       {
         title: "Player downtime",
-        text: "Players see their hours and request training from Home.",
+        text: "Home shows how many hours you have left and where to request training for your character.",
       },
     ],
   },
@@ -959,13 +979,13 @@ export const FEATURE_AREAS: FeatureArea[] = [
     id: "together",
     chip: "Play together",
     title: "Play together",
-    lead: "At one table, by turns, or live online.",
+    lead: "The DM signs in to host a room. Players can open a current invitation as guests or sign in to keep the campaign in My account.",
     shots: ["room"],
     major: [
       {
         title: "Three play modes",
         summary:
-          "Local play on the DM's device, Turn-based rooms, or Live rooms where actions sync as accepted.",
+          "Local play keeps the game on the DM’s device. In Live rooms the group sees accepted actions as they happen, while Turn-based rooms wait for the active player to submit and end their turn.",
         details: [
           "Local DM play works offline on a saved device campaign",
           "Turn-based keeps actions as a draft until you end your turn",
@@ -976,7 +996,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Rooms and invitations",
         summary:
-          "Host a room, send invitation links for each character, and let guests join without an account.",
+          "The DM can invite the room or send a link for one character. After the room closes, everyone needs a fresh invitation to join again, even if they have an account.",
         details: [
           "Copy a link for a specific character",
           "Invitations expire when the session ends",
@@ -986,7 +1006,8 @@ export const FEATURE_AREAS: FeatureArea[] = [
       },
       {
         title: "Chat and alerts",
-        summary: "Party and private chat with unread markers, plus message, turn and room alerts.",
+        summary:
+          "Send the party a message between turns or start a private conversation where allowed. Optional browser alerts leave message text out of the notification.",
         details: [
           "Chat works outside transaction turns",
           "Optional browser push for new messages, without message text",
@@ -995,7 +1016,8 @@ export const FEATURE_AREAS: FeatureArea[] = [
       },
       {
         title: "Room control",
-        summary: "Release seats, kick or ban players, and keep the room online between sessions.",
+        summary:
+          "The DM can free a seat, remove a player or ban an account. Between sessions the room can stay open for reading or close to everyone.",
         details: [
           "End play and keep the room online, view-only, then resume",
           "Reopen an ended session from My account",
@@ -1007,7 +1029,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Journal and session reports",
         summary:
-          "DM, party and private journal entries, with archived reports of each session's money, edits and messages.",
+          "Write a private note or share an entry with the party. The DM can import session write-ups and attach archived reports.",
         details: [
           "Attach session reports to journal entries",
           "Loot entries link to their encounter receipt",
@@ -1020,48 +1042,48 @@ export const FEATURE_AREAS: FeatureArea[] = [
     minor: [
       {
         title: "Shared roll history",
-        text: "Everyone's rolls in one campaign log.",
+        text: "Check the campaign’s roll history for earlier results. The DM’s private encounter rolls stay separate.",
       },
       {
         title: "Session recaps",
-        text: "A recap of each session's loot, purchases, travel and downtime, worked out from its records; the DM can edit it and share it in the Journal.",
+        text: "The DM gets a draft recap from the session’s records. Check the player version for spoilers and edit it before posting to the party’s Journal.",
         help: "downtime",
       },
       {
         title: "Preview as player",
-        text: "See the app read-only exactly as one character's player sees it.",
+        text: "In a read-only preview, the DM sees the app from the chosen player’s point of view.",
         dm: true,
         help: "preview-as-player",
       },
       {
         title: "What players can see",
-        text: "Every visibility setting on one page, with counts of hidden records and links to them.",
+        text: "A single page lists the DM’s visibility settings and links to hidden records.",
         dm: true,
         help: "visibility-center",
       },
       {
         title: "Connection & recovery",
-        text: "See pending changes, retry, or export them before leaving.",
+        text: "If you lose the connection, check for pending actions before you reload. Retry them or export a recovery copy, especially when playing as a guest.",
         help: "recovery",
       },
       {
         title: "Party fund access",
-        text: "Allow chosen players to spend from party funds.",
+        text: "Players with the DM’s permission can spend from a party fund as well as their own purse.",
         dm: true,
       },
       {
         title: "Campaign password",
-        text: "Require a password to switch a device back to DM.",
+        text: "On a shared device the DM can require a campaign password before anyone switches back to DM controls.",
         dm: true,
       },
       {
         title: "Multiple campaigns",
-        text: "Each campaign keeps separate characters, purses, shops and history.",
+        text: "Each campaign keeps its characters and money separate. Switching games brings up that table’s shops and transaction history.",
         help: "first-campaign",
       },
       {
         title: "Find a group",
-        text: "Opt-in community profiles and a directory of DMs and players looking to play.",
+        text: "Look for a table by game, role or time zone. Your own profile stays out of the directory until you choose who may see it.",
         help: "find-a-group",
       },
     ],
@@ -1070,13 +1092,13 @@ export const FEATURE_AREAS: FeatureArea[] = [
     id: "library",
     chip: "Library & tools",
     title: "Library & table tools",
-    lead: "References, private books and atmosphere for the table.",
+    lead: "Search for a spell by name, or look up the shopkeeper who sold you the scroll. The Library can search the campaign and Open5e together or check just one source.",
     shots: ["journal"],
     major: [
       {
         title: "SRD references",
         summary:
-          "Search SRD 2014 and 2024 and every third-party book on Open5e (Tome of Beasts, Level Up, Black Flag and more): monsters, spells, equipment, magic items, conditions, classes, species, backgrounds, feats and rules.",
+          "Look up 2014 and 2024 rules, spells and creatures, plus included third-party books. The DM controls player access. Some recent results may still open offline.",
         details: [
           "Source credits kept on every import",
           "Players get read-only lookup the DM can limit",
@@ -1088,7 +1110,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Private PDF books",
         summary:
-          "Import your own PDFs, read and search them, and pull prices and items into shops.",
+          "The DM can search PDFs with selectable text and review item prices before adding them to a shop. The books stay on the device.",
         details: [
           "PDFs stay on your device and are never uploaded",
           "Review extracted prices before adding them",
@@ -1098,7 +1120,8 @@ export const FEATURE_AREAS: FeatureArea[] = [
       },
       {
         title: "Catalog",
-        summary: "A starter catalog of goods and services, plus custom items and generated goods.",
+        summary:
+          "The catalog gives the DM a starting list of goods and services. Add custom gear or stock a shop with several entries at once.",
         details: ["Rarity, categories and services", "Add catalog items to shops in bulk"],
       },
       {
@@ -1106,7 +1129,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
         // The DM's tool (owner, 2026-12-17: "Music is entirely controlled by the DM for now").
         dm: true,
         summary:
-          "Bundled music and ambient loops per scene, plus your own audio files in device playlists.",
+          "Each scene can have a playlist, with separate volume controls for music and background sounds. Tracks the DM imports play only on that device.",
         details: [
           "Playlists with repeat, shuffle and scene assignment",
           "Imported tracks stay on the device",
@@ -1115,7 +1138,8 @@ export const FEATURE_AREAS: FeatureArea[] = [
       },
       {
         title: "Resource packs",
-        summary: "Import reviewed JSON packs of creatures, item, NPC, location and shop templates.",
+        summary:
+          "A private JSON pack can supply creatures and templates for places, NPCs, items and shops. The DM sees warnings before importing anything.",
         details: ["Preview the full pack and warnings first", "Packs stay private to the DM"],
         dm: true,
       },
@@ -1123,42 +1147,42 @@ export const FEATURE_AREAS: FeatureArea[] = [
     minor: [
       {
         title: "Name generator",
-        text: "Offline fantasy names with a saved lexicon.",
+        text: "Generate a name offline when a player asks what the gate guard is called. Save the names you want to use again.",
       },
       {
         title: "Handouts",
-        text: "Share extracted text with players as handouts.",
+        text: "A handout lets the DM share a passage with the party while keeping the rest of the book private.",
         dm: true,
       },
       {
         title: "Reference lookup in encounters",
-        text: "A tab on the edge of the encounter screens slides in an Open5e search; players cannot find the creatures they are fighting.",
+        text: "Open the search tab beside the encounter for an Open5e reference. Even when the DM allows player lookups, the creatures you’re fighting stay out of player results.",
       },
       {
         title: "Library search",
-        text: "Search campaign records, imported entries and every Open5e reference in one box, or just one of them.",
+        text: "Search your campaign records and imports for a name, or narrow the search to Open5e when you need a rule.",
       },
       {
         title: "Themes",
-        text: "Adventurer’s Ledger (light) and Ironbound Dragon (dark), saved per device.",
+        text: "Choose Adventurer’s Ledger for light parchment or Ironbound Dragon for a dark page. The choice stays on this device.",
         help: "appearance",
       },
       {
         title: "Custom colors",
-        text: "Ready-made looks and custom accent and page colors.",
+        text: "The DM can start with a preset and choose different colors for the page and its accents.",
         dm: true,
       },
       {
         title: "Fantasy backgrounds",
-        text: "Day and night scenery behind menus, switchable.",
+        text: "Turn day or night scenery on behind the menus, or leave the background off.",
       },
       {
         title: "Reading size",
-        text: "Adjust PDF reading size; reduced motion is respected.",
+        text: "Set a comfortable size for reading PDFs. The opening animation follows your device’s reduced-motion setting.",
       },
       {
         title: "Sound effects",
-        text: "Optional coin and page sounds for confirmed actions.",
+        text: "Turn coin and page sounds on or off for confirmed actions.",
       },
     ],
   },
@@ -1166,12 +1190,13 @@ export const FEATURE_AREAS: FeatureArea[] = [
     id: "platforms",
     chip: "Platforms",
     title: "Platforms, accounts & backups",
-    lead: "The same campaign in the browser, on Android and at the table.",
+    lead: "Playing on a different device? Join the same shared room or bring a backup of your local campaign. The browser and Android app keep separate local saves.",
     shots: ["phone-home"],
     major: [
       {
         title: "Browser app",
-        summary: "Runs in desktop and phone browsers and updates as soon as a release goes live.",
+        summary:
+          "Open Lootsplitter in a phone or desktop browser to use the latest web release. You’ll need a connection for a reliable start or reload.",
         details: [
           "Install as a shortcut where the browser allows",
           "Wide screens use the full monitor width",
@@ -1181,7 +1206,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Android app",
         summary:
-          "A permanently signed app with the interface bundled, so device campaigns work offline.",
+          "On Android, a campaign you’ve already claimed and saved on that device can open offline. Install app updates to get newer web features.",
         details: [
           "Save or share exports through Android",
           "Website features arrive with each signed update",
@@ -1191,7 +1216,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Compass and die button",
         summary:
-          "Reach every screen from a compass on Home or the Desk, and from a die button on other pages.",
+          "On smaller screens, tap a compass section or drag the die to a destination. Desktop layouts use the sidebar or tabs, and Classic UI mode brings tabs back on mobile.",
         details: [
           "Tap an area to fan out its screens, or drag the die straight to one",
           "A dial of six shortcuts that follows your account",
@@ -1202,7 +1227,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Split view and windows",
         summary:
-          "Show two screens side by side, or open screens in separate tabs and windows across monitors.",
+          "On a computer or a landscape Android tablet, a window at least 1,024 pixels wide can fit a map beside the tracker. The website also supports separate windows for other monitors.",
         details: [
           "Split view on computers and Android tablets in landscape",
           "Drag the divider or use the keyboard; panes swap and close",
@@ -1211,9 +1236,10 @@ export const FEATURE_AREAS: FeatureArea[] = [
         help: "split-view",
       },
       {
-        title: "Optional accounts",
+        title: "Who needs an account?",
         summary:
-          "Accounts keep your campaigns, characters and backups across devices; guests can still play.",
+          "DMs sign in to host. Players can join the current room as guests or sign in to save their seat for later.",
+        aliases: ["Optional accounts"],
         details: [
           "Required to host as DM; optional for players",
           "Reusable character profiles and a member profile",
@@ -1223,7 +1249,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
       {
         title: "Backups",
         summary:
-          "Named device backups to export and restore, and private cloud backup versions in your account.",
+          "Export a device backup before changing devices or clearing browser data. A private cloud backup restores as a new local campaign and leaves out your private PDFs.",
         details: [
           "Protect saves with the campaign password",
           "Cloud restores create a new local campaign",
@@ -1235,24 +1261,26 @@ export const FEATURE_AREAS: FeatureArea[] = [
     minor: [
       {
         title: "Bug reports",
-        text: "Report a bug from My account, with optional diagnostics you preview.",
+        text: "Describe what happened in My account under Support. You can preview the device details before deciding whether to include them.",
         help: "bugs",
       },
       {
         title: "Diagnostics download",
-        text: "Download a diagnostic report to share by hand.",
+        text: "Download a report from Settings to review and share with support yourself.",
       },
       {
-        title: "Address move check",
-        text: "Lists unsent changes and device-only data before moving to lootsplitter.com.",
+        title: "Move to the new web address",
+        text: "Moving from the old website? Check which changes are still waiting to send and which files will stay on this device.",
+        aliases: ["Address move check"],
       },
       {
         title: "Help guide",
-        text: "Searchable DM and player help, in the app and on the website.",
+        text: "Choose the player or Dungeon Master guide in Help, then search for the task you’re trying to finish. Both guides work on the website and in the app.",
       },
       {
-        title: "Free",
-        text: "Every feature is free; donations are optional.",
+        title: "What does Lootsplitter cost?",
+        text: "You can use all of Lootsplitter’s features for free. Donations are optional.",
+        aliases: ["Free"],
       },
     ],
   },

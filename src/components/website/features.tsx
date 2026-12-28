@@ -20,10 +20,11 @@ const SEARCH_INDEX = FEATURE_AREAS.flatMap((area) => [
     area,
     title: f.title,
     text: `${f.summary} ${f.details.join(" ")}`,
+    aliases: f.aliases ?? [],
     major: true,
     dm: !!f.dm,
   })),
-  ...area.minor.map((f) => ({ area, title: f.title, text: f.text, major: false, dm: !!f.dm })),
+  ...area.minor.map((f) => ({ area, title: f.title, text: f.text, aliases: f.aliases ?? [], major: false, dm: !!f.dm })),
 ]);
 
 function areaFromHash() {
@@ -167,7 +168,7 @@ export function FeaturesPage() {
         : SEARCH_INDEX.filter((f) => {
             if (!shows(audience, f.dm)) return false;
             // Every word must appear, so "split coins" finds a coin split (copy concept, 2026-12-28).
-            const text = `${f.title} ${f.text} ${f.area.title}`.toLowerCase();
+            const text = `${f.title} ${f.aliases.join(" ")} ${f.text} ${f.area.title}`.toLowerCase();
             return q.split(/\s+/).every((word) => text.includes(word.replace(/s$/, "")));
           }).slice(0, 12),
     [q, audience],
