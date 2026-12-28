@@ -20,7 +20,12 @@ import {
   type Improvement,
   type SpellRules,
 } from "@/lib/character-builder/rules";
-import { applyBuild, readBuild, toPlaySheet } from "@/lib/character-builder/play-sheet";
+import {
+  applyBuild,
+  initiativeCorrection,
+  readBuild,
+  toPlaySheet,
+} from "@/lib/character-builder/play-sheet";
 import {
   campaignContent,
   CAMPAIGN_BOOK,
@@ -1932,6 +1937,17 @@ export function CharacterBuilder({
   }
 
   function review(result: BuildResult) {
+    // A sheet an earlier builder saved holds the whole initiative bonus where the sheet keeps
+    // what it adds to Dexterity, so the app showed Dexterity twice. Saving puts that right;
+    // Review says so first.
+    const initiativeNote =
+      editing && original && buildData
+        ? initiativeCorrection(
+            editing,
+            buildSheet(original, buildData).sheet.initiative,
+            result,
+          )
+        : undefined;
     return (
       <>
         <div className="cb-row">
@@ -1984,6 +2000,7 @@ export function CharacterBuilder({
               </div>
             ))}
           </dl>
+          {initiativeNote && <p className="cb-note">{initiativeNote}</p>}
           {result.attacks.length > 0 && (
             <>
               <h4>Attacks</h4>

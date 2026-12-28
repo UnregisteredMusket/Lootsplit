@@ -58,7 +58,11 @@ function builtFields(build: CharacterBuild, result: BuildResult, data: SheetData
     skills: Object.fromEntries(SKILLS.map((s) => [s.name, { rank: expertise.has(s.name) ? 2 : skills.has(s.name) ? 1 : 0, extra: 0 }])) as PlaySheet["skills"],
     maxHp: hp,
     speed: sheet.speed,
-    initiative: Number(sheet.initiative),
+    // The sheet's initiative value is what is added to the Dexterity modifier (Alert), not the
+    // total: the app's sheet adds Dexterity itself when it shows and rolls it (model.mjs
+    // rollSpec). The total was written here until 2026-12-28, which counted Dexterity twice on
+    // every built character's sheet.
+    initiative: Number(sheet.initiative) - Math.floor((scores.dex - 10) / 2),
     hitDice: sheet.hitDice.slice(0, 120),
     // Third-party and campaign content is credited on the sheet it went into.
     builtFeatures: [sheet.features, sheet.proficiencies, data.credits?.length ? `Sources: ${data.credits.join(" ")}` : ""].filter(Boolean).join("\n\n"),
@@ -154,6 +158,24 @@ export function applyBuild(
     features: (builtFeatures + extra).slice(0, 12000),
     source: (BUILD_SOURCE + JSON.stringify(build)).slice(0, 12000),
   });
+}
+
+/**
+ * For a sheet being edited: the line that says what a save does to the initiative it shows, when
+ * an earlier builder wrote the whole bonus, Dexterity included, into the sheet's initiative value
+ * (the app's sheet then counted Dexterity twice). `builtBefore` is the initiative the sheet's own
+ * build works out ("+3"); `result` is the build about to be saved. Nothing to say for a sheet
+ * saved since, whose value is the bonus without Dexterity.
+ */
+export function initiativeCorrection(
+  existing: { scores: { dex: number }; initiative: number },
+  builtBefore: string,
+  result: { sheet: { initiative: string } },
+): string | undefined {
+  const dexterity = Math.floor((existing.scores.dex - 10) / 2);
+  if (!dexterity || existing.initiative !== Number(builtBefore)) return undefined;
+  const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+  return `Initiative on the sheet ${sign(dexterity + existing.initiative)} → ${sign(Number(result.sheet.initiative))}: an earlier version of the builder counted Dexterity twice.`;
 }
 
 /** The build saved in a sheet's `source`, when the builder made it (v1 builds read as v2). */

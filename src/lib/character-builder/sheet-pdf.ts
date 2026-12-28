@@ -285,7 +285,7 @@ export async function characterSheetPdf(sheet: PlaySheet, opts: { playerName?: s
   page.drawSvgPath("M 0 4 L 24 0 L 48 4 L 48 24 Q 46 38 24 46 Q 2 38 0 24 Z", { x: 198, y: H - 212, borderColor: MAROON, borderWidth: 1.4, color: PARCHMENT });
   field_(c, "AC", 204, 220, 36, 20, String(sheet.ac), { size: 15, align: "center", bg: PARCHMENT });
   text(c, "AC", 198, 254, 5.4, sansBold, MAROON, "center", 48);
-  stat(252, 70, "Initiative", "Initiative", signed(sheet.initiative));
+  stat(252, 70, "Initiative", "Initiative", signed(n.initiative));
   stat(326, 68, "Speed", "Speed", sheet.speed, 11);
   box(c, 198, 262, 126, 48, { r: 6, fill: PAPER, line: 1 });
   text(c, "MAX", 204, 272, 5.4, sansBold, MAROON);

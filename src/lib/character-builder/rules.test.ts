@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { rollSpec } from "../characters/model.mjs";
 import { itemIndex } from "./game-ready.ts";
 import {
   backgroundRules,
@@ -21,7 +22,7 @@ import {
   type BuildData,
   type CharacterBuild,
 } from "./rules.ts";
-import { applyBuild, kitItems, readBuild, toPlaySheet, BUILDER_SPELL_SOURCE } from "./play-sheet.ts";
+import { applyBuild, initiativeCorrection, kitItems, readBuild, toPlaySheet, BUILDER_SPELL_SOURCE } from "./play-sheet.ts";
 
 const rows = (file: string) => (JSON.parse(readFileSync(new URL(`../quire/srd/${file}.json`, import.meta.url), "utf8")) as { rows: Record<string, unknown>[] }).rows;
 const classRows = rows("classes-srd-2024");
@@ -237,7 +238,20 @@ test("the built sheet is valid, keeps its build, and Edit build keeps the player
   const build = fighterBuild();
   const result = buildSheet(build, data({ species: species("Human"), background: soldier }));
   const sheet = toPlaySheet(build, result, { cls: fighter, background: soldier });
-  assert.deepEqual([sheet.hp, sheet.maxHp, sheet.ac, sheet.initiative, sheet.proficiency, sheet.level], [12, 12, 16, 4, 2, 1], "Alert adds the proficiency bonus to initiative");
+  // Review says +4 (Dexterity +2, Alert +2). The sheet's own initiative value is what is added
+  // to Dexterity (the app's sheet adds the modifier itself when it shows and rolls it), so it
+  // holds Alert's +2 and the app's roll comes to +4. Until 2026-12-28 the builder wrote the whole
+  // +4 there, and the app's sheet showed and rolled +6.
+  assert.equal(result.sheet.initiative, "+4");
+  assert.deepEqual([sheet.hp, sheet.maxHp, sheet.ac, sheet.initiative, sheet.proficiency, sheet.level], [12, 12, 16, 2, 2, 1], "Alert adds the proficiency bonus to initiative");
+  assert.equal(rollSpec(sheet, "initiative", "").formula, "1d20+4", "the app's sheet rolls what Review shows");
+  // A sheet the builder saved before: the whole bonus is in the sheet's value. Review says what a
+  // save will change, and the save puts it right. A sheet saved since has nothing to say.
+  const before = { ...sheet, initiative: 4 };
+  assert.equal(rollSpec(before, "initiative", "").formula, "1d20+6");
+  assert.equal(initiativeCorrection(before, result.sheet.initiative, result), "Initiative on the sheet +6 → +4: an earlier version of the builder counted Dexterity twice.");
+  assert.equal(initiativeCorrection(sheet, result.sheet.initiative, result), undefined);
+  assert.equal(applyBuild(before, build, result, { cls: fighter, background: soldier }).initiative, 2, "Level up / Edit build and a save correct it");
   assert.equal(sheet.skills.Athletics.rank, 1);
   assert.equal(sheet.coins.gp, 18);
   assert.deepEqual(readBuild(sheet.source), build);

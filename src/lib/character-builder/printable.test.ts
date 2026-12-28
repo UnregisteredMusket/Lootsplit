@@ -39,6 +39,13 @@ test("numbers follow the sheet: saves, skills, passive Perception", () => {
   assert.equal(n.saves.find((s) => s.key === "dex")!.bonus, 2);
   assert.equal(n.skills.find((s) => s.name === "Perception")!.bonus, 3);
   assert.equal(n.passivePerception, 13);
+  // Initiative is the Dexterity modifier and the sheet's own initiative value, as the app's
+  // sheet shows it: +2 for Dexterity 14, +4 with a bonus of 2 on the sheet.
+  assert.equal(n.initiative, 2);
+  assert.equal(sheetNumbers({ ...sheet(), initiative: 2 } as never).initiative, 4);
+  assert.ok(printableSheet(sheet() as never).includes("<b>+2</b><span>Initiative</span>"));
+  assert.ok(printableSheet({ ...sheet(), initiative: 2 } as never).includes("<b>+4</b><span>Initiative</span>"));
+  assert.ok(printableSheet({ ...sheet(), scores: { ...sheet().scores, dex: 8 } } as never).includes("<b>−1</b><span>Initiative</span>"));
 });
 
 test("file names are safe", () => {
