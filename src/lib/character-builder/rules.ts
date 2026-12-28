@@ -827,6 +827,9 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   } else if (choice) {
     if (bonusTotal !== choice.count * choice.amount) need(`Choose ${choice.count} ability score${choice.count > 1 ? "s" : ""} for +${choice.amount} (${(lineage ?? species)!.name}).`, "species", "species-bonuses");
     if (Object.values(build.bonuses).some((v) => (v ?? 0) > choice.amount)) conflict(`Each chosen ability gets +${choice.amount}.`, "species", "species-bonuses", 'Under the 2014 rules the species sets which abilities rise and by how much.');
+    // "Two other ability scores of your choice": not one the species already raises.
+    for (const [k, v] of Object.entries(build.bonuses) as [AbilityKey, number][])
+      if (v && ((species?.bonuses[k] ?? 0) || (lineage?.bonuses[k] ?? 0))) conflict(`${abilityName(k)} already rises with ${(lineage ?? species)!.name}; choose another ability.`, "species", "species-bonuses", 'Under the 2014 rules the species sets which abilities rise and by how much.');
   } else if (bonusTotal) conflict("These ability bonuses aren't offered by this species or background.", "scores", "bonuses", "Ability bonuses at creation come from the background (2024) or the species (2014).");
   // A species whose own book divides it into lineages or subraces is one of them (2014 PHB:
   // "Choose one of these subraces" for dwarves, elves, gnomes and halflings).
@@ -1084,12 +1087,17 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   if (first) {
     hp = first.hitDie;
     let rolled = 0;
+    // A level never adds less than 1 hit point, however low the roll and the Constitution
+    // modifier (2014 PHB p. 15, "minimum of 1"); what that floor adds is counted apart.
+    let floored = 0;
     for (const e of entries)
       for (let l = e === entries[0] ? 2 : 1; l <= e.levels; l++) {
         const die = e.cls?.hitDie ?? 8;
         const roll = build.hp.method === "rolled" ? build.hp.rolls[rolled] : undefined;
         if (build.hp.method === "rolled" && (roll === undefined || roll < 1 || roll > die)) need(`Enter roll ${rolled + 1} (1 to ${die}).`, "hp", `hp:${rolled}`);
-        hp += build.hp.method === "rolled" && roll ? roll : die / 2 + 1;
+        const gained = build.hp.method === "rolled" && roll ? roll : die / 2 + 1;
+        hp += gained;
+        floored += Math.max(0, 1 - (gained + modifier(scores.con)));
         rolled++;
       }
     hpParts.push(`${first.hitDie} (the whole d${first.hitDie} at level 1)`);
@@ -1099,6 +1107,10 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     if (species?.traits.some((t) => /dwarven toughness/i.test(t.name)) || lineage?.traits.some((t) => /dwarven toughness/i.test(t.name))) {
       hp += level;
       hpParts.push(`+${level} (Dwarven Toughness)`);
+    }
+    if (floored) {
+      hp += floored;
+      hpParts.push(`+${floored} (a level adds at least 1 hit point)`);
     }
     for (const b of ready.hitPoints) {
       hp += b.bonus;

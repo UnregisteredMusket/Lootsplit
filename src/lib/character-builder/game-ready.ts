@@ -728,6 +728,14 @@ export function readiness(ctx: ReadyContext): Ready {
     r.resources.push(...classResources(n, L, edition, scores));
   }
   if (r.styles.includes("Defense")) r.lines.push("Defense: +1 AC while wearing armor (included).");
+  // The same feature from two classes is one feature: Channel Divinity gains no further use from
+  // the second class, and Extra Attack does not add to itself (2014 PHB p. 164; the 2024 rules
+  // say the same). The larger number stands.
+  const uses = new Map<string, Resource>();
+  for (const x of r.resources) if (!uses.has(x.name) || x.max > uses.get(x.name)!.max) uses.set(x.name, x);
+  r.resources = [...uses.values()];
+  const attacks = r.lines.filter((l) => l.startsWith("Attack action: ")).sort((a, b) => parseInt(b.slice(15), 10) - parseInt(a.slice(15), 10));
+  if (attacks.length > 1) r.lines = r.lines.filter((l) => !l.startsWith("Attack action: ") || l === attacks[0]).filter((l, i, all) => all.indexOf(l) === i);
   return r;
 }
 

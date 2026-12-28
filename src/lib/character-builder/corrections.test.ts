@@ -530,3 +530,52 @@ test("a 2014 dwarf, elf, gnome or halfling must be one of its subraces; the remi
   assert.equal(human.build.lineage, undefined);
   assert.deepEqual(human.result.issues.filter((i) => i.field === "lineage"), []);
 });
+
+test("a level never adds less than 1 hit point; the floor is shown apart", () => {
+  // A d6 class with Constitution 6 (−2) that rolled 1 at every level after the first: 6 − 2, then 1 a level.
+  const c = make("2014", "Sorcerer", 5);
+  const base = { ...c.build.scores.base, con: c.build.scores.base.con - (c.result.scores.con - 6) };
+  const build: CharacterBuild = { ...c.build, scores: { method: "manual", base }, hp: { method: "rolled", rolls: [1, 1, 1, 1] } };
+  const r = rebuilt("2014", build);
+  assert.equal(r.scores.con, 6);
+  const draconic = /Draconic/.test(r.sheet.classLevel) ? 5 : 0;
+  assert.equal(Number(r.sheet.hitPoints), 4 + 4 * 1 + draconic);
+  assert.match(r.explain.hp, /\+8 \(a level adds at least 1 hit point\)/);
+  // With an ordinary Constitution nothing is added.
+  assert.doesNotMatch(c.result.explain.hp, /at least 1 hit point/);
+});
+
+test("Channel Divinity and Extra Attack from two classes do not add up", () => {
+  const cleric = classOf("2014", "Cleric"), paladin = classOf("2014", "Paladin");
+  const c = make("2014", "Cleric", 6);
+  const both = rebuilt("2014", { ...c.build, classes: [...c.build.classes, { key: paladin.key, levels: 5 }] });
+  assert.deepEqual(both.resources.filter((x) => x.name === "Channel Divinity").map((x) => x.max), [2], "the Cleric's two uses; the Paladin's adds none");
+  void cleric;
+  const fighter = make("2014", "Fighter", 11);
+  const multi = rebuilt("2014", { ...fighter.build, classes: [...fighter.build.classes, { key: paladin.key, levels: 5 }] });
+  assert.deepEqual(multi.sheet.featureParts.map((p) => p.head).filter((h) => h.startsWith("Attack action")), ["Attack action: 3 attacks."]);
+});
+
+test("a Half-Elf's chosen increases go to abilities other than Charisma", () => {
+  const d = data["2014"];
+  const halfElf = d.species.find((s) => s.name === "Half-Elf" && !s.parent)!;
+  const made = quickCharacter(d, { edition: "2014", level: 1, classKey: classOf("2014", "Bard").key, speciesKey: halfElf.key }, seeded(2));
+  assert.deepEqual(made.result.findings.filter((f) => f.kind === "conflict"), []);
+  assert.ok(!made.build.bonuses.cha, "the generator leaves Charisma alone");
+  const wrong = rebuilt("2014", { ...made.build, bonuses: { cha: 1, str: 1 } });
+  assert.deepEqual(wrong.findings.filter((f) => f.kind === "conflict").map((f) => f.text), ["Charisma already rises with Half-Elf; choose another ability."]);
+});
+
+test("the subclass arrives at the class's own level: 2014 Cleric, Sorcerer and Warlock 1, Druid and Wizard 2, the rest 3; 2024 always 3", () => {
+  // 2014 PHB class tables; SRD 5.2.1 class tables.
+  const at2014: Record<string, number> = { Barbarian: 3, Bard: 3, Cleric: 1, Druid: 2, Fighter: 3, Monk: 3, Paladin: 3, Ranger: 3, Rogue: 3, Sorcerer: 1, Warlock: 1, Wizard: 2 };
+  for (const [name, level] of Object.entries(at2014)) {
+    assert.equal(classOf("2014", name).subclassLevel, level, `2014 ${name}`);
+    assert.equal(classOf("2024", name).subclassLevel, 3, `2024 ${name}`);
+    // One level earlier no subclass is asked for; at that level it is.
+    const cls = classOf("2014", name);
+    const asked = (levels: number) => rebuilt("2014", { ...make("2014", name, levels).build, classes: [{ key: cls.key, levels }] }).issues.some((i) => i.field === `subclass:${cls.key}`);
+    if (level > 1) assert.equal(asked(level - 1), false, `2014 ${name} ${level - 1}`);
+    assert.equal(asked(level), true, `2014 ${name} ${level}`);
+  }
+});
