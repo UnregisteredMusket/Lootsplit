@@ -8,7 +8,7 @@ import { buildDataFor, quickCharacter, seeded } from "./generator.ts";
 import { builderDataFrom } from "./load.ts";
 import { BUILDER_SPELL_SOURCE, SHEET_TEXT_LIMIT, applyBuild, mergeCombat, readBuild, toPlaySheet } from "./play-sheet.ts";
 import { sheetSchema } from "../characters/model.mjs";
-import { affordable, blankBuild, buildSheet, type AbilityKey, type CharacterBuild } from "./rules.ts";
+import { affordable, blankBuild, buildSheet, buildStatus, type AbilityKey, type CharacterBuild } from "./rules.ts";
 
 type Edition = "2024" | "2014";
 const load = (edition: Edition) => {
@@ -377,4 +377,103 @@ test("one question decides whether the gold covers a purchase, to the copper", (
   assert.equal(affordable(budget, 5, 2), true);
   assert.equal(affordable(budget, 5, 3), false);
   assert.equal(affordable({ copper: 0, spent: 0 }, 1), false, "a kit leaves nothing to spend");
+});
+
+// ── Honest validation ─────────────────────────────────────────────────────────────────────
+test("the status is Draft, then Rules conflict, then Manual review, and Rules checked only with none of them", () => {
+  const { build, result } = make("2024", "Fighter", 5);
+  assert.equal(buildStatus(result).status, "checked", "a finished SRD character with the standard array");
+  const unnamed = rebuilt("2024", { ...build, name: "" });
+  assert.equal(buildStatus(unnamed).status, "draft");
+  // A broken rule: a point-buy score of 16.
+  const broken = rebuilt("2024", { ...build, scores: { method: "point-buy", base: { ...build.scores.base, str: 16 } } });
+  const b = buildStatus(broken);
+  assert.equal(b.status, "conflict");
+  assert.ok(b.conflicts.every((f) => f.rule && f.step && f.field), "each conflict names its rule and where to fix it");
+  // A draft with a conflict is still a draft: the missing choice comes first.
+  assert.equal(buildStatus(rebuilt("2024", { ...build, name: "", scores: { method: "point-buy", base: { ...build.scores.base, str: 16 } } })).status, "draft");
+  // Rolled scores can't be confirmed: Manual review, never Rules checked.
+  const rolled = rebuilt("2024", { ...build, scores: { ...build.scores, method: "rolled" } });
+  assert.equal(buildStatus(rolled).status, "manual");
+  assert.deepEqual(rolled.warnings, result.warnings, "a manual-review note is not a warning");
+});
+
+test("a DM exception is recorded against its finding, which stays listed; it never checks an unchecked rule", () => {
+  const { build } = make("2024", "Fighter", 5);
+  const broken = rebuilt("2024", { ...build, scores: { method: "point-buy", base: { ...build.scores.base, str: 16 } } });
+  const finding = buildStatus(broken).conflicts[0]!;
+  const exception = { finding: finding.text, reason: "Rolled high at session zero; the table agreed.", by: "DM", at: "2026-12-28" };
+  const waived = buildStatus(broken, buildStatus(broken).conflicts.map((f) => ({ ...exception, finding: f.text })));
+  assert.equal(waived.status, "exception");
+  assert.ok(waived.waived.some((f) => f.text === finding.text), "the original finding is kept");
+  assert.equal(broken.findings.some((f) => f.text === finding.text), true);
+  // An exception for one finding doesn't cover another.
+  assert.equal(buildStatus(broken, [{ ...exception, finding: "something else" }]).status, "conflict");
+  // With something unchecked as well, the exception can't lift it to checked or exception.
+  const both = rebuilt("2024", { ...build, scores: { method: "rolled", base: { ...build.scores.base, str: 19 } } });
+  const all = buildStatus(both).conflicts.map((f) => ({ ...exception, finding: f.text }));
+  assert.equal(buildStatus(both, all).status, "manual");
+  // When the build changes so the finding reads differently, the old exception no longer applies.
+  const worse = rebuilt("2024", { ...build, scores: { method: "point-buy", base: { ...build.scores.base, str: 17 } } });
+  assert.equal(buildStatus(worse, [exception]).status === "exception" && worse.findings.every((f) => f.text !== finding.text), false);
+});
+
+// 2014 PHB p. 163 (the review's X04): Wizard 1 with INT 10 and STR 14 adds Fighter. Fighter's
+// Strength qualifies; leaving Wizard needs Intelligence 13.
+test("multiclass prerequisites apply to the class left as well as the class entered, in both editions", () => {
+  for (const edition of EDITIONS) {
+    const wizard = make(edition, "Wizard", 1, { speciesName: "Human" });
+    const fighter = classOf(edition, "Fighter");
+    const low: CharacterBuild = { ...wizard.build, bonuses: {}, scores: { method: "manual", base: { str: 14, dex: 10, con: 12, int: 10, wis: 10, cha: 10 } }, classes: [...wizard.build.classes, { key: fighter.key, levels: 1 }] };
+    const r = rebuilt(edition, low);
+    const finalInt = Number(r.sheet.abilities.int.score);
+    if (finalInt < 13) {
+      const found = r.findings.find((f) => f.kind === "conflict" && /Multiclassing into or out of Wizard needs Intelligence 13/.test(f.text));
+      assert.ok(found, `${edition}: ${r.findings.map((f) => f.text).join(" | ")}`);
+      assert.ok(!r.findings.some((f) => /out of Fighter/.test(f.text)), `${edition}: Fighter's own requirement is met by Strength 14`);
+    }
+    // With Intelligence 13 it is allowed.
+    const ok = rebuilt(edition, { ...low, scores: { method: "manual", base: { ...low.scores.base, int: 13 } } });
+    assert.ok(!ok.findings.some((f) => f.kind === "conflict" && /Multiclassing/.test(f.text)), edition);
+  }
+});
+
+test("every finding carries a rule sentence, a step and a field; advice never blocks", () => {
+  const seen = new Set<string>();
+  for (const edition of EDITIONS)
+    for (const name of CLASSES) {
+      const { build } = make(edition, name, 8, { gold: true });
+      // Provoke a spread of findings on a finished build.
+      const odd = rebuilt(edition, {
+        ...build,
+        classSkills: ["Arcana", "Arcana", "Not A Skill"],
+        purchases: [...(build.purchases ?? []), { name: "Plate Armor", quantity: 1 }, { name: "Plate", quantity: 1 }],
+        spells: Object.fromEntries(Object.entries(build.spells).map(([k, v]) => [k, [...v, ...[...data[edition].spells.values()].filter((s) => s.level === 9).slice(0, 1).map((s) => s.key)]])),
+      });
+      for (const f of odd.findings) {
+        assert.ok(f.rule.length > 10 && f.step && f.field, `${edition} ${name}: ${f.text}`);
+        seen.add(f.kind);
+      }
+      const advisory = odd.findings.filter((f) => f.kind === "advisory");
+      const { conflicts } = buildStatus(odd);
+      for (const a of advisory) assert.ok(!conflicts.includes(a));
+    }
+  assert.deepEqual([...seen].sort(), ["advisory", "conflict"], "this spread raises conflicts and advice");
+});
+
+test("numbers explain themselves: AC, hit points, speed and spell DC, part by part", () => {
+  const monk = make("2014", "Monk", 5, { speciesName: "Human" });
+  assert.match(monk.result.explain.ac, /^10 \+ \d+ \(Dexterity\) \+ \d+ \(Wisdom, Unarmored Defense\)$/);
+  assert.match(monk.result.explain.speed, /^30 ft \(Human\) \+10 ft \(Unarmored Movement\)$/);
+  assert.match(monk.result.explain.hp, /^8 \(the whole d8 at level 1\) 20 \(the average of each Hit Die for 4 more levels\)/);
+  const cleric = make("2014", "Cleric", 1);
+  const wis = Number(cleric.result.sheet.abilities.wis.score);
+  assert.deepEqual(cleric.result.explain.spells, [`Cleric: spell save DC ${8 + 2 + mod(wis)} = 8 + 2 proficiency ${mod(wis) >= 0 ? "+" : ""}${mod(wis)} Wisdom; spell attack +${2 + mod(wis)}.`]);
+  // The parts of AC add up to the AC, for every class.
+  for (const edition of EDITIONS)
+    for (const name of CLASSES) {
+      const { result } = make(edition, name, 3);
+      const sum = [...result.explain.ac.matchAll(/(^|[+−] )(\d+)/g)].reduce((n, m) => n + (m[1]!.startsWith("−") ? -1 : 1) * Number(m[2]), 0);
+      assert.equal(sum, Number(result.sheet.armorClass), `${edition} ${name}: ${result.explain.ac}`);
+    }
 });

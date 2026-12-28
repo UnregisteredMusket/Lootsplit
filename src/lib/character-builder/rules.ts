@@ -582,6 +582,10 @@ export type BuildResult = {
    * reminder by these ids, never by reading the English text (which may be reworded).
    */
   issues: BuildIssue[];
+  /** Conflicts, things only a person can check, and advice: each with its rule and where to fix it. */
+  findings: BuildFinding[];
+  /** How the main numbers are made up, for "explain this number" in the summary. */
+  explain: { ac: string; hp: string; speed: string; initiative: string; spells: string[] };
   /** Game-ready parts (game-ready.ts). */
   choices: Choice[];
   attacks: Attack[];
@@ -606,6 +610,70 @@ export type BuildResult = {
  */
 export const affordable = (budget: { copper: number; spent: number }, unitCopper: number, quantity = 1): boolean =>
   unitCopper * quantity <= budget.copper - budget.spent;
+
+/**
+ * Something Review reports about a finished-looking build, beyond a choice still to make.
+ * - conflict: a rule is broken; the character is not legal as it stands.
+ * - manual: the builder cannot check this itself; a person has to (the DM, or the book).
+ * - advisory: legal, but unusual or a poor fit; never blocks anything.
+ */
+export type FindingKind = "conflict" | "manual" | "advisory";
+export type BuildFinding = {
+  kind: FindingKind;
+  text: string;
+  /** The rule behind it, in a sentence. */
+  rule: string;
+  step: IssueStep;
+  field: string;
+};
+
+/** A DM's recorded decision to allow a conflict at their table. The finding itself stays listed. */
+export type BuildException = { finding: string; reason: string; by: string; at: string };
+
+/**
+ * Where a build stands. The order is strict: a choice still to make is a Draft whatever else is
+ * true; a broken rule is a Rules conflict unless a DM exception covers every one; anything the
+ * builder could not check keeps it at Manual review; only a build with none of these is Rules
+ * checked. A DM exception never turns an unchecked rule into a checked one.
+ */
+export type BuildStatus = "draft" | "conflict" | "manual" | "exception" | "checked";
+export const STATUS_LABEL: Record<BuildStatus, string> = {
+  draft: "Draft",
+  conflict: "Rules conflict",
+  manual: "Manual review",
+  exception: "DM exception",
+  checked: "Rules checked",
+};
+export function buildStatus(result: Pick<BuildResult, "issues" | "findings">, exceptions: BuildException[] = []): { status: BuildStatus; waived: BuildFinding[]; conflicts: BuildFinding[]; manual: BuildFinding[]; advisory: BuildFinding[] } {
+  const allowed = new Set(exceptions.map((e) => e.finding));
+  const all = result.findings.filter((f) => f.kind === "conflict");
+  const waived = all.filter((f) => allowed.has(f.text));
+  const conflicts = all.filter((f) => !allowed.has(f.text));
+  const manual = result.findings.filter((f) => f.kind === "manual");
+  const advisory = result.findings.filter((f) => f.kind === "advisory");
+  const status: BuildStatus = result.issues.length ? "draft" : conflicts.length ? "conflict" : manual.length ? "manual" : waived.length ? "exception" : "checked";
+  return { status, waived, conflicts, manual, advisory };
+}
+
+/**
+ * The abilities a core class needs at 13 to multiclass into or out of it (2014 PHB p. 163; the
+ * 2024 rules use each class's primary abilities, which are the same). The bundled 2014 records
+ * carry no primary ability, so the check never ran for them.
+ */
+export const CORE_MULTICLASS: Record<string, { any: boolean; abilities: AbilityKey[] }> = {
+  Barbarian: { any: false, abilities: ["str"] },
+  Bard: { any: false, abilities: ["cha"] },
+  Cleric: { any: false, abilities: ["wis"] },
+  Druid: { any: false, abilities: ["wis"] },
+  Fighter: { any: true, abilities: ["str", "dex"] },
+  Monk: { any: false, abilities: ["dex", "wis"] },
+  Paladin: { any: false, abilities: ["str", "cha"] },
+  Ranger: { any: false, abilities: ["dex", "wis"] },
+  Rogue: { any: false, abilities: ["dex"] },
+  Sorcerer: { any: false, abilities: ["cha"] },
+  Warlock: { any: false, abilities: ["cha"] },
+  Wizard: { any: false, abilities: ["int"] },
+};
 
 /** The builder step a reminder belongs to. */
 export type IssueStep = "review" | "species" | "class" | "background" | "scores" | "choices" | "improvements" | "hp" | "spells" | "equipment";
@@ -641,6 +709,19 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   const warnings: string[] = [],
     todo: string[] = [],
     issues: BuildIssue[] = [];
+  const findings: BuildFinding[] = [];
+  /** A broken rule (also listed under Check these, as before) with the rule behind it. */
+  const conflict = (text: string, step: IssueStep, field: string, rule: string) => {
+    warnings.push(text);
+    findings.push({ kind: "conflict", text, rule, step, field });
+  };
+  /** Legal but worth a look: listed under Check these, never a conflict. */
+  const advise = (text: string, step: IssueStep, field: string, rule: string) => {
+    warnings.push(text);
+    findings.push({ kind: "advisory", text, rule, step, field });
+  };
+  /** Something only a person can check. Not a warning: it limits the claim, not the character. */
+  const manual = (text: string, step: IssueStep, field: string, rule: string) => findings.push({ kind: "manual", text, rule, step, field });
   /** A missing decision: the line the player reads, and where it is settled. */
   const need = (text: string, step: IssueStep, field: string) => {
     todo.push(text);
@@ -653,10 +734,10 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   if (!species) need("Choose a species.", "species", "species");
   if (!first) need("Choose a class.", "class", "class");
   if (!background) need("Choose a background.", "background", "background");
-  if (level > 20) warnings.push(`${level} levels in all: the rules stop at 20.`);
+  if (level > 20) conflict(`${level} levels in all: the rules stop at 20.`, "class", "class", 'A character has at most 20 levels across all classes.');
   const seen = new Set<string>();
   for (const e of entries) {
-    if (seen.has(e.key)) warnings.push(`${e.cls?.name ?? "A class"} is listed twice; give it one row.`);
+    if (seen.has(e.key)) conflict(`${e.cls?.name ?? "A class"} is listed twice; give it one row.`, "class", `class:${e.key}`, "Levels in one class are counted together.");
     seen.add(e.key);
     if (e.levels < 1) need(`Give ${e.cls?.name ?? "each class"} at least one level.`, "class", `class:${e.key}`);
   }
@@ -668,17 +749,17 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   if (backgroundBonuses) {
     if (bonusTotal !== 3) need("Spend the background's ability bonuses (+2 and +1, or +1 three times).", "scores", "bonuses");
     for (const [k, v] of Object.entries(build.bonuses) as [AbilityKey, number][])
-      if (v && background && !background.abilities.includes(k)) warnings.push(`${background.name} doesn't list ${abilityName(k)} for its bonus.`);
-    if (Object.values(build.bonuses).some((v) => (v ?? 0) > 2)) warnings.push("A background bonus is +2 at most.");
+      if (v && background && !background.abilities.includes(k)) conflict(`${background.name} doesn't list ${abilityName(k)} for its bonus.`, "scores", "bonuses", 'Under the 2024 rules a background raises only the three abilities it lists: +2 and +1, or +1 to all three.');
+    if (Object.values(build.bonuses).some((v) => (v ?? 0) > 2)) conflict("A background bonus is +2 at most.", "scores", "bonuses", 'Under the 2024 rules a background raises only the three abilities it lists: +2 and +1, or +1 to all three.');
   } else if (choice) {
     if (bonusTotal !== choice.count * choice.amount) need(`Choose ${choice.count} ability score${choice.count > 1 ? "s" : ""} for +${choice.amount} (${(lineage ?? species)!.name}).`, "species", "species-bonuses");
-    if (Object.values(build.bonuses).some((v) => (v ?? 0) > choice.amount)) warnings.push(`Each chosen ability gets +${choice.amount}.`);
-  } else if (bonusTotal) warnings.push("These ability bonuses aren't offered by this species or background.");
-  if (species && lineage && lineage.parent !== species.key) warnings.push(`${lineage.name} is a lineage of another species.`);
+    if (Object.values(build.bonuses).some((v) => (v ?? 0) > choice.amount)) conflict(`Each chosen ability gets +${choice.amount}.`, "species", "species-bonuses", 'Under the 2014 rules the species sets which abilities rise and by how much.');
+  } else if (bonusTotal) conflict("These ability bonuses aren't offered by this species or background.", "scores", "bonuses", "Ability bonuses at creation come from the background (2024) or the species (2014).");
+  if (species && lineage && lineage.parent !== species.key) conflict(`${lineage.name} is a lineage of another species.`, "species", "species", "A lineage belongs to one species.");
   if (build.scores.method === "point-buy") {
     const spent = pointBuySpent(build.scores.base);
-    if (!Number.isFinite(spent)) warnings.push("Point buy scores run from 8 to 15.");
-    else if (spent > POINT_BUDGET) warnings.push(`Point buy: ${spent} of ${POINT_BUDGET} points spent.`);
+    if (!Number.isFinite(spent)) conflict("Point buy scores run from 8 to 15.", "scores", "scores", 'Point buy spends 27 points on scores from 8 to 15.');
+    else if (spent > POINT_BUDGET) conflict(`Point buy: ${spent} of ${POINT_BUDGET} points spent.`, "scores", "scores", 'Point buy spends 27 points on scores from 8 to 15.');
     else if (spent < POINT_BUDGET) need(`Point buy: ${spent} of ${POINT_BUDGET} points spent.`, "scores", "scores");
   }
   if (build.scores.method === "standard") {
@@ -687,16 +768,11 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   }
   const fixed = (k: AbilityKey) => (species?.bonuses[k] ?? 0) + (lineage?.bonuses[k] ?? 0);
   const scores = Object.fromEntries(ABILITIES.map((a) => [a.key, build.scores.base[a.key] + fixed(a.key) + (build.bonuses[a.key] ?? 0)])) as Record<AbilityKey, number>;
-  // Multiclassing needs 13 in each class's primary ability (2024), checked before improvements.
-  if (entries.length > 1)
-    for (const e of entries) {
-      const p = e.cls?.primaryAbilities;
-      if (!p?.abilities.length) continue;
-      const ok = p.any ? p.abilities.some((k) => scores[k] >= 13) : p.abilities.every((k) => scores[k] >= 13);
-      if (!ok) warnings.push(`Multiclassing into or out of ${e.cls!.name} needs ${p.abilities.map(abilityName).join(p.any ? " or " : " and ")} 13.`);
-    }
+  // Multiclassing: judged once the improvements are in (below), against both sets of scores.
+  const scoresAtCreation = { ...scores };
   const slots = improvementSlots(build, data.classes);
   const feats: FeatRules[] = [];
+  const taken: { feat: FeatRules; slot: (typeof slots)[number] }[] = [];
   for (const s of slots) {
     const choice = build.improvements.find((i) => i.slot === s.slot);
     const label = `${s.cls.name} ${s.level} (${s.epic ? "Epic Boon" : "Ability Score Improvement"})`;
@@ -714,10 +790,11 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
         need(`${label}: choose a feat.`, "improvements", `improvement:${s.slot}`);
         continue;
       }
-      if (s.epic && feat.type !== "Epic Boon") warnings.push(`${feat.name} isn't an Epic Boon.`);
-      if (!s.epic && feat.type === "Epic Boon") warnings.push(`${feat.name} is an Epic Boon (level 19).`);
-      if (!feat.repeatable && feats.some((f) => f.key === feat.key)) warnings.push(`${feat.name} is taken twice.`);
+      if (s.epic && feat.type !== "Epic Boon") conflict(`${feat.name} isn't an Epic Boon.`, "improvements", `improvement:${s.slot}`, 'A feat must match its slot (an Epic Boon only at level 19), and most can be taken once.');
+      if (!s.epic && feat.type === "Epic Boon") conflict(`${feat.name} is an Epic Boon (level 19).`, "improvements", `improvement:${s.slot}`, 'A feat must match its slot (an Epic Boon only at level 19), and most can be taken once.');
+      if (!feat.repeatable && feats.some((f) => f.key === feat.key)) conflict(`${feat.name} is taken twice.`, "improvements", `improvement:${s.slot}`, 'A feat must match its slot (an Epic Boon only at level 19), and most can be taken once.');
       feats.push(feat);
+      taken.push({ feat, slot: s });
       if (feat.abilityChoice.length) {
         const k = choice.featAbility && feat.abilityChoice.includes(choice.featAbility) ? choice.featAbility : feat.abilityChoice.length === 1 ? feat.abilityChoice[0] : undefined;
         if (k) scores[k] += 1;
@@ -725,17 +802,57 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       }
     }
   }
+  // Feat prerequisites, clause by clause. What the builder can read it checks; a clause it
+  // can't read goes to a person rather than passing unseen.
+  for (const { feat, slot } of taken) {
+    if (!feat.prerequisite.trim()) continue;
+    const where = [`improvement:${slot.slot}`, "A feat can be taken only by a character who meets its prerequisite."] as const;
+    let unknown = false;
+    for (const clause of feat.prerequisite.split(/,\s*/)) {
+      const lv = /^Level (\d+)\+$/i.exec(clause);
+      const ab = /^((?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)(?:\s+or\s+(?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma))*)\s+(\d+)(?:\+| or higher)$/i.exec(clause);
+      if (lv) {
+        // The slot's class level is the least the character level can be when the feat is taken.
+        if (slot.level < Number(lv[1])) {
+          if (entries.length > 1) unknown = true;
+          else conflict(`${feat.name} needs character level ${lv[1]}; it is taken at level ${slot.level}.`, "improvements", ...where);
+        }
+      } else if (ab) {
+        const keys = ab[1]!.split(/\s+or\s+/i).map((n) => abilityByName(n)).filter((k): k is AbilityKey => !!k);
+        if (!keys.some((k) => scores[k] >= Number(ab[2]))) conflict(`${feat.name} needs ${ab[1]} ${ab[2]} or higher.`, "improvements", ...where);
+      } else if (/^Fighting Style Feature$/i.test(clause)) {
+        if (!entries.some((e) => e.cls?.allFeatures.some((f) => f.level <= e.levels && /^Fighting Style$/i.test(f.name)))) conflict(`${feat.name} needs the Fighting Style feature.`, "improvements", ...where);
+      } else if (/^Spellcasting Feature$/i.test(clause)) {
+        if (!entries.some((e) => e.cls && (e.cls.caster === "FULL" || e.cls.caster === "HALF") && spellAllowance(e.cls, e.levels, 0).maxLevel > 0)) conflict(`${feat.name} needs the Spellcasting feature.`, "improvements", ...where);
+      } else unknown = true;
+    }
+    if (unknown) manual(`${feat.name} has a prerequisite the builder can't check for this character: ${feat.prerequisite}.`, "improvements", ...where);
+  }
+  // Multiclassing needs 13 in the listed abilities of every class involved, at the time the
+  // second class is entered. The build doesn't record the order levels were taken in, so: scores
+  // that fall short even now are a conflict; scores that only reach 13 through a later
+  // improvement can't be judged here and go to a person.
+  if (entries.length > 1)
+    for (const e of entries) {
+      const p = e.cls && !e.cls.book ? (CORE_MULTICLASS[e.cls.name] ?? e.cls.primaryAbilities) : e.cls?.primaryAbilities;
+      if (!e.cls || !p?.abilities.length) continue;
+      const met = (set: Record<AbilityKey, number>) => (p.any ? p.abilities.some((k) => set[k] >= 13) : p.abilities.every((k) => set[k] >= 13));
+      const needs = `${p.abilities.map(abilityName).join(p.any ? " or " : " and ")} 13`;
+      const rule = "To multiclass you need 13 in the listed abilities of the class you leave and of the class you enter.";
+      if (!met(scores)) conflict(`Multiclassing into or out of ${e.cls.name} needs ${needs}.`, "class", `class:${e.key}`, rule);
+      else if (!met(scoresAtCreation)) manual(`${e.cls.name} needs ${needs} when the second class is taken: these scores reach it only with a later improvement, so check the level it was met.`, "class", `class:${e.key}`, rule);
+    }
   // 20 is the usual ceiling; an Epic Boon raises it to 30.
   const ceiling = feats.some((f) => f.type === "Epic Boon") ? 30 : 20;
-  for (const a of ABILITIES) if (scores[a.key] > ceiling) warnings.push(`${a.name} ${scores[a.key]} is over ${ceiling}.`);
+  for (const a of ABILITIES) if (scores[a.key] > ceiling) conflict(`${a.name} ${scores[a.key]} is over ${ceiling}.`, "scores", "scores", 'An ability score stops at 20 unless a feature raises the limit.');
   const mod = (k: AbilityKey) => modifier(scores[k]);
   const prof = proficiencyBonus(level);
   // Skills: the background's two and the starting class's chosen ones.
   const skillSet = new Set([...(background?.skills ?? []), ...build.classSkills]);
   if (first) {
     if (build.classSkills.length !== first.skills.count) need(`Choose ${first.skills.count} class skills (${build.classSkills.length} chosen).`, "class", "class-skills");
-    for (const s of build.classSkills) if (!first.skills.from.includes(s)) warnings.push(`${s} isn't on the ${first.name} skill list.`);
-    for (const s of build.classSkills) if (background?.skills.includes(s)) warnings.push(`${s} comes from the background already; pick another.`);
+    for (const s of build.classSkills) if (!first.skills.from.includes(s)) conflict(`${s} isn't on the ${first.name} skill list.`, "class", "class-skills", "Class skills come from the class's list, and a skill already given by the background is replaced by another.");
+    for (const s of build.classSkills) if (background?.skills.includes(s)) conflict(`${s} comes from the background already; pick another.`, "class", "class-skills", "Class skills come from the class's list, and a skill already given by the background is replaced by another.");
   }
   // Subclasses.
   const subclassOf = new Map<string, SubclassRules>();
@@ -744,7 +861,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     const sub = e.subclass ? data.subclasses?.get(e.subclass) : undefined;
     if (!sub) need(`Choose a ${e.cls.name} subclass.`, "class", `subclass:${e.key}`);
     else {
-      if (sub.classKey !== e.cls.key) warnings.push(`${sub.name} belongs to another class.`);
+      if (sub.classKey !== e.cls.key) conflict(`${sub.name} belongs to another class.`, "class", `subclass:${e.key}`, 'A subclass belongs to one class.');
       subclassOf.set(e.key, sub);
     }
   }
@@ -766,7 +883,8 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   for (const i of ready.issues) need(i.text, i.field.startsWith("choice:kit") || /^Starting equipment/.test(i.text) ? "equipment" : "choices", i.field);
   // Anything readiness listed without an id still shows, under Options.
   for (const t of ready.todo) if (!todo.includes(t)) need(t, "choices", "choices");
-  warnings.push(...ready.warnings);
+  // Options picked that the rules don't offer here (game-ready.ts raises only these).
+  for (const w of ready.warnings) conflict(w, "choices", "choices", "An option must be one the feature offers, and no more of them than it allows.");
   for (const s of ready.skills) skillSet.add(s);
   const expertise = new Set(ready.expertise.filter((s) => skillSet.has(s)));
   // Starting equipment: the first class's kit (2024: option A/B/C; 2014: its lines, or its
@@ -807,13 +925,14 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   for (const p of purchases) {
     const info = findItem(data.items, p.name);
     if (!info) {
+      manual(`${p.name} isn't in the equipment list, so its price and weight are not checked.`, "equipment", "equipment", "Starting purchases are priced from the rules' equipment lists.");
       warnings.push(`${p.name} isn't in the equipment list.`);
       continue;
     }
     spent += info.copper * p.quantity;
     kitLines.push({ name: info.name, quantity: p.quantity });
   }
-  if (spent > kitCopper) warnings.push(`The purchases cost ${spent / 100} gp; the starting gold is ${kitCopper / 100} gp.`);
+  if (spent > kitCopper) conflict(`The purchases cost ${spent / 100} gp; the starting gold is ${kitCopper / 100} gp.`, "equipment", "equipment", 'Starting gold buys starting equipment; it cannot be overspent.');
   // "Musical Instrument of your choice" / "Artisan's Tools or Musical Instrument chosen …": the
   // tool chosen for the proficiency; first letters capitalised for the sheet.
   const instrument = (build.choices?.["monk:tool"] ?? build.choices?.["bard:instruments"] ?? [])[0];
@@ -833,10 +952,12 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   // Armour class from the armour and shield actually carried (with the training to use them).
   const armorText = [first?.armor ?? "", ...entries.slice(1).map(() => "")].join(" ");
   const worn = armorClass({ items: items.map((i) => i.info), scores, armorText, extraTraining: ready.armorTraining, unarmored: has("barbarian") ? "barbarian" : has("monk") ? "monk" : "", styles: ready.styles });
-  warnings.push(...worn.warnings);
+  // Armor carried without the training or the Strength for it: allowed, and worth knowing.
+  for (const w of worn.warnings) advise(w, "equipment", "equipment", "Anyone may carry armor; wearing it well takes the training, and heavy armor a Strength score.");
   const ac = worn.ac;
   // Hit points: the first class's die in full at level 1, then the average (or the rolls), plus Con each level.
   let hp = 0;
+  const hpParts: string[] = [];
   if (first) {
     hp = first.hitDie;
     let rolled = 0;
@@ -848,9 +969,18 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
         hp += build.hp.method === "rolled" && roll ? roll : die / 2 + 1;
         rolled++;
       }
+    hpParts.push(`${first.hitDie} (the whole d${first.hitDie} at level 1)`);
+    if (level > 1) hpParts.push(`${hp - first.hitDie} (${build.hp.method === "rolled" ? "rolled" : "the average of each Hit Die"} for ${level - 1} more level${level > 2 ? "s" : ""})`);
     hp += mod("con") * level;
-    if (species?.traits.some((t) => /dwarven toughness/i.test(t.name)) || lineage?.traits.some((t) => /dwarven toughness/i.test(t.name))) hp += level;
+    if (mod("con")) hpParts.push(`${signed(mod("con") * level)} (Constitution ${signed(mod("con"))} × ${level} level${level > 1 ? "s" : ""})`);
+    if (species?.traits.some((t) => /dwarven toughness/i.test(t.name)) || lineage?.traits.some((t) => /dwarven toughness/i.test(t.name))) {
+      hp += level;
+      hpParts.push(`+${level} (Dwarven Toughness)`);
+    }
+    if (build.hp.method === "rolled" && level > 1) manual("Hit points were rolled and typed in: the builder can't confirm the dice.", "hp", "hp", "Rolled hit points are rolled in front of the table, or as the DM allows.");
   }
+  if (build.scores.method === "manual" || build.scores.method === "rolled")
+    manual("Ability scores were rolled or entered by hand: the builder can't confirm how they were made.", "scores", "scores", "The DM decides which ways of generating ability scores the table allows.");
   // Spells: each casting class's choices, counted against its allowance.
   const spells: SpellRules[] = [];
   const spellNeeds: BuildResult["spellNeeds"] = [];
@@ -864,20 +994,22 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     if (allowed.maxLevel || allowed.cantrips) spellNeeds.push({ classKey: e.key, ...allowed, ...(bookSize ? { book: bookSize } : {}) });
     const chosen = (build.spells[e.key] ?? []).map((k) => data.spells?.get(k)).filter((s): s is SpellRules => !!s);
     if (!allowed.maxLevel && !allowed.cantrips) {
-      if (chosen.length) warnings.push(`${e.cls.name} has no spellcasting at level ${e.levels}.`);
+      if (chosen.length) conflict(`${e.cls.name} has no spellcasting at level ${e.levels}.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
       continue;
     }
     const cantrips = chosen.filter((s) => s.level === 0).length,
       prepared = chosen.length - cantrips;
+    if (!allowed.counted && (allowed.maxLevel || chosen.length))
+      manual(`${e.cls.name} has no spell table here: count its cantrips and spells against its own book.`, "spells", `spells:${e.key}`, "A class knows or prepares as many spells as its own table gives.");
     if (allowed.counted) {
-      if (cantrips > allowed.cantrips) warnings.push(`${e.cls.name}: ${cantrips} of ${allowed.cantrips} cantrips.`);
+      if (cantrips > allowed.cantrips) conflict(`${e.cls.name}: ${cantrips} of ${allowed.cantrips} cantrips.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
       else if (cantrips < allowed.cantrips) need(`${e.cls.name}: ${cantrips} of ${allowed.cantrips} cantrips.`, "spells", `spells:${e.key}`);
-      if (prepared > allowed.prepared) warnings.push(`${e.cls.name}: ${prepared} of ${allowed.prepared} prepared spells.`);
+      if (prepared > allowed.prepared) conflict(`${e.cls.name}: ${prepared} of ${allowed.prepared} prepared spells.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
       else if (prepared < allowed.prepared) need(`${e.cls.name}: ${prepared} of ${allowed.prepared} prepared spells.`, "spells", `spells:${e.key}`);
     }
     for (const s of chosen) {
-      if (!s.classes.includes(e.cls.name)) warnings.push(`${s.name} isn't on the ${e.cls.name} spell list.`);
-      if (s.level > allowed.maxLevel && s.level > 0) warnings.push(`${s.name} is level ${s.level}; ${e.cls.name} ${e.levels} casts up to level ${allowed.maxLevel}.`);
+      if (!s.classes.includes(e.cls.name)) conflict(`${s.name} isn't on the ${e.cls.name} spell list.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
+      if (s.level > allowed.maxLevel && s.level > 0) conflict(`${s.name} is level ${s.level}; ${e.cls.name} ${e.levels} casts up to level ${allowed.maxLevel}.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
       if (!spells.some((x) => x.key === s.key)) spells.push(s);
     }
     if (bookSize) {
@@ -885,14 +1017,14 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       // spells stand in for it, and the rest of the book is still to choose.
       const written = build.spellbook?.[e.key];
       const book = (written ?? chosen.filter((s) => s.level > 0).map((s) => s.key)).map((k) => data.spells?.get(k)).filter((s): s is SpellRules => !!s && s.level > 0);
-      if (book.length > bookSize) warnings.push(`${e.cls.name}: ${book.length} of ${bookSize} spells in the spellbook.`);
+      if (book.length > bookSize) conflict(`${e.cls.name}: ${book.length} of ${bookSize} spells in the spellbook.`, "spells", `spells:${e.key}`, 'A Wizard prepares spells from the spellbook, which holds six level 1 spells at level 1 and two more for each level after.');
       else if (book.length < bookSize) need(`${e.cls.name}: ${book.length} of ${bookSize} spells in the spellbook.`, "spells", `spells:${e.key}`);
       for (const s of book) {
-        if (!s.classes.includes(e.cls.name)) warnings.push(`${s.name} isn't on the ${e.cls.name} spell list.`);
-        else if (s.level > allowed.maxLevel) warnings.push(`${s.name} is level ${s.level}; ${e.cls.name} ${e.levels} casts up to level ${allowed.maxLevel}.`);
+        if (!s.classes.includes(e.cls.name)) conflict(`${s.name} isn't on the ${e.cls.name} spell list.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
+        else if (s.level > allowed.maxLevel) conflict(`${s.name} is level ${s.level}; ${e.cls.name} ${e.levels} casts up to level ${allowed.maxLevel}.`, "spells", `spells:${e.key}`, 'A class prepares only its own spells, up to the level it can cast, and no more than its table allows.');
         if (!chosen.some((c) => c.key === s.key) && !bookOnly.some((x) => x.key === s.key)) bookOnly.push(s);
       }
-      if (written) for (const s of chosen) if (s.level > 0 && !book.some((b) => b.key === s.key)) warnings.push(`${s.name} is prepared but isn't in the spellbook.`);
+      if (written) for (const s of chosen) if (s.level > 0 && !book.some((b) => b.key === s.key)) conflict(`${s.name} is prepared but isn't in the spellbook.`, "spells", `spells:${e.key}`, 'A Wizard prepares spells from the spellbook, which holds six level 1 spells at level 1 and two more for each level after.');
     }
   }
   const granted = ready.spells.filter((g) => !spells.some((s) => s.key === g.spell.key));
@@ -989,6 +1121,21 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
         .filter(Boolean),
     ),
   ];
+  // Content from outside the SRDs is used as its own book wrote it; those rules aren't checked here.
+  const outside = new Set(
+    [species, lineage, background, ...entries.map((e) => e.cls), ...[...subclassOf.values()], ...feats, ...spells].map((x) => (x as { book?: string } | undefined)?.book ?? "").filter(Boolean),
+  );
+  for (const book of outside) manual(`Options from ${book} are used as that book gives them; its own rules are not checked here.`, "review", "review", "Only the System Reference Documents' rules are checked by the builder.");
+  const speedParts = [`${ready.speed || (lineage?.speed && lineage.speed !== 30 ? lineage.speed : (species?.speed ?? 30))} ft (${lineage?.speed && lineage.speed !== 30 ? lineage.name : (species?.name ?? "base")})`];
+  const speedBonus = classSpeedBonus({ monkLevel: coreLevel("Monk"), barbarianLevel: coreLevel("Barbarian"), armor: worn.worn?.armor?.category, shield: !!worn.shield });
+  if (speedBonus) speedParts.push(`+${speedBonus} ft (${coreLevel("Monk") >= 2 && !worn.worn && !worn.shield ? "Unarmored Movement" : "Fast Movement"})`);
+  const explain: BuildResult["explain"] = {
+    ac: worn.parts.join(" "),
+    hp: hpParts.join(" "),
+    speed: speedParts.join(" "),
+    initiative: [`${signed(mod("dex"))} (Dexterity)`, ready.initiative ? `${signed(ready.initiative)} (Alert)` : ""].filter(Boolean).join(" "),
+    spells: casting.map((c) => `${c.className}: spell save DC ${c.dc} = 8 + ${prof} proficiency ${signed(mod(c.ability))} ${abilityName(c.ability)}; spell attack ${signed(c.attack)}.`),
+  };
   const equipped = new Set([worn.worn?.key, worn.shield?.key].filter(Boolean));
   return {
     spellNeeds,
@@ -1015,6 +1162,8 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     bookOnly,
     issues,
     casting,
+    findings,
+    explain,
     spellAbility: castFirst,
     inspiration: ready.inspiration,
   };

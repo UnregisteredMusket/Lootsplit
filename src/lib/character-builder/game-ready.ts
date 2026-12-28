@@ -666,7 +666,7 @@ export function martialArtsDie(edition: "2024" | "2014", monkLevel: number): str
 }
 
 /** The armour worn and shield carried, from the items, and the AC they give. */
-export function armorClass(opts: { items: (ItemInfo | undefined)[]; scores: Record<AbilityKey, number>; armorText: string; extraTraining: string[]; unarmored: "barbarian" | "monk" | ""; styles: string[] }): { ac: number; worn?: ItemInfo; shield?: ItemInfo; warnings: string[] } {
+export function armorClass(opts: { items: (ItemInfo | undefined)[]; scores: Record<AbilityKey, number>; armorText: string; extraTraining: string[]; unarmored: "barbarian" | "monk" | ""; styles: string[] }): { ac: number; worn?: ItemInfo; shield?: ItemInfo; warnings: string[]; parts: string[] } {
   const dex = modifier(opts.scores.dex);
   const t = `${opts.armorText} ${opts.extraTraining.join(" ")}`.toLowerCase();
   const trained = (c: string) => /all armor/.test(t) || new RegExp(`\\b${c}\\b`).test(t);
@@ -681,12 +681,29 @@ export function armorClass(opts: { items: (ItemInfo | undefined)[]; scores: Reco
   const shieldOk = !!shield && (/shield/.test(t) || /all armor/.test(t));
   if (shield && !shieldOk) warnings.push("Shield: no shield training, so it isn't carried.");
   let ac = worn ? worn.ac : 10 + dex;
-  if (!worn && opts.unarmored === "barbarian") ac += modifier(opts.scores.con);
-  if (!worn && !shieldOk && opts.unarmored === "monk") ac += modifier(opts.scores.wis);
-  if (shieldOk) ac += 2;
-  if (worn && opts.styles.includes("Defense")) ac += 1;
+  // How the number is made up, part by part, for "explain this number".
+  const plus = (n: number) => (n >= 0 ? `+ ${n}` : `− ${Math.abs(n)}`);
+  const parts: string[] = worn
+    ? [`${worn.a.armor!.base} (${worn.a.name})`, ...(worn.a.armor!.addDex ? [`${plus(worn.ac - worn.a.armor!.base)} (Dexterity${worn.a.armor!.dexCap != null ? `, at most ${worn.a.armor!.dexCap}` : ""})`] : [])]
+    : ["10", `${plus(dex)} (Dexterity)`];
+  if (!worn && opts.unarmored === "barbarian") {
+    ac += modifier(opts.scores.con);
+    parts.push(`${plus(modifier(opts.scores.con))} (Constitution, Unarmored Defense)`);
+  }
+  if (!worn && !shieldOk && opts.unarmored === "monk") {
+    ac += modifier(opts.scores.wis);
+    parts.push(`${plus(modifier(opts.scores.wis))} (Wisdom, Unarmored Defense)`);
+  }
+  if (shieldOk) {
+    ac += 2;
+    parts.push("+ 2 (Shield)");
+  }
+  if (worn && opts.styles.includes("Defense")) {
+    ac += 1;
+    parts.push("+ 1 (Defense)");
+  }
   if (worn && worn.a.armor!.strength && opts.scores.str < worn.a.armor!.strength) warnings.push(`${worn.a.name} needs Strength ${worn.a.armor!.strength}: speed −10 ft while worn.`);
-  return { ac, worn: worn?.a, shield: shieldOk ? shield : undefined, warnings };
+  return { ac, worn: worn?.a, shield: shieldOk ? shield : undefined, warnings, parts };
 }
 
 /** SRD 5.1's starting wealth by class (dice of 4 × multiplier), taken as the average. */
