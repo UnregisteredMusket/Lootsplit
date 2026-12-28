@@ -4,10 +4,10 @@ The owner's review package is `Lootsplitter_Builder_Requirements.md` (88 require
 14 P1; 60 class fixtures; 12 integration cases), an analysis, a prototype and a brief. The brief
 asks for a coverage tracker that keeps what was built apart from what was checked. This is it.
 
-- Branch `feature/builder-rules-corrections`: 23 commits on main `178adfa2` (which holds the copy
-  concept, #616). It is on GitHub for safekeeping only: **no pull request, not merged, not
-  deployed, nothing released.** The brief says not to, and merging to main would also put #616
-  live, which is the owner's call.
+- Branch `feature/builder-rules-corrections`: 25 commits on main `178adfa2`, which is what is
+  live (the copy concept, #616, deployed 2026-12-28 10:38 ET). The branch is on GitHub for
+  safekeeping only: **no pull request, not merged, not deployed, nothing released.** The brief
+  says not to; opening a pull request is the owner's call.
 - **Verified** means a named automated test or browser audit passes on this tree. **Measured**
   means a number a script took in a browser, outside the suite. **Not verified** means built and
   not checked. **Not run** means the check was not carried out at all.
@@ -28,10 +28,10 @@ is `cb/corrections.test.ts`. The **integrity audit** is
 |---|---|
 | Requirements (88) | Done: 38 (35 P0, 3 P1) · Partial: 39 (32 P0, 7 P1) · Existing, unchanged: 5 (4 P0, 1 P1) · Not built or not run: 6 (3 P0, 3 P1) |
 | Class fixtures (60) | 60 pass; 38 failed before the engine work. In 6 one step is the table's, in 1 copying is not modelled, and in 3 the subclass asked for is not in the SRD |
-| Integration cases (12) | 11 pass with their evidence; X12's unit parts pass and its campaign display was **not run** |
+| Integration cases (12) | 12 pass with their evidence. X12 was walked on a device campaign with a second window; a shared room with a player's display was **not run** |
 | 480-cell baseline | Quick: 480 of 480. Guided: 480 of 480 (15,172 reminders followed). 0 discrepancies on either path |
 | Builder unit tests | 175 of 175 pass |
-| `npm run verify:quick` | 3,005 tests: 3,001 pass, 0 fail, 4 skipped; typecheck clean; lint 0 errors (123 warnings) |
+| `npm run verify:quick` | 3,008 tests: 3,004 pass, 0 fail, 4 skipped; typecheck clean; lint 0 errors (123 warnings) |
 | Browser audits | integrity, page and app audits pass against the local development server |
 | Production builds | `npm run build:cloudflare` and `npm run build:mobile` pass |
 | CI | **Not run**: there is no pull request. The integrity audit is registered in `verify.yml` for when there is |
@@ -63,15 +63,16 @@ is `cb/corrections.test.ts`. The **integrity audit** is
 | 1. The character is right, and stays right | Casting ability, improvement schedules, Monk and Barbarian numbers, the spellbook, ammunition and focus, lots; reminders by id; the hand-edited PDF; the source-aware merge on a level-up; one budget question | `72852f5a`, `afa8c9bb`, `be2f8378` | 480-cell Quick baseline at 0 discrepancies; `verify:quick` 2,872 tests, 0 failing |
 | 2. Finding your way | Class-first grouped steps, the phone step menu and single strip, drafts with resume, change plans with Undo, seeded Quick with what was set | `b6c35611`, `8423be6f`, `960b9428`, `bf774828` | The integrity audit written and passing (parts 1 to 8) |
 | 3. Saying how far a character was checked | Statuses and findings with rules, DM exceptions, multiclass and feat prerequisites, numbers that explain themselves, the rules profile, the app's approver and refused save, the importer's PDF choice | `b6c35611`, `61b4f809`, `4f4b113b` | Unit tests for every status; the app audit walks the exception |
-| 4. The supplied cases and the outputs | The 60 fixtures (red first: 22 of 60) and the engine work they asked for, X01 to X12, the outputs compared, the guided path, sizes, zoom, touch, contrast, keyboard, this file | `3e3020a0`, `d646b110`, `e5862ce6`, `526c5934`, `6790efb5`, `c6966f5a`, `154ec147`, `082d197e`, `16f64fa9`, `165506b0`, `b1af4e22` and the commit holding this file | As section 1 |
+| 4. The supplied cases and the outputs | The 60 fixtures (red first: 22 of 60) and the engine work they asked for, X01 to X12, the outputs compared, the guided path, sizes, zoom, touch, contrast, keyboard, this file | `3e3020a0`, `d646b110`, `e5862ce6`, `526c5934`, `6790efb5`, `c6966f5a`, `154ec147`, `082d197e`, `16f64fa9`, `165506b0`, `b1af4e22`, `7fafb12f` and the commits holding this file | As section 1 |
 
 `7dd72434` merges main (#616, the copy concept) into the branch: this branch's behaviour with the
 copy concept's wording.
 
 Beyond the review's six engineering findings, the checks themselves found these, and this pass
-fixed them. The first is the one that matters at a table today: **every character the builder
-has made rolls initiative in the app with its Dexterity modifier counted twice** (section 11 says
-what happens to characters already saved). The others: a multiclass Paladin 5 / Fighter 1 had 3 slots where the Paladin table gives 4 and 2
+fixed them. The first is the one that matters at a table today: **the sheet of every character
+the builder has made shows and rolls initiative in the app with its Dexterity modifier counted
+twice** (unless that modifier is 0; section 11 says what happens to characters already saved).
+The others: a multiclass Paladin 5 / Fighter 1 had 3 slots where the Paladin table gives 4 and 2
 (the supplied case X05 caught it); the page scrolled sideways at 320 px because licence lines did
 not wrap; a broken rule's line was hard to read against its panel (2.2 to 1); a refused save's
 reason sat under the pinned buttons in a dialog; and a dialog closed from the keyboard dropped the
@@ -166,11 +167,11 @@ what is missing. **Existing, unchanged** was in the app before and this branch d
 |---|---|---|---|
 | **E01** · Starting choices (P0) | **Done.** 2024: the class's options A, B or the gold, and the background's. 2014: the class's listed equipment, one choice per line with "any weapon" asking which, or the average of the class's starting gold. The builder's kit follows the option chosen; what the player bought is kept. | Verified: integrity audit part 10 (the kit, the gold and the kit again), `corrections` (a Wizard who takes the gold still has the class spellbook), `generator`. | — |
 | **E02** · Currency (P0) | **Done.** Prices are whole copper; every way of buying asks one question (`affordable`); a shortfall turns the control off with "Not enough gold left"; an overspend is a conflict. | Verified: `corrections` (one question decides whether the gold covers a purchase, to the copper), integrity audit part 10 (spent to exactly zero: the list, the details and the basket stop together and open together). | — |
-| **E03** · Pack arithmetic (P0) | **Partial.** Twenty arrows are one 1 gp, 1 lb lot on the sheet, in the file and in the PDF, however the kit words it. Splitting, merging and selling lots belong to a campaign's ledger (unchanged) and were not compared. | Verified as far as the file: `corrections` (twenty arrows are one lot), X08. | Follow one lot through a local campaign's ledger (with X12). |
+| **E03** · Pack arithmetic (P0) | **Partial.** Twenty arrows are one 1 gp, 1 lb lot on the sheet, in the file and in the PDF, however the kit words it. Splitting, merging and selling lots belong to a campaign's ledger (unchanged) and were not compared. | Verified as far as the file: `corrections` (twenty arrows are one lot), X08. | Split, merge and sell one lot in a campaign. |
 | **E04** · Compatibility (P0) | **Partial.** Bought with gold, a crossbow gets bolts, a bow gets arrows and the focus suits the class; armour and shield training is checked. Not modelled: occupied hands and attunement prerequisites. A player may carry anything. | Verified: `corrections` (12 classes × 2 editions × 6 seeds), `generator`. | — |
 | **E05** · Attack rows (P0) | **Partial.** Ability (finesse, a Monk's weapons), proficiency, dice, range and properties; a weapon's mastery only when the class grants it and the player chose it; the Martial Arts die by edition and level. Not modelled: off-hand attacks. | Verified: `corrections` (Monk), `generator` (a Fighter's mastery), `outputs` (Monk 5), `fixtures`. | Off-hand attacks. |
 | **E06** · Inventory changes (P0) | **Existing, unchanged.** The sheet's equipment rows are the app's and unchanged. The builder writes the starting rows and, on an edit, keeps every row the player owns or changed. Containers and charges are not the builder's. | Verified for the merge: `corrections` (levelling up keeps what the player owns; a changed Armor Class or attack row is kept and reported). | — |
-| **E07** · Transaction boundary (P0) | **Existing, unchanged.** The builder runs no money command: a draft or a finished character stays on the device or in the account's own character list. A character reaches a campaign only through the app's import request (one request key, the DM's review), which this branch does not touch. | The existing tests pass in `verify:quick` (`scripts/character-play.test.mjs`, `scripts/campaign-governance.test.mjs`). **Not run** with a builder-made character and two displays (X12). | Run X12 on a local campaign. |
+| **E07** · Transaction boundary (P0) | **Existing, unchanged.** A draft, and a character finished on the free page, are in no campaign: they stay on the device or in the account's own character list. In the app, the DM's seat creating a character puts her starting coins and items into the campaign once, through the app's existing character creation (one transaction on a device, one command in a room); an edit through the builder changes the sheet and nothing she owns. A player's own character reaches a campaign through the import request (one request key, the DM's review). None of these paths is changed by this branch. | Verified on a device campaign: app audit (a character being built is in no campaign record; created, her coins and each item are there once and match Review; a level-up and a repeated save spend nothing and double nothing; a second window on the Party page shows her once). The import request: the existing tests (`scripts/character-play.test.mjs`, `scripts/campaign-governance.test.mjs`). **Not run:** a shared room, and a retry after a lost answer from the server. | The same walk in a shared room with a player's window. |
 | **E08** · Starting exceptions (P1) | **Partial.** A DM can allow an overspent starting budget as a recorded exception, with the same control as any conflict. Extra funds or magic items at creation are not in the builder; the DM gives them in the campaign. | Not verified for this conflict in a browser (the control itself is verified on point buy). | — |
 
 ### Quick build and validation
@@ -207,7 +208,7 @@ what is missing. **Existing, unchanged** was in the app before and this branch d
 | **D02** · Multiple characters (P0) | **Partial.** A shelf of up to 30 characters and 20 drafts that never drops one; each keeps its account id and revision; "Save mine as a new character"; Discard and Remove from this device ask first. A removal cannot be restored. | Verified: `local-characters` (4 tests), `drafts`, integrity audit parts 1 and 7. | A short-lived restore after a removal. |
 | **D03** · Save failures (P0) | **Done.** A refused save, no answer, and a newer version in the account each keep the editor open with the edit and say what happened, beside the buttons; nothing is overwritten or duplicated; trying again is safe. | Verified: integrity audit part 7 (the page, against an account answered by the audit: a refusal, no connection, a stale revision), app audit (the app, against a local test account: one save answered 409, then the retry). A 403 takes the same path and was not simulated on its own. | — |
 | **D04** · Round trip (P0) | **Done.** The character file carries the sheet and the build (edition, choices, spellbook, coins, resources, notes) and reopens as the same character; a file this version does not understand is refused with a reason; opening a file adds a character and replaces nothing. | Verified: `outputs` (8 tests), X08, `drafts`, integrity audit. | — |
-| **D05** · PDF semantics (P0) | **Done.** Each output is named for what it is (character file, PDF sheet, print, blank sheet). A PDF typed on after download lists its edits and asks which version to open; an edit that cannot be read back is listed, never applied or dropped. | Verified: `pdf-edits` (4 tests), integrity audit part 6 (the page). The app importer's version of the choice is built and **not walked in a browser**. | Walk the importer's choice in the app audit. |
+| **D05** · PDF semantics (P0) | **Done.** Each output is named for what it is (character file, PDF sheet, print, blank sheet). A PDF typed on after download lists its edits and asks which version to open; an edit that cannot be read back is listed, never applied or dropped. | Verified: `pdf-edits` (4 tests), integrity audit part 6 (the page), app audit (the app's importer: the edits listed, the saved version first, either version reviewed, nothing imported on closing). | — |
 | **D06** · Sheet completeness (P0) | **Partial.** The PDF's usual fields, a third page when the features do not fit, every casting class's numbers and every slot level; a long name in several scripts and the credits come through whole. There are no pages for forms, and an inventory longer than its box was not tested. | Verified: `sheet-pdf` (4 tests), `outputs` (a level 20 caster with a long name), `corrections` (a long character's features are shortened feature by feature and say so). | A long inventory; form pages after P04. |
 | **D07** · Edit integrity (P0) | **Done.** Review shows the merged record that is saved; "Kept from your sheet" lists what stays; text that cannot fit is refused with the reason, never cut. | Verified: `corrections` (five tests), `outputs`. | — |
 | **D08** · Migration (P1) | **Partial.** A version 1 build is upgraded when it is opened, in memory, and saved only when the player saves; an older Wizard's prepared spells stand in for the book, with one reminder; Review says when an older version of the builder saved the character. No copy is made first and fields with no place are not listed. | Verified: `drafts` (a version 1 build is upgraded), `rules` (old level-1 builds), `pdf-edits` (a PDF from before 2026-12-28). | A repair preview for the old saves in section 11. |
@@ -220,7 +221,7 @@ what is missing. **Existing, unchanged** was in the app before and this branch d
 | **T02** · Data ingestion (P0) | **Partial.** The data files are pinned in the repository with a manifest of row counts; tests compare progressions, slots and lists with typed tables; the previous data is the previous commit. There is no reviewed list of ids or a conflict report for a data refresh. | Verified for the content in use: `baseline`, `guided`, `corrections`, `sources`. | A refresh script that prints what changed against the manifest. |
 | **T03** · Exhaustive baseline (P0) | **Done.** 2 editions × 12 classes × 20 levels, through Quick and through the guided path, against independent tables. Each class's one SRD subclass is exercised; third-party subclasses and options are not. | Verified: 480 of 480 cells on each path, 0 discrepancies (section 6). | — |
 | **T04** · Combination tests (P0) | **Partial.** X01 to X12; legal and illegal multiclass paths, duplicate grants, missing inputs and the edition change. "Before, at and after every grant" holds for the grants the fixtures name, not for every feature. | Verified: `fixtures`, `corrections`, `changes`. | — |
-| **T05** · Differential outputs (P0) | **Partial.** Review, the saved sheet as the app reads it, the reopened file, the PDF's fields, the character inside the PDF, print and the level-up merge agree. The campaign record was not compared (X12). | Verified: `outputs` (8 tests), integrity audit part 11, app audit. | X12. |
+| **T05** · Differential outputs (P0) | **Partial.** Review, the saved sheet as the app reads it, the reopened file, the PDF's fields, the character inside the PDF, print, the level-up merge and a device campaign's record of the character agree. A shared room's record was not compared. | Verified: `outputs` (8 tests), integrity audit part 11, app audit (the campaign's coins, items, Armor Class, hit points and initiative against Review). | A shared room. |
 | **T06** · Quick build suite (P0) | **Done.** Fixed seeds for every class, level and edition: no choice left open, no conflict, no negative balance. Seeds that failed are kept as tests. | Verified: `generator`, `baseline`, `corrections` (gold: 12 classes × 2 editions × 6 seeds). | — |
 | **T07** · Release criteria (P0) | **Partial.** This file is the coverage statement; the product says what it checks under "What the builder checks"; Rules checked means the SRD rules and no more. Nothing is released. | n/a | The owner's decision to open a pull request. |
 | **T08** · Usability evaluation (P1) | **Not run.** Not run: no people were available. Scripts walked the flows, which is not a usability result. | Not run | A session with a new player and a DM on a phone and a desktop. |
@@ -241,7 +242,7 @@ Parts that a calculation cannot settle are named for why:
   parts are checked on the SRD subclass; the named subclass is **unverified**.
 - **Not modelled** (1): spells copied into a spellbook in play.
 - **Checked in a browser instead** (2): X10 and X11.
-- **Not run** (1): X12's campaign display.
+- **Device campaign checked in a browser** (1): X12. A shared room was not run.
 
 | Case | Setup (pages the specification cites) | Expected and actual, part by part | Red run, before the engine work | Now |
 |---|---|---|---|---|
@@ -316,7 +317,7 @@ Parts that a calculation cannot settle are named for why:
 | X09 · Late Constitution increase | At level 8 change Constitution from 13 to 14, keeping the earlier rolls (B1 ch. 1) | Constitution: [13,14] ✓<br>Maximum hit points rise by 8: 8 ✓<br>The saved maximum follows: 68 ✓<br>The 5 damage already taken is kept: 5 ✓<br>The rolls are still the ones entered: [6,7,3,9,5,8,4] ✓ | Written after the engine work | Passes |
 | X10 · Stale account | A newer revision saved elsewhere; the older copy edited here (D02–D03) | The edit made here is kept: Edited here ✓<br>It is marked as behind the account: true ✓<br>It still points at the same account character (no duplicate): {"id":"char-1","revision":3} ✓<br>A copy without changes simply follows the account: ["Saved elsewhere",4] ✓<br>**Checked in a browser instead** · The account refusing the stale save, and the two ways out: Walked in a browser by scripts/character-builder-integrity-browser-audit.mjs (part 7), against an account answered by the audit; the server's own refusal (409) is in scripts/character-play.test.mjs. Since then also walked in the app against a local test account (scripts/character-builder-browser-audit.mjs: one save answered 409, the builder stayed open with the reason and the edit, the retry saved once, one copy in the list). | Written after the engine work | Passes (unit and browser) |
 | X11 · File conflict | The visible name changed in a filled PDF that still holds its original snapshot (D05) | **Checked in a browser instead** · Reading the edited PDF: src/lib/character-builder/pdf-edits.test.ts builds the PDF, edits both name fields with pdf-lib and reads it back (4 tests); the choice and the reopen are walked in scripts/character-builder-integrity-browser-audit.mjs (part 6).<br>The name change is found: Renamed By Hand ✓<br>It can be applied: Renamed By Hand ✓<br>A field that can't be read back is said to be so: false ✓<br>A sheet from before the record opens as saved, with a notice: null ✓ | Written after the engine work | Passes (unit and browser) |
-| X12 · Two displays | Equipment edited in a private draft while a campaign display is in use (E07, T01) | The draft is written to this device's storage: saved ✓<br>Under one key, and nowhere else: ["lootsplit.builder.drafts.v1"] ✓<br>Saving it again does not make a second draft: 1 ✓<br>Discarding removes it: 0 ✓<br>A draft's equipment is a list of choices: it holds no ledger entry: false ✓<br>**Not run** · What the shared campaign view shows: The builder writes nothing to a campaign: a character reaches one only through the account's import request, which a DM approves once (scripts/character-play.test.mjs: ownership, the request key and the review). A campaign fixture with two displays was not run in this pass. | Written after the engine work | Unit parts pass; the campaign display was **not run** |
+| X12 · Two displays | Equipment edited in a private draft while a campaign display is in use (E07, T01) | The draft is written to this device's storage: saved ✓<br>Under one key, and nowhere else: ["lootsplit.builder.drafts.v1"] ✓<br>Saving it again does not make a second draft: 1 ✓<br>Discarding removes it: 0 ✓<br>A draft's equipment is a list of choices: it holds no ledger entry: false ✓<br>**Device campaign checked in a browser** · What the campaign holds and shows: Walked in a browser on a device campaign with a second window on its Party page (scripts/character-builder-browser-audit.mjs): a character being built is in no campaign record and not on that page; created by the DM's seat she is there once, with Review's coins and each item once; a level-up and a repeated save spend nothing and double nothing. A player's own character reaches a campaign through the account's import request, which a DM approves once (scripts/character-play.test.mjs). A shared room with a player's display was not run. | Written after the engine work | Passes on a device campaign (unit and browser); a shared room was **not run** |
 
 ## 6. The 480-cell baseline
 
@@ -354,9 +355,10 @@ the sheet after a level-up.
 | A level-up of a damaged character with its own rows | The merged sheet is what Review showed; the player's things are kept | Agree |
 | Initiative: a 2014 Fighter with DEX 16, a 2024 Rogue, a 2014 Bard 9, a 2014 Champion 7, a Wizard with DEX 8, and a sheet made by hand | Review's total against the app's own roll formula, the PDF's box and print | Agree. Before the fix the app's roll was Review's total plus the Dexterity modifier again |
 
-**Not compared:** the campaign's record of the character and its display to other players (X12).
-The specification's "edit preview" check also asks for the ledger; the builder does not write to
-one, and a campaign's ledger was not opened.
+The app audit adds a device campaign's own record of the character (X12): the coins and items
+the campaign holds for her, and its sheet's Armor Class, hit points and initiative, against
+Review; unchanged by a level-up and by a repeated save. **Not compared:** a shared room's record,
+and what another player's display shows of her.
 
 ## 8. Sizes, zoom, keyboard, touch, contrast
 
@@ -397,13 +399,13 @@ its lower edge: on the first screen, with its answers just below.
 | Monk die | By edition and class level; weapons apart from unarmed strikes | `corrections` (levels 1, 4, 5, 10, 11, 16, 17, 20; a dart keeps 1d4) |
 | Gold purchases | Weapon and class pairing | `corrections` (12 classes × 2 editions × 6 seeds). An empty equipment set: not tested |
 | Reminder routing | Step and field ids | `corrections`, page audit, integrity audit part 4 |
-| PDF edits | A record of the exported fields; the edits listed; the player chooses | `pdf-edits` (4), integrity audit part 6 |
+| PDF edits | A record of the exported fields; the edits listed; the player chooses | `pdf-edits` (4), integrity audit part 6 (the page), app audit (the app's importer) |
 
 | Unconfirmed check | Result |
 |---|---|
 | Save rejected | **Verified** on the page (integrity audit part 7) and in the app (app audit, a local test account): the editor stays, the edit stays, the reason is on screen, the retry saves once |
 | Identity after reload | **Verified**: after a reload a save updates the same account character; one copy (integrity audit part 7; `local-characters`) |
-| Edit preview | **Verified** for the sheet: a character with its own item, damage and changed rows levels up and the saved sheet is what Review showed (`corrections`, `outputs`). The ledger: **not compared** |
+| Edit preview | **Verified**: a character with its own item, damage and changed rows levels up and the saved sheet is what Review showed (`corrections`, `outputs`); on a device campaign her coins and items are unchanged by the level-up (app audit) |
 | Budget controls | **Verified**: spent to exactly zero, the list, the details and the basket stop together; one item fewer opens them together; back on the kit the purchases stay and the overspend is a conflict with a link (integrity audit part 10). An exception for an overspend: **not walked** for this conflict |
 | Large character | **Verified**: a level 20 caster with long choices and a name in four scripts through import, edit, the PDF's fields, print and the credits (`outputs`, `corrections`) |
 
@@ -414,7 +416,7 @@ Run on the final tree of this branch, on this machine.
 | Command | Result |
 |---|---|
 | `node --experimental-strip-types --test src/lib/character-builder/*.test.ts` | 175 tests, 175 pass, 0 fail |
-| `npm run verify:quick` | 3,005 tests: 3,001 pass, 0 fail, 4 skipped; typecheck clean; lint 0 errors (123 warnings) |
+| `npm run verify:quick` | 3,008 tests: 3,004 pass, 0 fail, 4 skipped; typecheck clean; lint 0 errors (123 warnings) |
 | `npm run build:cloudflare` | Pass |
 | `npm run build:mobile` | Pass |
 | `node scripts/character-builder-integrity-browser-audit.mjs` | Pass (11 parts) |
@@ -490,13 +492,14 @@ Counts are the rows in `src/lib/quire/srd/manifest.json` (Open5e v2, CC-BY-4.0).
   written into the character by the builder when the DM's seat saves. The server does not check
   who wrote them, so a file edited by hand could carry them. They are a record for the table, not
   an authorization. Making them trustworthy means keeping them on the server (R04, T01).
-- **The campaign side** (X12, E07, T05): a builder-made character joining a campaign, what the
-  other players' display shows, and a retry not doubling coins or items rest on the app's existing
-  import request and its existing tests. They were not walked with a builder-made character.
+- **The campaign side in a shared room** (X12, E07, T05): on a device campaign the campaign's
+  record was compared with Review and a repeated save doubled nothing. In a shared room, what
+  another player's display shows, the import request with a builder-made character, and a retry
+  after a lost answer rest on the app's existing code and tests; they were not walked.
 - **Roles:** a guest and a player in a shared room were not walked. The `privacy-reviewer` pass was
   not run.
-- **In a browser:** the app importer's choice for a hand-edited PDF (the page's is verified), and a
-  DM exception for an overspent budget.
+- **In a browser:** a DM exception for an overspent budget (the exception control is verified on
+  point buy).
 - **Screen readers, reduced motion, Android:** not exercised.
 - **People:** no usability study.
 - **Not built:** campaign policy for sources and score methods (R04, P08), forms and companions
@@ -526,18 +529,17 @@ choose" and the step names did, and were reused.
 
 ## 15. Next steps, in order
 
-1. **The owner's decisions.** Open a pull request for this branch, or not yet: merging it would
-   also put the copy concept (#616) live, since main carries it and main's last run failed on a
-   known flake. And the initiative defect, which is live today: wait for this branch, or take a
+1. **The owner's decisions.** Open a pull request for this branch, or not yet. And the
+   initiative defect, which is live today: wait for this branch, or take a
    small fix of its own to main first (four lines and a test); and whether older characters
    should be put right without their player (a notice on the sheet, or a correction when it is
    opened), which this branch does not do.
-2. **X12 on a local campaign:** a builder-made character joins through the import request, with a
-   second display open; compare the campaign's record with Review, and repeat the request. This
-   closes E07, T05 and the campaign half of T01.
+2. **X12 in a shared room:** a builder-made character joins through the import request, with a
+   player's window open; compare the room's record with Review, and repeat the request. This
+   closes the rest of E07 and T05 and the campaign half of T01.
 3. **Trust for approvals:** decide whether approvals and exceptions should live on the server
    (with R04's campaign policy). Until then the words stay a record, as section 13 says.
-4. **The app importer's PDF choice** in the app audit; a DM exception for an overspent budget.
+4. **A DM exception for an overspent budget** in the app audit.
 5. **The order of levels** (C01), which also settles the multiclass checks sent to Manual review
    (C05) and later starts (C08); then a later class's training.
 6. **A person with a screen reader** on a phone and a desktop, and a usability session (T08).
