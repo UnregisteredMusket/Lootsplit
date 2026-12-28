@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/website/contact";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Website } from "./site";
@@ -72,38 +73,60 @@ function isUnfiltered(filters: CommunityFilters) {
   );
 }
 
-/** "Be the first table listed": what a profile shows and where to make one (W-6). */
+/** The empty and few-listings state, with what a listing shows and who sees it (W-6; copy
+ * concept 2026-12-28: no promise to be "the first" listing). */
 function DirectoryInvite({ none, signedIn }: { none: boolean; signedIn: boolean }) {
   return (
     <section className="ls-community-invite ls-card" aria-labelledby="community-invite">
-      <Kicker>{none ? "Nobody listed yet" : "A few tables so far"}</Kicker>
       <h2 id="community-invite">
-        {none ? "Be the first table listed" : "Be one of the first tables listed"}
+        {!none ? "Set up a listing" : signedIn ? "No profiles to show yet" : "No public profiles to show"}
       </h2>
       <p>
-        {none
-          ? "No one has listed a profile you can see yet. Make yours and it is the first one Dungeon Masters and players find here."
-          : "The directory is just getting started. Add your profile so the next Dungeon Master or player finds you."}
-        {!signedIn && " Members-only profiles appear after you sign in."}
+        {!none
+          ? "A note like “Two seats open for a Friday game, 7 p.m. Eastern, every other week” tells players whether the schedule fits."
+          : signedIn
+            ? "You can set up a listing below."
+            : "Sign in to check for members-only listings. You can also set up your own profile and decide who can see it."}
       </p>
-      <h3 className="ls-sc">A profile shows</h3>
-      <ul className="ls-plain-list">
-        <li>your name and portrait;</li>
-        <li>
-          whether you run games, play or both, and whether you are looking for players or a group;
-        </li>
-        <li>the games you play, your time zone with its local time, and when you play;</li>
-        <li>
-          a short note such as “Two seats open, Fridays”, and a Discord username if you add one.
-        </li>
-      </ul>
-      <p className="ls-fine">
-        It stays hidden until you choose who can see it: everyone, or signed-in members only. Your
-        email address is never shown.
+      {none && !signedIn && (
+        <Link className="ls-text-link" to="/account">
+          Sign in
+        </Link>
+      )}
+      <h3>Who can see my profile?</h3>
+      <p>
+        Your profile starts hidden. You can keep it hidden, share it with signed-in members or make
+        it public. Anyone can see a public profile, including search engines.
+      </p>
+      <p>
+        Your profile shows your display name, portrait and introduction. It also shows the games you
+        play, your role, time zone, local time and usual play times. You can add a note and an
+        optional Discord username. Your email addresses stay off the listing.
+      </p>
+      <p>
+        <Link to="/privacy" hash="server">
+          Read about profile privacy
+        </Link>
+      </p>
+      <h3>Set up a listing</h3>
+      <p>
+        In My account, open Profile and choose Community profile. Pick a handle and say whether you
+        run games, play or do both.
       </p>
       <Link className="ls-btn ls-btn-ink ls-self-start" to="/account" hash="account-community">
         Set up my profile
       </Link>
+      <h3>Getting in touch</h3>
+      <p>
+        The group directory has no private messages. Share only the contact details you want your
+        chosen audience to see. Signed-in members can report a listing from its profile.
+      </p>
+      <p className="ls-fine">
+        <Link to="/help" hash="find-a-group">
+          How listings and reports work
+        </Link>{" "}
+        · <a href={SUPPORT_MAILTO}>Email {SUPPORT_EMAIL}</a>
+      </p>
     </section>
   );
 }
@@ -132,8 +155,8 @@ export function CommunityPage() {
         if (isUnfiltered(filters)) setListed(next.total);
         setMore((prev) => (filters.offset ? [...prev, ...next.profiles] : next.profiles));
       })
-      .catch((e) => {
-        if (alive) setError(e instanceof Error ? e.message : "Could not load the directory.");
+      .catch(() => {
+        if (alive) setError("Profiles didn’t load. Reload the page to try again.");
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -150,10 +173,10 @@ export function CommunityPage() {
 
   return (
     <Website>
-      <PageHero kicker="Looking for group" title="Find your" accent="party.">
+      <PageHero kicker="Find a group" title="Find a group" accent="or recruit players">
         <p className="ls-lead ls-measure">
-          Dungeon Masters looking for players and players looking for a table. Make a profile from
-          your account, choose who can see it, and find each other here.
+          Find a table that plays when you do. Sign in to see members-only profiles as well as
+          public listings.
         </p>
         <DiscordJoin />
       </PageHero>
@@ -223,7 +246,7 @@ export function CommunityPage() {
           {data && listed !== 0 && (
             <p role="status" className="ls-fine">
               {data.total === 0
-                ? "No profiles match yet."
+                ? "No profiles match your search. Try removing a filter, such as the time zone, and search again."
                 : `${data.total} profile${data.total === 1 ? "" : "s"}`}
               {!data.signedIn && " · Sign in to also see members-only profiles."}
             </p>
@@ -262,10 +285,10 @@ export function CommunityPage() {
           {listed !== 0 && (
             <div className="ls-band ls-band-paper">
               <div>
-                <Kicker>Your profile</Kicker>
+                <Kicker>Set up a listing</Kicker>
                 <p>
-                  Add your games, time zone and what you are looking for. Profiles are hidden until
-                  you choose who can see them.
+                  In My account, open Profile and choose Community profile. Your profile starts
+                  hidden until you choose who can see it.
                 </p>
               </div>
               <Link className="ls-btn ls-btn-ink" to="/account" hash="account-community">
@@ -304,7 +327,7 @@ export function CommunityProfilePage({ handle }: { handle: string }) {
         setState(
           e.status === 404 || /No profile/.test(e.message)
             ? { kind: "missing" }
-            : { kind: "error", message: e.message || "Could not load this profile." },
+            : { kind: "error", message: "This profile didn’t load. Reload the page to try again." },
         );
       });
     return () => {
@@ -320,18 +343,20 @@ export function CommunityProfilePage({ handle }: { handle: string }) {
       setReason("");
       setReportNotice("Thanks. Site staff will review this profile.");
     } catch (err) {
-      setReportNotice(err instanceof Error ? err.message : "Could not send the report.");
+      setReportNotice(
+        `We couldn’t send the report. Try again or email ${SUPPORT_EMAIL}.${err instanceof Error && err.message ? ` (${err.message})` : ""}`,
+      );
     }
   }
 
   if (state.kind !== "ready")
     return (
       <Website>
-        <PageHero kicker="Looking for group" title={state.kind === "loading" ? "Loading profile…" : "Profile not found"}>
+        <PageHero kicker="Find a group" title={state.kind === "loading" ? "Loading profile…" : "Listing unavailable"}>
           {state.kind === "missing" && (
             <p className="ls-lead ls-measure">
-              There is no profile at this address, or it is not visible to you. Members choose who
-              can see their profile; some are for signed-in members only.
+              This profile isn’t available to you. Check that you’re signed in or return to Find a
+              group.
             </p>
           )}
           {state.kind === "error" && (
@@ -340,7 +365,7 @@ export function CommunityProfilePage({ handle }: { handle: string }) {
             </p>
           )}
           <Link className="ls-btn ls-btn-gold" to="/community">
-            Back to the directory
+            Return to Find a group
           </Link>
         </PageHero>
       </Website>
@@ -353,7 +378,7 @@ export function CommunityProfilePage({ handle }: { handle: string }) {
         <div className="ls-wrap ls-member-hero">
           <Portrait profile={p} size={128} />
           <div className="ls-stack">
-            <Kicker>Looking for group</Kicker>
+            <Kicker>Find a group</Kicker>
             <h1 id="member-name" className="ls-display">
               {p.name}
             </h1>
@@ -420,7 +445,7 @@ export function CommunityProfilePage({ handle }: { handle: string }) {
           </dl>
           <DiscordJoin />
           <p>
-            <Link to="/community">← Back to the directory</Link>
+            <Link to="/community">← Back to Find a group</Link>
           </p>
           {!state.self && state.signedIn && (
             <div className="ls-member-report">
@@ -428,7 +453,7 @@ export function CommunityProfilePage({ handle }: { handle: string }) {
               {reporting ? (
                 <form onSubmit={report} className="ls-stack">
                   <label>
-                    What is wrong with this profile?
+                    Describe what concerned you. Leave out private campaign details.
                     <textarea required minLength={3} maxLength={500} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
                   </label>
                   <div className="ls-actions">

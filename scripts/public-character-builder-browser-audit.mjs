@@ -41,7 +41,7 @@ try {
     if (width < 700) await page.getByRole("button", { name: "Menu" }).click();
     await page.getByRole("navigation").getByRole("link", { name: "Character builder", exact: true }).first().click();
     await expect(page).toHaveURL(/\/character-builder$/);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Build a character");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Build a 5E character");
     // Step by step and Quick character are a choice, never on screen together (owner, 2026-12-28),
     // and the quick character's Level is a drop-down of 1 to 20.
     {
@@ -121,7 +121,7 @@ try {
   {
     const page = await browser.newPage();
     await page.goto(origin + "/welcome", { waitUntil: "domcontentloaded" });
-    const section = page.getByRole("region", { name: /Build a character/ });
+    const section = page.getByRole("region", { name: /Build a 5E character/ });
     await section.getByRole("link", { name: "Build a character", exact: true }).click();
     await expect(page).toHaveURL(/\/character-builder$/);
     await page.close();
@@ -140,7 +140,7 @@ try {
     await page.goto(origin + "/character-builder", { waitUntil: "domcontentloaded" });
     const card = await buildFighter(page);
     await card.getByRole("button", { name: "Save to my account" }).click();
-    await expect(card.getByRole("status")).toContainText("Mira Ashfall is saved to your account");
+    await expect(card.getByRole("status")).toContainText("Mira Ashfall is in My characters");
     await expect(page.getByRole("region", { name: "Saved to your account" }).getByText("Mira Ashfall")).toBeVisible();
     const library = await (await context.request.get(origin + "/api/account/sheets", { headers: { origin } })).json();
     assert.deepEqual(library.characters.map((c) => [c.body.name, c.campaign_code]), [["Mira Ashfall", ""]]);

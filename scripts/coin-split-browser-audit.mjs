@@ -75,7 +75,8 @@ try {
     await noOverflow(page, `form ${width}`);
     await page.screenshot({ path: `test-results/coin-split/form-${width}.png`, fullPage: true });
     await dialog.getByRole("button", { name: "Review split", exact: true }).click();
-    await dialog.getByText("Split 70 gp, 3 sp, 9 cp?", { exact: true }).waitFor();
+    await dialog.getByText("Confirm the split", { exact: true }).waitFor();
+    await dialog.getByText("70 gp, 3 sp, 9 cp", { exact: true }).waitFor();
     await noOverflow(page, `confirm ${width}`);
     await page.screenshot({ path: `test-results/coin-split/confirm-${width}.png` });
     if (width === 1280) {
@@ -86,7 +87,7 @@ try {
         await setCoins("hoard", { cp: 9, sp: 1, ep: 0, gp: 52, pp: 0 }, "Audit: spent elsewhere");
       });
       await dialog.getByRole("button", { name: "Split coins", exact: true }).click();
-      await dialog.getByRole("alert").getByText("Nothing was split.", { exact: true }).waitFor();
+      await dialog.getByRole("alert").getByText("No coins moved.", { exact: true }).waitFor();
       await dialog.getByRole("alert").getByText(/holds only 52 gp, 1 sp, 9 cp/).waitFor();
       assert.equal(await dialog.getByLabel("Amount to split", { exact: true }).inputValue(), "70 gp, 3 sp, 9 cp");
       assert.equal(await dialog.getByRole("button", { name: "Review split", exact: true }).isDisabled(), true);

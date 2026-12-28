@@ -18,7 +18,8 @@ export function DeskLootReviews({ rows }: { rows: { id: string; name: string }[]
           <span>
             <small>Ready for loot review</small>
             <strong>{row.name}</strong>
-            <small className="readout-action">Review and transfer loot →</small>
+            <small>Check the recipients before you transfer the loot.</small>
+            <small className="readout-action">Review loot →</small>
           </span>
         </AppLink>
       ))}

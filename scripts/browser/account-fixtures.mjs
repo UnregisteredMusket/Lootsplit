@@ -299,7 +299,7 @@ export async function endSession(page, origin, visitFn = visit) {
   await page.getByRole("button", { name: "Close room & revoke access", exact: true }).click();
   await page
     .getByRole("alertdialog")
-    .getByRole("button", { name: "Close room & revoke access", exact: true })
+    .getByRole("button", { name: "Close room and revoke access", exact: true })
     .click();
   await expect(page.getByRole("button", { name: "Start a room", exact: true })).toBeVisible();
   await expect(page.locator('.multiplayer-hub[aria-busy="false"]')).toBeVisible();

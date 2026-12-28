@@ -214,7 +214,7 @@ export function TreasurePool({
               <p className="mt-3 text-sm">
                 {readOnly
                   ? "On a player link the pool is read-only: your characters live on the DM's device. Ask the DM to mark your claims at the table."
-                  : "Mark what you need, would take (Greed) or don't want (Pass). The DM decides; nothing moves until then. You can change a claim until the DM resolves the item."}
+                  : "Need it for your character? Choose Need. Interested if no one needs it? Choose Greed. Otherwise, choose Pass. Everyone can see the claims. An item stays in the party fund until the DM resolves the claims or takes it out of the pool; you can’t sell or equip it yet. You can change a claim until then."}
               </p>
             )}
             <FurthestBehindLine />
@@ -842,7 +842,7 @@ export function LootClaimsReview() {
           <p className="text-sm text-muted">
             {poolFunds(t).length
               ? "Nothing is in the treasure pool."
-              : "The treasure pool lives in a party fund; this campaign has none."}{" "}
+              : "No treasure pool yet. The DM needs to create a party fund first. After that, the party can set gear aside for claims."}{" "}
             <AppLink href="/party?section=pool">Open the treasure pool →</AppLink>
           </p>
         ) : (

@@ -47,7 +47,7 @@ test("save failures and queued actions remain distinct from active play", () => 
 });
 
 test("guest memory and owned local campaigns have different storage labels", () => {
-  assert.equal(roomStatusLabels({ ...active, joined: false }).save, "Saved on device");
+  assert.equal(roomStatusLabels({ ...active, joined: false }).save, "Saved on this device");
   assert.equal(
     roomStatusLabels({ ...active, joined: false }, { ephemeral: true }).save,
     "In this document only",
@@ -56,14 +56,14 @@ test("guest memory and owned local campaigns have different storage labels", () 
 
 test("only a fully confirmed server draft is labeled saved turn, never committed", () => {
   const draft = { ...active, pending: 2, staged: 2 };
-  assert.match(roomSaveDetail(draft), /Turn saved to room.*not committed/);
-  assert.doesNotMatch(roomSaveDetail({ ...draft, staged: 1 }), /Turn saved/);
-  assert.doesNotMatch(roomSaveDetail({ ...draft, live: true }), /Turn saved/);
+  assert.match(roomSaveDetail(draft), /^Draft saved\. The room has your draft\. Submit your turn/);
+  assert.doesNotMatch(roomSaveDetail({ ...draft, staged: 1 }), /Draft saved/);
+  assert.doesNotMatch(roomSaveDetail({ ...draft, live: true }), /Draft saved/);
   assert.doesNotMatch(
     roomSaveDetail({ ...draft, status: "attention", error: "Lost response" }),
-    /Turn saved/,
+    /Draft saved/,
   );
-  assert.doesNotMatch(roomSaveDetail(draft, { online: false }), /Turn saved/);
+  assert.doesNotMatch(roomSaveDetail(draft, { online: false }), /Draft saved/);
   assert.equal(roomSaveDetail({ ...draft, lastSync: 0 }), "");
   assert.equal(roomSaveDetail({ ...draft, joined: false }), "");
   assert.equal(roomSaveDetail(active), "");

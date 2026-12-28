@@ -47,7 +47,10 @@ export function PlayerHome({ top, compass = false }: { top?: ReactNode; compass?
         {!ready ? (
           <p>Loading your campaign…</p>
         ) : !mine.length ? (
-          <p>Join a campaign and select your assigned character to begin.</p>
+          <p>
+            No character assigned. Ask the DM to assign a character. If you haven’t joined yet, open
+            the current invitation. <AppLink href="/share">Open Campaign</AppLink>
+          </p>
         ) : (
           mine.map((p) => {
             const sheet = characterSheet(

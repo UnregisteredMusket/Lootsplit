@@ -91,7 +91,7 @@ test("ownership", async ({ devices, baseURL: origin }, testInfo) => {
   await visitPage(dm, origin, "/");
   await expect(
     dm.getByText(
-      "Create an account or sign in to proceed as a Dungeon Master in your own campaign",
+      "DMs sign in to create or claim a campaign. Players can join with the current invitation from their DM.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -142,7 +142,7 @@ test("ownership", async ({ devices, baseURL: origin }, testInfo) => {
   await visitPage(dm, origin, "/");
   await dm
     .getByRole("button", {
-      name: "Claim this device’s existing DM campaign",
+      name: "Claim device campaign",
       exact: true,
     })
     .click();
@@ -494,7 +494,7 @@ test("invitations", async ({ devices, baseURL: origin }, testInfo) => {
   // Same-document navigation must update invitation state, including browser back/forward.
   await player.evaluate((url) => history.pushState(null, "", url), invite.href + "&tab=chat");
   const choice = player.getByRole("alertdialog", {
-    name: "Invitation to a different room",
+    name: "Switch rooms?",
   });
   await expect(choice).toBeVisible();
   await expect(choice).toContainText(target);
@@ -507,7 +507,7 @@ test("invitations", async ({ devices, baseURL: origin }, testInfo) => {
     path: testInfo.outputPath("invite-conflict-mobile.png"),
     fullPage: true,
   });
-  await choice.getByRole("button", { name: "Stay in this room", exact: true }).click();
+  await choice.getByRole("button", { name: "Stay here", exact: true }).click();
   await expect.poll(() => new URL(player.url()).searchParams.has("join")).toBe(false);
   await expect(player.locator(".room-code")).toHaveText(previous);
   const unavailable = new URL(invite);
@@ -524,7 +524,7 @@ test("invitations", async ({ devices, baseURL: origin }, testInfo) => {
       .filter({ hasText: "The invited character is unavailable" }),
   ).toBeVisible();
   await expect(player.locator(".room-code")).toHaveText(previous);
-  await choice.getByRole("button", { name: "Stay in this room", exact: true }).click();
+  await choice.getByRole("button", { name: "Stay here", exact: true }).click();
   await expect.poll(() => new URL(player.url()).searchParams.has("join")).toBe(false);
   await player.evaluate((url) => history.pushState(null, "", url), invite.href);
   await expect(choice).toBeVisible();
@@ -587,7 +587,7 @@ test("library", async ({ devices, baseURL: origin }, testInfo) => {
   await page.getByRole("button", { name: "Create account", exact: true }).last().click();
   await page.getByRole("heading", { name: "My account", level: 1 }).waitFor();
   await expect(page.getByTestId("account-name")).toHaveText("Test adventurer");
-  await page.getByRole("heading", { name: "Keep this recovery key somewhere safe" }).waitFor();
+  await page.getByRole("heading", { name: "Save your new recovery key" }).waitFor();
   const key = await page.locator(".portal-key code").innerText();
   assert.equal(key.length, 64);
   await page.getByRole("button", { name: "I have saved it" }).click();
@@ -867,7 +867,7 @@ test("portrait-resume", async ({ devices, baseURL: origin }) => {
       exact: true,
     }),
   ).toBeVisible();
-  await expect(desktop.locator(".sync-save-detail")).toContainText("Turn saved to room. Changes are not committed");
+  await expect(desktop.locator(".sync-save-detail")).toContainText("Draft saved. The room has your draft. Submit your turn");
   await navigateAccountScenario(desktop, origin, "/account");
   await desktop.getByRole("button", { name: "Save current membership", exact: true }).click();
   await expect(
@@ -1180,10 +1180,10 @@ test("layout", async ({ devices, baseURL: origin }, testInfo) => {
   // Exercise client-side route transitions as well as direct navigation. Providers
   // must stay mounted while the router renders the previous page during a lazy load.
   await page.getByRole("link", { name: "Downloads", exact: true }).first().click();
-  await page.getByRole("heading", { name: "One party. Your platform.", exact: true }).waitFor();
+  await page.getByRole("heading", { level: 1, name: /^Use Lootsplitter/ }).waitFor();
   await page.getByRole("link", { name: "My account", exact: true }).first().click();
   await continueIntoApp(page);
-  await page.getByRole("heading", { name: "Good to see you again", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
 });
 
 test("resume-queue", async ({ devices, baseURL: origin }, testInfo) => {
@@ -1276,7 +1276,7 @@ test("resume-queue", async ({ devices, baseURL: origin }, testInfo) => {
       if (entry === "account") await resumeSaved();
       else {
         await visit(target, "/");
-        await target.getByRole("heading", { name: "Choose your campaign" }).waitFor();
+        await target.getByRole("heading", { name: "Choose a campaign" }).waitFor();
         await target
           .locator("section.ledger-card")
           .filter({ hasText: firstCode })

@@ -330,7 +330,7 @@ export function LibraryRecordsSection({
               );
             })}
           </div>
-          {!matching.length && <p className="mt-3">{records.length ? "No entries match your search." : "No campaign entries are available yet."}</p>}
+          {!matching.length && <p className="mt-3">{records.length ? "No entries match your search. Try a shorter name or check another available source." : "No campaign entries are available yet."}</p>}
           {matching.length > PAGE && (
             <div className="flex items-center justify-between gap-2 mt-3">
               <Button variant="ghost" disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>

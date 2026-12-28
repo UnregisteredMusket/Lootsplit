@@ -221,7 +221,7 @@ try {
     await page.screenshot({ path: `${results}/mounted-hunter-${width}.png` });
     await title.click();
     await title.waitFor({ state: "detached" });
-    await page.getByRole("link", { name: "Create an account or sign in", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Sign in or create an account", exact: true }).waitFor();
     assert.equal(await page.evaluate(async () => (await indexedDB.databases()).length), 0);
     await checkViolations(page, `title ${width}`);
     await page.screenshot({ path: `${results}/app-${width}.png` });
@@ -244,7 +244,7 @@ try {
   await title.focus();
   await page.keyboard.press("Enter");
   await title.waitFor({ state: "detached" });
-  await page.getByRole("link", { name: "Create an account or sign in", exact: true }).waitFor();
+  await page.getByRole("link", { name: "Sign in or create an account", exact: true }).waitFor();
   assert.equal(await page.evaluate(async () => (await indexedDB.databases()).length), 0);
   await checkViolations(page, "reduced motion");
   await reduced.close();

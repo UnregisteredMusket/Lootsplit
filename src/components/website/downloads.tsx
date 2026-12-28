@@ -5,7 +5,6 @@ import { AppLink } from "@/components/app-link";
 import changelog from "@/lib/website/changelog.json";
 import { formatReleaseDate } from "@/lib/website/format";
 import { SUPPORT_EMAIL, SUPPORT_MAILTO } from "@/lib/website/contact";
-import { OPEN_APP } from "@/lib/website/labels";
 import release from "@/lib/website/release.json";
 import { AboutLootsplit } from "./about";
 import { Kicker, PageHero } from "./parts";
@@ -28,7 +27,7 @@ function TechnicalDetails({ children }: { children: ReactNode }) {
       open={open}
       onToggle={(event) => setOpen((event.currentTarget as HTMLDetailsElement).open)}
     >
-      <summary>Technical details: version, checksum and release history</summary>
+      <summary>Check your download and version</summary>
       {children}
     </details>
   );
@@ -36,31 +35,35 @@ function TechnicalDetails({ children }: { children: ReactNode }) {
 
 const currentChanges = changelog.find((entry) => entry.version === release.version)!;
 
+// The Copybook's two paragraphs (copy concept, 2026-12-28), kept as the table so each fact is
+// said once. The home-screen widgets are the site owner's only, so they are not offered here.
 const comparison: [string, string, string][] = [
-  ["Getting started", "Open the website", "Install the signed APK"],
-  ["Updates", "Latest published web release", "Install each published APK update"],
+  ["Getting started", "Open the website. There’s no desktop installer.", "Install the signed APK"],
+  ["Updates", "You always get the latest web version", "Install each published APK over your current version"],
   [
     "Campaign play",
-    "Live, Turn-based and owned DM local play",
-    "Same supported play modes; shared sessions require internet",
+    "Live, Turn-based and the DM’s own device campaigns",
+    "The same play modes and server permissions; shared rooms need internet",
   ],
   [
     "Files and sharing",
-    "Browser downloads and supported share controls",
-    "Native file saving and Android share sheet",
+    "Your browser’s downloads and available sharing options",
+    "Saves files on your phone and opens Android’s sharing menu",
   ],
-  [
-    "Device integration",
-    "Browser navigation and storage",
-    "Bundled client, Android back-button and network handling",
-  ],
-  ["Home screen", "—", "Field monitor and 4×1 companion widgets"],
+  ["Navigation", "Your browser’s Back button", "Android’s Back button and file controls"],
   [
     "Notifications",
-    "In-app alerts; browser notifications where supported and permitted",
-    "In-app alerts; native push is not included",
+    "Alerts while you play; a supported browser can also send notifications if you allow them",
+    "Alerts while you play; no native push notifications",
   ],
 ];
+
+/** The release's own short summary for the Downloads page (copy concept, 2026-12-28); a
+ * release without one shows its changelog summary. */
+const WHATS_NEW: Record<string, string> = {
+  "1.21.4":
+    "Build a character one step at a time or start with Quick character. DMs can draw and link maps, build stat blocks for NPCs and import book sheets from an index workbook as a private resource pack.",
+};
 
 /**
  * What the published APK cannot do yet (audit 2026-11-10, E6). Shown only while that version is
@@ -74,97 +77,109 @@ const APK_GAPS: Record<string, string> = {
 export function DownloadsPage() {
   return (
     <Website>
-      <PageHero kicker="Take Lootsplitter to your table" title="One party." accent="Your platform.">
+      <PageHero kicker="Downloads" title="Use Lootsplitter" accent="in your browser or on Android">
         <p className="ls-lead ls-measure">
-          Play in your browser or download the Android app, both free. Sign in to host, or join the
-          DM’s current invitation as a guest.
+          Both versions are free. Sign in to host a game. If you’re a player, your DM’s current
+          invitation lets you join as a guest.
         </p>
       </PageHero>
 
       <section className="ls-paper ls-section ls-section-tight" aria-label="Platforms">
         <div className="ls-wrap ls-stack ls-gap-lg">
-          <div className="ls-cols2">
-            <article className="ls-card ls-card-raised">
-              <div className="ls-card-top">
-                <Kicker>Android 7.0+ · signed APK</Kicker>
-                <p className="ls-sc ls-latest">
-                  Latest · <time dateTime={currentChanges.date}>{release.date}</time>
-                </p>
-              </div>
-              <h2>Version {release.version}</h2>
-              <p>
-                The app on your phone, with native file saving and sharing. Browser updates and
-                the published APK have separate release schedules. Use the website for the latest
-                tools; shared rooms connect when you’re online.
-              </p>
-              <p className="ls-card-summary">{currentChanges.summary}</p>
-              {APK_GAPS[release.version] && <p className="ls-fine">{APK_GAPS[release.version]}</p>}
-              <a className="ls-btn ls-btn-ink ls-self-start" href="/download/android">
-                <ArrowDownToLine size={18} aria-hidden="true" /> Download for Android
-              </a>
-              <p className="ls-fine">
-                Having trouble? <a href={release.apkUrl}>Download from GitHub</a> or open this
-                page in Chrome. Still stuck? Email{" "}
-                <a href={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</a>.{" "}
-                <a href="https://drive.google.com/file/d/1MT4by-7mNe7-7PANKbTwcbBOcd2CSKrr/view">
-                  Earlier Android release on Google Drive
-                </a>
-                .
-              </p>
-              <details className="ls-fine ls-play-note">
-                <summary>Why isn’t this on Google Play?</summary>
-                <p>
-                  Lootsplitter is a free project without a Play Store listing yet, so Android asks
-                  you to allow installs from your browser or file manager. Every release is signed
-                  with the same permanent key, so updates install over the existing app, and the
-                  checksum under Technical details lets you confirm the file is the published one.
-                </p>
-              </details>
-              <Link className="ls-text-link" to="/help" hash="android">
-                Installation & update guide <ArrowRight size={16} aria-hidden="true" />
-              </Link>
-            </article>
-            <article className="ls-card ls-card-raised">
-              <div className="ls-card-top">
-                <Kicker>Browser and PC · no download</Kicker>
-              </div>
-              <h2>Always current</h2>
-              <p>
-                Use Lootsplitter on Windows, macOS, Linux, or your phone. Open the web app at
-                lootsplitter.com.
-              </p>
-              <p className="ls-card-summary">
-                Always the deployed web version · Desktop & mobile browsers
-              </p>
-              <AppLink className="ls-btn ls-btn-ink ls-self-start" href="/">
-                {OPEN_APP}
-              </AppLink>
-              <p className="ls-fine">Runs in a current browser. There is no desktop installer.</p>
-              <Link className="ls-text-link" to="/help" hash="desktop">
-                Using Lootsplitter on your PC <ArrowRight size={16} aria-hidden="true" />
-              </Link>
-            </article>
-          </div>
+          {/* Backup guidance comes before the APK action (owner's implementation prompt). */}
           <aside className="ls-notice" aria-labelledby="update-safety">
             <ShieldCheck size={26} aria-hidden="true" />
             <div>
-              <h2 id="update-safety">Keep your campaign safe when you update.</h2>
+              <h2 id="update-safety">Updating?</h2>
               <p>
-                Export a backup first. Install each new APK over your existing, permanently signed
-                Lootsplitter app; keep that app installed and don’t clear its data, because device
-                campaigns live inside it. Every release is signed with the same permanent key, so
-                Android accepts it as an update. Very early test builds that weren’t permanently
-                signed can’t update in place; the installation guide explains how to move from
-                them with a backup. Browser and Android saves are separate unless you use a shared
-                room or transfer a backup.
+                Export a backup, check it and keep a copy outside the app. Leave Lootsplitter
+                installed and keep its data. Install the new APK over your current version. If you
+                have an early test build, read the installation guide first.
               </p>
             </div>
           </aside>
+          <div className="ls-cols2">
+            <article className="ls-card ls-card-raised">
+              <div className="ls-card-top">
+                <Kicker>Android 7.0 or later</Kicker>
+              </div>
+              <h2>Download for Android 7.0 or later</h2>
+              <p className="ls-sc ls-latest">
+                Version {release.version} ·{" "}
+                <time dateTime={currentChanges.date}>{formatReleaseDate(currentChanges.date)}</time> ·
+                Signed APK
+              </p>
+              <p>
+                The Android app saves files on your phone and opens Android’s sharing menu. New
+                features may reach the website first.
+              </p>
+              {APK_GAPS[release.version] && <p className="ls-fine">{APK_GAPS[release.version]}</p>}
+              <a className="ls-btn ls-btn-ink ls-self-start" href="/download/android">
+                <ArrowDownToLine size={18} aria-hidden="true" /> Download the Android APK
+              </a>
+              <Link className="ls-text-link" to="/help" hash="android">
+                Install or update Lootsplitter <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+              <details className="ls-fine ls-play-note">
+                <summary>Installing outside Google Play</summary>
+                <p>
+                  Lootsplitter has no Google Play listing. When you open the APK, Android may ask
+                  for permission to install apps from your browser or file manager. Published
+                  builds use the same signing key so you can update in place. Some early test
+                  builds used a different key.
+                </p>
+                <p>
+                  If the download stalls, try this page in Chrome or get the same file from GitHub.
+                  Keep the existing app installed while you troubleshoot.
+                </p>
+                <p>
+                  <a href={release.apkUrl}>Download {release.version} from GitHub</a> ·{" "}
+                  <a href="https://drive.google.com/file/d/1MT4by-7mNe7-7PANKbTwcbBOcd2CSKrr/view">
+                    Earlier Android release on Google Drive
+                  </a>{" "}
+                  · <a href={SUPPORT_MAILTO}>Email {SUPPORT_EMAIL}</a>
+                </p>
+              </details>
+            </article>
+            <article className="ls-card ls-card-raised">
+              <div className="ls-card-top">
+                <Kicker>No download</Kicker>
+              </div>
+              <h2>Play in your browser</h2>
+              <p>
+                Open Lootsplitter on Windows, macOS, Linux or your phone. You’ll get the latest web
+                version. There’s no desktop installer.
+              </p>
+              <AppLink className="ls-btn ls-btn-ink ls-self-start" href="/">
+                Open Lootsplitter
+              </AppLink>
+              <Link className="ls-text-link" to="/help" hash="desktop">
+                Using Lootsplitter on a computer <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            </article>
+          </div>
           <div className="ls-whats-new">
-            <h2 id="whats-new">What’s new in {release.version}?</h2>
-            <p>{currentChanges.summary}</p>
+            <h2 id="where-campaign">Where will my campaign be?</h2>
+            <p>
+              Your browser and the Android app keep separate local saves, even on the same phone.
+              To move a local campaign, export a backup in one version and import it in the other.
+            </p>
+            <p>
+              Live and Turn-based rooms use the same server permissions on both platforms. You can
+              still view a campaign between sessions if the DM leaves the room online. You need an
+              internet connection to join a shared room, sign in or restore a cloud backup. As the
+              DM, you can keep playing offline on a device where you’ve already saved and claimed
+              the campaign. Connect before you open or reload the website.
+            </p>
+            <Link className="ls-text-link" to="/help" hash="backups">
+              Back up or restore a campaign <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+          <div className="ls-whats-new">
+            <h2 id="whats-new">What changed in Android {release.version}?</h2>
+            <p>{WHATS_NEW[release.version] ?? currentChanges.summary}</p>
             <Link className="ls-text-link" to="/updates" hash={`android-${release.version}`}>
-              Read the changelog <ArrowRight size={16} aria-hidden="true" />
+              Read the {release.version} release notes <ArrowRight size={16} aria-hidden="true" />
             </Link>
           </div>
         </div>
@@ -173,14 +188,9 @@ export function DownloadsPage() {
       <section className="ls-ink ls-section" aria-labelledby="platform-comparison">
         <div className="ls-wrap ls-stack ls-gap-lg">
           <div className="ls-stack ls-center">
-            <Kicker ornament>Weigh your options</Kicker>
             <h2 id="platform-comparison" className="ls-display ls-anchor">
-              Browser or Android?
+              Compare the two versions
             </h2>
-            <p className="ls-lead ls-measure">
-              Choose the version that fits your table. Android provides native device
-              conveniences; campaign rules and server permissions stay shared.
-            </p>
           </div>
           <p className="ls-fine ls-scroll-hint" aria-hidden="true">
             Scroll the table sideways to compare →
@@ -210,11 +220,6 @@ export function DownloadsPage() {
               </tbody>
             </table>
           </div>
-          <p className="ls-fine ls-center">
-            Web and Android releases have separate schedules. Features shown on this website may
-            reach the browser before the next APK. Keep exported backups outside either
-            application’s storage.
-          </p>
         </div>
       </section>
 
@@ -226,10 +231,16 @@ export function DownloadsPage() {
         <div className="ls-wrap">
           <TechnicalDetails>
           <div className="ls-card ls-card-ink ls-release-details">
-            <h2 id="release-details-title">Release details and verification</h2>
+            <h2 id="release-details-title">Check your download and version</h2>
             <p>
-              Published {release.date}. Permanently signed Android release, version code{" "}
-              {release.versionCode}.
+              Compare the SHA-256 checksum of your file with the published value below. If they
+              differ, stop and download a fresh copy.
+            </p>
+            <p>
+              Opening the site in an Android browser gives you the web version. The installed app
+              changes when you install another APK. Matching version labels alone can’t tell you
+              whether the features match or whether the installed app works with the current
+              server.
             </p>
             <dl className="ls-meta">
               <dt>Version</dt>
@@ -248,10 +259,14 @@ export function DownloadsPage() {
               </dd>
               <dt>Links</dt>
               <dd>
-                <a href={release.checksumUrl}>Download checksum file ↗</a> ·{" "}
-                <a href={release.releaseUrl}>View this release on GitHub ↗</a> ·{" "}
-                <Link to="/updates" hash={`android-${release.version}`}>
-                  What’s new
+                <a href={release.checksumUrl}>Download the checksum file ↗</a> ·{" "}
+                <a href={release.releaseUrl}>View Android {release.version} on GitHub ↗</a> ·{" "}
+                <Link to="/updates" hash="android-releases">
+                  Android release history
+                </Link>{" "}
+                ·{" "}
+                <Link to="/updates" hash="web-backend">
+                  Website and server history
                 </Link>
               </dd>
             </dl>

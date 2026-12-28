@@ -762,7 +762,7 @@ function MakeChange({ purse }: { purse: Purse }) {
       }}
     >
       <p className="text-sm font-medium">Make change</p>
-      <p className="text-xs text-muted">Book rates: 10 cp = 1 sp, 5 sp = 1 ep, 10 sp = 1 gp, 10 gp = 1 pp. The worth never changes.</p>
+      <p className="text-xs text-muted">Exchange coins in this purse at book rates: 10 cp = 1 sp, 5 sp = 1 ep, 10 sp = 1 gp, 10 gp = 1 pp. The value of this purse stays the same.</p>
       <div className="mt-2 grid gap-2 sm:grid-cols-[5rem_1fr_1fr]">
         <label className="text-xs text-muted">
           Coins

@@ -68,6 +68,46 @@ const FEATURE_EYEBROWS: Record<Feature, string> = {
   music: "Table",
   visibility: "Players & permissions",
 };
+/** One line under each screen's title saying what to do there (copy concept, 2026-12-28,
+ * chapters 25 and 28–31). `player` replaces `dm` for players; an empty line shows nothing. */
+const FEATURE_INTROS: Record<Feature, { dm: string; player?: string }> = {
+  economy: { dm: "Check how much the exchange will buy or sell, then review the quote for your quantity." },
+  npcs: { dm: "Find someone the party has met, check where they are and see what you can do here." },
+  trading: {
+    dm: "Review both sides before you accept. If someone proposes a change, read the new terms before accepting or making another offer.",
+  },
+  time: { dm: "Advance the running session. Check the end time and any rest before you confirm." },
+  bank: {
+    dm: "",
+    player: "Check the lender, amount, installment and repayment schedule before you send the request to the DM.",
+  },
+  finances: { dm: "", player: "Review your character’s balance, scheduled payments and loan requests." },
+  downtime: {
+    dm: "Choose a period to review planned work, travel and expenses. Check the preview before approving time.",
+    player: "Open an activity to see how many hours it needs. Requested training holds the hours until the DM decides.",
+  },
+  financial: { dm: "Set the due date, repeat interval, payer and recipient. Check the next occurrence before saving." },
+  properties: { dm: "Open a property to see who manages it, what’s in storage and which jobs are underway." },
+  reports: { dm: "Choose a session to compare income and expenses. Open the ledger to trace an amount to its receipt." },
+  review: {
+    dm: "Open a request to check who sent it and what would change. Check the amount, affected character and result before you decide.",
+  },
+  journal: {
+    dm: "Choose who should read an entry before you save it. Attach a session report if the party will need the details.",
+    player: "",
+  },
+  quests: {
+    dm: "Choose who can see each quest. Review the objectives, map pins and promised reward before sharing it.",
+    player: "Open a quest to see the current objective and any locations your DM has shared.",
+  },
+  factions: {
+    dm: "",
+    player: "Check your renown with each faction and see which favors you can request.",
+  },
+  shops: { dm: "Choose when each shop restocks. For a one-time change, edit the shop’s stock in Market." },
+  music: { dm: "Choose the tracks for this scene. Set music, background sound and effects separately." },
+  visibility: { dm: "Check who can see each record. Open a hidden entry to review it before sharing." },
+};
 export const Route = createFileRoute("/features/$feature")({
   validateSearch: (
     s: Record<string, unknown>,
@@ -121,6 +161,14 @@ function FeaturePage() {
         <FeatureHeader
           eyebrow={screen ? FEATURE_EYEBROWS[feature as Feature] : undefined}
           title={screen ? featureTitle(feature as Feature, dm) : "Feature unavailable"}
+          subtitle={
+            screen
+              ? (dm
+                  ? FEATURE_INTROS[feature as Feature].dm
+                  : (FEATURE_INTROS[feature as Feature].player ?? FEATURE_INTROS[feature as Feature].dm)) ||
+                undefined
+              : undefined
+          }
           primary={
             screen && dm ? (
               // The compass layout has no Pinned row on the Desk; there the pin goes to the dial.

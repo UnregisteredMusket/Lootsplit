@@ -107,9 +107,10 @@ export function ImportCharacterSheet({
         {draft && (
           <>
             <p>
-              Compare these values with your original. Scans can misread numbers; missing fields use
-              editor defaults. You can correct every tab before saving an existing character.
-              Campaign permissions still apply.
+              Check the name, ability scores, gear and coins before you submit the sheet. Fix
+              anything the scan missed: scans can misread numbers, and missing fields use editor
+              defaults. You can correct every tab before saving an existing character. Campaign
+              permissions still apply.
             </p>
             <h3>{draft.name}</h3>
             <p>

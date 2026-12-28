@@ -423,7 +423,7 @@ try {
   const draftWarnings = (await p.evaluate(() => window.__themedDialogs?.log ?? [])).slice(
     warningsBefore,
   );
-  assert.ok(draftWarnings.some((message) => /Discard unsaved journal changes/.test(message)));
+  assert.ok(draftWarnings.some((message) => /Your edits to journal haven’t been saved/.test(message)));
   await p.getByRole("link", { name: "Open session controls →", exact: true }).click();
   await p
     .locator("#sessions")

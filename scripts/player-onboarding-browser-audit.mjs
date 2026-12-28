@@ -151,7 +151,7 @@ try {
     await page.getByRole("button", { name: "Join room", exact: true }).click();
     // Players land on Home with a toast and the three-tip strip (Q16).
     await page.waitForURL((u) => u.pathname === "/" && u.searchParams.get("view") === "home");
-    await expect(page.getByText(`You're playing ${player.name}`, { exact: true })).toBeVisible();
+    await expect(page.getByText(new RegExp(`^You’re playing ${player.name} in .+\\. Your sheet and inventory are on Home\\.$`))).toBeVisible();
     const tips = page.getByRole("region", { name: "Getting started", exact: true });
     await expect(tips.getByRole("link")).toHaveText(["Sheet", "Inventory & coins", "Chat"]);
     await fits(page, `home tips ${player.width}`);

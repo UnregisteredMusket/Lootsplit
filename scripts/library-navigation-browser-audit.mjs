@@ -115,7 +115,7 @@ try {
         dialogs.push(await answer);
       };
       await guarded(false, () => page.getByRole("link", { name: /^Return to / }).click());
-      assert.match(dialogs[0], /Discard unsaved journal changes/);
+      assert.match(dialogs[0], /Your edits to journal haven’t been saved/);
       assert.equal(page.url(), here);
       await guarded(false, () => page.goBack());
       assert.equal(dialogs.length, 2);
@@ -181,7 +181,7 @@ try {
     await profileGuarded(false, () =>
       page.getByRole("link", { name: "Open the app", exact: true }).first().click(),
     );
-    assert.match(profileDialogs[0], /Discard unsaved profile changes/);
+    assert.match(profileDialogs[0], /Your edits to profile haven’t been saved/);
     await expect(introduction).toHaveValue("An unsaved account introduction");
     await profileGuarded(false, () => page.goBack());
     await expect(introduction).toHaveValue("An unsaved account introduction");

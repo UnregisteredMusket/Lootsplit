@@ -110,8 +110,9 @@ export function BugReports({ userId, role }: { userId?: string; role?: string })
       <p className="portal-eyebrow">HELP IMPROVE LOOTSPLITTER</p>
       <h2 id="bug-title">Bug reports</h2>
       <p>
-        Tell us what went wrong. Reports are private to you, the owner and administrators. Check
-        here for responses; email notifications are not sent.
+        Report a bug or check an earlier reply here. Replies appear in My account. We don’t send
+        them by email. Reports are private to you, the owner and administrators. For a problem with
+        a Find a group listing, open the listing and choose the report option there.
       </p>
       <p>
         Can’t sign in, or want to ask a question instead? Email{" "}
@@ -125,8 +126,9 @@ export function BugReports({ userId, role }: { userId?: string; role?: string })
             <summary>Report a bug</summary>
             <form className="owner-form bug-form" onSubmit={submit}>
               <p>
-                Do not include passwords, recovery keys or campaign invite links. Up to five reports
-                per 24 hours.
+                What were you doing? Include the screen, your role, what you expected and what
+                happened instead. Leave out passwords, recovery keys and invitations. Up to five
+                reports per 24 hours.
               </p>
               <label>
                 Title
@@ -199,7 +201,11 @@ export function BugReports({ userId, role }: { userId?: string; role?: string })
                     </div>
                   ))}
                 </dl>
-                <p>No campaign content, files, credentials or browsing history are collected.</p>
+                <p>
+                  Review the details above. Only include them if you want to share this technical
+                  information with the report. No campaign content, files, credentials or browsing
+                  history are collected.
+                </p>
               </details>
               <button className="portal-button" disabled={busy}>
                 {busy ? "Submitting…" : "Submit bug report"}
@@ -213,7 +219,8 @@ export function BugReports({ userId, role }: { userId?: string; role?: string })
           )}
           {receipt && (
             <p role="status" className="portal-message">
-              Report received. Reference: {receipt}
+              Report received. Reference: {receipt}. Your report is visible to you, the owner and
+              administrators. Check My account for replies.
             </p>
           )}
           <ReportInbox admin={admin} refresh={refresh} />

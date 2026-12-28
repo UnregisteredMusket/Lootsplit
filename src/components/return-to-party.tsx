@@ -42,7 +42,8 @@ export function DepartedPrompt({
         Return them to the party?
       </p>
       <p className="text-sm text-muted">
-        Nothing moves unless you choose. Keeping them leaves everything with {purse.name}, as before.
+        {purse.name} keeps their belongings unless you select coins or items to return. Review the
+        destination before confirming.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button onClick={() => setOpen(true)}>Choose what to return…</Button>
