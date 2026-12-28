@@ -73,6 +73,52 @@ async function build(viewport) {
   await edit.getByRole("button", { name: "Save build", exact: true }).click();
   await expect(edit).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByText(/Fighter \(Champion\) 4/).first()).toBeVisible({ timeout: 20000 });
+  // Phase 4 (review, 2026-12-28): the DM's seat built her into the campaign, so the save approved
+  // her; a broken rule is a Rules conflict until the DM records an exception, which is kept with
+  // its reason and never reads as Rules checked.
+  if (viewport.width > 600) {
+    await page.getByRole("button", { name: "Level up / Edit build", exact: true }).click();
+    const again = page.getByRole("dialog", { name: "Edit build" });
+    await expect(again.getByRole("region", { name: "Class and level", exact: true })).toBeVisible({ timeout: 20000 });
+    await goToStep(again, "Review");
+    const status = again.locator(".cb-status").first();
+    await expect(status).toContainText("Rules checked");
+    await expect(status).toContainText("Campaign approved by the DM");
+    // Point buy: 15, 15, 15, 8, 8, 8 costs the whole 27; a fourth score at 9 is one point over.
+    await goToStep(again, "Ability scores");
+    await again.getByRole("radio", { name: "Point buy (27)", exact: true }).check();
+    for (const [ability, score] of [["Strength", 15], ["Dexterity", 15], ["Constitution", 15], ["Intelligence", 8], ["Wisdom", 8], ["Charisma", 8]]) await again.getByLabel(`${ability} score`, { exact: true }).fill(String(score));
+    await goToStep(again, "Review");
+    await expect(status).toContainText("Rules checked");
+    await goToStep(again, "Ability scores");
+    await again.getByLabel("Intelligence score", { exact: true }).fill("9");
+    await goToStep(again, "Review");
+    await expect(status).toContainText("Rules conflict");
+    const conflict = again.getByRole("list", { name: "Check these" }).getByRole("listitem").filter({ hasText: "Point buy: 28 of 27 points spent." });
+    await expect(conflict).toContainText("Point buy spends 27 points on scores from 8 to 15.");
+    await conflict.getByRole("button", { name: "Allow as a DM exception", exact: true }).click();
+    await expect(conflict.getByRole("button", { name: "Record the exception", exact: true })).toBeDisabled();
+    await conflict.getByLabel("Reason (kept with the character)").fill("Audit table: one extra point is allowed.");
+    await conflict.getByRole("button", { name: "Record the exception", exact: true }).click();
+    await expect(status).toContainText("DM exception");
+    await expect(conflict).toContainText("DM exception by the DM");
+    await expect(conflict).toContainText("Audit table: one extra point is allowed.");
+    await page.screenshot({ path: `${out}/exception-${viewport.width}.png` });
+    await again.getByRole("button", { name: "Save build", exact: true }).click();
+    await expect(again).toHaveCount(0, { timeout: 20000 });
+    // Reopened, the exception and its reason are still there; withdrawing it brings the conflict back.
+    await page.getByRole("button", { name: "Level up / Edit build", exact: true }).click();
+    const third = page.getByRole("dialog", { name: "Edit build" });
+    await expect(third.getByRole("region", { name: "Class and level", exact: true })).toBeVisible({ timeout: 20000 });
+    await goToStep(third, "Review");
+    await expect(third.locator(".cb-status").first()).toContainText("DM exception");
+    const kept = third.getByRole("list", { name: "Check these" }).getByRole("listitem").filter({ hasText: "Point buy: 28 of 27 points spent." });
+    await expect(kept).toContainText("Audit table: one extra point is allowed.");
+    await kept.getByRole("button", { name: "Withdraw", exact: true }).click();
+    await expect(third.locator(".cb-status").first()).toContainText("Rules conflict");
+    await third.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(third).toHaveCount(0);
+  }
   await context.close();
 }
 
