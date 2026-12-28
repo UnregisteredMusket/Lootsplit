@@ -15,7 +15,7 @@ export async function goToStep(scope, name) {
   if (await inRail.isVisible()) await inRail.click();
   else {
     await steps.getByRole("button", { name: /^Step \d+ of \d+ · / }).click();
-    await scope.page().getByRole("dialog", { name: "Jump to a step" }).getByRole("button", { name: new RegExp(`^\\d+ · ${name}`) }).click();
+    await scope.page().getByRole("dialog", { name: "Jump to a step" }).getByRole("button", { name: new RegExp(`^\\d+ · ${name}( Current| \\d+ to choose)?$`) }).click();
   }
   await expect(scope.getByRole("region", { name, exact: true })).toBeVisible();
 }

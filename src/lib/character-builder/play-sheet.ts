@@ -264,6 +264,22 @@ export function applyBuild(
 }
 
 /** The build saved in a sheet's `source`, when the builder made it (v1 builds read as v2). */
+/**
+ * Whether the build a sheet carries is this build: the echo of saving it, not another character
+ * or an older version. A DM's approval stamp is added at the save, so it is left out of the
+ * comparison. The builder uses it to keep the player on their step when the page keeps a changed
+ * copy before the account has answered.
+ */
+export function isSameBuild(stored: CharacterBuild | null, build: CharacterBuild): boolean {
+  if (!stored) return false;
+  const bare = (b: CharacterBuild | null) => JSON.stringify(b && { ...b, approval: undefined });
+  try {
+    return bare(stored) === bare(readBuild(buildSource(build)));
+  } catch {
+    return false;
+  }
+}
+
 export function readBuild(source: string): CharacterBuild | null {
   if (!source.startsWith(BUILD_SOURCE)) return null;
   try {

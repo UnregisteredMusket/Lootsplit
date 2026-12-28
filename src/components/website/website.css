@@ -309,6 +309,8 @@
 .ls-fine {
   font-size: 15px;
   color: var(--on-ink-4);
+  /* Licence lines carry long web addresses; on a 320 px phone they must wrap, not widen the page. */
+  overflow-wrap: anywhere;
 }
 .ls-paper .ls-fine {
   color: var(--paper-muted);

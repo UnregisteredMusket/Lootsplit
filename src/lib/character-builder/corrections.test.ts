@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildDataFor, quickCharacter, seeded } from "./generator.ts";
 import { builderDataFrom } from "./load.ts";
-import { BUILDER_SPELL_SOURCE, SHEET_TEXT_LIMIT, applyBuild, mergeCombat, readBuild, toPlaySheet } from "./play-sheet.ts";
+import { BUILDER_SPELL_SOURCE, SHEET_TEXT_LIMIT, applyBuild, isSameBuild, mergeCombat, readBuild, toPlaySheet } from "./play-sheet.ts";
 import { sheetSchema } from "../characters/model.mjs";
 import { affordable, blankBuild, buildSheet, buildStatus, type AbilityKey, type CharacterBuild } from "./rules.ts";
 
@@ -476,4 +476,19 @@ test("numbers explain themselves: AC, hit points, speed and spell DC, part by pa
       const sum = [...result.explain.ac.matchAll(/(^|[+−] )(\d+)/g)].reduce((n, m) => n + (m[1]!.startsWith("−") ? -1 : 1) * Number(m[2]), 0);
       assert.equal(sum, Number(result.sheet.armorClass), `${edition} ${name}: ${result.explain.ac}`);
     }
+});
+
+test("a sheet carrying the builder's own build is told apart from another build (a refused save keeps the player's step)", () => {
+  const { build: made, cls, d } = make("2024", "Wizard", 3, { seed: 41 });
+  const build = { ...made, name: "Save Example II" };
+  const result = buildSheet(build, buildDataFor(build, d));
+  const sheet = toPlaySheet(build, result, { cls });
+  // The saved sheet's build is this build, with or without a DM's approval stamp.
+  assert.equal(isSameBuild(readBuild(sheet.source), build), true);
+  const stamped = toPlaySheet({ ...build, approval: { by: "DM Example", at: "2026-12-28" } }, result, { cls });
+  assert.equal(isSameBuild(readBuild(stamped.source), build), true);
+  // Another name, another level, or no build at all is a different character.
+  assert.equal(isSameBuild(readBuild(sheet.source), { ...build, name: "Someone Else" }), false);
+  assert.equal(isSameBuild(readBuild(sheet.source), { ...build, classes: [{ ...build.classes[0], level: 4 }] }), false);
+  assert.equal(isSameBuild(null, build), false);
 });

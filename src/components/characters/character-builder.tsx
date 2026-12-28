@@ -27,6 +27,7 @@ import {
 } from "@/lib/character-builder/rules";
 import {
   applyBuild,
+  isSameBuild,
   mergeCombat,
   readBuild,
   toPlaySheet,
@@ -268,7 +269,16 @@ export function CharacterBuilder({
       return undefined;
     }
   };
+  // Saving keeps the changed sheet before the account has answered (the page's device copy, the
+  // app's own sheet). When that sheet comes back as the character being edited it carries this
+  // builder's own build, so a refused save leaves the player on their step with their edit.
+  const latest = useRef(build);
+  latest.current = build;
+  const wasOpen = useRef(false);
   useEffect(() => {
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (open && !opening && original && isSameBuild(original, latest.current)) return;
     if (open && original) setBuild(original);
     if (open) setStep(original ? "class" : "rules");
     if (open && !original) {

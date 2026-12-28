@@ -251,6 +251,9 @@ jobs:
       - name: dev-public-character-builder
         if: matrix.group == 'accounts-2'
         run: node scripts/recovery-step.mjs dev-public-character-builder 240 node scripts/public-character-builder-browser-audit.mjs
+      - name: dev-character-builder-integrity
+        if: matrix.group == 'accounts-2'
+        run: node scripts/recovery-step.mjs dev-character-builder-integrity 240 node scripts/character-builder-integrity-browser-audit.mjs
       - name: dev-map-link-wheel
         if: matrix.group == 'accounts-2'
         run: node scripts/recovery-step.mjs dev-map-link-wheel 240 node scripts/map-link-wheel-browser-audit.mjs

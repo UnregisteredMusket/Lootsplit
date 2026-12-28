@@ -1,0 +1,342 @@
+// The builder's promises about drafts, changes and saves (review, 2026-12-28), walked in a
+// browser on the free builder page with a made-up account answered by this script (no real
+// account, campaign or production data is touched):
+//  1. A draft survives a reload and resumes at its step; a second character keeps the first.
+//  2. Changing class names what it clears, Cancel changes nothing, Undo gives everything back.
+//  3. Changing the rules edition carries the character over by name and can be undone.
+//  4. A reminder clears a typed filter, opens its step and focuses the control (phone width).
+//  5. A Quick character is a "Suggested build" with what was fixed, and can be drawn again.
+//  6. A PDF sheet edited by hand shows its edits and opens either way, replacing nothing.
+//  7. A rejected account save keeps the editor and the edit; a stale one offers both ways out
+//     and never overwrites or duplicates silently.
+//  8. Phones: one bottom strip, the summary opens from it, no sideways scroll at 320 to 1440.
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { expect } from "playwright/test";
+import { goToStep, next } from "./character-builder-steps.mjs";
+
+const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
+const out = (process.env.AUDIT_RESULTS_DIR || "test-results") + "/character-builder-integrity";
+await mkdir(out, { recursive: true });
+
+const sideways = (page) => page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+
+/** The page with the account API answered here: signed in, with a list this script controls. */
+async function fakeAccount(context, state) {
+  await context.route("**/api/account/**", async (route) => {
+    const url = new URL(route.request().url());
+    const path = url.pathname.replace("/api/account/", "");
+    const json = (status, body) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+    if (path === "auth/get-session") return json(200, state.signedIn ? { user: { id: "user-example", email: "player@example.com" } } : null);
+    if (path === "sheets") return json(200, { userId: "user-example", characters: state.characters, campaigns: [] });
+    if (path === "sheets/save") {
+      const body = route.request().postDataJSON();
+      state.saves.push(body);
+      if (state.fail === "offline") return route.abort("internetdisconnected");
+      if (state.fail === "server") return json(500, { error: "The account service is unavailable. Try again when online." });
+      const existing = state.characters.find((c) => c.id === body.id);
+      if (body.id && (!existing || existing.revision !== body.revision)) return json(409, { error: "This character changed on another device. Export your draft before reloading." });
+      if (existing) {
+        existing.revision += 1;
+        existing.body = body.sheet;
+        return json(200, { id: existing.id, revision: existing.revision });
+      }
+      const made = { id: `char-${state.characters.length + 1}`, revision: 1, campaign_code: "", body: body.sheet };
+      state.characters.push(made);
+      return json(200, { id: made.id, revision: made.revision });
+    }
+    return json(404, { error: "not found" });
+  });
+}
+
+async function open(browser, origin, viewport, state = { signedIn: false, characters: [], saves: [], fail: "" }) {
+  const context = await browser.newContext({ viewport, acceptDownloads: true });
+  await fakeAccount(context, state);
+  const page = await context.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(origin + "/character-builder", { waitUntil: "domcontentloaded" });
+  const host = page.locator(".ls-builder-host");
+  await expect(host.getByRole("region", { name: "Start", exact: true })).toBeVisible({ timeout: 60000 });
+  return { context, page, host, errors, state };
+}
+
+/** A finished level 3 Wizard through Quick, on Review; named when a name is given. */
+async function quickWizard(page, host, name) {
+  await host.getByRole("radio", { name: "Quick character", exact: true }).check();
+  await host.getByRole("combobox", { name: "Quick character level" }).selectOption("3");
+  await host.getByRole("combobox", { name: "Quick character class" }).selectOption({ label: "Wizard" });
+  await host.getByRole("button", { name: "Make a quick character", exact: true }).click();
+  await expect(host.getByRole("region", { name: "Review", exact: true })).toBeVisible();
+  if (name) await host.getByLabel("Character name", { exact: true }).fill(name);
+}
+
+async function integrityChecks(browser) {
+  // ── 1. Drafts ────────────────────────────────────────────────────────────────────────────
+  {
+    const { context, page, host, errors } = await open(browser, origin, { width: 1280, height: 900 });
+    await next(host, "Class and level");
+    await host.getByRole("button", { name: "Choose Fighter", exact: true }).click();
+    await next(host, "Species");
+    await host.getByRole("button", { name: "Choose Human", exact: true }).click();
+    await expect(host.getByRole("status").filter({ hasText: "Draft saved on this device" })).toBeVisible();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    const drafts = host.getByRole("region", { name: "Drafts on this device" });
+    await expect(drafts).toContainText("Human · Fighter 1 · 2024 rules", { timeout: 60000 });
+    await drafts.getByRole("button", { name: /^Resume / }).click();
+    await expect(host.getByRole("region", { name: "Species", exact: true })).toBeVisible();
+    await expect(host.getByRole("button", { name: "Human ✓" })).toHaveAttribute("aria-pressed", "true");
+    // A second character keeps the first on the shelf.
+    await goToStep(host, "Start");
+    await host.getByRole("button", { name: "Start another character", exact: true }).click();
+    await next(host, "Class and level");
+    await host.getByRole("button", { name: "Choose Wizard", exact: true }).click();
+    await goToStep(host, "Start");
+    await expect(host.getByRole("region", { name: "Drafts on this device" })).toContainText("Human · Fighter 1");
+    await expect(host.getByRole("region", { name: "Start", exact: true })).toContainText("In progress: Unnamed · Wizard 1");
+    // Discarding asks first, and Keep it keeps it.
+    const row = host.getByRole("region", { name: "Drafts on this device" }).getByRole("listitem").filter({ hasText: "Fighter 1" });
+    await row.getByRole("button", { name: /^Discard / }).click();
+    await row.getByRole("button", { name: "Keep it", exact: true }).click();
+    await expect(row).toContainText("Fighter 1");
+    await row.getByRole("button", { name: /^Discard / }).click();
+    await row.getByRole("button", { name: "Discard draft", exact: true }).click();
+    await expect(host.getByRole("region", { name: "Drafts on this device" })).toHaveCount(0);
+    assert.deepEqual(errors, [], "drafts");
+    await context.close();
+  }
+
+  // ── 2 and 3. Changing class and edition: named first, cancellable, undoable ──────────────
+  {
+    const { context, page, host, errors } = await open(browser, origin, { width: 1280, height: 900 });
+    await quickWizard(page, host, "Tess Example");
+    await goToStep(host, "Class and level");
+    await host.getByRole("button", { name: "Change class", exact: true }).click();
+    await host.getByRole("button", { name: "Choose Fighter", exact: true }).click();
+    const ask = page.getByRole("dialog", { name: "Change Wizard to Fighter?" });
+    await expect(ask.getByRole("list", { name: "This clears" })).toContainText("Wizard spell:");
+    await expect(ask.getByRole("list", { name: "This keeps" })).toContainText("Name, ability scores and story");
+    await ask.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(host.getByRole("group", { name: "Starting class" })).toContainText("Wizard");
+    await host.getByRole("button", { name: "Choose Fighter", exact: true }).click();
+    await page.getByRole("dialog", { name: "Change Wizard to Fighter?" }).getByRole("button", { name: "Change class", exact: true }).click();
+    await expect(host.getByRole("group", { name: "Starting class" })).toContainText("Fighter");
+    await expect(host.getByRole("status").filter({ hasText: "Changed Wizard to Fighter." })).toBeVisible();
+    await host.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(host.getByRole("group", { name: "Starting class" })).toContainText("Wizard");
+    await goToStep(host, "Review");
+    await expect(host.getByRole("list", { name: "Still to choose" })).toHaveCount(0);
+    // The rules edition.
+    await goToStep(host, "Start");
+    // The radio only moves once the change is confirmed, so this is a click, not a check.
+    await host.getByRole("radio", { name: "2014 rules (SRD 5.1)" }).click();
+    const rules = page.getByRole("dialog", { name: "Change to the 2014 rules?" });
+    await expect(rules.getByRole("list", { name: "This keeps" })).toContainText("Class: Wizard 3", { timeout: 30000 });
+    await rules.getByRole("button", { name: "Change the rules", exact: true }).click();
+    await expect(host.getByRole("radio", { name: "2014 rules (SRD 5.1)" })).toBeChecked({ timeout: 30000 });
+    await goToStep(host, "Class and level");
+    await expect(host.getByRole("group", { name: "Starting class" })).toContainText("Wizard");
+    await goToStep(host, "Start");
+    await host.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(host.getByRole("radio", { name: "2024 rules (SRD 5.2)" })).toBeChecked({ timeout: 30000 });
+    await goToStep(host, "Review");
+    await expect(host.getByRole("list", { name: "Still to choose" })).toHaveCount(0);
+    assert.deepEqual(errors, [], "changes");
+    await page.screenshot({ path: `${out}/integrity-changes.png` });
+    await context.close();
+  }
+
+  // ── 4, 5 and 8. Phone: reminders, the summary, the strip; a Quick character is a suggestion
+  {
+    const { context, page, host, errors } = await open(browser, origin, { width: 390, height: 844 });
+    const strip = host.locator(".cb-actions").first();
+    // One strip, pinned once: nothing else in the builder is sticky on a phone.
+    assert.equal(await host.locator(".cb-summary").first().isVisible(), false, "the summary is not pinned over the page");
+    await expect(strip.getByRole("button", { name: /Your character/ })).toBeVisible();
+    // Reminders: type a filter that hides everything, then follow the species reminder.
+    await next(host, "Class and level");
+    await host.getByRole("button", { name: "Choose Wizard", exact: true }).click();
+    await next(host, "Species");
+    await host.getByRole("searchbox").first().fill("zzzz no such species");
+    await expect(host.getByRole("button", { name: "Choose Human", exact: true })).toHaveCount(0);
+    await strip.getByRole("button", { name: /to choose/ }).click();
+    const sheet = page.getByRole("dialog", { name: "Summary" });
+    await expect(sheet).toContainText("Draft");
+    await sheet.locator('[data-issue-field="species"]').click();
+    await expect(sheet).toHaveCount(0);
+    await expect(host.getByRole("button", { name: "Choose Human", exact: true })).toBeVisible();
+    assert.equal(await page.evaluate(() => !!document.activeElement?.closest('[aria-label="Species to choose from"]')), true, "focus is on a species card, not the reminder");
+    // The focused control is not under the strip.
+    const clear = await page.evaluate(() => {
+      const el = document.activeElement.getBoundingClientRect();
+      const bar = document.querySelector(".ls-builder-host .cb-actions").getBoundingClientRect();
+      return el.bottom <= bar.top + 1 || el.top >= bar.bottom;
+    });
+    assert.equal(clear, true, "the strip does not cover the focused control");
+    // Spell and improvement reminders reach their own controls.
+    await host.getByRole("button", { name: "Choose Human", exact: true }).click();
+    await goToStep(host, "Start");
+    await host.getByRole("combobox", { name: "Starting level" }).selectOption("4");
+    for (const [field, region] of [["spells:", "Spells"], ["improvement:", "Improvements and feats"]]) {
+      await strip.getByRole("button", { name: /to choose/ }).click();
+      const list = page.getByRole("dialog", { name: "Summary" });
+      const link = list.locator(`[data-issue-field^="${field}"]`).first();
+      if (!(await link.count())) {
+        await page.keyboard.press("Escape");
+        await goToStep(host, "Review");
+        await host.getByRole("list", { name: "Still to choose" }).locator(`[data-issue-field^="${field}"]`).first().click();
+      } else await link.click();
+      await expect(host.getByRole("region", { name: region, exact: true })).toBeVisible();
+      assert.equal(await page.evaluate((f) => !!document.activeElement?.closest(`[data-field^="${f}"]`), field), true, `${region}: focus is in its control`);
+    }
+    // The step menu names every step.
+    await host.getByRole("button", { name: /^Step \d+ of \d+ · / }).click();
+    const menu = page.getByRole("dialog", { name: "Jump to a step" });
+    await expect(menu.getByRole("button", { name: /Class and level/ })).toBeVisible();
+    await expect(menu.getByRole("button", { name: /Spells/ })).toContainText("to choose");
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    assert.equal(await sideways(page), false, "390: no sideways scroll");
+    await page.screenshot({ path: `${out}/integrity-phone.png` });
+    // A Quick character says what it is.
+    await goToStep(host, "Start");
+    await host.getByRole("button", { name: "Start another character", exact: true }).click();
+    await quickWizard(page, host);
+    const suggested = host.getByRole("region", { name: "Suggested build" });
+    await expect(suggested).toContainText("Kept as you set it: Wizard, level 3");
+    await expect(suggested.getByRole("list", { name: "Why these choices" })).toContainText("Ability scores: the standard array, highest in Intelligence");
+    await expect(host.getByRole("status").filter({ hasText: /^(Rules checked|Manual review)/ })).toBeVisible();
+    const before = await host.getByLabel("Character name", { exact: true }).inputValue();
+    await suggested.getByRole("button", { name: "New suggestion (keeps what you set)" }).click();
+    await expect(host.getByRole("region", { name: "Suggested build" })).toContainText("Kept as you set it: Wizard, level 3");
+    await expect(host.getByRole("list", { name: "Still to choose" })).toHaveCount(0);
+    await host.getByRole("button", { name: "Undo", exact: true }).click();
+    await expect(host.getByLabel("Character name", { exact: true })).toHaveValue(before);
+    assert.deepEqual(errors, [], "phone");
+    await context.close();
+  }
+  for (const width of [320, 768, 1440]) {
+    const { context, page, host } = await open(browser, origin, { width, height: width === 320 ? 720 : 900 });
+    assert.equal(await sideways(page), false, `${width}: no sideways scroll on Start`);
+    const mode = await host.locator('[data-field="mode"]').evaluate((n) => n.getBoundingClientRect().top + scrollY);
+    assert.ok(mode < (width === 320 ? 720 : 900), `${width}: the build mode is on the first screen (${Math.round(mode)} px)`);
+    await next(host, "Class and level");
+    assert.equal(await sideways(page), false, `${width}: no sideways scroll on Class and level`);
+    await page.screenshot({ path: `${out}/integrity-${width}.png` });
+    await context.close();
+  }
+
+  // ── 6. A PDF sheet edited by hand ────────────────────────────────────────────────────────
+  {
+    const { context, page, host, errors } = await open(browser, origin, { width: 1280, height: 900 });
+    await quickWizard(page, host, "Pdf Example");
+    await host.getByRole("button", { name: /^Finish character/ }).click();
+    const card = page.getByRole("article", { name: "Pdf Example" });
+    await expect(card).toBeVisible({ timeout: 20000 });
+    await expect(card).toContainText("On this device only");
+    const [download] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Download PDF sheet" }).click()]);
+    const { readFile } = await import("node:fs/promises");
+    const { PDFDocument } = await import("pdf-lib");
+    const doc = await PDFDocument.load(await readFile(await download.path()));
+    const form = doc.getForm();
+    form.getTextField("CharacterName").setText("Renamed By Hand");
+    form.getTextField("CharacterName 2").setText("Renamed By Hand");
+    form.getTextField("Equipment").setText("A borrowed mule");
+    const bytes = Buffer.from(await doc.save());
+    const choose = () => page.locator(".ls-builder-file input[type=file]").setInputFiles({ name: "edited.pdf", mimeType: "application/pdf", buffer: bytes });
+    await choose();
+    const conflict = page.getByRole("article", { name: "This PDF was changed by hand" });
+    await expect(conflict.getByRole("list", { name: "Changes typed onto the PDF" })).toContainText("Character name: Pdf Example → Renamed By Hand", { timeout: 30000 });
+    await expect(conflict).toContainText("can't be read back");
+    // Cancel opens nothing.
+    await conflict.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByRole("article", { name: "Renamed By Hand" })).toHaveCount(0);
+    // With the edits: a new entry; the original is still on the device.
+    await choose();
+    await page.getByRole("article", { name: "This PDF was changed by hand" }).getByRole("button", { name: "Open with the edits", exact: true }).click();
+    await expect(page.getByRole("article", { name: "Renamed By Hand" })).toBeVisible();
+    const shelf = page.getByRole("region", { name: "On this device" });
+    await expect(shelf).toContainText("Pdf Example");
+    await expect(shelf).toContainText("Renamed By Hand");
+    // As it was saved: the old name, again without replacing anything.
+    await choose();
+    await page.getByRole("article", { name: "This PDF was changed by hand" }).getByRole("button", { name: "Open as it was saved", exact: true }).click();
+    await expect(page.getByRole("article", { name: "Pdf Example" })).toBeVisible();
+    assert.equal(await shelf.getByRole("listitem").count(), 3);
+    // After a reload all three are still there.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("region", { name: "On this device" }).getByRole("listitem")).toHaveCount(3, { timeout: 60000 });
+    assert.deepEqual(errors, [], "pdf");
+    await page.screenshot({ path: `${out}/integrity-pdf.png`, fullPage: false });
+    await context.close();
+  }
+
+  // ── 7. Account saves that fail or go stale ───────────────────────────────────────────────
+  {
+    const state = { signedIn: true, characters: [], saves: [], fail: "" };
+    const { context, page, host, errors } = await open(browser, origin, { width: 1280, height: 900 }, state);
+    await quickWizard(page, host, "Save Example");
+    await host.getByRole("button", { name: /^Finish character/ }).click();
+    const card = page.getByRole("article", { name: "Save Example" });
+    await card.getByRole("button", { name: "Save to my account", exact: true }).click();
+    await expect(card).toContainText("Saved to your account", { timeout: 20000 });
+    assert.equal(state.characters.length, 1);
+    // After a reload it is still the same account character (no second copy on save).
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("article", { name: "Save Example" })).toContainText("Saved to your account", { timeout: 60000 });
+    // A rejected save keeps the editor open with the edit, and says what happened.
+    await page.getByRole("article", { name: "Save Example" }).getByRole("button", { name: "Level up / edit", exact: true }).click();
+    await expect(host.getByRole("region", { name: "Class and level", exact: true })).toBeVisible({ timeout: 60000 });
+    await goToStep(host, "Review");
+    await host.getByLabel("Character name", { exact: true }).fill("Save Example II");
+    state.fail = "server";
+    await host.getByRole("button", { name: "Save build", exact: true }).click();
+    await expect(host.getByRole("alert")).toContainText("Not saved to your account.");
+    await expect(host.getByRole("alert")).toContainText("Your changes are kept on this device.");
+    await expect(host.getByLabel("Character name", { exact: true })).toHaveValue("Save Example II");
+    assert.equal(state.characters[0].body.name, "Save Example", "the account still has the old version");
+    // Leaving the editor shows the changed copy, marked, with a way to try again.
+    await host.getByRole("button", { name: "Cancel", exact: true }).click();
+    const changed = page.getByRole("article", { name: "Save Example II" });
+    await expect(changed).toContainText("Changed on this device, not saved to your account yet");
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("article", { name: "Save Example II" })).toContainText("Changed on this device, not saved to your account yet", { timeout: 60000 });
+    // Meanwhile the account's copy moves on somewhere else: the save is refused as stale.
+    state.fail = "";
+    state.characters[0].revision += 1;
+    state.characters[0].body = { ...state.characters[0].body, name: "Save Example (other device)" };
+    await page.getByRole("article", { name: "Save Example II" }).getByRole("button", { name: "Save these changes to my account", exact: true }).click();
+    const stale = page.getByRole("article", { name: "Save Example II" }).getByRole("alert");
+    await expect(stale).toContainText("Your account has a newer version of this character");
+    assert.equal(state.characters.length, 1, "nothing was duplicated");
+    assert.equal(state.characters[0].body.name, "Save Example (other device)", "nothing was overwritten");
+    // One way out: keep mine as a new character.
+    await stale.getByRole("button", { name: "Save mine as a new character", exact: true }).click();
+    await expect(page.getByRole("article", { name: "Save Example II" })).toContainText("Saved to your account", { timeout: 20000 });
+    assert.deepEqual(state.characters.map((c) => c.body.name), ["Save Example (other device)", "Save Example II"]);
+    // Offline: the same promise.
+    await page.getByRole("article", { name: "Save Example II" }).getByRole("button", { name: "Level up / edit", exact: true }).click();
+    await expect(host.getByRole("region", { name: "Class and level", exact: true })).toBeVisible({ timeout: 60000 });
+    await goToStep(host, "Review");
+    await host.getByLabel("Character name", { exact: true }).fill("Save Example III");
+    state.fail = "offline";
+    await host.getByRole("button", { name: "Save build", exact: true }).click();
+    await expect(host.getByRole("alert")).toContainText("couldn't be reached");
+    state.fail = "";
+    await host.getByRole("button", { name: "Save build", exact: true }).click();
+    await expect(page.getByRole("article", { name: "Save Example III" })).toContainText("Saved to your account", { timeout: 20000 });
+    assert.equal(state.characters.length, 2, "the retry updated the same character");
+    assert.deepEqual(errors, [], "saves");
+    await page.screenshot({ path: `${out}/integrity-saves.png` });
+    await context.close();
+  }
+}
+
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, args: ["--no-sandbox"] });
+try {
+  await integrityChecks(browser);
+  console.log("Character builder integrity audit passed.");
+} finally {
+  await browser.close();
+}
