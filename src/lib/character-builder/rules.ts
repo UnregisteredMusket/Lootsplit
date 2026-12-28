@@ -336,7 +336,16 @@ export type CharacterBuild = {
   lineage?: string;
   background: string;
   classes: BuildClass[];
-  scores: { method: "standard" | "point-buy" | "rolled" | "manual"; base: Record<AbilityKey, number> };
+  scores: {
+    method: "standard" | "point-buy" | "rolled" | "manual";
+    base: Record<AbilityKey, number>;
+    /**
+     * Rolled by the builder: the four d6 of each of the six scores, lowest first (the first die
+     * of each is the one dropped). With these the six base scores must be exactly the six
+     * totals, each used once; typed-in scores carry none and go to Manual review.
+     */
+    rolls?: number[][];
+  };
   /** Background bonuses: +2 to one and +1 to another, or +1 to three (2024). */
   bonuses: Partial<Record<AbilityKey, number>>;
   classSkills: string[];
@@ -354,6 +363,15 @@ export type CharacterBuild = {
    * spells stand in for the book until the player fills it.
    */
   spellbook?: Record<string, string[]>;
+  /** A DM's recorded exceptions to rules conflicts (see BuildException). */
+  exceptions?: BuildException[];
+  /** Recorded when a DM saves the character into their campaign. */
+  approval?: { by: string; at: string };
+  /**
+   * Made by Quick character: the seed and what the player fixed, so the same suggestion can be
+   * made again and "reroll" keeps the fixed parts.
+   */
+  quick?: { seed: number; locked: string[]; options: { level: number; classKey?: string; speciesKey?: string; lineageKey?: string; backgroundKey?: string; subclassKey?: string; gold?: boolean; scores?: "standard" | "rolled" } };
   /** Every other choice a legal character makes (game-ready.ts `Choice.id` → values). */
   choices?: Record<string, string[]>;
   /** Quick character mode's story seed, written into the sheet's description on creation. */
@@ -675,6 +693,18 @@ export const CORE_MULTICLASS: Record<string, { any: boolean; abilities: AbilityK
   Wizard: { any: false, abilities: ["int"] },
 };
 
+/** The six totals of rolled scores (4d6, lowest dropped), or null when the dice aren't a valid record. */
+export function rolledTotals(rolls: number[][] | undefined): number[] | null {
+  if (!rolls || rolls.length !== 6) return null;
+  const totals: number[] = [];
+  for (const dice of rolls) {
+    if (dice.length !== 4 || dice.some((d) => !Number.isInteger(d) || d < 1 || d > 6)) return null;
+    const sorted = [...dice].sort((a, b) => a - b);
+    totals.push(sorted[1]! + sorted[2]! + sorted[3]!);
+  }
+  return totals;
+}
+
 /** The builder step a reminder belongs to. */
 export type IssueStep = "review" | "species" | "class" | "background" | "scores" | "choices" | "improvements" | "hp" | "spells" | "equipment";
 /** A "still to choose" line: `field` names the control (`data-field` in the builder) that settles it. */
@@ -979,7 +1009,12 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     }
     if (build.hp.method === "rolled" && level > 1) manual("Hit points were rolled and typed in: the builder can't confirm the dice.", "hp", "hp", "Rolled hit points are rolled in front of the table, or as the DM allows.");
   }
-  if (build.scores.method === "manual" || build.scores.method === "rolled")
+  // Scores the builder rolled itself are evidence: the six totals, each used once.
+  const rolledHere = build.scores.method === "rolled" && rolledTotals(build.scores.rolls);
+  if (rolledHere) {
+    const have = ABILITIES.map((a) => build.scores.base[a.key]).sort((a, b) => b - a);
+    if (have.join() !== [...rolledHere].sort((a, b) => b - a).join()) conflict("The ability scores aren't the six rolled totals, each used once.", "scores", "scores", "Rolled scores are assigned one to each ability.");
+  } else if (build.scores.method === "manual" || build.scores.method === "rolled")
     manual("Ability scores were rolled or entered by hand: the builder can't confirm how they were made.", "scores", "scores", "The DM decides which ways of generating ability scores the table allows.");
   // Spells: each casting class's choices, counted against its allowance.
   const spells: SpellRules[] = [];

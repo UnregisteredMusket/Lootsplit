@@ -10,9 +10,10 @@
  * Nothing here decides a rule: it proposes a build, runs buildSheet and fills whatever
  * buildSheet still lists, until nothing is left (or a few passes have gone by).
  */
-import { characterName } from "./names.ts";
+import { characterName, storySeed } from "./names.ts";
 import type { ItemInfo } from "./game-ready.ts";
 import {
+  ABILITIES,
   STANDARD_ARRAY,
   blankBuild,
   buildSheet,
@@ -83,11 +84,10 @@ export function abilityOrder(cls: ClassRules | undefined): AbilityKey[] {
   return first;
 }
 
-function rollScores(rng: Rng): number[] {
-  return Array.from({ length: 6 }, () => {
-    const d = Array.from({ length: 4 }, () => 1 + Math.floor(rng() * 6)).sort((a, b) => a - b);
-    return d[1]! + d[2]! + d[3]!;
-  }).sort((a, b) => b - a);
+/** Six scores rolled 4d6: each row is its four dice, lowest (the dropped one) first. Highest total first. */
+export function rollDice(rng: Rng): number[][] {
+  const total = (d: number[]) => d[1]! + d[2]! + d[3]!;
+  return Array.from({ length: 6 }, () => Array.from({ length: 4 }, () => 1 + Math.floor(rng() * 6)).sort((a, b) => a - b)).sort((a, b) => total(b) - total(a));
 }
 
 /** The data buildSheet needs for a build (species, lineage and background looked up by key). */
@@ -192,7 +192,7 @@ export function focusesFor(cls: ClassRules, items: ItemInfo[]): ItemInfo[] {
   return cls.name === "Bard" ? items.filter((i) => /musical instrument/i.test(i.category)) : [];
 }
 
-export function quickCharacter(data: BuilderData, opts: QuickOptions, rng: Rng = Math.random): { build: CharacterBuild; result: BuildResult } {
+export function quickCharacter(data: BuilderData, opts: QuickOptions, rng: Rng = Math.random): { build: CharacterBuild; result: BuildResult; notes: string[] } {
   const srd = <T extends { book: string }>(rows: T[]) => rows.filter((r) => !r.book);
   const classes = srd([...data.classes.values()]);
   const cls = (opts.classKey && data.classes.get(opts.classKey)) || pick(classes, rng);
@@ -207,7 +207,8 @@ export function quickCharacter(data: BuilderData, opts: QuickOptions, rng: Rng =
 
   // Scores: the best values in the abilities the class leans on.
   const order = abilityOrder(cls);
-  const values = opts.scores === "rolled" ? rollScores(rng) : [...STANDARD_ARRAY];
+  const dice = opts.scores === "rolled" ? rollDice(rng) : undefined;
+  const values = dice ? dice.map((d) => d[1]! + d[2]! + d[3]!) : [...STANDARD_ARRAY];
   const base = Object.fromEntries(order.map((k, i) => [k, values[i]!])) as Record<AbilityKey, number>;
 
   // Bonuses: 2024's background (+2 to the best of its three, +1 to the next); 2014's species choice.
@@ -232,7 +233,7 @@ export function quickCharacter(data: BuilderData, opts: QuickOptions, rng: Rng =
     lineage: lineage?.key,
     background: background.key,
     classes: [{ key: cls.key, levels: level, subclass }],
-    scores: { method: opts.scores === "rolled" ? "rolled" : "standard", base },
+    scores: { method: opts.scores === "rolled" ? "rolled" : "standard", base, ...(dice ? { rolls: dice } : {}) },
     bonuses,
     classSkills: sample(cls.skills.from.filter((s) => !background.skills.includes(s)), cls.skills.count, rng),
     classEquipment: opts.gold ? goldOption(cls) : "A",
@@ -257,8 +258,54 @@ export function quickCharacter(data: BuilderData, opts: QuickOptions, rng: Rng =
     return { slot: s.slot, kind: "asi" as const, asi: Object.fromEntries(two.map((k) => [k, 1])) };
   });
   const done = completeBuild(build0, data, rng);
-  if (opts.gold) return shopFor(done.build, data, rng);
-  return done;
+  const made = opts.gold ? shopFor(done.build, data, rng) : done;
+  // Why the suggestion looks the way it does, for the player to read and overrule.
+  const names = (keys: AbilityKey[]) => keys.map((k) => ABILITIES.find((a) => a.key === k)!.name).join(", then ");
+  const notes = [
+    `Ability scores: ${opts.scores === "rolled" ? "rolled 4d6 six times, dropping the lowest die" : "the standard array"}, highest in ${names(order.slice(0, 2))}, which a ${cls.name} leans on.`,
+    Object.keys(bonuses).length
+      ? `${opts.edition === "2024" ? `${background.name}'s` : `${(lineage ?? species).name}'s`} ability bonuses: ${Object.entries(bonuses).map(([k, v]) => `+${v} ${ABILITIES.find((a) => a.key === k)!.name}`).join(", ")}.`
+      : "",
+    made.build.improvements.length ? "Improvements: +2 to the class's first ability until it reaches 20, then the next; an Epic Boon where the level grants one." : "",
+    made.result.spellNeeds.length ? `Spells: from the ${cls.name} list, favouring the highest levels this character can cast.` : "",
+    opts.gold ? "Equipment: the starting gold, spent on the best armor the class can wear, a weapon with its ammunition, a spellcasting focus and a pack." : "Equipment: the class's and background's first kit.",
+    `Name: made to sound ${species.name}.`,
+  ].filter(Boolean);
+  return { ...made, notes };
+}
+
+/** The story seed as the sheet keeps it. */
+export function storyText(name: string, rng: Rng = Math.random): string {
+  const seed = storySeed(name, rng);
+  return [`Trait: ${seed.trait}`, `Ideal: ${seed.ideal}`, `Bond: ${seed.bond}`, `Flaw: ${seed.flaw}`, `Hook: ${seed.hook}`].join("\n");
+}
+
+/** What the player fixed before asking for a quick character, in words ("Wizard", "level 5"). */
+export function lockedParts(data: BuilderData, opts: QuickOptions): string[] {
+  return [
+    opts.classKey ? (data.classes.get(opts.classKey)?.name ?? "") : "",
+    `level ${Math.max(1, Math.min(20, Math.round(opts.level ?? 1)))}`,
+    opts.speciesKey ? (data.species.find((s) => s.key === opts.speciesKey)?.name ?? "") : "",
+    opts.backgroundKey ? (data.backgrounds.find((b) => b.key === opts.backgroundKey)?.name ?? "") : "",
+    opts.gold ? "starting gold" : "",
+    opts.scores === "rolled" ? "rolled scores" : "",
+  ].filter(Boolean);
+}
+
+/**
+ * A quick character from a recorded seed: the build carries the seed and the fixed parts, so
+ * the same suggestion can be made again and a reroll keeps what the player fixed.
+ */
+export function quickFromSeed(data: BuilderData, opts: QuickOptions, seed: number): { build: CharacterBuild; result: BuildResult; notes: string[] } {
+  const rng = seeded(seed);
+  const made = quickCharacter(data, opts, rng);
+  const { edition: _edition, name: _name, ...options } = opts;
+  const build: CharacterBuild = {
+    ...made.build,
+    story: storyText(made.build.name, rng),
+    quick: { seed, locked: lockedParts(data, opts), options: { ...options, level: Math.max(1, Math.min(20, Math.round(opts.level ?? 1))) } },
+  };
+  return { build, result: buildSheet(build, buildDataFor(build, data)), notes: made.notes };
 }
 
 /** The class option that is all gold ("B" in 2024, "GOLD" for the 2014 rolled wealth). */
