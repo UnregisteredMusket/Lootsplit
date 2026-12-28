@@ -343,6 +343,7 @@ export function CharacterBuilder({
         items: data.items,
         species,
         lineage,
+        lineages: species ? data.species.filter((s) => s.parent === species.key) : [],
         background,
       },
     [data, species, lineage, background],
@@ -366,6 +367,7 @@ export function CharacterBuilder({
             lineage: original.lineage
               ? data.species.find((x) => x.key === original.lineage)
               : undefined,
+            lineages: data.species.filter((x) => x.parent === original.species),
             background: data.backgrounds.find((b) => b.key === original.background),
           })
         : undefined,
@@ -1229,7 +1231,7 @@ export function CharacterBuilder({
             {lineages.length > 0 && (
               <>
                 <h4>Lineage or subrace</h4>
-                <div className="cb-cards" role="list" aria-label="Lineages">
+                <div className="cb-cards" role="list" aria-label="Lineages" data-field="lineage">
                   {lineages.map((l) =>
                     card({
                       id: l.key,

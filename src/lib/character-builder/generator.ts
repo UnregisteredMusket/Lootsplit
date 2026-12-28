@@ -102,6 +102,7 @@ export function buildDataFor(build: CharacterBuild, data: BuilderData): BuildDat
     items: data.items,
     species: data.species.find((s) => s.key === build.species),
     lineage: build.lineage ? data.species.find((s) => s.key === build.lineage) : undefined,
+    lineages: build.species ? data.species.filter((s) => s.parent === build.species) : [],
     background: data.backgrounds.find((b) => b.key === build.background),
   };
 }

@@ -512,3 +512,21 @@ test("spell slots: one spellcasting class uses its own table; two share the mult
   // A Warlock's Pact Magic is not Spellcasting: it never joins the shared table.
   assert.equal(slotsOf("2014", [["Warlock", 5], ["Paladin", 4]]), "3");
 });
+
+test("a 2014 dwarf, elf, gnome or halfling must be one of its subraces; the reminder points at the lineage", () => {
+  const d = data["2014"];
+  for (const name of ["Dwarf", "Elf", "Gnome", "Halfling"]) {
+    const species = d.species.find((s) => s.name === name && !s.parent)!;
+    const made = quickCharacter(d, { edition: "2014", level: 1, classKey: classOf("2014", "Fighter").key, speciesKey: species.key }, seeded(3));
+    assert.ok(made.build.lineage, `${name}: the generator chooses one`);
+    assert.deepEqual(made.result.todo, []);
+    const without = rebuilt("2014", { ...made.build, lineage: undefined });
+    const issue = without.issues.find((i) => i.field === "lineage");
+    assert.deepEqual([issue?.text, issue?.step], [`Choose a lineage or subrace (${name}).`, "species"]);
+    assert.equal(buildStatus(without).status, "draft");
+  }
+  // A species its book does not divide needs none.
+  const human = make("2014", "Fighter", 1);
+  assert.equal(human.build.lineage, undefined);
+  assert.deepEqual(human.result.issues.filter((i) => i.field === "lineage"), []);
+});

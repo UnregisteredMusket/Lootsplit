@@ -590,6 +590,8 @@ export type BuildData = {
   spells?: Map<string, SpellRules>;
   species?: SpeciesRules;
   lineage?: SpeciesRules;
+  /** The lineages or subraces the chosen species has (to know whether one must be chosen). */
+  lineages?: SpeciesRules[];
   background?: BackgroundRules;
   /** SRD equipment, for the starting kit, purchases, armour and attacks. */
   items?: Map<string, ItemInfo>;
@@ -826,6 +828,9 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     if (bonusTotal !== choice.count * choice.amount) need(`Choose ${choice.count} ability score${choice.count > 1 ? "s" : ""} for +${choice.amount} (${(lineage ?? species)!.name}).`, "species", "species-bonuses");
     if (Object.values(build.bonuses).some((v) => (v ?? 0) > choice.amount)) conflict(`Each chosen ability gets +${choice.amount}.`, "species", "species-bonuses", 'Under the 2014 rules the species sets which abilities rise and by how much.');
   } else if (bonusTotal) conflict("These ability bonuses aren't offered by this species or background.", "scores", "bonuses", "Ability bonuses at creation come from the background (2024) or the species (2014).");
+  // A species whose own book divides it into lineages or subraces is one of them (2014 PHB:
+  // "Choose one of these subraces" for dwarves, elves, gnomes and halflings).
+  if (species && !lineage && data.lineages?.some((l) => l.bookKey === species.bookKey)) need(`Choose a lineage or subrace (${species.name}).`, "species", "lineage");
   if (species && lineage && lineage.parent !== species.key) conflict(`${lineage.name} is a lineage of another species.`, "species", "species", "A lineage belongs to one species.");
   if (build.scores.method === "point-buy") {
     const spent = pointBuySpent(build.scores.base);
