@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildDataFor, quickCharacter, quickFromSeed, rollDice, seeded } from "./generator.ts";
-import { levelUpSummary, replacementRules } from "./level-up.ts";
+import { initiativeChange, levelUpSummary, replacementRules } from "./level-up.ts";
 import { builderDataFrom } from "./load.ts";
 import { CALC_VERSION, buildSheet, buildStatus, rolledTotals } from "./rules.ts";
 
@@ -70,4 +70,19 @@ test("scores the builder rolled carry their dice and are checked; typed-in score
   assert.equal(buildStatus(buildSheet(typed, buildDataFor(typed, data["2024"]))).status, "manual");
   assert.equal(rolledTotals([[1, 2, 3]]), null);
   assert.equal(rolledTotals(undefined), null);
+});
+
+test("a save that changes the sheet's initiative says so; a sheet an earlier builder wrote with Dexterity twice says why", () => {
+  const scores = { str: 10, dex: 16, con: 12, int: 10, wis: 10, cha: 10 };
+  // An earlier builder wrote the whole +3 into the value the sheet adds to Dexterity: the sheet showed +6.
+  assert.equal(
+    initiativeChange({ scores, initiative: 3 }, { scores, initiative: 0 }, true),
+    "Initiative on the sheet +6 → +3: an earlier version of the builder counted Dexterity twice.",
+  );
+  // Nothing to say when the sheet shows the same before and after.
+  assert.equal(initiativeChange({ scores, initiative: 0 }, { scores, initiative: 0 }, false), undefined);
+  assert.equal(initiativeChange({ scores: { ...scores, dex: 10 }, initiative: 2 }, { scores: { ...scores, dex: 10 }, initiative: 2 }, true), undefined);
+  // An ordinary change (Dexterity rose at a level-up) is listed plainly.
+  assert.equal(initiativeChange({ scores, initiative: 0 }, { scores: { ...scores, dex: 18 }, initiative: 0 }, false), "Initiative on the sheet +3 → +4");
+  assert.equal(initiativeChange({ scores: { ...scores, dex: 8 }, initiative: 0 }, { scores: { ...scores, dex: 10 }, initiative: 0 }, false), "Initiative on the sheet -1 → +0");
 });

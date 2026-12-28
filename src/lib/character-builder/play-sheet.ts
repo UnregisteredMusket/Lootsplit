@@ -100,7 +100,11 @@ function builtFields(build: CharacterBuild, result: BuildResult, data: SheetData
     skills: Object.fromEntries(SKILLS.map((s) => [s.name, { rank: expertise.has(s.name) ? 2 : skills.has(s.name) ? 1 : 0, extra: result.skillExtras?.[s.name] ?? 0 }])) as PlaySheet["skills"],
     maxHp: hp,
     speed: sheet.speed,
-    initiative: Number(sheet.initiative),
+    // The sheet's initiative value is what is added to the Dexterity modifier (Alert, half
+    // proficiency), not the total: the app's sheet adds Dexterity itself when it shows and rolls
+    // it (model.mjs rollSpec). The total was written here until 2026-12-28, which counted
+    // Dexterity twice on every built character's sheet.
+    initiative: Number(sheet.initiative) - Math.floor((scores.dex - 10) / 2),
     hitDice: sheet.hitDice.slice(0, 120),
     // Third-party and campaign content is credited on the sheet it went into.
     builtFeatures: featuresText(sheet, data.credits ?? []),

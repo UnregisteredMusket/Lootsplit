@@ -16,11 +16,13 @@
 // 10. The starting gold spent to exactly zero: the list's Buy, an item's details and the
 //     basket's "one more" all stop together; removing an item frees them together; going back
 //     to the kit keeps what was bought and reports the overspend as a rules conflict.
+// 11. A character saved by the builder before 2026-12-28 has Dexterity twice in its sheet's
+//     initiative: opened, Review says what the save will change and why, and the save puts it right.
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { expect } from "playwright/test";
-import { goToStep, next } from "./character-builder-steps.mjs";
+import { goToStep, next, stat } from "./character-builder-steps.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 const out = (process.env.AUDIT_RESULTS_DIR || "test-results") + "/character-builder-integrity";
@@ -500,6 +502,52 @@ async function integrityChecks(browser) {
     await expect(host.getByRole("region", { name: "Review", exact: true })).not.toContainText("The purchases cost");
     assert.deepEqual(errors, [], "starting gold");
     await page.screenshot({ path: `${out}/integrity-gold.png` });
+    await context.close();
+  }
+
+  // ── 11. An older character: Dexterity twice in the sheet's initiative ────────────────────
+  {
+    const { context, page, host, errors } = await open(browser, origin, { width: 1280, height: 900 });
+    // A Rogue, for a Dexterity modifier that is certainly not zero.
+    await host.getByRole("radio", { name: "Quick character", exact: true }).check();
+    await host.getByRole("combobox", { name: "Quick character level" }).selectOption("3");
+    await host.getByRole("combobox", { name: "Quick character class" }).selectOption({ label: "Rogue" });
+    await host.getByRole("button", { name: "Make a quick character", exact: true }).click();
+    await expect(host.getByRole("region", { name: "Review", exact: true })).toBeVisible();
+    await host.getByLabel("Character name", { exact: true }).fill("Made Today");
+    const total = (await stat(host, page, "Initiative").innerText()).trim();
+    await host.getByRole("button", { name: /^Finish character/ }).click();
+    const today = page.getByRole("article", { name: "Made Today" });
+    const shown = (card) => card.locator(".ls-builder-stats > div").filter({ has: page.getByText("Initiative", { exact: true }) }).locator("dd");
+    // The finished character's card shows what Review showed.
+    await expect(shown(today)).toHaveText(total, { timeout: 20000 });
+    const [download] = await Promise.all([page.waitForEvent("download", { timeout: 90000 }), today.getByRole("button", { name: "Download character file", exact: true }).click()]);
+    const { readFile } = await import("node:fs/promises");
+    const sheet = JSON.parse(await readFile(await download.path(), "utf8"));
+    const prefix = "lootsplitter-build:v1:";
+    const build = JSON.parse(sheet.source.slice(prefix.length));
+    const dex = Math.floor((sheet.scores.dex - 10) / 2);
+    const sign = (n) => (n >= 0 ? `+${n}` : `${n}`);
+    assert.ok(dex > 0, "the Rogue has a Dexterity modifier");
+    assert.equal(sign(dex + sheet.initiative), total, "the file's sheet holds what is added to Dexterity");
+    assert.ok(build.calc, "a character saved today records the builder rules that checked it");
+    // The same character as the builder saved it before: no record of the builder rules, and
+    // the whole bonus where the sheet keeps what it adds to Dexterity.
+    delete build.calc;
+    build.name = "Sheet From Before";
+    const before = { ...sheet, name: "Sheet From Before", initiative: dex + sheet.initiative, source: prefix + JSON.stringify(build) };
+    await page.locator(".ls-builder-file input[type=file]").setInputFiles({ name: "before.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(before)) });
+    const old = page.getByRole("article", { name: "Sheet From Before" });
+    const doubled = sign(dex + dex + sheet.initiative);
+    await expect(shown(old)).toHaveText(doubled, { timeout: 20000 });
+    await old.getByRole("button", { name: "Level up / edit", exact: true }).click();
+    await expect(host.getByRole("region", { name: "Class and level", exact: true })).toBeVisible({ timeout: 60000 });
+    await goToStep(host, "Review");
+    await expect(host.getByRole("list", { name: "Happens by itself" })).toContainText(`Initiative on the sheet ${doubled} → ${total}: an earlier version of the builder counted Dexterity twice.`);
+    await expect(stat(host, page, "Initiative")).toHaveText(total);
+    await host.getByRole("button", { name: "Save build", exact: true }).click();
+    await expect(shown(page.getByRole("article", { name: "Sheet From Before" }))).toHaveText(total, { timeout: 20000 });
+    assert.deepEqual(errors, [], "an older character");
     await context.close();
   }
 }

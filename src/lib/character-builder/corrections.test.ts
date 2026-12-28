@@ -556,6 +556,28 @@ test("Channel Divinity and Extra Attack from two classes do not add up", () => {
   assert.deepEqual(multi.sheet.featureParts.map((p) => p.head).filter((h) => h.startsWith("Attack action")), ["Attack action: 3 attacks."]);
 });
 
+test("initiative is a Dexterity check: a 2014 Bard's Jack of All Trades and a Champion's Remarkable Athlete add to it; the 2024 Bard's does not", () => {
+  // SRD 5.1: "every participant makes a Dexterity check to determine their place in the
+  // initiative order"; Jack of All Trades adds half the proficiency bonus, rounded down, to any
+  // ability check without it (Bard 2); Remarkable Athlete half, rounded up, to Strength, Dexterity
+  // and Constitution checks (Champion 7). SRD 5.2.1's Jack of All Trades is for checks that use
+  // a skill, so initiative gains nothing from it.
+  const dex = (r: ReturnType<typeof rebuilt>) => Math.floor((r.scores.dex - 10) / 2);
+  const init = (r: ReturnType<typeof rebuilt>) => Number(r.sheet.initiative);
+  const bard1 = make("2014", "Bard", 1).result, bard2 = make("2014", "Bard", 2).result, bard9 = make("2014", "Bard", 9).result;
+  assert.equal(init(bard1) - dex(bard1), 0, "Bard 1 has no Jack of All Trades yet");
+  assert.equal(init(bard2) - dex(bard2), 1, "Bard 2: half of +2");
+  assert.equal(init(bard9) - dex(bard9), 2, "Bard 9: half of +4");
+  assert.match(bard9.explain.initiative, /\+2 \(Jack of All Trades\)/);
+  const champion6 = make("2014", "Fighter", 6).result, champion7 = make("2014", "Fighter", 7).result, champion13 = make("2014", "Fighter", 13).result;
+  assert.equal(init(champion6) - dex(champion6), 0, "Champion 6 has no Remarkable Athlete yet");
+  assert.equal(init(champion7) - dex(champion7), 2, "Champion 7: half of +3, rounded up");
+  assert.equal(init(champion13) - dex(champion13), 3, "Champion 13: half of +5, rounded up");
+  assert.match(champion7.explain.initiative, /\+2 \(Remarkable Athlete\)/);
+  // 2024: Jack of All Trades is for checks that use a skill (an Alert feat may still add to initiative).
+  assert.doesNotMatch(make("2024", "Bard", 9).result.explain.initiative, /Jack of All Trades/);
+});
+
 test("a Half-Elf's chosen increases go to abilities other than Charisma", () => {
   const d = data["2014"];
   const halfElf = d.species.find((s) => s.name === "Half-Elf" && !s.parent)!;

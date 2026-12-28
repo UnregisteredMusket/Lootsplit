@@ -69,6 +69,8 @@ export function sheetNumbers(sheet: PlaySheet) {
     saves,
     skills,
     passivePerception: 10 + perception,
+    /** The whole initiative bonus: the Dexterity modifier and the sheet's own initiative value. */
+    initiative: mod(sheet.scores.dex) + sheet.initiative,
     spellDc: 8 + prof + castMod + sheet.spellDcExtra,
     spellAttack: prof + castMod + sheet.spellAttackExtra,
   };
@@ -117,7 +119,7 @@ footer p { margin: 4px 0; }
 <h1>${esc(sheet.name)}</h1>
 <p class="sub">${line}${sheet.level ? ` · Level ${esc(sheet.level)}` : ""}</p>
 <div class="row">${ABILITY_NAMES.map(([k, name]) => box(name, `${sheet.scores[k]} (${signed(mod(sheet.scores[k]))})`)).join("")}</div>
-<div class="row" style="margin-top:6px">${box("Armor Class", sheet.ac)}${box("Hit Points", sheet.maxHp)}${box("Hit Dice", sheet.hitDice)}${box("Speed", sheet.speed)}${box("Initiative", signed(sheet.initiative))}${box("Proficiency", signed(sheet.proficiency))}${box("Passive Perception", n.passivePerception)}</div>
+<div class="row" style="margin-top:6px">${box("Armor Class", sheet.ac)}${box("Hit Points", sheet.maxHp)}${box("Hit Dice", sheet.hitDice)}${box("Speed", sheet.speed)}${box("Initiative", signed(n.initiative))}${box("Proficiency", signed(sheet.proficiency))}${box("Passive Perception", n.passivePerception)}</div>
 <div class="cols">
 <section><h2>Saving throws</h2><table>${n.saves.map((s) => `<tr><th>${s.proficient ? "● " : "○ "}${esc(s.name)}</th><td>${signed(s.bonus)}</td></tr>`).join("")}</table></section>
 <section><h2>Skills</h2><table>${n.skills.map((s) => `<tr><th>${s.rank === 2 ? "◆ " : s.rank ? "● " : "○ "}${esc(s.name)}</th><td>${signed(s.bonus)}</td></tr>`).join("")}</table></section>

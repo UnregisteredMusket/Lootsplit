@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
-import { sheetSchema, type PlaySheet } from "../characters/model.mjs";
+import { blankSheet, rollSpec, sheetSchema, type PlaySheet } from "../characters/model.mjs";
 import { buildDataFor, quickCharacter, seeded } from "./generator.ts";
 import { builderDataFrom, type BuilderData } from "./load.ts";
 import { embeddedCharacter } from "./pdf-embed.ts";
@@ -71,7 +71,9 @@ const fromSheet = (sheet: PlaySheet): Numbers => {
     ac: String(sheet.ac),
     hp: String(sheet.maxHp),
     speed: sheet.speed,
-    initiative: signed(sheet.initiative),
+    // As the app's sheet rolls it: 1d20 + the Dexterity modifier + the sheet's own initiative
+    // value, which is a bonus on top of Dexterity and not the total (model.mjs rollSpec).
+    initiative: rollSpec(sheet, "initiative", "").formula.replace(/^1d20/, ""),
     proficiency: signed(sheet.proficiency),
     ability: casts ? sheet.spellAbility : "",
     dc: casts ? String(n.spellDc) : "",
@@ -149,6 +151,31 @@ test("2014 unarmored Human Monk 5, DEX 15 and WIS 14: AC 14, 40 ft, unarmed +5 f
   assert.deepEqual([row("Unarmed Strike")?.bonus, row("Unarmed Strike")?.damage.replace(/\s+/g, " ")], [5, "1d6 +2 bludgeoning"]);
   assert.deepEqual([row("Dart")?.bonus, row("Dart")?.damage], [5, "1d4 + 2 piercing"]);
   assert.ok(page.includes("Unarmed Strike") && page.includes("1d6 +2 bludgeoning"), "the printed sheet lists it");
+});
+
+test("initiative: the sheet keeps the bonus on top of Dexterity, so the app's roll, the PDF and print all show Review's total", async () => {
+  const mod = (score: number) => Math.floor((score - 10) / 2);
+  // A 2014 Fighter with DEX 16 and nothing else: +3 in Review, so the sheet's own value is 0.
+  const plain = character("2014", "Fighter", 3, { scores: { dex: 16 } });
+  assert.equal(plain.result.sheet.initiative, "+3");
+  const plainSheet = toPlaySheet(plain.build, plain.result, { cls: plain.cls });
+  assert.equal(plainSheet.initiative, 0, "Dexterity is not written into the sheet's initiative bonus");
+  assert.equal(rollSpec(plainSheet, "initiative", "").formula, "1d20+3", "the app rolls what Review says");
+  // Characters whose initiative has more in it than Dexterity (Alert, Jack of All Trades,
+  // Remarkable Athlete), and one with a penalty.
+  for (const c of [character("2024", "Rogue", 3), character("2014", "Bard", 9), character("2014", "Fighter", 7), character("2024", "Wizard", 5, { scores: { dex: 8 } })]) {
+    const where = `${c.build.edition} ${c.cls.name} ${c.result.level}`;
+    const total = Number(c.result.sheet.initiative);
+    const sheet = toPlaySheet(c.build, c.result, { cls: c.cls });
+    assert.equal(sheet.initiative, total - mod(c.result.scores.dex), `${where}: the sheet holds only what is added to Dexterity`);
+    assert.equal(rollSpec(sheet, "initiative", "").formula, `1d20${total >= 0 ? "+" : ""}${total}`, `${where}: the app's roll`);
+    assert.equal((await pdfFields(sheet)).Initiative, `${total >= 0 ? "+" : "-"}${Math.abs(total)}`, `${where}: the PDF's Initiative box`);
+    assert.ok(printableSheet(sheet).includes(`<b>${signed(total)}</b><span>Initiative</span>`), `${where}: the printed sheet`);
+  }
+  // A sheet made by hand in the app, never by the builder: DEX 16 and a +1 of its own is +4 on paper too.
+  const own = sheetSchema.parse({ ...blankSheet(), name: "Hand Made", scores: { ...blankSheet().scores, dex: 16 }, initiative: 1 }) as PlaySheet;
+  assert.equal((await pdfFields(own)).Initiative, "+4");
+  assert.ok(printableSheet(own).includes("<b>+4</b><span>Initiative</span>"));
 });
 
 test("a multiclass caster's slots are on the sheet, in the PDF and in print, also where no spell has that level", async () => {

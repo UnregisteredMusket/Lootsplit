@@ -69,7 +69,7 @@ import {
   type BuilderDraft,
   type DraftSave,
 } from "@/lib/character-builder/drafts";
-import { levelUpSummary } from "@/lib/character-builder/level-up";
+import { initiativeChange, levelUpSummary } from "@/lib/character-builder/level-up";
 import { downloadJson } from "@/lib/quire/table";
 import { thirdPartyCredit } from "@/lib/quire/open5e";
 import { formatCopper } from "@/lib/quire/money";
@@ -2590,6 +2590,17 @@ export function CharacterBuilder({
             }),
           )
         : undefined;
+    // What happens by itself, with the initiative the sheet shows when this save changes it: a
+    // sheet last saved by an earlier builder counted Dexterity twice, and the save puts it right.
+    const initiativeLine =
+      editing && saved
+        ? initiativeChange(
+            editing,
+            saved,
+            !original?.calc && previousResult?.sheet.initiative === result.sheet.initiative,
+          )
+        : undefined;
+    const gains = [...(levelUp?.gains ?? []), ...(initiativeLine ? [initiativeLine] : [])];
     /** One finding: what is wrong, the rule behind it, the way to the control that fixes it. */
     const finding = (f: BuildFinding, waived: boolean) => {
       const exception = build.exceptions?.find((e) => e.finding === f.text);
@@ -2787,14 +2798,14 @@ export function CharacterBuilder({
               </div>
             </section>
           )}
-          {levelUp && (levelUp.gains.length > 0 || levelUp.optional.length > 0) && (
+          {levelUp && (gains.length > 0 || levelUp.optional.length > 0) && (
             <section className="cb-levelup" aria-label="What changes">
               <h4>What changes</h4>
-              {levelUp.gains.length > 0 && (
+              {gains.length > 0 && (
                 <>
                   <h5>Happens by itself</h5>
                   <ul aria-label="Happens by itself">
-                    {levelUp.gains.map((g) => (
+                    {gains.map((g) => (
                       <li key={g}>{g}</li>
                     ))}
                   </ul>

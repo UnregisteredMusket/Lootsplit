@@ -27,6 +27,20 @@ export function replacementRules(cls: ClassRules, classLevel: number): string[] 
   return out;
 }
 
+/**
+ * What a save does to the initiative the sheet shows (its Dexterity modifier and its own
+ * initiative value), when that changes. `earlier` marks a sheet whose build was last saved by a
+ * builder from before 2026-12-28, which wrote the whole bonus into the value the sheet adds to
+ * Dexterity: such a sheet showed Dexterity twice, and saving it now puts that right.
+ */
+export function initiativeChange(existing: { scores: { dex: number }; initiative: number }, saved: { scores: { dex: number }; initiative: number }, earlier: boolean): string | undefined {
+  const shown = (s: { scores: { dex: number }; initiative: number }) => Math.floor((s.scores.dex - 10) / 2) + s.initiative;
+  const sign = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+  if (shown(existing) === shown(saved)) return undefined;
+  const line = `Initiative on the sheet ${sign(shown(existing))} → ${sign(shown(saved))}`;
+  return earlier ? `${line}: an earlier version of the builder counted Dexterity twice.` : line;
+}
+
 export function levelUpSummary(before: BuildResult, after: BuildResult, classes: { cls: ClassRules; levels: number }[]): LevelUpSummary {
   const gains: string[] = [];
   if (after.level !== before.level) gains.push(`Level ${before.level} → ${after.level}`);

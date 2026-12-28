@@ -1197,6 +1197,17 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   // On top of the ability and proficiency: a choice's own bonus (Thaumaturge), and half
   // proficiency on a check made without it (Jack of All Trades; 2014 Remarkable Athlete, rounded up).
   const half = (ability: AbilityKey) => Math.max(0, ...ready.halfProficiency.filter((h) => !h.abilities || h.abilities.includes(ability)).map((h) => (h.round === "up" ? Math.ceil(prof / 2) : Math.floor(prof / 2))));
+  // Initiative is a Dexterity check (SRD 5.1, "Initiative"), so under the 2014 rules half
+  // proficiency applies to it: Jack of All Trades (any ability check without proficiency) and
+  // Remarkable Athlete (Strength, Dexterity and Constitution checks). SRD 5.2.1's Jack of All
+  // Trades is for checks that use a skill, so it adds nothing here.
+  const initiativeHalf =
+    build.edition === "2014"
+      ? ready.halfProficiency
+          .filter((h) => !h.abilities || h.abilities.includes("dex"))
+          .map((h) => ({ from: h.from, add: h.round === "up" ? Math.ceil(prof / 2) : Math.floor(prof / 2) }))
+          .sort((a, b) => b.add - a.add)[0]
+      : undefined;
   const skillExtra = (name: string, ability: AbilityKey) => ready.skillBonuses.filter((b) => b.skill === name).reduce((n, b) => n + b.bonus, 0) + (skillSet.has(name) ? 0 : half(ability));
   const skillExtras = Object.fromEntries(SKILLS.map((s) => [s.name, skillExtra(s.name, s.ability)] as const).filter(([, n]) => n));
   const skillBonus = (name: string, ability: AbilityKey) => mod(ability) + (expertise.has(name) ? 2 * prof : skillSet.has(name) ? prof : 0) + skillExtra(name, ability);
@@ -1261,7 +1272,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     saves: Object.fromEntries(ABILITIES.map((a) => [a.key, signed(mod(a.key) + (proficientSaves.includes(a.key) ? prof : 0))])) as BuiltSheet["saves"],
     skills: SKILLS.map((s) => ({ name: s.name, bonus: signed(skillBonus(s.name, s.ability)) })),
     armorClass: String(ac),
-    initiative: signed(mod("dex") + ready.initiative),
+    initiative: signed(mod("dex") + ready.initiative + (initiativeHalf?.add ?? 0)),
     speed: `${speedBase} ft`,
     hitPoints: first ? String(Math.max(1, Math.floor(hp))) : "",
     hitDice: entries.filter((e) => e.cls).map((e) => `${e.levels}d${e.cls!.hitDie}`).join(" + "),
@@ -1303,7 +1314,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     ac: worn.parts.join(" "),
     hp: hpParts.join(" "),
     speed: speedParts.join(" "),
-    initiative: [`${signed(mod("dex"))} (Dexterity)`, ready.initiative ? `${signed(ready.initiative)} (Alert)` : ""].filter(Boolean).join(" "),
+    initiative: [`${signed(mod("dex"))} (Dexterity)`, ready.initiative ? `${signed(ready.initiative)} (Alert)` : "", initiativeHalf?.add ? `${signed(initiativeHalf.add)} (${initiativeHalf.from})` : ""].filter(Boolean).join(" "),
     scores: Object.fromEntries(ABILITIES.map((a) => [a.key, scoreParts[a.key].join(" ")])) as Record<AbilityKey, string>,
     spells: casting.map((c) => `${c.className}: spell save DC ${c.dc} = 8 + ${prof} proficiency ${signed(mod(c.ability))} ${abilityName(c.ability)}; spell attack ${signed(c.attack)}.`),
   };

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { rollSpec } from "../characters/model.mjs";
 import { itemIndex } from "./game-ready.ts";
 import {
   backgroundRules,
@@ -240,7 +241,12 @@ test("the built sheet is valid, keeps its build, and Edit build keeps the player
   const build = fighterBuild();
   const result = buildSheet(build, data({ species: species("Human"), background: soldier }));
   const sheet = toPlaySheet(build, result, { cls: fighter, background: soldier });
-  assert.deepEqual([sheet.hp, sheet.maxHp, sheet.ac, sheet.initiative, sheet.proficiency, sheet.level], [12, 12, 16, 4, 2, 1], "Alert adds the proficiency bonus to initiative");
+  // Review says +4 (Dexterity +2, Alert +2). The sheet's own initiative value is what is added
+  // to Dexterity, so it holds Alert's +2 and the app's roll comes to +4. (Until 2026-12-28 this
+  // test expected 4 here, which the app's sheet turned into +6.)
+  assert.equal(result.sheet.initiative, "+4");
+  assert.deepEqual([sheet.hp, sheet.maxHp, sheet.ac, sheet.initiative, sheet.proficiency, sheet.level], [12, 12, 16, 2, 2, 1], "Alert adds the proficiency bonus to initiative");
+  assert.equal(rollSpec(sheet, "initiative", "").formula, "1d20+4");
   assert.equal(sheet.skills.Athletics.rank, 1);
   assert.equal(sheet.coins.gp, 18);
   assert.deepEqual(readBuild(sheet.source), build);
