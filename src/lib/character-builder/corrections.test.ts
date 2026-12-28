@@ -6,8 +6,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildDataFor, quickCharacter, seeded } from "./generator.ts";
 import { builderDataFrom } from "./load.ts";
-import { BUILDER_SPELL_SOURCE, toPlaySheet } from "./play-sheet.ts";
-import { blankBuild, buildSheet, type AbilityKey, type CharacterBuild } from "./rules.ts";
+import { BUILDER_SPELL_SOURCE, SHEET_TEXT_LIMIT, applyBuild, mergeCombat, readBuild, toPlaySheet } from "./play-sheet.ts";
+import { sheetSchema } from "../characters/model.mjs";
+import { affordable, blankBuild, buildSheet, type AbilityKey, type CharacterBuild } from "./rules.ts";
 
 type Edition = "2024" | "2014";
 const load = (edition: Edition) => {
@@ -232,4 +233,148 @@ test("every reminder names its step and field; an empty build's go to Species, C
           if (i.field.startsWith("subclass:") || i.field === "class-skills") assert.equal(i.step, "class");
         }
       }
+});
+
+// ── The save is protected ─────────────────────────────────────────────────────────────────
+// Measured before the fix (2026-12-28): 44 of 240 sampled sheets had their features text cut at
+// 12,000 characters mid-sentence, losing the source credits at its end; a 2014 Druid 20 runs to
+// 25,483 characters.
+test("a long character's features are shortened feature by feature, say so, and keep every name and the credits", () => {
+  const credit = "Tome of Examples, Example Press, Open Game License v1.0a.";
+  let shortened = 0;
+  for (const edition of EDITIONS)
+    for (const name of CLASSES)
+      for (const level of [1, 10, 20]) {
+        const { build, result, cls, d } = make(edition, name, level);
+        const sheet = toPlaySheet(build, result, { cls, background: d.backgrounds.find((b) => b.key === build.background), credits: [credit] });
+        const where = `${edition} ${name} ${level}`;
+        assert.ok(sheet.features.length <= SHEET_TEXT_LIMIT, where);
+        assert.ok(sheet.features.endsWith(`Sources: ${credit}`), `${where}: the credits close the text`);
+        for (const part of result.sheet.featureParts) assert.ok(sheet.features.includes(part.head), `${where}: ${part.head}`);
+        const full = [result.sheet.features, result.sheet.proficiencies, `Sources: ${credit}`].join("\n\n").length;
+        if (full > 9000) {
+          shortened++;
+          assert.match(sheet.features, /shortened to fit the sheet/, where);
+          assert.ok(!/[a-z,]\s*$/.test(sheet.features.split("\n\nFeature text above")[0]!), `${where}: no feature ends mid-sentence`);
+        } else assert.ok(!/shortened to fit/.test(sheet.features), `${where}: short enough to be whole`);
+        assert.deepEqual(plain(readBuild(sheet.source)), plain(build), `${where}: the build reads back whole`);
+      }
+  assert.ok(shortened > 5, "the sample includes long characters");
+});
+
+/** As JSON carries it (a build's unset optional fields are simply absent). */
+const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
+
+/** A sheet the player has lived with: damage, an item bought in play, coins, an own attack, own notes. */
+function played(sheet: ReturnType<typeof toPlaySheet>) {
+  return sheetSchema.parse({
+    ...sheet,
+    hp: sheet.maxHp - 5,
+    coins: { ...sheet.coins, gp: 77, sp: 3 },
+    equipment: [...sheet.equipment, { name: "Rope of the Regression Test", quantity: 1, notes: "found in play", weight: 2, equipped: false }],
+    attacks: [...sheet.attacks, { name: "Lucky Sling", bonus: 9, damage: "1d4 + 9 bludgeoning", notes: "own row" }],
+    notes: "Private: owes the ferryman a favour.",
+    features: `${sheet.features}\n\nMy own note: fights better near water.`,
+    resources: sheet.resources.map((r, i) => (i === 0 ? { ...r, current: Math.max(0, r.max - 1) } : r)),
+  });
+}
+
+test("levelling up keeps what the player owns and updates what the builder wrote (2014 Monk 4 to 5)", () => {
+  const four = make("2014", "Monk", 4, { speciesName: "Human" });
+  const before = played(four.sheet);
+  const build: CharacterBuild = { ...four.build, classes: four.build.classes.map((c) => ({ ...c, levels: 5 })) };
+  const after = rebuilt("2014", build);
+  const merged = applyBuild(before, build, after, { cls: four.cls }, { result: four.result });
+  assert.equal(merged.level, 5);
+  assert.equal(merged.speed, "40 ft");
+  assert.equal(merged.maxHp - merged.hp, 5, "damage taken is kept");
+  assert.deepEqual(merged.coins, before.coins);
+  assert.ok(merged.equipment.some((e) => e.name === "Rope of the Regression Test"));
+  assert.deepEqual(merged.attacks.find((a) => a.name === "Lucky Sling"), before.attacks.find((a) => a.name === "Lucky Sling"));
+  assert.ok(merged.attacks.find((a) => a.name === "Unarmed Strike")!.damage.startsWith("1d6"), "the builder's own row follows the build");
+  assert.equal(merged.notes, before.notes);
+  assert.ok(merged.features.endsWith("My own note: fights better near water."));
+  assert.equal(merged.features.split("My own note").length, 2, "the player's text is kept once");
+  assert.equal(merged.features.split("Unarmored Defense (Monk 1).").length, 2, "the builder's text is written once");
+  assert.equal(merged.resources[0]?.current, Math.min(before.resources[0]!.current, merged.resources[0]!.max), "uses already spent stay spent");
+  assert.deepEqual(plain(readBuild(merged.source)), plain(build));
+});
+
+test("an Armor Class or attack row changed on the sheet is kept and reported; untouched ones follow the build", () => {
+  const four = make("2014", "Monk", 4, { speciesName: "Human" });
+  const build: CharacterBuild = { ...four.build, classes: four.build.classes.map((c) => ({ ...c, levels: 5 })) };
+  const after = rebuilt("2014", build);
+  const own = sheetSchema.parse({ ...four.sheet, ac: four.sheet.ac + 3, attacks: four.sheet.attacks.map((a) => (a.name === "Unarmed Strike" ? { ...a, bonus: a.bonus + 1 } : a)) });
+  const merged = applyBuild(own, build, after, { cls: four.cls }, { result: four.result });
+  assert.equal(merged.ac, four.sheet.ac + 3);
+  assert.equal(merged.attacks.find((a) => a.name === "Unarmed Strike")!.bonus, four.sheet.attacks.find((a) => a.name === "Unarmed Strike")!.bonus + 1);
+  const { kept } = mergeCombat(own, after, four.result);
+  assert.ok(kept.some((k) => /^Armor Class stays/.test(k)), kept.join(" | "));
+  assert.ok(kept.some((k) => /^Unarmed Strike keeps the sheet's own numbers/.test(k)), kept.join(" | "));
+  // The same sheet without the player's changes: nothing to report, and the build's values apply.
+  assert.deepEqual(mergeCombat(four.sheet, after, four.result).kept, []);
+  assert.equal(applyBuild(four.sheet, build, after, { cls: four.cls }, { result: four.result }).ac, Number(after.sheet.armorClass));
+});
+
+test("a level 20 Druid with long notes of the player's own levels up without losing a character of them", () => {
+  const nineteen = make("2014", "Druid", 19);
+  const mine = `\n\n${"My circle keeps a ledger of every grove we have walked. ".repeat(40).trim()}`;
+  const before = sheetSchema.parse({ ...nineteen.sheet, features: nineteen.sheet.features + mine });
+  const build: CharacterBuild = { ...nineteen.build, classes: nineteen.build.classes.map((c) => ({ ...c, levels: 20 })) };
+  const after = rebuilt("2014", build);
+  const merged = applyBuild(before, build, after, { cls: nineteen.cls }, { result: nineteen.result });
+  assert.ok(merged.features.endsWith(mine), "the player's text closes the features, whole");
+  assert.ok(merged.features.length <= SHEET_TEXT_LIMIT);
+  assert.ok(merged.features.includes("Archdruid (Druid 20)."));
+});
+
+test("a sheet whose features an older version cut at the limit merges without doubling the text", () => {
+  const nineteen = make("2014", "Druid", 19);
+  const legacy = [nineteen.result.sheet.features, nineteen.result.sheet.proficiencies].filter(Boolean).join("\n\n");
+  assert.ok(legacy.length > SHEET_TEXT_LIMIT, "long enough to have been cut");
+  const old = sheetSchema.parse({ ...nineteen.sheet, features: legacy.slice(0, SHEET_TEXT_LIMIT) });
+  const build: CharacterBuild = { ...nineteen.build, classes: nineteen.build.classes.map((c) => ({ ...c, levels: 20 })) };
+  const merged = applyBuild(old, build, rebuilt("2014", build), { cls: nineteen.cls }, { result: nineteen.result });
+  assert.equal(merged.features.split("Druidic (Druid 1).").length, 2, "once, not twice");
+  assert.ok(merged.features.length <= SHEET_TEXT_LIMIT);
+});
+
+test("notes of the player's own that cannot fit are refused with the reason, never cut", () => {
+  const one = make("2024", "Fighter", 1);
+  // A features box the player filled to the brim with text of their own.
+  const before = sheetSchema.parse({ ...one.sheet, features: "My own chronicle. ".repeat(700).slice(0, 11990) });
+  const build: CharacterBuild = { ...one.build, classes: one.build.classes.map((c) => ({ ...c, levels: 2 })) };
+  assert.throws(() => applyBuild(before, build, rebuilt("2024", build), { cls: one.cls }, { result: one.result }), /Your own notes under Features are too long/);
+  // With room to spare the builder's text shrinks instead, and the player's stays whole.
+  const mine = "My own chronicle. ".repeat(Math.floor((11900 - one.sheet.features.length) / 18)).trimEnd();
+  const roomy = sheetSchema.parse({ ...one.sheet, features: `${one.sheet.features}\n\n${mine}` });
+  const merged = applyBuild(roomy, build, rebuilt("2024", build), { cls: one.cls }, { result: one.result });
+  assert.ok(merged.features.endsWith(mine));
+  assert.match(merged.features, /shortened to fit the sheet/);
+  assert.ok(merged.features.includes("Action Surge (Fighter 2)."), "the new feature is still named");
+});
+
+// 2014 PHB p. 164 and the 2024 multiclass rules: each class's spells use that class's ability.
+test("a multiclass caster shows every class's own ability, save DC and attack bonus", () => {
+  const wizard = make("2024", "Wizard", 1);
+  const cleric = classOf("2024", "Cleric");
+  const result = rebuilt("2024", { ...wizard.build, classes: [...wizard.build.classes, { key: cleric.key, levels: 2 }] });
+  assert.deepEqual(result.casting.map((c) => [c.className, c.ability]), [["Wizard", "int"], ["Cleric", "wis"]]);
+  for (const c of result.casting) {
+    const score = Number(result.sheet.abilities[c.ability].score);
+    assert.equal(c.dc, 8 + prof(3) + mod(score), c.className);
+    assert.equal(c.attack, prof(3) + mod(score), c.className);
+  }
+  assert.match(result.sheet.features, /Spellcasting \(Cleric\): Wisdom, spell save DC \d+, spell attack [+-]\d+\./);
+  assert.match(result.sheet.features, /Spellcasting \(Wizard\): Intelligence, spell save DC/);
+  assert.ok(!/Spellcasting \(Wizard\)/.test(wizard.result.sheet.features), "a single class has the sheet's own spell numbers");
+});
+
+test("one question decides whether the gold covers a purchase, to the copper", () => {
+  const budget = { copper: 1000, spent: 990 };
+  assert.equal(affordable(budget, 10), true, "exactly what is left");
+  assert.equal(affordable(budget, 11), false);
+  assert.equal(affordable(budget, 5, 2), true);
+  assert.equal(affordable(budget, 5, 3), false);
+  assert.equal(affordable({ copper: 0, spent: 0 }, 1), false, "a kit leaves nothing to spend");
 });

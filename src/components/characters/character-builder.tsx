@@ -5,6 +5,7 @@ import {
   POINT_BUDGET,
   POINT_COST,
   STANDARD_ARRAY,
+  affordable,
   blankBuild,
   buildSheet,
   equipmentOptions,
@@ -20,7 +21,12 @@ import {
   type Improvement,
   type SpellRules,
 } from "@/lib/character-builder/rules";
-import { applyBuild, readBuild, toPlaySheet } from "@/lib/character-builder/play-sheet";
+import {
+  applyBuild,
+  mergeCombat,
+  readBuild,
+  toPlaySheet,
+} from "@/lib/character-builder/play-sheet";
 import {
   campaignContent,
   CAMPAIGN_BOOK,
@@ -103,7 +109,7 @@ type ReadMore = {
   title: string;
   meta?: string;
   sections: { heading?: string; text: string }[];
-  choose?: { label: string; chosen: boolean; run: () => void };
+  choose?: { label: string; chosen: boolean; run: () => void; disabled?: boolean };
 };
 
 /** Text that keeps its line breaks (SRD tables stay readable). */
@@ -227,6 +233,26 @@ export function CharacterBuilder({
     () => (buildData ? buildSheet(build, buildData) : undefined),
     [build, buildData],
   );
+  // What the build worked out last time (Level up / Edit build), from its own species and
+  // background, so the merge can tell the builder's values from the ones changed on the sheet.
+  const previousResult = useMemo(
+    () =>
+      original && data
+        ? buildSheet(original, {
+            classes: data.classes,
+            subclasses: data.subclasses,
+            feats: data.feats,
+            spells: data.spells,
+            items: data.items,
+            species: data.species.find((x) => x.key === original.species),
+            lineage: original.lineage
+              ? data.species.find((x) => x.key === original.lineage)
+              : undefined,
+            background: data.backgrounds.find((b) => b.key === original.background),
+          })
+        : undefined,
+    [original, data],
+  );
   const set = (patch: Partial<CharacterBuild>) => setBuild((b) => ({ ...b, ...patch }));
   const setChoice = (id: string, values: string[]) =>
     setBuild((b) => ({ ...b, choices: { ...b.choices, [id]: values } }));
@@ -307,27 +333,35 @@ export function CharacterBuilder({
       ? [`Some options come from ${CAMPAIGN_BOOK} (the DM's own workbook).`]
       : []),
   ];
+  /**
+   * The sheet this build makes: a new one, or the existing sheet with the build merged in
+   * (damage, equipment, coins, notes and anything changed on the sheet are kept). Review and
+   * the save both use it, so what is shown is what is saved. Throws when the sheet can't hold it.
+   */
+  function finishedSheet(): PlaySheet | undefined {
+    if (!first || !result) return undefined;
+    const sheetData = { cls: first, background, credits: credits() };
+    return editing
+      ? applyBuild(
+          editing,
+          build,
+          result,
+          sheetData,
+          previousResult ? { result: previousResult } : "",
+        )
+      : toPlaySheet(build, result, sheetData);
+  }
   async function finish() {
     if (!first || !result || busy) return;
     setBusy(true);
     setError("");
     try {
-      if (editing && onSave) {
-        // The features text the builder wrote last time, so the player's own additions stay.
-        const before = original && buildData ? buildSheet(original, buildData).sheet : undefined;
-        await onSave(
-          applyBuild(
-            editing,
-            build,
-            result,
-            { cls: first, background, credits: credits() },
-            before ? [before.features, before.proficiencies].filter(Boolean).join("\n\n") : "",
-          ),
-        );
-      } else {
-        await onCreate?.(
-          toPlaySheet(build, result, { cls: first, background, credits: credits() }),
-        );
+      // The same sheet Review showed: built by the one function, from the same inputs.
+      const sheet = finishedSheet();
+      if (!sheet) return;
+      if (editing && onSave) await onSave(sheet);
+      else {
+        await onCreate?.(sheet);
         setBuild(blankBuild());
         setStep("rules");
       }
@@ -1793,6 +1827,8 @@ export function CharacterBuilder({
             : {};
         const bgOpts = background ? equipmentOptions(background.equipment) : {};
         const left = result.budget.copper - result.budget.spent;
+        // One question for every way of buying: the list, an item's details and "one more".
+        const canBuy = (copper: number) => affordable(result.budget, copper);
         const shopItems = [...new Map([...data.items.values()].map((i) => [i.key, i])).values()]
           .filter((i) => i.copper > 0 && !/vehicle/i.test(i.category) && matchesShop(i.name))
           // What the gold can buy first, then the rest; alphabetical within each.
@@ -1914,6 +1950,10 @@ export function CharacterBuilder({
                           <button
                             type="button"
                             aria-label={`One more ${p.name}`}
+                            disabled={!info || !canBuy(info.copper)}
+                            title={
+                              !info || !canBuy(info.copper) ? "Not enough gold left" : undefined
+                            }
                             onClick={() => setQty(p.name, p.quantity + 1)}
                           >
                             +
@@ -1941,8 +1981,9 @@ export function CharacterBuilder({
                       onClick={() =>
                         setMore(
                           itemMore(i, {
-                            label: `Buy a ${i.name}`,
+                            label: canBuy(i.copper) ? `Buy a ${i.name}` : "Not enough gold left",
                             chosen: false,
+                            disabled: !canBuy(i.copper),
                             run: () =>
                               setQty(
                                 i.name,
@@ -1960,7 +2001,7 @@ export function CharacterBuilder({
                     </small>
                     <Button
                       variant="secondary"
-                      disabled={i.copper > left}
+                      disabled={!canBuy(i.copper)}
                       onClick={() =>
                         setQty(i.name, (basket.find((p) => p.name === i.name)?.quantity ?? 0) + 1)
                       }
@@ -1989,6 +2030,18 @@ export function CharacterBuilder({
   }
 
   function review(result: BuildResult) {
+    // The sheet as it will be saved. When editing, that is the existing sheet with the build
+    // merged in, so the numbers here are the ones the save writes.
+    let saved: PlaySheet | undefined;
+    let refused = "";
+    try {
+      saved = finishedSheet();
+    } catch (e) {
+      refused = e instanceof Error ? e.message : "This build can't be saved to the sheet.";
+    }
+    const kept = editing ? mergeCombat(editing, result, previousResult).kept : [];
+    const damage = editing && saved ? saved.maxHp - saved.hp : 0;
+    const attacks = editing && saved ? saved.attacks : result.attacks;
     return (
       <>
         <div className="cb-row">
@@ -2027,8 +2080,13 @@ export function CharacterBuilder({
           <dl>
             {(
               [
-                ["AC", editing ? String(editing.ac) : result.sheet.armorClass],
-                ["HP", result.sheet.hitPoints || "—"],
+                ["AC", saved ? String(saved.ac) : result.sheet.armorClass],
+                [
+                  "HP",
+                  damage > 0 && saved
+                    ? `${saved.hp} of ${saved.maxHp}`
+                    : result.sheet.hitPoints || "—",
+                ],
                 ["Initiative", result.sheet.initiative],
                 ["Speed", result.sheet.speed],
                 ["Proficiency", result.sheet.proficiency],
@@ -2041,11 +2099,22 @@ export function CharacterBuilder({
               </div>
             ))}
           </dl>
-          {result.attacks.length > 0 && (
+          {refused && <p role="alert">{refused}</p>}
+          {kept.length > 0 && (
+            <>
+              <h4>Kept from your sheet</h4>
+              <ul aria-label="Kept from your sheet" className="cb-kept">
+                {kept.map((k) => (
+                  <li key={k}>{k}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {attacks.length > 0 && (
             <>
               <h4>Attacks</h4>
               <ul className="cb-attacks">
-                {result.attacks.map((a) => (
+                {attacks.map((a) => (
                   <li key={a.name}>
                     <strong>{a.name}</strong> {signed(a.bonus)} · {a.damage}
                     {a.notes && <small> · {a.notes}</small>}
@@ -2258,6 +2327,7 @@ export function CharacterBuilder({
               </Button>
               {more.choose && !more.choose.chosen && (
                 <Button
+                  disabled={more.choose.disabled}
                   onClick={() => {
                     more.choose!.run();
                     setMore(null);

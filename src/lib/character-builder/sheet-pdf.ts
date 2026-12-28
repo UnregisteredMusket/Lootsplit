@@ -25,7 +25,7 @@ import type { PlaySheet } from "../characters/model.mjs";
 export { EMBEDDED_FIELD, embeddedCharacter } from "./pdf-embed.ts";
 import { sheetNotices, sheetNumbers } from "./printable.ts";
 
-import { EMBEDDED_FIELD, EMBEDDED_PREFIX, toBase64 } from "./pdf-embed.ts";
+import { EMBEDDED_FIELD, EMBEDDED_PREFIX, FIELDS_FIELD, FIELDS_PREFIX, toBase64 } from "./pdf-embed.ts";
 
 const W = 612;
 const H = 792;
@@ -51,7 +51,18 @@ const signed = (n: number) => (n >= 0 ? `+${n}` : `-${Math.abs(n)}`);
 /** Lines of the builder's features text that are proficiencies (they go in their own box). */
 const PROFICIENCY_LINE = /^(Saving throws|Skills|Weapons|Armor|Tools|Languages|Darkvision \d|Weapon Mastery|Multiclass proficiencies|Sources):?/;
 
-type Ctx = { page: PDFPage; form: PDFForm; serif: PDFFont; serifBold: PDFFont; sans: PDFFont; sansBold: PDFFont; safe: (s: string) => string; blank: boolean };
+type Ctx = {
+  page: PDFPage;
+  form: PDFForm;
+  serif: PDFFont;
+  serifBold: PDFFont;
+  sans: PDFFont;
+  sansBold: PDFFont;
+  safe: (s: string) => string;
+  blank: boolean;
+  /** What each text field held when the sheet was made, so an import can tell a hand edit. */
+  written: Record<string, string>;
+};
 
 /** pdf-lib's standard fonts speak WinAnsi only: swap or drop anything else. */
 function safeText(font: PDFFont) {
@@ -142,6 +153,7 @@ function field_(c: Ctx, name: string, x: number, y: number, w: number, h: number
     shown = lines.join("\n");
   } else if (value) while (size > 5 && c.sans.widthOfTextAtSize(shown, size) > w - 4) size -= 0.5;
   f.setText(shown);
+  c.written[name] = shown;
   if (opts.align === "center") f.setAlignment(1);
   f.addToPage(c.page, { x, y: H - y - h, width: w, height: h, borderWidth: 0, backgroundColor: opts.bg ?? PAPER, font: c.sans });
   f.setFontSize(size);
@@ -213,7 +225,7 @@ export async function characterSheetPdf(sheet: PlaySheet, opts: { playerName?: s
   // with the coin emblem, the six abilities as a row of coins, skills in one alphabetical list,
   // titled panels in the site's maroon and gold, and the purse as a row of coins.
   const page = doc.addPage([W, H]);
-  const c: Ctx = { page, form, serif, serifBold, sans, sansBold, safe, blank };
+  const c: Ctx = { page, form, serif, serifBold, sans, sansBold, safe, blank, written: {} };
   header(c, "Character sheet · fifth-edition compatible");
   field_(c, "CharacterName", 92, 34, 196, 26, sheet.name, { size: 16, bg: PARCHMENT });
   page.drawLine({ start: { x: 92, y: H - 61 }, end: { x: 288, y: H - 61 }, thickness: 0.8, color: GOLD });
@@ -492,6 +504,12 @@ export async function characterSheetPdf(sheet: PlaySheet, opts: { playerName?: s
   hidden.enableReadOnly();
   hidden.addToPage(p2, { x: 0, y: 0, width: 1, height: 1, borderWidth: 0, hidden: true, font: sans });
   hidden.setFontSize(1);
+  // What the visible fields held, so a later import can find hand edits (pdf-embed.ts).
+  const record = form.createTextField(FIELDS_FIELD);
+  record.setText(FIELDS_PREFIX + toBase64(new TextEncoder().encode(JSON.stringify(c.written))));
+  record.enableReadOnly();
+  record.addToPage(p2, { x: 0, y: 0, width: 1, height: 1, borderWidth: 0, hidden: true, font: sans });
+  record.setFontSize(1);
   form.updateFieldAppearances(sans);
   return doc.save();
 }

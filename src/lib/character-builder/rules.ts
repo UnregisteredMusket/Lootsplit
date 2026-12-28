@@ -534,6 +534,12 @@ export type BuiltSheet = {
   proficiency: string;
   passivePerception: string;
   features: string;
+  /**
+   * The same features one by one: `head` is the name and where it comes from ("Rage (Barbarian
+   * 1)."), `body` its text. The sheet's features box is fitted from these (play-sheet.ts), so a
+   * long character is shortened feature by feature and never cut mid-sentence.
+   */
+  featureParts: { head: string; body: string }[];
   proficiencies: string;
   equipment: string;
 };
@@ -558,6 +564,8 @@ export type BuildResult = {
   bookOnly: SpellRules[];
   /** The ability the first casting class casts with; undefined for a character without spells. */
   spellAbility?: AbilityKey;
+  /** Every casting class with its own ability, save DC and attack bonus. */
+  casting: { classKey: string; className: string; ability: AbilityKey; dc: number; attack: number }[];
   sheet: BuiltSheet;
   scores: Record<AbilityKey, number>;
   level: number;
@@ -591,6 +599,13 @@ export type BuildResult = {
   granted: GrantedSpell[];
   inspiration: boolean;
 };
+
+/**
+ * Whether the starting gold still covers a purchase. Every way of buying in the builder (the
+ * list's Buy, an item's details, the basket's "one more") asks this one question.
+ */
+export const affordable = (budget: { copper: number; spent: number }, unitCopper: number, quantity = 1): boolean =>
+  unitCopper * quantity <= budget.copper - budget.spent;
 
 /** The builder step a reminder belongs to. */
 export type IssueStep = "review" | "species" | "class" | "background" | "scores" | "choices" | "improvements" | "hp" | "spells" | "equipment";
@@ -906,9 +921,27 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       ? [
           ...e.cls.allFeatures.filter((f) => f.level <= e.levels && f.name !== "Ability Score Improvement" && f.name !== "Epic Boon" && !/subclass/i.test(f.name)),
           ...(subclassOf.get(e.key)?.features.filter((f) => f.level <= e.levels) ?? []),
-        ].map((f) => `${f.name} (${subclassOf.get(e.key)?.features.includes(f) ? subclassOf.get(e.key)!.name : e.cls!.name} ${f.level || 3}). ${f.desc}`)
+        ].map((f) => ({ head: `${f.name} (${subclassOf.get(e.key)?.features.includes(f) ? subclassOf.get(e.key)!.name : e.cls!.name} ${f.level || 3}).`, body: f.desc }))
       : [],
   );
+  // Each casting class casts with its own ability (2014 PHB p. 164; SRD 5.2.1 p. 25): one line
+  // per class, so a multiclass sheet shows every save DC and attack bonus, not only the first.
+  const casting: BuildResult["casting"] = entries.flatMap((e) => {
+    const ability = e.cls && castingAbility(e.cls);
+    return e.cls && ability && spellAllowance(e.cls, e.levels, 0).maxLevel + spellAllowance(e.cls, e.levels, 0).cantrips > 0
+      ? [{ classKey: e.key, className: e.cls.name, ability, dc: 8 + prof + mod(ability), attack: prof + mod(ability) }]
+      : [];
+  });
+  const featureParts: BuiltSheet["featureParts"] = [
+    ...(species?.traits ?? []).map((t) => ({ head: `${t.name} (${species!.name}).`, body: t.desc })),
+    ...(lineage?.traits ?? []).map((t) => ({ head: `${t.name} (${lineage!.name}).`, body: t.desc })),
+    ...classFeatures,
+    ...ready.feats.map((f) => ({ head: `Feat: ${f.name} (${f.from}).`, body: f.desc ?? "" })),
+    ...feats.map((f) => ({ head: `Feat: ${f.name}.`, body: f.desc })),
+    ...ready.lines.map((l) => ({ head: l, body: "" })),
+    ...(magic.pact.count ? [{ head: `Pact Magic: ${magic.pact.count} slot${magic.pact.count > 1 ? "s" : ""} of level ${magic.pact.level}, back on a short rest.`, body: "" }] : []),
+    ...(casting.length > 1 ? casting.map((c) => ({ head: `Spellcasting (${c.className}): ${abilityName(c.ability)}, spell save DC ${c.dc}, spell attack ${signed(c.attack)}.`, body: "" })) : []),
+  ];
   const proficientSaves = first?.saves ?? [];
   const speedBase = (ready.speed || (lineage?.speed && lineage.speed !== 30 ? lineage.speed : (species?.speed ?? 30))) + classSpeedBonus({
     monkLevel: coreLevel("Monk"),
@@ -932,15 +965,8 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     hitDice: entries.filter((e) => e.cls).map((e) => `${e.levels}d${e.cls!.hitDie}`).join(" + "),
     proficiency: signed(prof),
     passivePerception: String(perception),
-    features: [
-      ...(species?.traits ?? []).map((t) => `${t.name} (${species!.name}). ${t.desc}`),
-      ...(lineage?.traits ?? []).map((t) => `${t.name} (${lineage!.name}). ${t.desc}`),
-      ...classFeatures,
-      ...ready.feats.map((f) => `Feat: ${f.name} (${f.from}).${f.desc ? ` ${f.desc}` : ""}`),
-      ...feats.map((f) => `Feat: ${f.name}. ${f.desc}`),
-      ...ready.lines,
-      ...(magic.pact.count ? [`Pact Magic: ${magic.pact.count} slot${magic.pact.count > 1 ? "s" : ""} of level ${magic.pact.level}, back on a short rest.`] : []),
-    ].join("\n\n"),
+    features: featureParts.map((p) => (p.body ? `${p.head} ${p.body}` : p.head)).join("\n\n"),
+    featureParts,
     proficiencies: [
       first && `Saving throws: ${first.saves.map(abilityName).join(", ")}`,
       skillSet.size ? `Skills: ${[...skillSet].sort().map((s) => (expertise.has(s) ? `${s} (Expertise)` : s)).join(", ")}` : "",
@@ -988,6 +1014,7 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
     granted,
     bookOnly,
     issues,
+    casting,
     spellAbility: castFirst,
     inspiration: ready.inspiration,
   };
