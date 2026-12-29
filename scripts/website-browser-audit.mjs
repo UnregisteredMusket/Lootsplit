@@ -483,6 +483,19 @@ try {
     assert.equal(await page.title(), "Gauntlets of Ogre Power · 5E item price · Lootsplitter");
     assert.equal(await page.locator("meta[name=robots]").count(), 0, "an item page is offered to search engines");
     assert.equal(await page.locator(".loot-opening").count(), 0, "an item page shows no title screen");
+    {
+      // What the item is and its quick facts come first, before the price modifiers (owner,
+      // 2026-12-29: "they don't have their quick facts at the top of the page").
+      await page.locator(".ls-item-type").first().waitFor();
+      assert.equal(await page.locator(".ls-item-type").first().innerText(), "Wondrous item, uncommon (requires attunement)");
+      const card = page.locator(".ls-item-card");
+      assert.deepEqual(await card.locator(".ls-item-facts > div").allInnerTexts().then((rows) => rows.map((r) => r.replace(/\s+/g, " ").trim())), ["Rarity Uncommon", "Attunement Required", "Book price 400 gp"]);
+      const top = (selector) => page.locator(selector).first().evaluate((e) => e.getBoundingClientRect().top + scrollY);
+      assert.ok((await top("#item-facts")) < (await top("#item-economy")), `${width}: Item details is above What changes the price?`);
+      // The hero's link goes down to the price modifiers.
+      await page.getByRole("link", { name: "What changes the price? ↓", exact: true }).click();
+      await page.waitForFunction(() => { const r = document.getElementById("item-economy").getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; });
+    }
     const shopPrice = page.locator(".ls-item-big");
     // The look-up starts at the book price (no scarcity markup) and the standard $100 gold piece.
     assert.equal(await shopPrice.innerText(), "400 gp");
@@ -501,6 +514,40 @@ try {
     await page.getByRole("heading", { level: 1 }).filter({ hasText: "Look up" }).waitFor();
     assert.ok((await page.locator(".ls-item-group a").count()) > 1000);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `item list overflows ${width}`);
+    {
+      // The list is its categories, folded: Equipment then Magic items, weapons and armour first.
+      await waitForHydration(page);
+      const browse = page.getByRole("navigation", { name: "Browse by category" });
+      assert.deepEqual(await browse.getByRole("heading", { level: 2 }).allInnerTexts().then((h) => h.map((t) => t.toLowerCase())), ["equipment", "magic items"]);
+      assert.deepEqual((await browse.locator("section").first().getByRole("heading", { level: 3 }).allInnerTexts()).slice(0, 3).map((t) => t.toLowerCase()), ["weapon", "armor", "adventuring gear"]);
+      const longbow = browse.getByRole("link", { name: "Longbow", exact: true });
+      assert.equal(await longbow.isVisible(), false, `${width}: categories start folded`);
+      assert.ok((await page.evaluate(() => document.documentElement.scrollHeight)) < 9000, `${width}: the folded list is short`);
+      const weapons = browse.locator("details").filter({ has: page.getByRole("heading", { name: "Equipment: Weapon", exact: true }) });
+      await weapons.locator("summary").click();
+      await longbow.waitFor();
+      // A row says the item's quick facts under its name, and its book price.
+      assert.equal((await weapons.locator("li").filter({ has: page.getByRole("link", { name: "Longbow", exact: true }) }).innerText()).replace(/\s+/g, " ").trim(), "Longbow 50 gp 1d8 piercing · Ammunition (150/600), Heavy, Two-Handed · 2 lb");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `open item list overflows ${width}`);
+      await page.screenshot({ path: `${output}/item-list-${width}.png` });
+      // An address that names a category opens it.
+      await page.goto(`${origin}/items#kind-equipment-armor`, { waitUntil: "networkidle" });
+      await page.getByRole("link", { name: "Chain Mail", exact: true }).waitFor();
+      assert.equal((await page.locator(".ls-item-group li").filter({ has: page.getByRole("link", { name: "Chain Mail", exact: true }) }).innerText()).replace(/\s+/g, " ").trim(), "Chain Mail 75 gp AC 16 · Str 13 · Stealth disadvantage · 55 lb");
+      // A weapon's page: what it is and its numbers under the name, then the card's rows.
+      await page.goto(`${origin}/items/longbow`, { waitUntil: "networkidle" });
+      await page.getByRole("heading", { level: 1, name: "Longbow", exact: true }).waitFor();
+      assert.equal(await page.locator(".ls-item-type").first().innerText(), "Martial ranged weapon");
+      assert.equal(await page.locator(".ls-item-key").innerText(), "1d8 piercing · Ammunition (150/600), Heavy, Two-Handed");
+      assert.deepEqual(
+        await page.locator(".ls-item-card .ls-item-facts > div").allInnerTexts().then((rows) => rows.map((r) => r.replace(/\s+/g, " ").trim())),
+        ["Damage 1d8", "Damage type Piercing", "Properties Ammunition (Range 150/600; Arrow), Heavy, Two-Handed", "Range 150/600 ft", "Mastery Slow", "Weight 2 lb", "Book price 50 gp"],
+      );
+      // SRD 5.1's own numbers sit with its text (it has no weapon mastery).
+      assert.doesNotMatch(await page.locator(".ls-item-other").innerText(), /Mastery/);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `weapon page overflows ${width}`);
+      await page.screenshot({ path: `${output}/item-weapon-${width}.png` });
+    }
     assert.equal((await page.goto(`${origin}/items/no-such-item`, { waitUntil: "networkidle" })).status(), 404);
     // W-1: an unknown address shows the website's not-found page with a way on, never the
     // app's title screen or sign-in gate.

@@ -2545,13 +2545,25 @@
 .ls-item-home { align-items: stretch; }
 .ls-item-lookup-wide { max-width: 720px; width: 100%; margin-inline: auto; box-sizing: border-box; }
 .ls-cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
-.ls-item-jump { display: flex; flex-wrap: wrap; gap: 8px; }
-.ls-site .ls-item-jump a { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 4px 12px; border: 1px solid var(--rule-soft); background: var(--paper-card); color: var(--paper-link); text-decoration: none; font-size: 15px; }
-.ls-item-jump a span { color: var(--paper-muted); font-size: 13px; }
-.ls-item-group h2 { font-family: var(--sc); font-size: 24px; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); color: var(--paper-ink); scroll-margin-top: 90px; }
-.ls-item-group ul { list-style: none; margin: 0; padding: 0; columns: 280px 4; column-gap: 28px; }
-.ls-item-group li { break-inside: avoid; padding: 5px 0; display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dotted var(--rule-soft); font-size: 16px; }
-.ls-item-group li span { color: var(--paper-muted); white-space: nowrap; font-size: 14px; align-self: center; }
+/* The list (2026-12-29): every category is on the page, folded; a row says the item's quick
+   facts under its name. */
+.ls-item-groups { display: flex; flex-direction: column; gap: 28px; }
+.ls-item-groups > section { display: flex; flex-direction: column; gap: 8px; }
+.ls-item-groups > section > h2 { font-family: var(--sc); font-size: 26px; margin: 0 0 4px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); color: var(--paper-ink); scroll-margin-top: 90px; }
+.ls-item-group { border: 1px solid var(--rule-soft); background: var(--paper-card); }
+.ls-item-group > summary { display: flex; align-items: baseline; gap: 10px; min-height: 48px; box-sizing: border-box; padding: 11px 16px; cursor: pointer; list-style: none; }
+.ls-item-group > summary::-webkit-details-marker { display: none; }
+.ls-item-group > summary::before { content: "+"; flex: none; width: 16px; font-family: var(--sc); font-size: 22px; line-height: 1; color: var(--paper-link); text-align: center; }
+.ls-item-group[open] > summary::before { content: "−"; }
+.ls-item-group > summary:hover, .ls-item-group > summary:focus-visible { background: var(--paper-shade); }
+.ls-item-group > summary:focus-visible { outline: 2px solid var(--paper-link); outline-offset: -2px; }
+.ls-item-group[open] > summary { border-bottom: 1px solid var(--rule); }
+.ls-item-group h3 { flex: 1; font-family: var(--sc); font-size: 20px; margin: 0; color: var(--paper-ink); scroll-margin-top: 90px; }
+.ls-item-group > summary span { color: var(--paper-muted); white-space: nowrap; font-size: 14px; }
+.ls-item-group ul { list-style: none; margin: 0; padding: 8px 16px 14px; columns: 300px 3; column-gap: 28px; }
+.ls-item-group li { break-inside: avoid; padding: 6px 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; align-items: baseline; border-bottom: 1px dotted var(--rule-soft); font-size: 16px; }
+.ls-item-group li span { color: var(--paper-ink); white-space: nowrap; font-size: 14px; font-weight: 600; }
+.ls-item-group li small { grid-column: 1 / -1; color: var(--paper-muted); font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .ls-site .ls-item-credit { font-size: 13.5px; line-height: 1.5; color: var(--paper-muted); max-width: 100ch; overflow-wrap: anywhere; }
 .ls-site .ls-item-hero-price { margin: 0; font-family: var(--serif); font-size: clamp(34px, 6vw, 56px); font-weight: 700; color: var(--gold); line-height: 1.1; }
 .ls-item-about { display: grid; grid-template-columns: minmax(240px, 340px) minmax(0, 1fr); gap: clamp(20px, 4vw, 48px); align-items: start; }
@@ -2610,6 +2622,17 @@
 .ls-item-tiles dt { font-size: 14px; color: var(--on-ink-4); }
 .ls-item-tiles dd { margin: 0; font-family: var(--serif); font-weight: 700; font-size: clamp(26px, 6vw, 40px); line-height: 1.1; color: var(--on-ink); }
 .ls-site .ls-item-tiles dd.ls-item-hero-price { font-size: clamp(26px, 6vw, 40px); }
+/* The item page (2026-12-29): what the item is under its name, its key numbers, and the book's
+   quick facts in a card before the description. */
+.ls-site .ls-item-type { margin: 0; font-family: var(--serif); font-style: italic; font-size: clamp(20px, 3.6vw, 26px); line-height: 1.3; color: var(--on-ink-2); overflow-wrap: anywhere; }
+.ls-site .ls-item-key { margin: 0; font-size: 17px; font-weight: 600; color: var(--gold); overflow-wrap: anywhere; }
+.ls-site .ls-item-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 24px; margin: 0; }
+.ls-site .ls-item-card { border-top: 4px solid var(--gold-deep); border-bottom: 4px solid var(--gold-deep); }
+.ls-site .ls-item-card .ls-item-type, .ls-site .ls-item-other .ls-item-type { color: var(--paper-muted); font-size: 19px; }
+.ls-site .ls-item-card .ls-item-type { margin: 2px 0 8px; }
+.ls-item-card .ls-item-facts > div { align-items: baseline; }
+.ls-item-card .ls-item-facts dt { flex: none; }
+.ls-item-other { display: flex; flex-direction: column; gap: 4px; max-width: 460px; padding-left: 14px; border-left: 3px solid var(--rule); }
 .ls-item-group-box { border: 1px solid var(--rule-soft); margin: 0; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .ls-item-group-box legend { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 0; font-weight: 700; color: var(--paper-ink); float: left; margin-bottom: 4px; }
 .ls-item-group-box legend output { color: var(--paper-link); }

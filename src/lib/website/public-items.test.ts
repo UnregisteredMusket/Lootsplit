@@ -57,12 +57,22 @@ test("item pages are public pages with a canonical address; the sitemap lists ea
 test("an item page reads its text from each SRD that has the item, with the SRD's credit", async () => {
   const sword = (await loadPublicItem("longsword", rowsFor))!;
   assert.deepEqual(sword.sources.map((s) => s.edition), ["5.2", "5.1"]);
-  assert.ok(sword.sources[0].facts.includes("Damage: 1d8 Slashing") && sword.sources[0].facts.includes("Weight: 3 lb"));
+  assert.equal(sword.sources[0].type, "Martial melee weapon");
+  assert.deepEqual(sword.sources[0].facts, [
+    { label: "Damage", value: "1d8" },
+    { label: "Damage type", value: "Slashing" },
+    { label: "Properties", value: "Versatile (1d10)" },
+    { label: "Mastery", value: "Sap" },
+    { label: "Weight", value: "3 lb" },
+  ]);
+  // SRD 5.1 has no weapon mastery: its own facts say so by leaving it out.
+  assert.deepEqual(sword.sources[1].facts.map((f) => f.label), ["Damage", "Damage type", "Properties", "Weight"]);
   assert.match(sword.sources[0].attribution, /System Reference Document 5\.2 .*Creative Commons Attribution 4\.0/);
   assert.doesNotMatch(sword.sources[0].attribution, /Open5e|Lootsplitter/);
   const gauntlets = (await loadPublicItem("GAUNTLETS-OF-OGRE-POWER", rowsFor))!;
   assert.match(gauntlets.sources[0].description, /Strength is 19/);
-  assert.ok(!gauntlets.sources[0].facts.some((f) => /Weight: 0/.test(f)));
+  assert.equal(gauntlets.sources[0].type, "Wondrous item, uncommon (requires attunement)");
+  assert.deepEqual(gauntlets.sources[0].facts, [{ label: "Rarity", value: "Uncommon" }, { label: "Attunement", value: "Required" }], "no weight row when the book gives none");
   assert.equal(await loadPublicItem("no-such-item", rowsFor), null);
   for (const item of PUBLIC_ITEMS.filter((_, i) => i % 40 === 0)) assert.ok((await loadPublicItem(item.slug, rowsFor))!.sources.length >= 1, item.slug);
 });
