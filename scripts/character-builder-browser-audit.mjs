@@ -31,6 +31,12 @@ async function build(viewport) {
   await page.screenshot({ path: `${out}/builder-${viewport.width}.png` });
   // Dexterity 14 and Alert at level 1: +2 and +2.
   await expect(stat(dialog, page, "Initiative")).toHaveText("+4");
+  // Personal details on Review (owner, 2026-12-29): kept in the sheet's Personality & background
+  // text, so Level up / Edit build shows them again and saves what is changed there.
+  const details = dialog.getByRole("group", { name: "Personality & background", exact: true });
+  await details.getByRole("textbox", { name: "Player name", exact: true }).fill("Sam");
+  await details.getByRole("combobox", { name: "Alignment", exact: true }).selectOption("Lawful Good");
+  await details.getByRole("textbox", { name: "Personality traits", exact: true }).fill("Counts everything twice.");
   await dialog.getByRole("button", { name: "Create character", exact: true }).click();
   await expect(dialog).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByRole("heading", { name: "Mira Ashfall", exact: true })).toBeVisible({ timeout: 20000 });
@@ -70,6 +76,12 @@ async function build(viewport) {
   await goToStep(edit, "Improvements and feats");
   await edit.getByLabel("Fighter 4 first ability", { exact: true }).selectOption({ label: "Strength" });
   await goToStep(edit, "Review");
+  const kept = edit.getByRole("group", { name: "Personality & background", exact: true });
+  await expect(kept.getByRole("textbox", { name: "Player name", exact: true })).toHaveValue("Sam");
+  await expect(kept.getByRole("combobox", { name: "Alignment", exact: true })).toHaveValue("Lawful Good");
+  await expect(kept.getByRole("textbox", { name: "Personality traits", exact: true })).toHaveValue("Counts everything twice.");
+  await kept.getByRole("combobox", { name: "Alignment", exact: true }).selectOption("Neutral Good");
+  await kept.getByRole("textbox", { name: "Bonds", exact: true }).fill("My old unit.");
   await expect(edit.getByRole("list", { name: "Still to choose" })).toHaveCount(0);
   // 10 + 3 x 6 + Con 2 x 4.
   await expect(stat(edit, page, "HP")).toHaveText("36");
@@ -78,6 +90,17 @@ async function build(viewport) {
   await edit.getByRole("button", { name: "Save build", exact: true }).click();
   await expect(edit).toHaveCount(0, { timeout: 20000 });
   await expect(page.getByText(/Fighter \(Champion\) 4/).first()).toBeVisible({ timeout: 20000 });
+  // The save wrote the changed details into the sheet: the builder reads them from there.
+  await page.getByRole("button", { name: "Level up / Edit build", exact: true }).click();
+  const again = page.getByRole("dialog", { name: "Edit build" });
+  await expect(again.getByRole("region", { name: "Class and level", exact: true })).toBeVisible({ timeout: 20000 });
+  await goToStep(again, "Review");
+  const saved = again.getByRole("group", { name: "Personality & background", exact: true });
+  await expect(saved.getByRole("combobox", { name: "Alignment", exact: true })).toHaveValue("Neutral Good");
+  await expect(saved.getByRole("textbox", { name: "Bonds", exact: true })).toHaveValue("My old unit.");
+  await expect(saved.getByRole("textbox", { name: "Player name", exact: true })).toHaveValue("Sam");
+  await again.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(again).toHaveCount(0);
   await context.close();
 }
 
