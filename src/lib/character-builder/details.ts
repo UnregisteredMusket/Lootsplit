@@ -63,15 +63,20 @@ export function detailsOf(text: string): Details {
   return out;
 }
 
+/** One detail as its labelled lines ("Trait: …" on every line), or "" when it is empty. */
+export function detailLines(key: DetailKey, value: string): string {
+  const line = DETAILS.find((d) => d.key === key)!.line;
+  return (value ?? "")
+    .split("\n")
+    .map((v) => v.trim())
+    .filter(Boolean)
+    .map((v) => `${line}: ${v}`)
+    .join("\n");
+}
+
 /** That text with one detail changed: the labelled lines first, in a fixed order, then the rest. */
 export function withDetail(text: string, key: DetailKey, value: string): string {
   const now = { ...detailsOf(text), [key]: value };
-  const lines = DETAILS.flatMap((d) =>
-    now[d.key]
-      .split("\n")
-      .map((v) => v.trim())
-      .filter(Boolean)
-      .map((v) => `${d.line}: ${v}`),
-  );
+  const lines = DETAILS.map((d) => detailLines(d.key, now[d.key])).filter(Boolean);
   return [...lines, ...(now.rest ? [now.rest] : [])].join("\n");
 }

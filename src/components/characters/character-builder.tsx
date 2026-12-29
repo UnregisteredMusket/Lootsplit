@@ -2069,7 +2069,6 @@ export function CharacterBuilder({
             )}
           </div>
         </div>
-        <BuilderDetails story={build.story ?? ""} onChange={(story) => set({ story })} />
         <div className="cb-review">
           <dl>
             {(
@@ -2130,6 +2129,7 @@ export function CharacterBuilder({
               · coins {formatCopper(result.copper)}
             </p>
           )}
+          <BuilderDetails story={build.story ?? ""} onChange={(story) => set({ story })} />
           {!editing && storyRest && (
             <>
               <h4>Story seed</h4>

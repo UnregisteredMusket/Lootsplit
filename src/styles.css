@@ -5672,7 +5672,7 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
 /* A list that has reached its number: the rest close until one is unticked. */
 .cb-chip.is-closed { opacity:.55; }
 /* The Spells step: cantrips in their own box with squared chips, levelled spells in another. */
-.cb-spells { display:flex; flex-direction:column; gap:8px; padding:10px 12px; border:1px solid var(--color-border); border-radius:12px; }
+.cb-spells { display:flex; flex-direction:column; gap:8px; padding:10px 8px; border:1px solid var(--color-border); border-radius:12px; }
 .cb-spells > h4 { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 12px; margin:0; font-size:var(--text-heading); }
 .cb-spells > h4 small { font-size:var(--text-small); font-weight:400; color:var(--color-muted); }
 .cb-spells h5 { margin:4px 0 6px; font-size:var(--text-small); font-weight:600; color:var(--color-muted); }

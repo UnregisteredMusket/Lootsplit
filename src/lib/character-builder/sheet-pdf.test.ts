@@ -8,7 +8,8 @@ import { quickCharacter, seeded } from "./generator.ts";
 import { builderDataFrom } from "./load.ts";
 import { embeddedCharacter, EMBEDDED_FIELD } from "./pdf-embed.ts";
 import { toPlaySheet } from "./play-sheet.ts";
-import { blankCharacterSheetPdf, characterSheetPdf } from "./sheet-pdf.ts";
+import { PDFDocument, PDFName } from "pdf-lib";
+import { blankCharacterSheetPdf, characterSheetPdf, plainText, PREPARED_MARK, SHEET_LOGO_URL } from "./sheet-pdf.ts";
 
 const rows = (k: string) => (JSON.parse(readFileSync(new URL(`../quire/srd/${k}-srd-2024.json`, import.meta.url), "utf8")) as { rows: Record<string, unknown>[] }).rows;
 const data = builderDataFrom({ classes: rows("classes"), species: rows("species"), backgrounds: rows("backgrounds"), feats: rows("feats"), spells: rows("spells"), items: rows("items") });
@@ -61,6 +62,72 @@ test("the PDF sheet: the usual fifth-edition field names, filled, and the whole 
   assert.equal(draft.armorClass, String(sheet.ac));
   assert.equal(draft.coins.gp, sheet.coins.gp);
   assert.match(draft.attacks, new RegExp(sheet.attacks[0]!.name));
+});
+
+test("personal details fill the Player, Alignment, Personality traits, Ideals, Bonds and Flaws boxes", async () => {
+  const sheet = {
+    ...wizard(),
+    description: "Player: Sam\nAlignment: Lawful Neutral\nTrait: Counts everything.\nTrait: Hums while working.\nIdeal: Curiosity.\nBond: A mentor's notebook.\nFlaw: Trusts maps more than people.\nHook: A letter arrived.",
+  };
+  const { fields } = await fieldsOf(await characterSheetPdf(sheet));
+  assert.equal(fields.PlayerName, "Sam");
+  assert.equal(fields.Alignment, "Lawful Neutral");
+  assert.equal(fields.PersonalityTraits, "Counts everything.\nHums while working.");
+  assert.equal(fields.Ideals, "Curiosity.");
+  assert.equal(fields.Bonds, "A mentor's notebook.");
+  assert.equal(fields.Flaws, "Trusts maps more than people.");
+  assert.equal(fields.Backstory, "Hook: A letter arrived.", "what isn't a labelled detail is the backstory");
+  // A name given at export is used instead of the sheet's own.
+  assert.equal((await fieldsOf(await characterSheetPdf(sheet, { playerName: "Alex" }))).fields.PlayerName, "Alex");
+  // A sheet without them leaves the boxes empty to write in.
+  const bare = (await fieldsOf(await characterSheetPdf({ ...sheet, description: "" }))).fields;
+  assert.equal(bare.PlayerName, undefined);
+  assert.equal(bare.Alignment, undefined);
+});
+
+test("a box holds only characters a phone reader draws, and the form names its font", async () => {
+  // A reader that redraws the boxes from their values drew "•" as a space and a quotation mark
+  // (the mark before a prepared spell), "…" as "&" and a curly apostrophe as a gap.
+  assert.equal(plainText("can’t “wait” — 1–2 • more…"), "can't \"wait\" - 1-2 · more...");
+  assert.equal(PREPARED_MARK, "*");
+  const base = wizard();
+  const levelled = base.spells.filter((sp) => sp.level > 0);
+  assert.ok(levelled.length >= 2, "the wizard has levelled spells");
+  const sheet = {
+    ...base,
+    features: `${base.features}\nOnce you use this feature, you can’t do so again — “really” • twice…`,
+    spells: base.spells.map((sp) => (sp.name === levelled[1]!.name ? { ...sp, prepared: false } : sp)),
+  };
+  const bytes = await characterSheetPdf(sheet);
+  // A copy for the reader: it takes the bytes it is given.
+  const { fields } = await fieldsOf(bytes.slice());
+  const level = levelled[0]!.level;
+  const lines = fields[`Spells ${level}`]!.split("\n");
+  assert.ok(lines.includes(`* ${levelled[0]!.name}`), "a prepared spell has the mark");
+  if (levelled[1]!.level === level) assert.ok(lines.includes(levelled[1]!.name), "one that isn't prepared has none");
+  assert.match(fields["Features Full"]!, /you can't do so again - "really" · twice\.\.\./);
+  for (const [name, value] of Object.entries(fields)) assert.ok([...value].every((ch) => ch.codePointAt(0)! <= 0xff), `${name} holds only plain characters`);
+  // The form's default resources carry the field font, as the PDF format asks.
+  const form = (await PDFDocument.load(bytes)).getForm().acroForm.dict;
+  assert.ok(form.lookup(PDFName.of("DR")), "default resources");
+  assert.match(String(form.lookup(PDFName.of("DA"))), /^\(\/Helvetica 0 Tf 0 g\)$/);
+});
+
+test("the emblem is the kobold mark when its file is given, and the sheet is made without it", async () => {
+  const sheet = wizard();
+  assert.equal(SHEET_LOGO_URL, "/brand/kobold-mark-parchment-384.png");
+  const logo = new Uint8Array(readFileSync(new URL(`../../../public${SHEET_LOGO_URL}`, import.meta.url)));
+  const images = (bytes: Uint8Array) => Buffer.from(bytes).toString("latin1").split("/Subtype /Image").length - 1;
+  const withMark = await characterSheetPdf(sheet, { logo });
+  // One picture (and its transparency), drawn on each of the three pages' headers.
+  assert.equal(images(withMark), 2, "the mark and its mask, stored once");
+  assert.equal((await fieldsOf(withMark)).pages, 3);
+  assert.equal(images(await characterSheetPdf(sheet)), 0, "no file: the first emblem, drawn");
+  // A file that isn't the picture: still a sheet.
+  const odd = await characterSheetPdf(sheet, { logo: new Uint8Array([1, 2, 3, 4]) });
+  assert.equal(images(odd), 0);
+  assert.equal((await fieldsOf(odd)).fields.CharacterName, sheet.name);
+  assert.equal(images(await blankCharacterSheetPdf("2024", logo)), 2, "the blank sheet carries it too");
 });
 
 test("a blank sheet prints empty boxes and carries no character", async () => {
