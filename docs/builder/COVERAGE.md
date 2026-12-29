@@ -93,8 +93,8 @@ Lootsplitter specific character sheet should use this logo"), and #621, the publ
   keep the player name and alignment already set (`keepSetDetails`).
 - **The saved build.** One `buildSource`: the story is left out of the build (main: it is the
   sheet's own text from then on) and a build too large to keep is refused, never cut (this
-  branch). `isSameBuild` leaves the story out, or a refused save would have lost the player's step
-  on every character whose sheet has text in that box.
+  branch). `isSameBuild` leaves the story out of its comparison: with it in, a sheet's build
+  never matched the build being edited, and a refused save would have lost the player's step.
 - **The rest.** The PDF's form boxes keep only plain characters (main) and the sheet still
   records what it wrote for a hand-edited PDF (this branch); Help has both sides' sentences; the
   app audit walks the personal details through Create, Edit build and a second edit, then this
