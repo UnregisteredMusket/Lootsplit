@@ -231,7 +231,7 @@ try {
     page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(origin + "/character-builder", { waitUntil: "domcontentloaded" });
     const host = page.locator(".ls-builder-host");
-    await expect(host.getByRole("button", { name: "Next: Species", exact: true })).toBeVisible({ timeout: 20000 });
+    await expect(host.getByRole("button", { name: "Next: Class and level", exact: true })).toBeVisible({ timeout: 20000 });
     await goToStep(host, "Class and level");
     await host.getByRole("button", { name: "Choose Wizard", exact: true }).click();
     // Class skills: two, then the others close until one is unticked.
@@ -257,14 +257,43 @@ try {
     await expect(more.getByRole("button", { name: "Choose Mending", exact: true })).toHaveCount(0);
     await page.keyboard.press("Escape");
     await expect(more).toHaveCount(0);
-    // Levelled spells are counted on their own and aren't closed by the cantrips.
+    // Levelled spells are counted on their own and aren't closed by the cantrips. A Wizard writes
+    // them in the spellbook (six at level 1) and prepares from it (four): each stops at its number.
+    const book = host.getByRole("heading", { name: /^Spellbook/ });
     const prepared = host.getByRole("heading", { name: /^Prepared spells/ });
+    await expect(book).toHaveText("Spellbook 0 of 6 chosen");
     await expect(prepared).toHaveText("Prepared spells 0 of 4 chosen");
     const level1 = host.getByRole("group", { name: "Wizard level 1", exact: true });
-    for (const name of ["Alarm", "Burning Hands", "Charm Person", "Detect Magic"]) await level1.getByRole("checkbox", { name: new RegExp(`^${name}`) }).check();
+    const inBook = (name) => level1.getByRole("checkbox", { name: `${name}, in the spellbook`, exact: true });
+    const isPrepared = (name) => level1.getByRole("checkbox", { name: `${name}, prepared`, exact: true });
+    const written = ["Alarm", "Burning Hands", "Charm Person", "Detect Magic", "Mage Armor", "Magic Missile"];
+    for (const name of written) await inBook(name).check();
+    await expect(book).toHaveText("Spellbook 6 of 6 chosen");
+    await expect(inBook("Shield")).toBeDisabled();
+    // Writing a spell in prepares nothing, and a spell outside the book has no Prepared tick.
+    await expect(prepared).toHaveText("Prepared spells 0 of 4 chosen");
+    await expect(isPrepared("Shield")).toHaveCount(0);
+    for (const name of written.slice(0, 4)) await isPrepared(name).check();
     await expect(prepared).toHaveText("Prepared spells 4 of 4 chosen");
-    await expect(level1.getByRole("checkbox", { name: /^Shield/ })).toBeDisabled();
-    await expect(host.getByRole("group", { name: /^Wizard 1: 3 of 3 cantrips · 4 of 4 prepared spells/ })).toBeVisible();
+    await expect(isPrepared("Mage Armor")).toBeDisabled();
+    await expect(level1.locator("..").getByRole("status")).toHaveText(["Untick one to choose another.", "Untick one to choose another."]);
+    // A spell that would have to be written into a full book can't be chosen from Read more.
+    await level1.getByRole("button", { name: "Read more about Shield", exact: true }).click();
+    const shield = page.getByRole("dialog", { name: "Shield", exact: true });
+    await expect(shield).toBeVisible();
+    await expect(shield.getByRole("button", { name: "Choose Shield", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(shield).toHaveCount(0);
+    await expect(host.getByRole("group", { name: /^Wizard 1: 3 of 3 cantrips · 4 of 4 prepared spells · 6 of 6 in the spellbook/ })).toBeVisible();
+    // A spell taken out of the book is no longer prepared, and both lists open again.
+    await inBook("Alarm").uncheck();
+    await expect(book).toHaveText("Spellbook 5 of 6 chosen");
+    await expect(prepared).toHaveText("Prepared spells 3 of 4 chosen");
+    await expect(inBook("Shield")).toBeEnabled();
+    await expect(isPrepared("Mage Armor")).toBeEnabled();
+    await inBook("Shield").check();
+    await isPrepared("Shield").check();
+    await expect(host.getByRole("group", { name: /^Wizard 1: 3 of 3 cantrips · 4 of 4 prepared spells · 6 of 6 in the spellbook/ })).toBeVisible();
     await cantrips.getByRole("checkbox", { name: /^Light/ }).uncheck();
     await expect(mending).toBeEnabled();
     await expect(cantrips.getByRole("status")).toHaveCount(0);
