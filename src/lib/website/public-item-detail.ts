@@ -1,13 +1,20 @@
 /**
- * One public item page's text: the item's index row plus its description and facts from each SRD
- * that has it, read through the app's own reference reader (`normalizeOpenPage`), so a page says
- * what the Library's Open5e search says. Loaded on the server for the page's HTML.
+ * One public item page's text: the item's index row plus its description and quick facts from
+ * each SRD that has it. The description is read through the app's own reference reader
+ * (`normalizeOpenPage`), so a page says what the Library's Open5e search says; the quick facts
+ * come from the row's own records (item-facts.mjs). Loaded on the server for the page's HTML.
  */
 import { normalizeOpenPage, type OpenEdition, type OpenKind } from "../quire/open5e.ts";
 import type { SrdRow, SrdSection } from "../quire/srd-reference.ts";
+import { itemFacts, type ItemFact } from "./item-facts.mjs";
 import { PUBLIC_ITEMS, type PublicItem } from "./public-items.ts";
 
-export type ItemSource = { book: string; edition: "5.1" | "5.2"; description: string; facts: string[]; attribution: string };
+/**
+ * One book's entry: `type` is the line under the name ("Martial ranged weapon"), `facts` its quick
+ * facts in reading order (damage, properties, range, armour class, rarity, weight…), both read
+ * from the row's own records (item-facts.mjs).
+ */
+export type ItemSource = { book: string; edition: "5.1" | "5.2"; description: string; type: string; facts: ItemFact[]; attribution: string };
 export type PublicItemDetail = { item: PublicItem; sources: ItemSource[] };
 
 const BY_SLUG = new Map(PUBLIC_ITEMS.map((item) => [item.slug, item]));
@@ -34,7 +41,8 @@ export async function loadPublicItem(slug: string, rowsFor: (section: SrdSection
     const version = edition === "srd-2014" ? "5.1" : "5.2";
     // One entry per book: a magic item that is also in the equipment list reads once.
     if (sources.some((s) => s.edition === version && s.description === entry.description)) continue;
-    sources.push({ book: entry.source, edition: version, description: entry.description, facts: entry.facts.filter((f) => !/^Weight: 0(\.0+)? /.test(f)).map((f) => f.replace(/(\d)\.0+ lb/, "$1 lb")), attribution: SRD_CREDIT[version] });
+    const quick = itemFacts(row);
+    sources.push({ book: entry.source, edition: version, description: entry.description, type: quick.type, facts: quick.facts, attribution: SRD_CREDIT[version] });
   }
   return { item, sources };
 }
