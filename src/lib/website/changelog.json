@@ -1,5 +1,21 @@
 [
   {
+    "version": "1.21.5",
+    "date": "2026-12-29",
+    "summary": "Everything the website gained since 1.21.4: a fillable PDF character sheet, clearer wording on every screen and in Help, and a fix for initiative on characters made in the builder.",
+    "features": [
+      "Download a fillable PDF character sheet in Lootsplitter's own design, and open it again in the app or the builder.",
+      "Every Help topic starts with a short answer and steps, with the full instructions underneath."
+    ],
+    "improvements": [
+      "Clearer wording across the app: room, turn and backup messages say whether a change is saved, pending or still needs checking.",
+      "The character builder asks first whether you want to build step by step or make a quick character."
+    ],
+    "fixes": [
+      "Characters made in the builder no longer count Dexterity twice in their initiative. Open Level up / Edit build and save to correct one you made earlier."
+    ]
+  },
+  {
     "version": "1.21.4",
     "date": "2026-12-26",
     "summary": "Everything the website gained since 1.21.3: the step-by-step character builder with a quick character mode, the stat block builder, the map builder and map tools, and index workbook book sheets.",

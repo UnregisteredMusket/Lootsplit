@@ -1,3 +1,27 @@
+# Lootsplitter 1.21.5
+
+Android version code **34**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.4 build (#610, `61d9d264`): #611 to #617. Tabletop protocol stays at 39.
+
+## Added
+
+- **Fillable PDF character sheet** (#613, #615): Download PDF sheet in Sheet tools and the builder, in Lootsplitter's own design; the PDF carries the whole character, so Characters › Import a new character opens it again.
+- **Help answers first** (#616): every DM and player topic opens with a short answer and steps; the full instructions stay below in the same topic.
+
+## Improved
+
+- **New wording throughout** (#616): sign-in and recovery, joining and switching rooms, room and turn status (saved on this device, waiting for the room, draft saved, pending: not applied yet, update unconfirmed), session and seat confirmations, backups and restores, the Desk and Home, splits and the treasure pool, feature screens and the feature directory.
+- **Character builder** (#614): Step by step or Quick character is chosen first; the quick character's level is a drop-down.
+
+## Fixed
+
+- **Initiative on built characters** (#617): the builder wrote the whole bonus into the sheet's extra initiative bonus, so the sheet counted Dexterity twice. New characters are right; an earlier one is corrected when its player opens Level up / Edit build and saves (Review says so first).
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. 1.21.4 installs keep working with the website.
+
+---
+
 # Lootsplitter 1.21.4
 
 Android version code **33**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.3 build (#584, `1335230`): #587 to #609. Tabletop protocol stays at 39.
