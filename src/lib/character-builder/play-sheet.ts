@@ -45,10 +45,14 @@ export function featuresText(sheet: BuiltSheet, credits: string[] = [], budget =
   return [parts.map((p) => p.head).join("\n\n"), SHORTENED, tail].filter(Boolean).join("\n\n");
 }
 
-/** The build as the sheet carries it. A build too large for the sheet is refused, never cut (it would not read back). */
+/**
+ * The build as the sheet carries it. The story is left out: it is the sheet's own Personality &
+ * background text from then on, where the player keeps changing it. A build too large for the
+ * sheet is refused, never cut (it would not read back).
+ */
 function buildSource(build: CharacterBuild): string {
-  const source = BUILD_SOURCE + JSON.stringify(build);
-  if (source.length > SHEET_TEXT_LIMIT) throw new Error(`This build is too large to keep in the sheet (${source.length.toLocaleString("en-US")} of ${SHEET_TEXT_LIMIT.toLocaleString("en-US")} characters). Shorten the story or remove some choices, then save again.`);
+  const source = BUILD_SOURCE + JSON.stringify({ ...build, story: undefined });
+  if (source.length > SHEET_TEXT_LIMIT) throw new Error(`This build is too large to keep in the sheet (${source.length.toLocaleString("en-US")} of ${SHEET_TEXT_LIMIT.toLocaleString("en-US")} characters). Remove some choices, then save again.`);
   return source;
 }
 
@@ -139,8 +143,9 @@ export function toPlaySheet(build: CharacterBuild, result: BuildResult, data: Sh
     ...base,
     ...fields,
     hp: f.maxHp,
-    // Quick character mode's story seed (trait, ideal, bond, flaw, hook), when there is one.
-    ...(build.story ? { description: build.story.slice(0, 4000) } : {}),
+    // The Personality & background text: the personal details typed on Review (details.ts) and
+    // quick character mode's story seed (trait, ideal, bond, flaw, hook), when there are any.
+    ...(build.story ? { description: build.story.slice(0, SHEET_TEXT_LIMIT) } : {}),
     ac: Number(result.sheet.armorClass) || 10,
     spellAbility: result.spellAbility ?? spellAbilityOf(data.cls) ?? base.spellAbility,
     slots: slots.map((s) => ({ ...s, used: 0 })),
@@ -263,6 +268,10 @@ export function applyBuild(
     spells: [...kept, ...spells],
     resources: mergedResources,
     features,
+    // The builder shows the sheet's own Personality & background text when it edits a sheet
+    // (it puts it in `story`), so what was changed there is saved; a build without one leaves
+    // the sheet's text alone.
+    ...(typeof build.story === "string" ? { description: build.story.slice(0, SHEET_TEXT_LIMIT) } : {}),
     source: buildSource(build),
   });
 }
@@ -289,12 +298,13 @@ export function initiativeCorrection(
 /**
  * Whether the build a sheet carries is this build: the echo of saving it, not another character
  * or an older version. A DM's approval stamp and the rules version are added at the save, so
- * they are left out of the comparison. The builder uses it to keep the player on their step when the page keeps a changed
- * copy before the account has answered.
+ * they are left out of the comparison, and so is the story: that is the sheet's own Personality &
+ * background text, which the sheet does not keep in its build. The builder uses it to keep the
+ * player on their step when the page keeps a changed copy before the account has answered.
  */
 export function isSameBuild(stored: CharacterBuild | null, build: CharacterBuild): boolean {
   if (!stored) return false;
-  const bare = (b: CharacterBuild | null) => JSON.stringify(b && { ...b, approval: undefined, calc: undefined });
+  const bare = (b: CharacterBuild | null) => JSON.stringify(b && { ...b, approval: undefined, calc: undefined, story: undefined });
   try {
     return bare(stored) === bare(readBuild(buildSource(build)));
   } catch {
@@ -306,7 +316,11 @@ export function readBuild(source: string): CharacterBuild | null {
   if (!source.startsWith(BUILD_SOURCE)) return null;
   try {
     const build = JSON.parse(source.slice(BUILD_SOURCE.length));
-    return build?.v === 1 || build?.v === 2 ? upgradeBuild(build) : null;
+    if (build?.v !== 1 && build?.v !== 2) return null;
+    // A story an earlier builder kept in the build is not read back: the sheet's own text is
+    // the one the player has been changing since.
+    const { story: _story, ...rest } = upgradeBuild(build);
+    return rest;
   } catch {
     return null;
   }

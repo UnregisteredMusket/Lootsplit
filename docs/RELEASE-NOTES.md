@@ -1,3 +1,36 @@
+# Lootsplitter 1.21.5
+
+Android version code **34**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.4 build (#610, `61d9d264`): #611 to #617. Tabletop protocol stays at 39.
+
+## Added
+
+- **Fillable PDF character sheet** (#613, #615): Download PDF sheet in Sheet tools and the builder, in Lootsplitter's own design; the PDF carries the whole character, so Characters › Import a new character opens it again.
+- **Help answers first** (#616): every DM and player topic opens with a short answer and steps; the full instructions stay below in the same topic.
+
+## Improved
+
+- **New wording throughout** (#616): sign-in and recovery, joining and switching rooms, room and turn status (saved on this device, waiting for the room, draft saved, pending: not applied yet, update unconfirmed), session and seat confirmations, backups and restores, the Desk and Home, splits and the treasure pool, feature screens and the feature directory.
+- **Character builder** (#614): Step by step or Quick character is chosen first; the quick character's level is a drop-down.
+
+## Fixed
+
+- **Initiative on built characters** (#617): the builder wrote the whole bonus into the sheet's extra initiative bonus, so the sheet counted Dexterity twice. New characters are right; an earlier one is corrected when its player opens Level up / Edit build and saves (Review says so first).
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. 1.21.4 installs keep working with the website.
+
+## Release verification
+
+Published December 29, 2026 by `android-release.yml` (run 52457834993), started automatically by the version bump merged to main `5d350ae2` (#618). The first attempt stopped in a development audit (the compass sheet's Spells tab timed out, a flake: the same code passed the PR run and main verification); with the owner's approval only the failed jobs were re-run, and on attempt 2 every job passed: main verification, both native widget checks, the signed-APK upgrade gate and publish.
+
+Independent inspection of the public APK, downloaded through the GitHub API:
+- SHA-256 `a4e7583ad7cc77be9805f92f2258d3cc0f408ffebd4faa4f0dd6c36a0f71039b` (37,821,789 bytes), matching SHA256SUMS.txt and the asset digest GitHub reports.
+- Its v2 signing block carries the permanent certificate (`baca95a8…f730a0`, unchanged from 1.21.4).
+- The manifest keeps package `com.unregisteredmusket.lootsplit`, versionCode 34, versionName 1.21.5.
+
+---
+
 # Lootsplitter 1.21.4
 
 Android version code **33**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.3 build (#584, `1335230`): #587 to #609. Tabletop protocol stays at 39.

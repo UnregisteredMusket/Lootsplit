@@ -5669,6 +5669,19 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
 .cb-chip label { flex-direction:row; align-items:center; gap:6px; }
 .cb-chip.is-chosen { border-color:var(--color-accent); background:color-mix(in srgb, var(--color-accent) 14%, transparent); }
 .cb-chip small { color:var(--color-muted); }
+/* A list that has reached its number: the rest close until one is unticked. */
+.cb-chip.is-closed { opacity:.55; }
+/* The Spells step: cantrips in their own box with squared chips, levelled spells in another. */
+.cb-spells { display:flex; flex-direction:column; gap:8px; padding:10px 8px; border:1px solid var(--color-border); border-radius:12px; }
+.cb-spells > h4 { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:2px 12px; margin:0; font-size:var(--text-heading); }
+.cb-spells > h4 small { font-size:var(--text-small); font-weight:400; color:var(--color-muted); }
+.cb-spells h5 { margin:4px 0 6px; font-size:var(--text-small); font-weight:600; color:var(--color-muted); }
+.cb-spells.is-cantrips { background:var(--color-subtle); border-color:var(--color-lead); }
+.cb-spells.is-cantrips .cb-chip { border-radius:8px; }
+.cb-over { color:color-mix(in srgb, var(--color-negative) 75%, var(--color-fg)); }
+/* Review: the personal details. */
+.cb textarea { border-radius:10px; border:1px solid var(--color-border); background:var(--color-bg); color:var(--color-fg); padding:8px 10px; font:inherit; resize:vertical; min-height:64px; }
+.cb-details-text { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); align-items:start; }
 .cb-group { display:flex; flex-direction:column; gap:10px; padding:10px 0; border-top:1px solid var(--color-border); }
 .cb-class { display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid var(--color-border); border-radius:12px; }
 .cb-class-head { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
@@ -5699,9 +5712,6 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
 .cb-review { display:flex; flex-direction:column; gap:8px; }
 .cb-attacks { list-style:none; padding:0 !important; }
 .cb-names { display:flex; flex-direction:column; gap:6px; }
-.cb-story { display:flex; flex-direction:column; gap:4px; margin-top:10px; }
-.cb-story textarea { width:100%; min-height:3.2rem; resize:vertical; }
-.cb-story small { color:var(--color-muted); }
 .cb-summary { grid-area:summary; position:sticky; top:0; display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid var(--color-border); border-radius:12px; background:var(--color-elevated); }
 .cb-summary-bar { display:flex; flex-direction:column; align-items:flex-start; gap:2px; background:none; border:0; padding:0; color:inherit; font:inherit; text-align:left; font-size:var(--text-small); }
 .cb-summary-bar strong { font-size:var(--text-body); }

@@ -11,7 +11,8 @@
  * across the top, abilities with saves and skills down the left, defence and attacks in the
  * middle, features on the right, proficiencies and equipment along the bottom; a second page for
  * details, resources and spells). No art, logo, wording or fonts are copied: shapes are drawn
- * here and the text uses the PDF standard fonts.
+ * here and the text uses the PDF standard fonts. The emblem is Lootsplitter's own kobold mark
+ * (owner, 2026-12-29: "the Lootsplitter specific character sheet should use this logo").
  *
  * Every box is a form field, named as the widely used fifth-edition form sheets name them
  * ("CharacterName", "ClassLevel", "STR", "STRmod", "ST Strength", "Wpn Name", "Wpn1 AtkBonus",
@@ -20,9 +21,10 @@
  * whole character as JSON, so importing a Lootsplitter PDF back loses nothing (the portrait
  * excepted, which stays in the character file).
  */
-import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb, type PDFForm } from "pdf-lib";
+import { PDFDocument, PDFFont, PDFName, PDFPage, PDFString, StandardFonts, rgb, type PDFForm, type PDFImage } from "pdf-lib";
 import type { PlaySheet } from "../characters/model.mjs";
 export { EMBEDDED_FIELD, embeddedCharacter } from "./pdf-embed.ts";
+import { detailsOf } from "./details.ts";
 import { sheetNotices, sheetNumbers } from "./printable.ts";
 
 import { EMBEDDED_FIELD, EMBEDDED_PREFIX, FIELDS_FIELD, FIELDS_PREFIX, toBase64 } from "./pdf-embed.ts";
@@ -37,6 +39,10 @@ const ACCENT = rgb(0.45, 0.17, 0.14);
 const MAROON = ACCENT;
 const GOLD = rgb(0.78, 0.6, 0.32);
 const PARCHMENT = rgb(0.98, 0.95, 0.88);
+/** The kobold mark (docs/brand/04, one colour, for dark backgrounds), as the site serves it. */
+export const SHEET_LOGO_URL = "/brand/kobold-mark-parchment-384.png";
+/** The mark's square on the page, in points: it sits inside the medallion (radius 24). */
+const LOGO_SIZE = 36;
 
 const ABILITIES = [
   ["str", "Strength", ["Athletics"]],
@@ -59,7 +65,10 @@ type Ctx = {
   sans: PDFFont;
   sansBold: PDFFont;
   safe: (s: string) => string;
+  /** Text for a form box: only characters every reader's own redraw can show (plainText). */
+  boxed: (s: string) => string;
   blank: boolean;
+  logo?: PDFImage;
   /** What each text field held when the sheet was made, so an import can tell a hand edit. */
   written: Record<string, string>;
 };
@@ -86,6 +95,21 @@ function safeText(font: PDFFont) {
       .join("");
 }
 
+/**
+ * What a form box may hold. A reader that redraws the boxes from their values (the phone readers
+ * that let you type in them do) draws only the characters below U+0100 dependably: a "•" came
+ * out as a space and a quotation mark, "…" as "&" and a curly apostrophe as a gap. So in a box
+ * the typographic ones are written plainly. Text drawn on the page itself keeps them.
+ */
+const PLAIN: Record<string, string> = {
+  "•": "·", "…": "...", "‘": "'", "’": "'", "‚": "'", "“": '"', "”": '"', "„": '"', "–": "-", "—": "-",
+  "‹": "<", "›": ">", "†": "+", "‡": "++", "™": "(TM)", "€": "EUR", "Œ": "OE", "œ": "oe", "Š": "S", "š": "s",
+  "Ž": "Z", "ž": "z", "Ÿ": "Y", "ƒ": "f", "ˆ": "^", "˜": "~", "‰": "%o",
+};
+export const plainText = (s: string) => [...s].map((ch) => PLAIN[ch] ?? (ch.codePointAt(0)! > 0xff ? "?" : ch)).join("");
+/** The mark before a prepared spell in a spells box (a plain character, for the reason above). */
+export const PREPARED_MARK = "*";
+
 /** A rounded rectangle, in top-down page coordinates (y from the top edge). */
 function box(c: Ctx, x: number, y: number, w: number, h: number, opts: { r?: number; fill?: typeof INK; line?: number; color?: typeof INK } = {}) {
   const r = Math.min(opts.r ?? 6, w / 2, h / 2);
@@ -104,12 +128,21 @@ function panel(c: Ctx, x: number, y: number, w: number, h: number, title: string
   c.page.drawSvgPath(`M 0 7 Q 0 0 7 0 L ${w - 7} 0 Q ${w} 0 ${w} 7 L ${w} 15 L 0 15 Z`, { x, y: H - y, color: MAROON });
   text(c, title.toUpperCase(), x + 8, y + 10.5, 6.2, c.sansBold, PARCHMENT);
 }
-/** Lootsplitter's emblem: a gold coin with a maroon ring and the letter L, beside the wordmark. */
+/**
+ * Lootsplitter's emblem beside the wordmark: the kobold mark, parchment on a maroon medallion
+ * with a gold rim. Without the mark's file (it could not be fetched) the medallion is the gold
+ * coin with the letter L that the sheet first carried.
+ */
 function header(c: Ctx, subtitle: string) {
   c.page.drawRectangle({ x: 24, y: H - 88, width: 564, height: 66, color: PARCHMENT, borderColor: GOLD, borderWidth: 1 });
-  c.page.drawCircle({ x: 52, y: H - 55, size: 24, color: rgb(0.95, 0.85, 0.55), borderColor: MAROON, borderWidth: 1.6 });
-  c.page.drawCircle({ x: 52, y: H - 55, size: 19, borderColor: GOLD, borderWidth: 0.8 });
-  text(c, "L", 40, 65, 26, c.serifBold, MAROON, "center", 24);
+  if (c.logo) {
+    c.page.drawCircle({ x: 52, y: H - 55, size: 24, color: MAROON, borderColor: GOLD, borderWidth: 1.6 });
+    c.page.drawImage(c.logo, { x: 52 - LOGO_SIZE / 2, y: H - 55 - LOGO_SIZE / 2 + 0.5, width: LOGO_SIZE, height: LOGO_SIZE });
+  } else {
+    c.page.drawCircle({ x: 52, y: H - 55, size: 24, color: rgb(0.95, 0.85, 0.55), borderColor: MAROON, borderWidth: 1.6 });
+    c.page.drawCircle({ x: 52, y: H - 55, size: 19, borderColor: GOLD, borderWidth: 0.8 });
+    text(c, "L", 40, 65, 26, c.serifBold, MAROON, "center", 24);
+  }
   text(c, "LOOTSPLITTER", 92, 84, 6.5, c.sansBold, MAROON);
   text(c, subtitle, 152, 84, 6.5, c.sans, MUTED);
 }
@@ -120,7 +153,7 @@ function footer(c: Ctx, s: string) {
 /** Break text into lines that fit `width` at `size` (word wrap; very long words are cut). */
 function wrap(c: Ctx, value: string, size: number, width: number): string[] {
   const out: string[] = [];
-  for (const para of c.safe(value).split("\n")) {
+  for (const para of c.boxed(value).split("\n")) {
     let line = "";
     for (const word of para.split(/ +/)) {
       const next = line ? `${line} ${word}` : word;
@@ -138,7 +171,7 @@ function field_(c: Ctx, name: string, x: number, y: number, w: number, h: number
   const f = c.form.createTextField(name);
   if (c.blank) value = "";
   let size = opts.size ?? 9;
-  let shown = c.safe(value);
+  let shown = c.boxed(value);
   if (opts.multiline) {
     f.enableMultiline();
     // Shrink a long text to fit its box, wrapping it here so the printed lines never run over.
@@ -149,7 +182,7 @@ function field_(c: Ctx, name: string, x: number, y: number, w: number, h: number
     }
     // Still too long at the smallest size: keep what fits and say where the rest is.
     const fit = Math.max(1, Math.floor((h - 4) / (size * 1.16)));
-    if (lines.length > fit) lines = [...lines.slice(0, fit - 1), opts.more ?? "…"];
+    if (lines.length > fit) lines = [...lines.slice(0, fit - 1), c.boxed(opts.more ?? "…")];
     shown = lines.join("\n");
   } else if (value) while (size > 5 && c.sans.widthOfTextAtSize(shown, size) > w - 4) size -= 0.5;
   f.setText(shown);
@@ -169,21 +202,13 @@ function check(c: Ctx, name: string, x: number, y: number, size: number, on: boo
   if (on && !c.blank) b.check();
 }
 
-/** "Trait: …\nIdeal: …" (quick character's story seed) → its parts, the rest as backstory. */
-function storyParts(description: string) {
-  const out: Record<"trait" | "ideal" | "bond" | "flaw" | "rest", string> = { trait: "", ideal: "", bond: "", flaw: "", rest: "" };
-  const rest: string[] = [];
-  for (const line of description.split("\n")) {
-    const m = /^(Trait|Ideal|Bond|Flaw):\s*(.*)$/i.exec(line.trim());
-    if (m) out[m[1]!.toLowerCase() as "trait"] = m[2]!;
-    else rest.push(line);
-  }
-  out.rest = rest.join("\n").trim();
-  return out;
-}
-
-/** The fillable PDF, as bytes. `playerName` is optional and never stored. */
-export async function characterSheetPdf(sheet: PlaySheet, opts: { playerName?: string; blank?: boolean } = {}): Promise<Uint8Array> {
+/**
+ * The fillable PDF, as bytes. The Player, Alignment, Personality traits, Ideals, Bonds and Flaws
+ * boxes are filled from the labelled lines of the sheet's Personality & background text
+ * (details.ts); `playerName` is used instead of the sheet's own when given. `logo` is the kobold
+ * mark's PNG file (SHEET_LOGO_URL), which the caller fetches.
+ */
+export async function characterSheetPdf(sheet: PlaySheet, opts: { playerName?: string; blank?: boolean; logo?: Uint8Array } = {}): Promise<Uint8Array> {
   const blank = !!opts.blank;
   const doc = await PDFDocument.create();
   doc.setTitle(blank ? "Character sheet" : `${sheet.name} · character sheet`);
@@ -197,7 +222,15 @@ export async function characterSheetPdf(sheet: PlaySheet, opts: { playerName?: s
     doc.embedFont(StandardFonts.HelveticaBold),
   ]);
   const form = doc.getForm();
+  // The form's default resources name the field font. Without them a reader that redraws the
+  // boxes from their values (most phone readers do, to let you type in them) has no font to
+  // encode with, and a "•" before a prepared spell came out as a space and a quotation mark.
+  form.acroForm.dict.set(PDFName.of("DR"), doc.context.obj({ Font: { [sans.name]: sans.ref } }));
+  form.acroForm.dict.set(PDFName.of("DA"), PDFString.of(`/${sans.name} 0 Tf 0 g`));
   const safe = safeText(sans);
+  const boxed = (text: string) => plainText(safe(text));
+  // A file that isn't the picture it should be leaves the first emblem; the sheet is still made.
+  const logo = opts.logo ? await doc.embedPng(opts.logo).catch(() => undefined) : undefined;
   const n = sheetNumbers(sheet);
   const featureLines = sheet.features.split("\n");
   const proficiencies = featureLines.filter((l) => PROFICIENCY_LINE.test(l.trim())).join("\n");
@@ -208,7 +241,7 @@ export async function characterSheetPdf(sheet: PlaySheet, opts: { playerName?: s
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  const story = storyParts(sheet.description);
+  const story = detailsOf(sheet.description);
   // Page 1 lists each feature with its first sentence; page 3 carries the full text.
   const summary = features
     .split(/\n{2,}/)
@@ -225,7 +258,7 @@ export async function characterSheetPdf(sheet: PlaySheet, opts: { playerName?: s
   // with the coin emblem, the six abilities as a row of coins, skills in one alphabetical list,
   // titled panels in the site's maroon and gold, and the purse as a row of coins.
   const page = doc.addPage([W, H]);
-  const c: Ctx = { page, form, serif, serifBold, sans, sansBold, safe, blank, written: {} };
+  const c: Ctx = { page, form, serif, serifBold, sans, sansBold, safe, boxed, blank, logo, written: {} };
   header(c, "Character sheet · fifth-edition compatible");
   field_(c, "CharacterName", 92, 34, 196, 26, sheet.name, { size: 16, bg: PARCHMENT });
   page.drawLine({ start: { x: 92, y: H - 61 }, end: { x: 288, y: H - 61 }, thickness: 0.8, color: GOLD });
@@ -233,9 +266,9 @@ export async function characterSheetPdf(sheet: PlaySheet, opts: { playerName?: s
   const info: [string, string, string, number, number, number][] = [
     ["ClassLevel", "Class & level", sheet.classes || `Level ${sheet.level}`, 300, 30, 112],
     ["Background", "Background", sheet.background, 418, 30, 84],
-    ["PlayerName", "Player", opts.playerName ?? "", 508, 30, 80],
+    ["PlayerName", "Player", opts.playerName ?? story.player, 508, 30, 80],
     ["Race", "Species", sheet.species, 300, 56, 112],
-    ["Alignment", "Alignment", "", 418, 56, 84],
+    ["Alignment", "Alignment", story.alignment, 418, 56, 84],
     ["XP", "Experience", sheet.xp !== undefined ? String(sheet.xp) : "", 508, 56, 80],
   ];
   for (const [name, label, value, x, y, w] of info) {
@@ -463,12 +496,12 @@ export async function characterSheetPdf(sheet: PlaySheet, opts: { playerName?: s
       text(d, "USED", bx + 142, by + 12, 5.4, sansBold, PARCHMENT);
       field_(d, `SlotsRemaining ${lv}`, bx + 160, by + 3, 18, 11, slot && slot.used ? String(slot.used) : "", { size: 7.5, align: "center" });
     }
-    const list = (byLevel.get(lv) ?? []).map((sp) => `${lv > 0 ? (sp.prepared ? "• " : "   ") : ""}${sp.name}`).join("\n");
+    const list = (byLevel.get(lv) ?? []).map((sp) => `${lv > 0 && sp.prepared ? `${PREPARED_MARK} ` : ""}${sp.name}`).join("\n");
     field_(d, `Spells ${lv}`, bx + 6, by + 20, 172, 78, list, { size: 7.5, multiline: true });
   }
   text(d, "EXHAUSTION", 24, 716, 6, sansBold, MAROON);
   for (let i = 0; i < 6; i++) check(d, `Exhaustion ${i + 1}`, 76 + i * 12, 709, 8, false, false);
-  text(d, "• prepared spell", 214, 716, 6, sans, MUTED);
+  text(d, `${PREPARED_MARK} prepared spell`, 214, 716, 6, sans, MUTED);
   const words = d.safe(sheetNotices(sheet).join(" ")).split(" ");
   let line = "";
   let ly = 732;
@@ -515,7 +548,7 @@ export async function characterSheetPdf(sheet: PlaySheet, opts: { playerName?: s
 }
 
 /** A sheet with every box empty, to print and fill in by hand (or in a PDF reader). */
-export function blankCharacterSheetPdf(edition: "2014" | "2024" = "2024") {
+export function blankCharacterSheetPdf(edition: "2014" | "2024" = "2024", logo?: Uint8Array) {
   const scores = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
   const sheet = {
     version: 1, name: "Character", species: "", classes: "", background: "", level: 1, edition, description: "", portrait: "",
@@ -524,12 +557,27 @@ export function blankCharacterSheetPdf(edition: "2014" | "2024" = "2024") {
     spellAttackExtra: 0, spellDcExtra: 0, attacks: [], spells: [], slots: [], resources: [], equipment: [],
     coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, features: "", notes: "", source: "",
   } as unknown as PlaySheet;
-  return characterSheetPdf(sheet, { blank: true });
+  return characterSheetPdf(sheet, { blank: true, logo });
+}
+
+/** The kobold mark's file, fetched once (a static file: nothing is added to the app's code). */
+let logoFile: Promise<Uint8Array | undefined> | undefined;
+export function sheetLogo(): Promise<Uint8Array | undefined> {
+  logoFile ??= fetch(SHEET_LOGO_URL)
+    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error("no logo"))))
+    .then((b) => new Uint8Array(b))
+    .catch(() => {
+      // Not reachable just now: this sheet gets the first emblem, and the next one tries again.
+      logoFile = undefined;
+      return undefined;
+    });
+  return logoFile;
 }
 
 /** Save the PDF: a download in a browser, the share/save sheet in the Android app. */
 export async function downloadCharacterSheetPdf(sheet: PlaySheet | null, filename: string): Promise<boolean> {
-  const bytes = sheet ? await characterSheetPdf(sheet) : await blankCharacterSheetPdf();
+  const logo = await sheetLogo();
+  const bytes = sheet ? await characterSheetPdf(sheet, { logo }) : await blankCharacterSheetPdf("2024", logo);
   if (import.meta.env.VITE_MOBILE === "true") {
     const { saveBinaryFile } = await import("@/lib/mobile/files");
     let binary = "";

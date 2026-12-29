@@ -491,6 +491,31 @@ test("a sheet carrying the builder's own build is told apart from another build 
   assert.equal(isSameBuild(readBuild(sheet.source), { ...build, name: "Someone Else" }), false);
   assert.equal(isSameBuild(readBuild(sheet.source), { ...build, classes: [{ ...build.classes[0], levels: 4 }] }), false);
   assert.equal(isSameBuild(null, build), false);
+  // The story is the sheet's own Personality & background text, not part of its build. The
+  // builder puts that text beside the sheet's build when it edits one, and the personal details
+  // typed on Review change it: neither makes the build another character's.
+  const told = { ...build, story: "Trait: Counts everything.\nHook: A letter arrived." };
+  const kept = toPlaySheet(told, result, { cls });
+  assert.equal(kept.description, told.story);
+  assert.ok(!kept.source.includes("Counts everything"), "the story is in the sheet's text, not in its build");
+  assert.equal(readBuild(kept.source)?.story, undefined);
+  const opened = { ...readBuild(kept.source)!, story: kept.description };
+  assert.equal(isSameBuild(opened, told), true);
+  assert.equal(isSameBuild(opened, { ...told, story: `Player: Sam\n${told.story}` }), true);
+  assert.equal(isSameBuild(opened, build), true);
+  assert.equal(isSameBuild(opened, { ...told, name: "Someone Else" }), false);
+});
+
+test("a build too large for the sheet is refused, never cut; the story does not count against it", () => {
+  const { build: made, cls, d } = make("2024", "Wizard", 3, { seed: 41 });
+  const result = buildSheet(made, buildDataFor(made, d));
+  // A story as long as the sheet's box holds is the sheet's text: the build beside it still fits.
+  const long = toPlaySheet({ ...made, story: "x".repeat(SHEET_TEXT_LIMIT) }, result, { cls });
+  assert.equal(long.description.length, SHEET_TEXT_LIMIT);
+  assert.ok(long.source.length < SHEET_TEXT_LIMIT / 2 && readBuild(long.source));
+  // Choices that would not read back are refused with the reason.
+  const huge = { ...made, choices: { ...made.choices, filler: Array.from({ length: 1300 }, (_, i) => `choice-${i}`) } };
+  assert.throws(() => toPlaySheet(huge, result, { cls }), /This build is too large to keep in the sheet \([\d,]+ of 12,000 characters\)\. Remove some choices, then save again\./);
 });
 
 test("spell slots: one spellcasting class uses its own table; two share the multiclass table, half casters rounded by edition", () => {

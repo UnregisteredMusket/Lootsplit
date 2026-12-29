@@ -2,14 +2,15 @@
 // "a homepage feature … that allows item look up with price scale adjustments based on the value
 // of 1 gp, as well as tapping into Lootsplitters current systems to simulate an economy for that
 // item"). Writes:
-//   src/lib/website/public-items.ts   one small row per item (name, address, price), for the
-//                                     look-up box, the item list and each item page's numbers
+//   src/lib/website/public-items.ts   one small row per item (name, address, price, quick facts),
+//                                     for the look-up box, the item list and each item page's numbers
 //   public/sitemap-items.xml          every item page's address, for search engines
 // Run: node scripts/build-public-items.mjs   (scripts/public-items.test.mjs fails if either file
 // is out of date with the SRD files). Both SRDs only; third-party books are not published here.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { deploymentOrigins } from "../src/lib/deployment/origins.mjs";
+import { itemFacts, itemGroup } from "../src/lib/website/item-facts.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 /** @param {string} name @returns {any[]} */
@@ -44,7 +45,8 @@ export function buildPublicItems(read = rows) {
     for (const r of read(`${kind}-${edition}`)) {
       const slug = slugOf(r.name);
       if (!slug) continue;
-      const group = r.category?.name ?? "";
+      // The SRD's own category (six thrown or swung goods are filed as weapons by the source).
+      const group = itemGroup(r);
       const rarity = kind === "magicitems" ? String(r.rarity?.name ?? "").toLowerCase() : "";
       let copper = copperOf(r.cost), basis = copper ? "book" : "none";
       if (!copper && rarity === "artifact") basis = "priceless";
@@ -63,7 +65,14 @@ export function buildPublicItems(read = rows) {
         if (!seen.rarity && rarity) seen.rarity = rarity;
         continue;
       }
-      bySlug.set(slug, { slug, name: r.name, magic: kind === "magicitems", group, shop: SHOP_FOR_GROUP[group] ?? "general", rarity, copper, basis, other: 0, refs: [[`${kind}-${edition}`, r.key]] });
+      // The quick facts a list row shows (item-facts.mjs; the item page reads the same records).
+      const quick = itemFacts(r);
+      bySlug.set(slug, {
+        slug, name: r.name, magic: kind === "magicitems", group, shop: SHOP_FOR_GROUP[group] ?? "general", rarity, copper, basis, other: 0,
+        // A magic item's row says its rarity and attunement; its base weapon or armour is on its page.
+        ...(kind === "items" && quick.summary ? { facts: quick.summary } : {}), ...(kind === "items" && quick.weight ? { weight: quick.weight } : {}), ...(quick.attunement ? { attune: true } : {}),
+        refs: [[`${kind}-${edition}`, r.key]],
+      });
     }
   return [...bySlug.values()].sort((a, b) => a.name.localeCompare(b.name, "en") || a.slug.localeCompare(b.slug));
 }
@@ -89,6 +98,12 @@ export type PublicItem = {
   basis: "book" | "rarity" | "rarity-half" | "rarity-base" | "priceless" | "none";
   /** The other SRD's book price in copper when it differs, else 0. */
   other: number;
+  /** A weapon's or armour's own numbers, for a list row: "1d8 piercing · Ammunition (150/600), Heavy, Two-Handed". */
+  facts?: string;
+  /** Pounds, when the book gives a weight. */
+  weight?: number;
+  /** A magic item that requires attunement. */
+  attune?: true;
   /** The bundled rows this item is drawn from: [section, key], the leading book first. */
   refs: [string, string][];
 };

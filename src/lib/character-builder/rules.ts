@@ -388,7 +388,11 @@ export type CharacterBuild = {
   quick?: { seed: number; rev?: string; locked: string[]; options: { level: number; classKey?: string; speciesKey?: string; lineageKey?: string; backgroundKey?: string; subclassKey?: string; gold?: boolean; scores?: "standard" | "rolled" } };
   /** Every other choice a legal character makes (game-ready.ts `Choice.id` → values). */
   choices?: Record<string, string[]>;
-  /** Quick character mode's story seed, written into the sheet's description on creation. */
+  /**
+   * The sheet's Personality & background text: the personal details typed on Review as labelled
+   * lines (details.ts) and quick character mode's story seed. Written into the sheet's
+   * description; when a sheet is edited the builder starts from the sheet's own text.
+   */
   story?: string;
   /** Equipment bought with the starting gold (SRD item names and how many). */
   purchases?: { name: string; quantity: number }[];

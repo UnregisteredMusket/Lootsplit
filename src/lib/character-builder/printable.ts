@@ -2,6 +2,7 @@
 // build and export their characters"): a character file the app imports, and a printable sheet
 // the browser can print or save as a PDF. Both carry the licence notices the rules require.
 import type { PlaySheet } from "../characters/model.mjs";
+import { DETAILS, detailsOf } from "./details.ts";
 
 /**
  * The attribution statements the two System Reference Documents ask for, word for word
@@ -95,6 +96,11 @@ export function printableSheet(sheet: PlaySheet): string {
     .map(([lv, names]) => `<tr><th>${lv ? `Level ${lv}${slot(lv) ? ` (${slot(lv)} slot${slot(lv) === 1 ? "" : "s"})` : ""}` : "Cantrips"}</th><td>${names.length ? names.map(esc).join(", ") : "No spell of this level: the slots cast lower spells at a higher level."}</td></tr>`)
     .join("");
   const notices = sheetNotices(sheet).map((t) => `<p>${esc(t)}</p>`).join("");
+  // Personal details, from the labelled lines of the sheet's Personality & background text.
+  const details = detailsOf(sheet.description);
+  const detailRows = DETAILS.filter((d) => d.key !== "player" && d.key !== "alignment" && details[d.key])
+    .map((d) => `<tr><th>${esc(d.label)}</th><td class="pre">${esc(details[d.key])}</td></tr>`)
+    .join("");
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>${esc(sheet.name)} · character sheet</title>
 <style>
@@ -117,7 +123,7 @@ footer { margin-top: 16px; border-top: 1px solid darkgray; font-size: 7.5pt; col
 footer p { margin: 4px 0; }
 </style></head><body>
 <h1>${esc(sheet.name)}</h1>
-<p class="sub">${line}${sheet.level ? ` · Level ${esc(sheet.level)}` : ""}</p>
+<p class="sub">${line}${sheet.level ? ` · Level ${esc(sheet.level)}` : ""}${details.alignment ? ` · ${esc(details.alignment)}` : ""}${details.player ? ` · Player: ${esc(details.player)}` : ""}</p>
 <div class="row">${ABILITY_NAMES.map(([k, name]) => box(name, `${sheet.scores[k]} (${signed(mod(sheet.scores[k]))})`)).join("")}</div>
 <div class="row" style="margin-top:6px">${box("Armor Class", sheet.ac)}${box("Hit Points", sheet.maxHp)}${box("Hit Dice", sheet.hitDice)}${box("Speed", sheet.speed)}${box("Initiative", signed(n.initiative))}${box("Proficiency", signed(sheet.proficiency))}${box("Passive Perception", n.passivePerception)}</div>
 <div class="cols">
@@ -127,6 +133,7 @@ footer p { margin: 4px 0; }
 ${sheet.attacks.length ? `<h2>Attacks</h2><table>${sheet.attacks.map((a) => `<tr><th>${esc(a.name)}</th><td>${signed(a.bonus)} · ${esc(a.damage)}${a.notes ? ` · ${esc(a.notes)}` : ""}</td></tr>`).join("")}</table>` : ""}
 ${sheet.spells.length || sheet.slots.some((x) => x.max > 0) ? `<h2>Spells</h2><p class="sub">Spell save DC ${n.spellDc} · Spell attack ${signed(n.spellAttack)}</p><table>${spellRows}</table>` : ""}
 ${sheet.equipment.length ? `<h2>Equipment</h2><p>${sheet.equipment.map((e) => esc(e.quantity > 1 ? `${e.name} ×${e.quantity}` : e.name)).join(", ")}</p>` : ""}
+${detailRows || details.rest ? `<h2>Personality &amp; background</h2>${detailRows ? `<table>${detailRows}</table>` : ""}${details.rest ? `<div class="pre">${esc(details.rest)}</div>` : ""}` : ""}
 ${sheet.features ? `<h2>Features and traits</h2><div class="pre">${esc(sheet.features)}</div>` : ""}
 ${sheet.notes ? `<h2>Notes</h2><div class="pre">${esc(sheet.notes)}</div>` : ""}
 <footer>${notices}<p>Made with the Lootsplitter character builder · https://lootsplitter.com/character-builder</p></footer>

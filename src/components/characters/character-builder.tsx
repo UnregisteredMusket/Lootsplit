@@ -72,6 +72,8 @@ import {
 } from "@/lib/character-builder/drafts";
 import { initiativeChange, levelUpSummary } from "@/lib/character-builder/level-up";
 import { downloadJson } from "@/lib/quire/table";
+import { detailsOf, keepSetDetails } from "@/lib/character-builder/details";
+import { BuilderDetails } from "@/components/characters/builder-details";
 import { thirdPartyCredit } from "@/lib/quire/open5e";
 import { formatCopper } from "@/lib/quire/money";
 import { loadBuilderData, type BuilderData } from "@/lib/character-builder/load";
@@ -246,7 +248,12 @@ export function CharacterBuilder({
   /** A draft opened from a file: the builder starts from it (new builds only). */
   draft?: BuilderDraft;
 }) {
-  const original = useMemo(() => (editing ? readBuild(editing.source) : null), [editing]);
+  // A sheet being edited brings its own Personality & background text, so Review shows the
+  // personal details as they are on the sheet now and a save writes back what was changed.
+  const original = useMemo(() => {
+    const built = editing ? readBuild(editing.source) : null;
+    return built && editing ? { ...built, story: editing.description } : built;
+  }, [editing]);
   const [loaded, setLoaded] = useState<Data>(),
     [error, setError] = useState(""),
     [build, setBuild] = useState<CharacterBuild>(() => original ?? blankBuild()),
@@ -575,7 +582,12 @@ export function CharacterBuilder({
     if (!data) return;
     const made = quickFromSeed(data, options, newSeed());
     if (hasDecisions(build)) setUndo({ build, done: "A quick character replaced the choices." });
-    setBuild({ ...made.build, sources: build.sources });
+    // Who plays the character, and an alignment already chosen, are the player's own.
+    setBuild({
+      ...made.build,
+      story: keepSetDetails(made.build.story ?? "", build.story ?? "") || undefined,
+      sources: build.sources,
+    });
     setQuickNotes(made.notes);
     go("review");
   }
@@ -872,6 +884,12 @@ export function CharacterBuilder({
   );
   const matches = (text: string) =>
     !query.trim() || text.toLowerCase().includes(query.trim().toLowerCase());
+  /**
+   * A chip in a list that takes a fixed number (owner, 2026-12-29: "You can select more than you
+   * are supposed to"): once the number is reached the others close until one is unticked.
+   */
+  const chipClass = (chosen: boolean, full: boolean) =>
+    chosen ? "cb-chip is-chosen" : full ? "cb-chip is-closed" : "cb-chip";
 
   function choiceField(c: Choice) {
     const picked = build.choices?.[c.id] ?? [];
@@ -1102,8 +1120,8 @@ export function CharacterBuilder({
               </p>
             )}
             <p className="cb-note">
-              Nothing is refused: anything off the rules is listed under Check these. Third-party
-              options name their book and are credited on the sheet.
+              You can’t choose more than a choice allows. Anything else off the rules is listed
+              under Check these. Third-party options name their book and are credited on the sheet.
               {editing &&
                 " Saving keeps damage taken, equipment, coins, your own notes and spells, and any Armor Class or attack you changed on the sheet."}
             </p>
@@ -1309,12 +1327,19 @@ export function CharacterBuilder({
                   {ABILITIES.map((a) => (
                     <span
                       key={a.key}
-                      className={build.bonuses[a.key] ? "cb-chip is-chosen" : "cb-chip"}
+                      className={chipClass(
+                        !!build.bonuses[a.key],
+                        Object.keys(build.bonuses).length >= choice.count,
+                      )}
                     >
                       <label>
                         <input
                           type="checkbox"
                           checked={!!build.bonuses[a.key]}
+                          disabled={
+                            !build.bonuses[a.key] &&
+                            Object.keys(build.bonuses).length >= choice.count
+                          }
                           onChange={(e) => {
                             const next = { ...build.bonuses };
                             if (e.target.checked) next[a.key] = choice.amount;
@@ -1574,12 +1599,19 @@ export function CharacterBuilder({
                   {first.skills.from.map((s) => (
                     <span
                       key={s}
-                      className={build.classSkills.includes(s) ? "cb-chip is-chosen" : "cb-chip"}
+                      className={chipClass(
+                        build.classSkills.includes(s),
+                        build.classSkills.length >= first.skills.count,
+                      )}
                     >
                       <label>
                         <input
                           type="checkbox"
                           checked={build.classSkills.includes(s)}
+                          disabled={
+                            !build.classSkills.includes(s) &&
+                            build.classSkills.length >= first.skills.count
+                          }
                           onChange={() =>
                             set({
                               classSkills: build.classSkills.includes(s)
@@ -2217,7 +2249,19 @@ export function CharacterBuilder({
                 ? (build.spellbook?.[cls.key] ?? chosen.filter((k) => levelOf(k) > 0))
                 : [];
               const inBook = (key: string) => book.includes(key);
-              const toggle = (key: string) =>
+              // Cantrips, the prepared or known spells and the spellbook each stop at their
+              // number (owner, 2026-12-29: "You can select more than you are supposed to"). A
+              // character that already holds more keeps them, to untick.
+              const limit = (cantrip: boolean) => (cantrip ? need.cantrips : need.prepared);
+              const full = (cantrip: boolean) => need.counted && count(cantrip) >= limit(cantrip);
+              const bookFull = !!need.book && book.length >= need.book;
+              // Preparing a spell that isn't in the book writes it in, so it needs room there too.
+              const closed = (s: SpellRules) =>
+                !chosen.includes(s.key) &&
+                (full(s.level === 0) || (s.level > 0 && !inBook(s.key) && bookFull));
+              const toggle = (key: string) => {
+                const spell = data.spells.get(key);
+                if (spell && closed(spell)) return;
                 set({
                   spells: {
                     ...build.spells,
@@ -2230,7 +2274,9 @@ export function CharacterBuilder({
                     ? { spellbook: { ...build.spellbook, [cls.key]: [...book, key] } }
                     : {}),
                 });
-              const toggleBook = (key: string) =>
+              };
+              const toggleBook = (key: string) => {
+                if (!inBook(key) && bookFull) return;
                 set({
                   spellbook: {
                     ...build.spellbook,
@@ -2241,13 +2287,111 @@ export function CharacterBuilder({
                     ? { spells: { ...build.spells, [cls.key]: chosen.filter((k) => k !== key) } }
                     : {}),
                 });
+              };
+              const known =
+                build.edition === "2014" &&
+                !["Cleric", "Druid", "Wizard", "Paladin"].includes(cls.name);
               const granted = result.granted.filter((g) => list.some((s) => s.key === g.spell.key));
+              const shownLevels = Array.from(new Set(shown.map((s) => s.level))).sort(
+                (x, y) => x - y,
+              );
+              // "5 of 5 chosen", and what to do about it once the number is reached or passed.
+              const tallyOf = (have: number, max: number) =>
+                need.counted && (
+                  <small>
+                    {have} of {max} chosen
+                  </small>
+                );
+              const limitNote = (have: number, max: number) => {
+                const over = have - max;
+                if (!need.counted || over < 0) return null;
+                return (
+                  <p className={over > 0 ? "cb-note cb-over" : "cb-note"} role="status">
+                    {over > 0
+                      ? `${over} too many: untick ${over}.`
+                      : "Untick one to choose another."}
+                  </p>
+                );
+              };
+              const tally = (cantrip: boolean) => tallyOf(count(cantrip), limit(cantrip));
+              const atLimit = (cantrip: boolean) => limitNote(count(cantrip), limit(cantrip));
+              const chips = (lv: number) => {
+                // In a spellbook class a levelled spell's own tick writes it in the book, and a
+                // second tick prepares it.
+                const booked = !!need.book && lv > 0;
+                return (
+                  <div className="cb-chips">
+                    {shown
+                      .filter((s) => s.level === lv)
+                      .map((s) => {
+                        const on = booked ? inBook(s.key) : chosen.includes(s.key);
+                        const shut = booked ? !on && bookFull : closed(s);
+                        return (
+                          <span
+                            key={s.key}
+                            className={chipClass(on || chosen.includes(s.key), shut)}
+                          >
+                            <label>
+                              <input
+                                type="checkbox"
+                                aria-label={booked ? `${s.name}, in the spellbook` : undefined}
+                                checked={on}
+                                disabled={shut}
+                                onChange={() => (booked ? toggleBook(s.key) : toggle(s.key))}
+                              />
+                              {s.name}
+                              {s.book && <small> · {s.book}</small>}
+                              {!own(s) && <small> · {s.classes.join(", ")}</small>}
+                              {s.concentration && <small> C</small>}
+                              {s.ritual && <small> R</small>}
+                            </label>
+                            {booked && on && (
+                              <label>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`${s.name}, prepared`}
+                                  checked={chosen.includes(s.key)}
+                                  disabled={closed(s)}
+                                  onChange={() => toggle(s.key)}
+                                />
+                                Prepared
+                              </label>
+                            )}
+                            <button
+                              type="button"
+                              className="cb-link"
+                              aria-label={`Read more about ${s.name}`}
+                              onClick={() =>
+                                setMore(
+                                  spellMore(
+                                    s,
+                                    closed(s)
+                                      ? undefined
+                                      : {
+                                          label: chosen.includes(s.key)
+                                            ? "Remove"
+                                            : `Choose ${s.name}`,
+                                          chosen: chosen.includes(s.key),
+                                          run: () => toggle(s.key),
+                                        },
+                                  ),
+                                )
+                              }
+                            >
+                              ⓘ
+                            </button>
+                          </span>
+                        );
+                      })}
+                  </div>
+                );
+              };
               return (
                 <fieldset key={cls.key} className="cb-choice" data-field={`spells:${cls.key}`}>
                   <legend>
                     {cls.name} {levels}:{" "}
                     {need.counted
-                      ? `${need.cantrips ? `${count(true)} of ${need.cantrips} cantrips · ` : ""}${count(false)} of ${need.prepared} ${build.edition === "2014" && !["Cleric", "Druid", "Wizard", "Paladin"].includes(cls.name) ? "spells known" : "prepared spells"}${need.book ? ` · ${book.length} of ${need.book} in the spellbook` : ""}`
+                      ? `${need.cantrips ? `${count(true)} of ${need.cantrips} cantrips · ` : ""}${count(false)} of ${need.prepared} ${known ? "spells known" : "prepared spells"}${need.book ? ` · ${book.length} of ${need.book} in the spellbook` : ""}`
                       : `${chosen.length} chosen (no spell table for this class: check its book)`}{" "}
                     (up to level {need.maxLevel})
                   </legend>
@@ -2274,82 +2418,45 @@ export function CharacterBuilder({
                       . Search for one by name.
                     </p>
                   )}
-                  {!!need.book && (
-                    <p className="cb-note">
-                      Tick a spell to write it in the spellbook, then tick Prepared on the ones you
-                      prepare. Cantrips are not kept in the book.
-                    </p>
-                  )}
-                  {Array.from(new Set(shown.map((s) => s.level))).map((lv) => (
+                  {/* Cantrips in their own box, squared, apart from the levelled spells (owner,
+                      2026-12-29: "I can't easily differentiate between a cantrip and spell"). */}
+                  {shownLevels.includes(0) && (
                     <div
-                      key={lv}
+                      className="cb-spells is-cantrips"
                       role="group"
-                      aria-label={`${cls.name} ${lv ? `level ${lv}` : "cantrips"}`}
+                      aria-label={`${cls.name} cantrips`}
                     >
-                      <h4>{lv ? `Level ${lv}` : "Cantrips"}</h4>
-                      <div className="cb-chips">
-                        {shown
-                          .filter((s) => s.level === lv)
-                          .map((s) => (
-                            <span
-                              key={s.key}
-                              className={
-                                chosen.includes(s.key) || (lv > 0 && inBook(s.key))
-                                  ? "cb-chip is-chosen"
-                                  : "cb-chip"
-                              }
-                            >
-                              <label>
-                                <input
-                                  type="checkbox"
-                                  aria-label={
-                                    need.book && lv > 0 ? `${s.name}, in the spellbook` : undefined
-                                  }
-                                  checked={
-                                    need.book && lv > 0 ? inBook(s.key) : chosen.includes(s.key)
-                                  }
-                                  onChange={() =>
-                                    need.book && lv > 0 ? toggleBook(s.key) : toggle(s.key)
-                                  }
-                                />
-                                {s.name}
-                                {s.book && <small> · {s.book}</small>}
-                                {!own(s) && <small> · {s.classes.join(", ")}</small>}
-                                {s.concentration && <small> C</small>}
-                                {s.ritual && <small> R</small>}
-                              </label>
-                              {!!need.book && lv > 0 && inBook(s.key) && (
-                                <label>
-                                  <input
-                                    type="checkbox"
-                                    aria-label={`${s.name}, prepared`}
-                                    checked={chosen.includes(s.key)}
-                                    onChange={() => toggle(s.key)}
-                                  />
-                                  Prepared
-                                </label>
-                              )}
-                              <button
-                                type="button"
-                                className="cb-link"
-                                aria-label={`Read more about ${s.name}`}
-                                onClick={() =>
-                                  setMore(
-                                    spellMore(s, {
-                                      label: chosen.includes(s.key) ? "Remove" : `Choose ${s.name}`,
-                                      chosen: chosen.includes(s.key),
-                                      run: () => toggle(s.key),
-                                    }),
-                                  )
-                                }
-                              >
-                                ⓘ
-                              </button>
-                            </span>
-                          ))}
-                      </div>
+                      <h4>Cantrips {tally(true)}</h4>
+                      {atLimit(true)}
+                      {chips(0)}
                     </div>
-                  ))}
+                  )}
+                  {shownLevels.some((lv) => lv > 0) && (
+                    <div className="cb-spells">
+                      {!!need.book && (
+                        <>
+                          <h4>Spellbook {tallyOf(book.length, need.book)}</h4>
+                          {limitNote(book.length, need.book)}
+                          <p className="cb-note">
+                            Tick a spell to write it in the spellbook, then tick Prepared on the
+                            ones you prepare. Cantrips are not kept in the book.
+                          </p>
+                        </>
+                      )}
+                      <h4>
+                        {known ? "Spells known" : "Prepared spells"} {tally(false)}
+                      </h4>
+                      {atLimit(false)}
+                      {shownLevels
+                        .filter((lv) => lv > 0)
+                        .map((lv) => (
+                          <div key={lv} role="group" aria-label={`${cls.name} level ${lv}`}>
+                            <h5>Level {lv}</h5>
+                            {chips(lv)}
+                          </div>
+                        ))}
+                    </div>
+                  )}
                 </fieldset>
               );
             })}
@@ -2569,6 +2676,8 @@ export function CharacterBuilder({
   }
 
   function review(result: BuildResult) {
+    // The quick character's hook: its trait, ideal, bond and flaw are in the boxes above it.
+    const storyRest = detailsOf(build.story ?? "").rest;
     // The sheet as it will be saved. When editing, that is the existing sheet with the build
     // merged in, so the numbers here are the ones the save writes.
     let saved: PlaySheet | undefined;
@@ -2773,7 +2882,11 @@ export function CharacterBuilder({
                 <button
                   type="button"
                   className="cb-chip"
-                  onClick={() => set({ story: storyText(build.name || "They") })}
+                  onClick={() =>
+                    set({
+                      story: keepSetDetails(storyText(build.name || "They"), build.story ?? ""),
+                    })
+                  }
                 >
                   New story seed
                 </button>
@@ -2902,19 +3015,12 @@ export function CharacterBuilder({
               · coins {formatCopper(result.copper)}
             </p>
           )}
-          {!editing && (
-            <label className="cb-story">
-              Personality & background (optional)
-              <textarea
-                rows={build.story ? 6 : 2}
-                maxLength={4000}
-                value={build.story ?? ""}
-                onChange={(e) => set({ story: e.target.value || undefined })}
-              />
-              <small>
-                Goes in the sheet's Personality & background box, where you can keep changing it.
-              </small>
-            </label>
+          <BuilderDetails story={build.story ?? ""} onChange={(story) => set({ story })} />
+          {!editing && storyRest && (
+            <>
+              <h4>Story seed</h4>
+              <SourceText text={storyRest} />
+            </>
           )}
           {result.todo.length > 0 && (
             <>

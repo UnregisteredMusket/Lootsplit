@@ -13,6 +13,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { expect } from "playwright/test";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { buildMiraFighter, goToStep, stat as reviewStat } from "./character-builder-steps.mjs";
 
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
@@ -27,6 +28,19 @@ async function buildFighter(page) {
   await buildMiraFighter(host, page);
   // Dexterity 14 and Alert at level 1: +2 and +2.
   await expect(reviewStat(host, page, "Initiative")).toHaveText("+4");
+  // Review takes the personal details (owner, 2026-12-29: "The builder doesn't allow the user to
+  // fill out alignment, ideals, bonds, player name, flaws, or personality traits").
+  const details = host.getByRole("group", { name: "Personality & background", exact: true });
+  await details.getByRole("textbox", { name: "Player name", exact: true }).fill("Sam");
+  await details.getByRole("combobox", { name: "Alignment", exact: true }).selectOption("Lawful Good");
+  await details.getByRole("textbox", { name: "Personality traits", exact: true }).fill("Counts everything twice.\nHums while working.");
+  await details.getByRole("textbox", { name: "Ideals", exact: true }).fill("The watch keeps its word.");
+  await details.getByRole("textbox", { name: "Bonds", exact: true }).fill("My old unit.");
+  await details.getByRole("textbox", { name: "Flaws", exact: true }).fill("Can’t leave a door unlocked…");
+  // What was typed stays as typed, a space at the end included (the next word needs it).
+  await details.getByRole("textbox", { name: "Ideals", exact: true }).press("End");
+  await details.getByRole("textbox", { name: "Ideals", exact: true }).pressSequentially(" Always.");
+  await expect(details.getByRole("textbox", { name: "Ideals", exact: true })).toHaveValue("The watch keeps its word. Always.");
   await host.getByRole("button", { name: "Finish character", exact: true }).click();
   const card = page.getByRole("article", { name: "Mira Ashfall" });
   await expect(card).toBeVisible({ timeout: 20000 });
@@ -95,11 +109,27 @@ try {
     // The sheet's own initiative value is what is added to Dexterity (Alert's +2): the app's
     // sheet adds the Dexterity modifier itself, so the two together are Review's +4.
     assert.deepEqual([file.scores.dex, file.initiative], [14, 2]);
+    // The personal details are labelled lines of the sheet's Personality & background text.
+    assert.equal(file.description, "Player: Sam\nAlignment: Lawful Good\nTrait: Counts everything twice.\nTrait: Hums while working.\nIdeal: The watch keeps its word. Always.\nBond: My old unit.\nFlaw: Can’t leave a door unlocked…");
+    assert.equal(file.source.includes("Counts everything"), false, "the saved build doesn't keep a second copy");
     // The fillable PDF sheet (2026-12-28) downloads, and Open a character file reads it back whole.
     const [pdf] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "Download PDF sheet" }).click()]);
     assert.equal(pdf.suggestedFilename(), "Mira_Ashfall-character.pdf");
     const pdfPath = await pdf.path();
     assert.equal((await readFile(pdfPath)).subarray(0, 5).toString(), "%PDF-");
+    {
+      // The PDF's own boxes hold them, in characters every reader draws, and its emblem is the
+      // kobold mark (owner, 2026-12-29: "should use this logo").
+      const bytes = await readFile(pdfPath);
+      assert.equal(bytes.toString("latin1").split("/Subtype /Image").length - 1, 2, `${width}: the kobold mark and its mask`);
+      const doc = await getDocument({ data: new Uint8Array(bytes), verbosity: 0 }).promise;
+      const box = {};
+      for (const [name, entries] of await doc.getFieldObjects()) box[name] = entries.find((e) => typeof e.value === "string" && e.value)?.value;
+      assert.deepEqual(
+        [box.PlayerName, box.Alignment, box.PersonalityTraits, box.Ideals, box.Bonds, box.Flaws],
+        ["Sam", "Lawful Good", "Counts everything twice.\nHums while working.", "The watch keeps its word. Always.", "My old unit.", "Can't leave a door unlocked..."],
+      );
+    }
     if (width > 600) {
       await page.locator(".ls-builder-file input[type=file]").setInputFiles({ name: "Mira_Ashfall-character.pdf", mimeType: "application/pdf", buffer: await readFile(pdfPath) });
       await expect(page.locator(".ls-builder-result")).toContainText("Mira Ashfall", { timeout: 30000 });
@@ -123,6 +153,8 @@ try {
     assert.ok(printed.includes("System Reference Document 5.2 (“SRD 5.2”) by Wizards of the Coast LLC"), "SRD 5.2 statement");
     assert.doesNotMatch(printed, /Dungeons|D&amp;D|D&D/, "no publisher trademark on the sheet");
     assert.ok(printed.includes("<b>+4</b><span>Initiative</span>"), "the printed sheet shows Review's initiative");
+    assert.ok(printed.includes(" · Lawful Good · Player: Sam</p>"), "alignment and player on the printed sheet");
+    assert.ok(printed.includes("<h2>Personality &amp; background</h2>") && printed.includes("<th>Bonds</th>"), "personal details on the printed sheet");
     // A reload keeps it on this device; Level up takes it to 2.
     await page.reload({ waitUntil: "domcontentloaded" });
     const again = page.getByRole("article", { name: "Mira Ashfall" });
@@ -188,6 +220,62 @@ try {
     const library = await (await context.request.get(origin + "/api/account/sheets", { headers: { origin } })).json();
     assert.deepEqual(library.characters.map((c) => [c.body.name, c.campaign_code]), [["Mira Ashfall", ""]]);
     await page.screenshot({ path: `${out}/saved.png` });
+    await context.close();
+  }
+  {
+    // 4. A Wizard on a phone (owner, 2026-12-29: "You can select more than you are supposed to
+    //    and in this example I can't easily differentiate between a cantrip and spell"): a list
+    //    stops at its number, and cantrips sit in their own box apart from the levelled spells.
+    const context = await browser.newContext({ viewport: { width: 390, height: 900 } });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(origin + "/character-builder", { waitUntil: "domcontentloaded" });
+    const host = page.locator(".ls-builder-host");
+    await expect(host.getByRole("button", { name: "Next: Species", exact: true })).toBeVisible({ timeout: 20000 });
+    await goToStep(host, "Class and level");
+    await host.getByRole("button", { name: "Choose Wizard", exact: true }).click();
+    // Class skills: two, then the others close until one is unticked.
+    const skills = host.getByRole("group", { name: /^Wizard skills: choose 2/ });
+    await skills.getByRole("checkbox", { name: "Arcana", exact: true }).check();
+    await skills.getByRole("checkbox", { name: "History", exact: true }).check();
+    await expect(skills.getByRole("checkbox", { name: "Insight", exact: true })).toBeDisabled();
+    await skills.getByRole("checkbox", { name: "History", exact: true }).uncheck();
+    await skills.getByRole("checkbox", { name: "Insight", exact: true }).check();
+    await expect(skills.getByRole("checkbox", { name: "History", exact: true })).toBeDisabled();
+    await goToStep(host, "Spells");
+    const cantrips = host.getByRole("group", { name: "Wizard cantrips", exact: true });
+    await expect(cantrips.getByRole("heading")).toHaveText("Cantrips 0 of 3 chosen");
+    for (const name of ["Fire Bolt", "Light", "Mage Hand"]) await cantrips.getByRole("checkbox", { name: new RegExp(`^${name}`) }).check();
+    await expect(cantrips.getByRole("heading")).toHaveText("Cantrips 3 of 3 chosen");
+    await expect(cantrips.getByRole("status")).toHaveText("Untick one to choose another.");
+    const mending = cantrips.getByRole("checkbox", { name: /^Mending/ });
+    await expect(mending).toBeDisabled();
+    // Its full text can still be read; it can't be chosen from there either.
+    await cantrips.getByRole("button", { name: "Read more about Mending", exact: true }).click();
+    const more = page.getByRole("dialog", { name: "Mending", exact: true });
+    await expect(more).toBeVisible();
+    await expect(more.getByRole("button", { name: "Choose Mending", exact: true })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(more).toHaveCount(0);
+    // Levelled spells are counted on their own and aren't closed by the cantrips.
+    const prepared = host.getByRole("heading", { name: /^Prepared spells/ });
+    await expect(prepared).toHaveText("Prepared spells 0 of 4 chosen");
+    const level1 = host.getByRole("group", { name: "Wizard level 1", exact: true });
+    for (const name of ["Alarm", "Burning Hands", "Charm Person", "Detect Magic"]) await level1.getByRole("checkbox", { name: new RegExp(`^${name}`) }).check();
+    await expect(prepared).toHaveText("Prepared spells 4 of 4 chosen");
+    await expect(level1.getByRole("checkbox", { name: /^Shield/ })).toBeDisabled();
+    await expect(host.getByRole("group", { name: /^Wizard 1: 3 of 3 cantrips · 4 of 4 prepared spells/ })).toBeVisible();
+    await cantrips.getByRole("checkbox", { name: /^Light/ }).uncheck();
+    await expect(mending).toBeEnabled();
+    await expect(cantrips.getByRole("status")).toHaveCount(0);
+    // Told apart at a glance: cantrip chips are squared, in a tinted box; spells are pills.
+    const shape = (chip) => chip.evaluate((e) => [getComputedStyle(e).borderTopLeftRadius, getComputedStyle(e.closest(".cb-spells")).backgroundColor]);
+    const [cantripChip, spellChip] = [await shape(cantrips.locator(".cb-chip").first()), await shape(level1.locator(".cb-chip").first())];
+    assert.notEqual(cantripChip[0], spellChip[0], "cantrip and spell chips differ in shape");
+    assert.notEqual(cantripChip[1], spellChip[1], "the cantrips' box is tinted");
+    assert.equal(await sideways(page), false, "390: the Spells step fits");
+    await cantrips.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${out}/spells-390.png` });
     await context.close();
   }
   assert.deepEqual(errors, []);

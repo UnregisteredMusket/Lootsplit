@@ -9,12 +9,20 @@ import { SEASON_NAMES } from "@/lib/quire/scale";
 import { formatCopper } from "@/lib/quire/money";
 import { DEFAULT_ECONOMY, bookPrice, itemKind, priceBasis, priceText, searchItems, simulate, type EconomySettings } from "@/lib/website/item-economy";
 import { LEVELS, inflationHint, inflationName, levelName } from "@/lib/website/economy-levels";
-import { SRD_CREDIT, descriptionBlocks, emphasisRuns, type PublicItemDetail } from "@/lib/website/public-item-detail";
+import { weightText } from "@/lib/website/item-facts.mjs";
+import { SRD_CREDIT, descriptionBlocks, emphasisRuns, type ItemSource, type PublicItemDetail } from "@/lib/website/public-item-detail";
 import type { PublicItem } from "@/lib/website/public-items";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 
 const title = (text: string) => text.replace(/\b\w/g, (c) => c.toUpperCase());
-type Slim = Pick<PublicItem, "slug" | "name" | "group" | "rarity" | "copper" | "basis">;
+type Slim = Pick<PublicItem, "slug" | "name" | "group" | "rarity" | "copper" | "basis" | "facts" | "weight" | "attune">;
+/**
+ * The quick facts a row of a list shows under an item's name (owner, 2026-12-29: "easy to find …
+ * for each item on the list"): a magic item's rarity and attunement, a weapon's damage and
+ * properties, an armour's Armor Class, and the weight.
+ */
+const rowFacts = (item: Pick<PublicItem, "rarity" | "facts" | "weight" | "attune">) =>
+  [item.rarity && title(item.rarity), item.attune && "Requires attunement", item.facts, item.weight ? weightText(item.weight) : ""].filter(Boolean).join(" · ");
 
 /**
  * The look-up box. The item index (about 1,200 names) is fetched when the box is first used, so
@@ -43,7 +51,7 @@ export function ItemLookup({ items, label = "Item name", autoFocus = false }: { 
         <ul className="ls-item-results">
           {results.map((item) => (
             <li key={item.slug}>
-              <AppLink href={`/items/${item.slug}`}><b>{item.name}</b><span>{itemKind(item)}</span><em>{bookPrice(item)}</em></AppLink>
+              <AppLink href={`/items/${item.slug}`}><b>{item.name}</b><span>{[itemKind(item), item.facts, item.weight ? weightText(item.weight) : ""].filter(Boolean).join(" · ")}</span><em>{bookPrice(item)}</em></AppLink>
             </li>
           ))}
         </ul>
@@ -76,8 +84,25 @@ export function ItemsPage({ items }: { items: readonly PublicItem[] }) {
   const groups = useMemo(() => {
     const map = new Map<string, PublicItem[]>();
     for (const item of items) { const key = `${item.magic ? "Magic items" : "Equipment"}: ${item.group || "Other"}`; (map.get(key) ?? map.set(key, []).get(key)!).push(item); }
-    return [...map].sort(([a], [b]) => a.localeCompare(b));
+    // The categories people come for lead; the rest follow by name.
+    const place = (name: string) => { const at = CATEGORY_ORDER.indexOf(name.replace(/^.*: /, "")); return at < 0 ? CATEGORY_ORDER.length : at; };
+    return [...map].sort(([a], [b]) => place(a) - place(b) || a.localeCompare(b));
   }, [items]);
+  // Which categories are open. An address that names one (/items#kind-equipment-weapon) opens it.
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const toggle = (name: string, on: boolean) => setOpen((old) => { if (old.has(name) === on) return old; const next = new Set(old); if (on) next.add(name); else next.delete(name); return next; });
+  useEffect(() => {
+    const openNamed = () => {
+      const named = groups.find(([name]) => `#${groupId(name)}` === location.hash)?.[0];
+      if (!named) return;
+      toggle(named, true);
+      // Opened after the page was laid out: bring its heading into view.
+      requestAnimationFrame(() => document.getElementById(groupId(named))?.scrollIntoView({ block: "start" }));
+    };
+    openNamed();
+    addEventListener("hashchange", openNamed);
+    return () => removeEventListener("hashchange", openNamed);
+  }, [groups]);
   return (
     <Website>
       <PageHero kicker="No account needed" title="Look up" accent="5E item prices">
@@ -100,18 +125,29 @@ export function ItemsPage({ items }: { items: readonly PublicItem[] }) {
               <AppLink href="/items/rope-silk-50-feet">Silk rope, 50 feet</AppLink>
             </p>
           </div>
-          <p className="ls-fine">Choose a category to jump to its list. Magic items have their own headings.</p>
-          <nav className="ls-item-jump" aria-label="Browse by category">
-            {groups.map(([name, list]) => <a key={name} href={`#${groupId(name)}`}>{name.replace(/^.*: /, "")}{name.startsWith("Magic") ? " (magic)" : ""} <span>{list.length}</span></a>)}
+          <p className="ls-fine">Choose a category to open its list. Magic items have their own headings.</p>
+          {/* Every category is on the page, folded, so the page is a list of categories and not
+              of 1,200 items; a row says the item's quick facts under its name. */}
+          <nav className="ls-item-groups" aria-label="Browse by category">
+            {(["Equipment", "Magic items"] as const).map((family) => (
+              <section key={family} aria-labelledby={groupId(family)}>
+                <h2 id={groupId(family)}>{family}</h2>
+                {groups.filter(([name]) => name.startsWith(`${family}: `)).map(([name, list]) => (
+                  <details key={name} className="ls-item-group" open={open.has(name)} onToggle={(e) => toggle(name, e.currentTarget.open)}>
+                    <summary><h3 id={groupId(name)} aria-label={name}>{name.slice(family.length + 2)}</h3> <span>{list.length === 1 ? "1 item" : `${list.length} items`}</span></summary>
+                    <ul>
+                      {list.map((item) => (
+                        <li key={item.slug}>
+                          <AppLink href={`/items/${item.slug}`}>{item.name}</AppLink> <span>{bookPrice(item)}</span>
+                          {rowFacts(item) && <small>{rowFacts(item)}</small>}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ))}
+              </section>
+            ))}
           </nav>
-          {groups.map(([name, list]) => (
-            <section key={name} className="ls-item-group" aria-labelledby={groupId(name)}>
-              <h2 id={groupId(name)}>{name}</h2>
-              <ul>
-                {list.map((item) => <li key={item.slug}><AppLink href={`/items/${item.slug}`}>{item.name}</AppLink> <span>{bookPrice(item)}</span></li>)}
-              </ul>
-            </section>
-          ))}
           <ItemCredits editions={["5.2", "5.1"]} />
         </div>
       </section>
@@ -120,6 +156,8 @@ export function ItemsPage({ items }: { items: readonly PublicItem[] }) {
   );
 }
 const groupId = (name: string) => `kind-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+/** The order categories are listed in under Equipment and under Magic items. */
+const CATEGORY_ORDER = ["Weapon", "Armor", "Shield", "Adventuring Gear", "Tools", "Ammunition", "Equipment Pack", "Mount", "Land Vehicle", "Waterborne Vehicle", "Trade Good", "Poison", "Potion", "Wondrous Item", "Ring", "Rod", "Staff", "Wand", "Scroll", "Spellcasting Focus"];
 
 function ItemsCallToAction() {
   return (
@@ -266,21 +304,31 @@ export function ItemEconomy({ item, s, setS }: { item: PublicItem; s: EconomySet
   );
 }
 
+/** One book's quick facts as a list of rows; `extra` rows (the price) follow the book's own. */
+function Facts({ source, extra = [] }: { source?: ItemSource; extra?: [string, ReactNode][] }) {
+  const rows: [string, ReactNode][] = [...(source?.facts ?? []).map((f): [string, ReactNode] => [f.label, f.value]), ...extra];
+  return <dl className="ls-item-facts">{rows.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+}
+
 /** /items/<name>: one item. */
 export function ItemPage({ detail }: { detail: PublicItemDetail }) {
   const { item, sources } = detail;
   const lead = sources[0];
   const [s, setS] = useEconomy();
   const sim = simulate(item, s);
-  const facts: [string, ReactNode][] = [
+  const price: [string, ReactNode][] = [
     ["Book price", <>{bookPrice(item)}{item.other ? ` (${formatCopper(item.other)} in SRD ${sources[1]?.edition ?? "5.1"})` : ""}</>],
-    ...(item.rarity ? ([["Rarity", title(item.rarity)]] as [string, ReactNode][]) : []),
-    ["Kind", item.group || (item.magic ? "Magic item" : "Equipment")],
-    ...(lead?.facts ?? []).filter((f) => !/^(Type|Rarity):/.test(f)).map((f): [string, ReactNode] => (f.includes(": ") ? [f.slice(0, f.indexOf(": ")), f.slice(f.indexOf(": ") + 2)] : ["Note", f])),
   ];
+  // The line under the name says what the item is ("Martial ranged weapon"); the index's own
+  // word stands in when no book row was read.
+  const type = lead?.type || itemKind(item);
   return (
     <Website>
-      <PageHero kicker={`${itemKind(item)} · ${lead?.book ?? "5E rules"}`} title={item.name}>
+      <PageHero kicker={lead?.book ?? "5E rules"} title={item.name}>
+        {/* What it is and its numbers first (owner, 2026-12-29: quick facts "at the top of the
+            page, such as their damage die"), then what it costs. */}
+        <p className="ls-item-type">{type}</p>
+        {item.facts && <p className="ls-item-key">{item.facts}</p>}
         {sim ? (
           <dl className="ls-item-tiles">
             <div><dt>Book price</dt><dd className="ls-item-hero-price">{bookPrice(item)}</dd></div>
@@ -290,26 +338,31 @@ export function ItemPage({ detail }: { detail: PublicItemDetail }) {
           <p className="ls-item-hero-price">{bookPrice(item)}</p>
         )}
         <p className="ls-lead ls-measure">{priceBasis(item)}{item.basis === "rarity" ? " Halve it for an item that is used up." : ""}</p>
-        <p><AppLink href="/items">← All item prices</AppLink></p>
+        <p className="ls-item-ways"><AppLink href="/items">← All item prices</AppLink>{sim && <a href="#item-economy">What changes the price? ↓</a>}</p>
       </PageHero>
-      <ItemEconomy item={item} s={s} setS={setS} />
       <section className="ls-paper ls-section ls-section-tight" aria-labelledby="item-facts">
         <div className="ls-wrap ls-item-about">
-          <div className="ls-card">
+          <div className="ls-card ls-card-raised ls-item-card">
             <h2 id="item-facts">Item details</h2>
-            <dl className="ls-item-facts">{facts.map(([k, v], i) => <div key={i}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+            <p className="ls-item-type">{type}</p>
+            <Facts source={lead} extra={price} />
             <p className="ls-fine">Rules from {sources.map((x) => x.book).join(" and ")}. <AppLink href="/resources">Sources and licenses</AppLink></p>
           </div>
           <div className="ls-stack">
             {sources.map((source, i) => (
               <article key={source.edition} className="ls-stack">
                 <h2>{i === 0 ? "Description" : `In SRD ${source.edition}`} <small>{source.book}</small></h2>
+                {/* The other book's own numbers, where they differ (a 5.1 Lance deals 1d12). */}
+                {i > 0 && JSON.stringify([source.type, source.facts]).toLowerCase() !== JSON.stringify([lead?.type, lead?.facts]).toLowerCase() && (
+                  <div className="ls-item-other"><p className="ls-item-type">{source.type}</p><Facts source={source} /></div>
+                )}
                 {source.description ? <Description text={source.description} /> : <p>The SRD lists this item without a description.</p>}
               </article>
             ))}
           </div>
         </div>
       </section>
+      <ItemEconomy item={item} s={s} setS={setS} />
       <section className="ls-paper ls-section ls-section-tight" aria-label="Sources">
         <div className="ls-wrap ls-stack">
           <div className="ls-card ls-item-lookup-wide"><ItemLookup label="Look up another item" /><p className="ls-fine">Enter two or more letters, or go back to the <AppLink href="/items">item list</AppLink>.</p></div>

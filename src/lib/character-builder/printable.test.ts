@@ -33,6 +33,22 @@ test("the printed sheet escapes every value and carries its rules' notice, with 
   assert.match(SRD_ATTRIBUTION["2014"], /material taken from the System Reference Document 5\.1 .* available at https:\/\/dnd\.wizards\.com\/resources\/systems-reference-document\./);
 });
 
+test("the printed sheet shows the personal details, escaped", () => {
+  const html = printableSheet({
+    ...sheet(),
+    description: "Player: Sam <i>\nAlignment: Lawful Neutral\nTrait: Counts everything.\nTrait: Hums.\nIdeal: Curiosity.\nBond: A mentor's notebook.\nFlaw: Trusts maps.\nHook: A letter <arrived>.",
+  } as never);
+  assert.ok(html.includes(" · Lawful Neutral · Player: Sam &lt;i&gt;</p>"), "alignment and player beside the class line");
+  assert.ok(html.includes("<h2>Personality &amp; background</h2>"));
+  assert.ok(html.includes('<tr><th>Personality traits</th><td class="pre">Counts everything.\nHums.</td></tr>'));
+  assert.ok(html.includes('<tr><th>Ideals</th><td class="pre">Curiosity.</td></tr>'));
+  assert.ok(html.includes('<tr><th>Bonds</th><td class="pre">A mentor&#39;s notebook.</td></tr>'));
+  assert.ok(html.includes('<tr><th>Flaws</th><td class="pre">Trusts maps.</td></tr>'));
+  assert.ok(html.includes('<div class="pre">Hook: A letter &lt;arrived&gt;.</div>'));
+  // Nothing to show: no heading.
+  assert.ok(!printableSheet(sheet() as never).includes("Personality &amp; background"));
+});
+
 test("numbers follow the sheet: saves, skills, passive Perception", () => {
   const n = sheetNumbers(sheet() as never);
   assert.equal(n.saves.find((s) => s.key === "str")!.bonus, 5);

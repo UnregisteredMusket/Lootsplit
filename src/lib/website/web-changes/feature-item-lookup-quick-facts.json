@@ -1,0 +1,16 @@
+{
+  "title": "Item look-up: quick facts first, and a list by category",
+  "summary": "An item's page now opens with what the item is and its numbers, and the item list is folded into categories with each item's facts under its name.",
+  "items": [
+    "An item's page says what the item is under its name, for example Martial ranged weapon, with its key numbers such as 1d8 piercing.",
+    "Item details comes right after: damage, damage type, properties, range, mastery, Armor Class, Strength, Stealth, rarity, attunement, weight and book price, as the item has them.",
+    "A magic weapon or armour shows its base item's numbers in one row, beside its rarity and attunement.",
+    "Where SRD 5.1 gives different numbers, they are shown with its text.",
+    "What changes the price? now follows the description. A link under the item's name goes straight to it.",
+    "The item list is folded into categories under Equipment and Magic items, weapons and armour first. Open a category to see its items.",
+    "Each row of the list shows the item's quick facts under its name: a weapon's damage and properties, an armour's Armor Class, a magic item's rarity and attunement, and the weight.",
+    "Search results show the same facts.",
+    "Acid, Alchemist's Fire, Holy Water, Net, Oil and Torch are listed under Adventuring Gear, as in the rules, and priced as general goods."
+  ],
+  "audience": "everyone"
+}
