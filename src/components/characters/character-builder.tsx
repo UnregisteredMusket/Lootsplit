@@ -39,6 +39,8 @@ import {
 } from "@/lib/character-builder/game-ready";
 import { abilityOrder, quickCharacter } from "@/lib/character-builder/generator";
 import { nameBatch, storySeed } from "@/lib/character-builder/names";
+import { detailsOf } from "@/lib/character-builder/details";
+import { BuilderDetails } from "@/components/characters/builder-details";
 import { thirdPartyCredit } from "@/lib/quire/open5e";
 import { formatCopper } from "@/lib/quire/money";
 import { loadBuilderData, type BuilderData } from "@/lib/character-builder/load";
@@ -184,7 +186,12 @@ export function CharacterBuilder({
   inline?: boolean;
   createLabel?: string;
 }) {
-  const original = useMemo(() => (editing ? readBuild(editing.source) : null), [editing]);
+  // A sheet being edited brings its own Personality & background text, so Review shows the
+  // personal details as they are on the sheet now and a save writes back what was changed.
+  const original = useMemo(() => {
+    const built = editing ? readBuild(editing.source) : null;
+    return built && editing ? { ...built, story: editing.description } : built;
+  }, [editing]);
   const [loaded, setLoaded] = useState<Data>(),
     [error, setError] = useState(""),
     [build, setBuild] = useState<CharacterBuild>(() => original ?? blankBuild()),
@@ -518,6 +525,12 @@ export function CharacterBuilder({
   );
   const matches = (text: string) =>
     !query.trim() || text.toLowerCase().includes(query.trim().toLowerCase());
+  /**
+   * A chip in a list that takes a fixed number (owner, 2026-12-29: "You can select more than you
+   * are supposed to"): once the number is reached the others close until one is unticked.
+   */
+  const chipClass = (chosen: boolean, full: boolean) =>
+    chosen ? "cb-chip is-chosen" : full ? "cb-chip is-closed" : "cb-chip";
 
   function choiceField(c: Choice) {
     const picked = build.choices?.[c.id] ?? [];
@@ -653,8 +666,8 @@ export function CharacterBuilder({
               </p>
             )}
             <p className="cb-note">
-              Nothing is refused: anything off the rules is listed under Check these. Third-party
-              options name their book and are credited on the sheet.
+              You can’t choose more than a choice allows. Anything else off the rules is listed
+              under Check these. Third-party options name their book and are credited on the sheet.
               {editing &&
                 " Saving keeps damage taken, equipment, coins, AC, attacks and your own notes and spells."}
             </p>
@@ -864,12 +877,19 @@ export function CharacterBuilder({
                   {ABILITIES.map((a) => (
                     <span
                       key={a.key}
-                      className={build.bonuses[a.key] ? "cb-chip is-chosen" : "cb-chip"}
+                      className={chipClass(
+                        !!build.bonuses[a.key],
+                        Object.keys(build.bonuses).length >= choice.count,
+                      )}
                     >
                       <label>
                         <input
                           type="checkbox"
                           checked={!!build.bonuses[a.key]}
+                          disabled={
+                            !build.bonuses[a.key] &&
+                            Object.keys(build.bonuses).length >= choice.count
+                          }
                           onChange={(e) => {
                             const next = { ...build.bonuses };
                             if (e.target.checked) next[a.key] = choice.amount;
@@ -1143,12 +1163,19 @@ export function CharacterBuilder({
                   {first.skills.from.map((s) => (
                     <span
                       key={s}
-                      className={build.classSkills.includes(s) ? "cb-chip is-chosen" : "cb-chip"}
+                      className={chipClass(
+                        build.classSkills.includes(s),
+                        build.classSkills.length >= first.skills.count,
+                      )}
                     >
                       <label>
                         <input
                           type="checkbox"
                           checked={build.classSkills.includes(s)}
+                          disabled={
+                            !build.classSkills.includes(s) &&
+                            build.classSkills.length >= first.skills.count
+                          }
                           onChange={() =>
                             set({
                               classSkills: build.classSkills.includes(s)
@@ -1654,7 +1681,15 @@ export function CharacterBuilder({
               const shown = list.filter((s) => matches(s.name) || chosen.includes(s.key));
               const count = (cantrip: boolean) =>
                 chosen.filter((k) => (data.spells.get(k)?.level === 0) === cantrip).length;
-              const toggle = (key: string) =>
+              // Cantrips and levelled spells each stop at their number (owner, 2026-12-29: "You
+              // can select more than you are supposed to"). A character that already holds more
+              // keeps them, to untick.
+              const limit = (cantrip: boolean) => (cantrip ? need.cantrips : need.prepared);
+              const full = (cantrip: boolean) => need.counted && count(cantrip) >= limit(cantrip);
+              const closed = (s: SpellRules) => !chosen.includes(s.key) && full(s.level === 0);
+              const toggle = (key: string) => {
+                const spell = data.spells.get(key);
+                if (spell && closed(spell)) return;
                 set({
                   spells: {
                     ...build.spells,
@@ -1663,13 +1698,81 @@ export function CharacterBuilder({
                       : [...chosen, key],
                   },
                 });
+              };
+              const known =
+                build.edition === "2014" &&
+                !["Cleric", "Druid", "Wizard", "Paladin"].includes(cls.name);
               const granted = result.granted.filter((g) => list.some((s) => s.key === g.spell.key));
+              const shownLevels = Array.from(new Set(shown.map((s) => s.level))).sort(
+                (x, y) => x - y,
+              );
+              // "5 of 5 chosen", and what to do about it once the number is reached or passed.
+              const tally = (cantrip: boolean) =>
+                need.counted && (
+                  <small>
+                    {count(cantrip)} of {limit(cantrip)} chosen
+                  </small>
+                );
+              const atLimit = (cantrip: boolean) => {
+                const over = count(cantrip) - limit(cantrip);
+                if (!need.counted || over < 0) return null;
+                return (
+                  <p className={over > 0 ? "cb-note cb-over" : "cb-note"} role="status">
+                    {over > 0
+                      ? `${over} too many: untick ${over}.`
+                      : "Untick one to choose another."}
+                  </p>
+                );
+              };
+              const chips = (lv: number) => (
+                <div className="cb-chips">
+                  {shown
+                    .filter((s) => s.level === lv)
+                    .map((s) => (
+                      <span key={s.key} className={chipClass(chosen.includes(s.key), closed(s))}>
+                        <label>
+                          <input
+                            type="checkbox"
+                            checked={chosen.includes(s.key)}
+                            disabled={closed(s)}
+                            onChange={() => toggle(s.key)}
+                          />
+                          {s.name}
+                          {s.book && <small> · {s.book}</small>}
+                          {s.concentration && <small> C</small>}
+                          {s.ritual && <small> R</small>}
+                        </label>
+                        <button
+                          type="button"
+                          className="cb-link"
+                          aria-label={`Read more about ${s.name}`}
+                          onClick={() =>
+                            setMore(
+                              spellMore(
+                                s,
+                                closed(s)
+                                  ? undefined
+                                  : {
+                                      label: chosen.includes(s.key) ? "Remove" : `Choose ${s.name}`,
+                                      chosen: chosen.includes(s.key),
+                                      run: () => toggle(s.key),
+                                    },
+                              ),
+                            )
+                          }
+                        >
+                          ⓘ
+                        </button>
+                      </span>
+                    ))}
+                </div>
+              );
               return (
                 <fieldset key={cls.key} className="cb-choice">
                   <legend>
                     {cls.name} {levels}:{" "}
                     {need.counted
-                      ? `${need.cantrips ? `${count(true)} of ${need.cantrips} cantrips · ` : ""}${count(false)} of ${need.prepared} ${build.edition === "2014" && !["Cleric", "Druid", "Wizard", "Paladin"].includes(cls.name) ? "spells known" : "prepared spells"}`
+                      ? `${need.cantrips ? `${count(true)} of ${need.cantrips} cantrips · ` : ""}${count(false)} of ${need.prepared} ${known ? "spells known" : "prepared spells"}`
                       : `${chosen.length} chosen (no spell table for this class: check its book)`}{" "}
                     (up to level {need.maxLevel})
                   </legend>
@@ -1678,53 +1781,35 @@ export function CharacterBuilder({
                       Always prepared, free: {granted.map((g) => g.spell.name).join(", ")}.
                     </p>
                   )}
-                  {Array.from(new Set(shown.map((s) => s.level))).map((lv) => (
+                  {/* Cantrips in their own box, squared, apart from the levelled spells (owner,
+                      2026-12-29: "I can't easily differentiate between a cantrip and spell"). */}
+                  {shownLevels.includes(0) && (
                     <div
-                      key={lv}
+                      className="cb-spells is-cantrips"
                       role="group"
-                      aria-label={`${cls.name} ${lv ? `level ${lv}` : "cantrips"}`}
+                      aria-label={`${cls.name} cantrips`}
                     >
-                      <h4>{lv ? `Level ${lv}` : "Cantrips"}</h4>
-                      <div className="cb-chips">
-                        {shown
-                          .filter((s) => s.level === lv)
-                          .map((s) => (
-                            <span
-                              key={s.key}
-                              className={chosen.includes(s.key) ? "cb-chip is-chosen" : "cb-chip"}
-                            >
-                              <label>
-                                <input
-                                  type="checkbox"
-                                  checked={chosen.includes(s.key)}
-                                  onChange={() => toggle(s.key)}
-                                />
-                                {s.name}
-                                {s.book && <small> · {s.book}</small>}
-                                {s.concentration && <small> C</small>}
-                                {s.ritual && <small> R</small>}
-                              </label>
-                              <button
-                                type="button"
-                                className="cb-link"
-                                aria-label={`Read more about ${s.name}`}
-                                onClick={() =>
-                                  setMore(
-                                    spellMore(s, {
-                                      label: chosen.includes(s.key) ? "Remove" : `Choose ${s.name}`,
-                                      chosen: chosen.includes(s.key),
-                                      run: () => toggle(s.key),
-                                    }),
-                                  )
-                                }
-                              >
-                                ⓘ
-                              </button>
-                            </span>
-                          ))}
-                      </div>
+                      <h4>Cantrips {tally(true)}</h4>
+                      {atLimit(true)}
+                      {chips(0)}
                     </div>
-                  ))}
+                  )}
+                  {shownLevels.some((lv) => lv > 0) && (
+                    <div className="cb-spells">
+                      <h4>
+                        {known ? "Spells known" : "Prepared spells"} {tally(false)}
+                      </h4>
+                      {atLimit(false)}
+                      {shownLevels
+                        .filter((lv) => lv > 0)
+                        .map((lv) => (
+                          <div key={lv} role="group" aria-label={`${cls.name} level ${lv}`}>
+                            <h5>Level {lv}</h5>
+                            {chips(lv)}
+                          </div>
+                        ))}
+                    </div>
+                  )}
                 </fieldset>
               );
             })}
@@ -1937,6 +2022,8 @@ export function CharacterBuilder({
   }
 
   function review(result: BuildResult) {
+    // The quick character's hook: its trait, ideal, bond and flaw are in the boxes above.
+    const storyRest = detailsOf(build.story ?? "").rest;
     // A sheet an earlier builder saved holds the whole initiative bonus where the sheet keeps
     // what it adds to Dexterity, so the app showed Dexterity twice. Saving puts that right;
     // Review says so first.
@@ -2042,10 +2129,11 @@ export function CharacterBuilder({
               · coins {formatCopper(result.copper)}
             </p>
           )}
-          {build.story && (
+          <BuilderDetails story={build.story ?? ""} onChange={(story) => set({ story })} />
+          {!editing && storyRest && (
             <>
               <h4>Story seed</h4>
-              <SourceText text={build.story} />
+              <SourceText text={storyRest} />
             </>
           )}
           {result.todo.length > 0 && (

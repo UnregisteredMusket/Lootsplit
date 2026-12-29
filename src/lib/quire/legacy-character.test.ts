@@ -156,3 +156,12 @@ test("legacy conversion retains unambiguous levels and exact bonuses without gue
   assert.equal(imported.purses[0].sheet?.proficiency, 4);
   assert.equal(rollSpec(imported.purses[0].sheet!, "skill", "Athletics").formula, "1d20+8");
 });
+
+test("an imported sheet's personal details become labelled lines, as the builder writes them", async () => {
+  const { legacyCharacter } = await import("../characters/campaign-sheet.mjs");
+  const { detailsOf } = await import("../character-builder/details.ts");
+  const draft = sheetFromFields({ CharacterName: "Veteran", Alignment: "Lawful Neutral", PersonalityTraits: "I face problems head-on.\nI count everything.", Ideals: "Duty.", Bonds: "My old unit.", Flaws: "Stubborn." })!;
+  const sheet = legacyCharacter(draft, draft.name);
+  assert.equal(sheet.description, "Alignment: Lawful Neutral\nTrait: I face problems head-on.\nTrait: I count everything.\nIdeal: Duty.\nBond: My old unit.\nFlaw: Stubborn.");
+  assert.deepEqual(detailsOf(sheet.description), { player: "", alignment: "Lawful Neutral", trait: "I face problems head-on.\nI count everything.", ideal: "Duty.", bond: "My old unit.", flaw: "Stubborn.", rest: "" });
+});
