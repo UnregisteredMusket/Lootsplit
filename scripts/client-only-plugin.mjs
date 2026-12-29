@@ -7,6 +7,8 @@ const STUBS = {
 export const PDFDocument = { create: no, load: no };
 export const StandardFonts = {};
 export const rgb = no;
+export const PDFName = { of: no };
+export const PDFString = { of: no };
 export class PDFFont {}
 export class PDFPage {}
 export class PDFForm {}`,
