@@ -66,8 +66,8 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Packaged Worker / accounts / Run actions/upload-artifact@v4 | open | 2 | 1s → 3s | +2s | +200% |
 | Publish verified standby / initial queue | open | 5 | 3s → 226s | +223s | +7433.33% |
 | publish / Run actions/download-artifact@v4 | open | 3 | 1s → 4s | +3s | +300% |
-| Publish verified standby | open | 6 | 10s → 47s | +37s | +370% |
-| publish | open | 6 | 10s → 47s | +37s | +370% |
+| Publish verified standby | open | 7 | 10s → 62s | +52s | +520% |
+| publish | open | 7 | 10s → 62s | +52s | +520% |
 | Deploy verified website / initial queue | open | 2 | 4s → 6780s | +6776s | +169400% |
 | deploy / Run actions/setup-node@v4 | open | 2 | 2s → 7s | +5s | +250% |
 | deploy / Run actions/download-artifact@v4 | open | 3 | 1s → 6s | +5s | +500% |
@@ -113,7 +113,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Packaged standby / Run actions/upload-artifact@v4 | open | 3 | 1s → 4s | +3s | +300% |
 | publish / Run actions/checkout@v4 | open | 2 | 1s → 3s | +2s | +200% |
 | publish / Run actions/setup-node@v4 | open | 2 | 1s → 4s | +3s | +300% |
-| publish / Verify and publish the audited bytes without rebuilding | open | 6 | 5s → 29s | +24s | +480% |
+| publish / Verify and publish the audited bytes without rebuilding | open | 7 | 5s → 52s | +47s | +940% |
 | deploy / Set up job | open | 2 | 1s → 4s | +3s | +300% |
 | deploy / Install locked deploy and verification tools (no application build) | open | 4 | 13s → 51s | +38s | +292.31% |
 | deploy / Run npx playwright install --with-deps chromium | open | 3 | 23s → 784s | +761s | +3308.7% |
@@ -200,7 +200,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / gameplay / dev-library-navigation | resolved | 2 | 12s → 43s | +31s | +258.33% |
 | Packaged Worker / interface / worker-sound | open | 4 | 7s → 27s | +20s | +285.71% |
 | Packaged Worker / interface | open | 5 | 126s → 767s | +641s | +508.73% |
-| Development / gameplay / dev-local-encounter | open | 5 | 6s → 18s | +12s | +200% |
+| Development / gameplay / dev-local-encounter | open | 6 | 6s → 21s | +15s | +250% |
 | Packaged Worker / interface | open | 7 | 123s → 696s | +573s | +465.85% |
 | verify / Run actions/checkout@v4 | open | 2 | 1s → 3s | +2s | +200% |
 | Packaged Worker / interface / Run actions/download-artifact@v4 | open | 2 | 2s → 4s | +2s | +100% |
@@ -1095,6 +1095,10 @@ Open trends require investigation. Resolved trends retain their history; each ve
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-28T21:43:56Z | job: publish | 47s → 62s | +15s | +31.91% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50139169450/job/154606718820) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52391740335/job/162057762370) |
+| 2026-12-28T21:43:56.000Z | workflow: Publish verified standby | 47s → 62s | +15s | +31.91% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50139169450) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52391740335) |
+| 2026-12-28T21:43:55Z | step: publish / Verify and publish the audited bytes without rebuilding | 29s → 52s | +23s | +79.31% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51668118212/job/159713502066) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52391740335/job/162057762370) |
+| 2026-12-28T21:25:07Z | step: Development / gameplay / dev-local-encounter | 18s → 21s | +3s | +16.67% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/40303102132/job/121509459037) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52388454431/job/162046737987) |
 | 2026-12-28T16:30:05Z | step: Unused files, exports and dependencies (knip) / Run actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 | 7s → 10s | +3s | +42.86% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/49438800136/job/152182621049) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52337144573/job/161870801360) |
 | 2026-12-28T16:29:52Z | step: Unused files, exports and dependencies (knip) / Set up job | 1s → 2s | +1s | +100% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/41406666801/job/125150158308) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52337144573/job/161870801360) |
 | 2026-12-28T13:38:15Z | job: verify | 62s → 122s | +60s | +96.77% | cancelled | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51915084482/job/160516134494) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52303173599/job/161765181183) |
