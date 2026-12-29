@@ -4,11 +4,14 @@ The owner's review package is `Lootsplitter_Builder_Requirements.md` (88 require
 14 P1; 60 class fixtures; 12 integration cases), an analysis, a prototype and a brief. The brief
 asks for a coverage tracker that keeps what was built apart from what was checked. This is it.
 
-- Branch `feature/builder-rules-corrections`: 27 commits on main `02d150ef`, which is what is
-  live. One part of this work is in it: the initiative fix went to main by itself on the owner's
-  word (#617, 2026-12-28) and main is merged back into the branch. The rest of the branch is on
-  GitHub for safekeeping only: **no pull request, not merged, not deployed, nothing released.**
-  The brief says not to; opening a pull request is the owner's call.
+- Branch `feature/builder-rules-corrections`, built on main `02d150ef`. Two parts of the builder
+  went to main by themselves on the owner's word and are live: the initiative fix (#617,
+  2026-12-28) and his list of 2026-12-29 (#620: personal details on Review, lists that stop at
+  their number, cantrips apart from spells, the kobold emblem on the PDF sheet). Main `d744fef3`
+  (2026-12-29, which also has #621's item look-up) is merged into the branch; section 3 says how
+  the two were fitted together. The rest of the branch is on GitHub for safekeeping only: **no
+  pull request, not merged, not deployed, nothing released.** The brief says not to; opening a
+  pull request is the owner's call.
 - **Verified** means a named automated test or browser audit passes on this tree. **Measured**
   means a number a script took in a browser, outside the suite. **Not verified** means built and
   not checked. **Not run** means the check was not carried out at all.
@@ -31,10 +34,10 @@ is `cb/corrections.test.ts`. The **integrity audit** is
 | Class fixtures (60) | 60 pass; 38 failed before the engine work. In 6 one step is the table's, in 1 copying is not modelled, and in 3 the subclass asked for is not in the SRD |
 | Integration cases (12) | 12 pass with their evidence. X12 was walked on a device campaign with a second window; a shared room with a player's display was **not run** |
 | 480-cell baseline | Quick: 480 of 480. Guided: 480 of 480 (15,172 reminders followed). 0 discrepancies on either path |
-| Builder unit tests | 175 of 175 pass |
-| `npm run verify:quick` | 3,008 tests: 3,004 pass, 0 fail, 4 skipped; typecheck clean; lint 0 errors (123 warnings) |
-| Browser audits | integrity, page and app audits pass against the local development server |
-| Production builds | `npm run build:cloudflare` and `npm run build:mobile` pass |
+| Builder unit tests | 187 of 187 pass (after the merge of 2026-12-29) |
+| `npm run verify:quick` | 3,027 tests: 3,023 pass, 0 fail, 4 skipped; typecheck clean; lint 0 errors (123 warnings) |
+| Browser audits | integrity, page and app audits pass against the local development server, again after the merge of 2026-12-29 |
+| Production builds | `npm run build:cloudflare` and `npm run build:mobile` pass. Worker bundle measured with Wrangler's dry run: source map 58.51 MiB (main: 58.23; the build fails above 59, Cloudflare refuses above 60), script 7.04 MiB gzip of 10 |
 | CI | **Not run**: there is no pull request. The integrity audit is registered in `verify.yml` for when there is |
 | Android app | **Not tested.** The mobile web bundle builds; no device or emulator was used |
 | People | **No usability study** (T08) |
@@ -68,6 +71,38 @@ is `cb/corrections.test.ts`. The **integrity audit** is
 
 `7dd72434` merges main (#616, the copy concept) into the branch: this branch's behaviour with the
 copy concept's wording. `e2d84073` merges main again after #617.
+
+`3b409d19` merges main `d744fef3` (2026-12-29): #620, the owner's list from the live builder
+("The builder doesn't allow the user to fill out alignment, ideals, bonds, player name, flaws, or
+personality traits. Backstory and experience can be skipped." · "You can select more than you are
+supposed to and in this example I can't easily differentiate between a cantrip and spell." · "the
+Lootsplitter specific character sheet should use this logo"), and #621, the public item look-up
+(no builder code). Seven files conflicted. How the two were fitted:
+
+- **Spells.** Main's two boxes (cantrips apart, squared and tinted; the levelled spells with
+  "N of M chosen") hold this branch's spellbook. A Wizard's levelled box has two headings,
+  Spellbook and Prepared spells, each with its own count and its own "Untick one to choose
+  another."; a spell's tick writes it in the book and closes when the book is full; its Prepared
+  tick closes when the prepared spells are full; a spell that would have to be written into a full
+  book can't be prepared from Read more either. Over-full lists from an older build are kept, with
+  "N too many: untick N.", and are still findings on Review.
+- **Review.** Main's personal details (Player name, Alignment, Personality traits, Ideals, Bonds,
+  Flaws) take the place of this branch's one Personality & background box. The owner said
+  Backstory can be skipped, so the builder has no free-text box: a quick character's hook shows
+  under Story seed, and anything else is written on the sheet. New story seed and New suggestion
+  keep the player name and alignment already set (`keepSetDetails`).
+- **The saved build.** One `buildSource`: the story is left out of the build (main: it is the
+  sheet's own text from then on) and a build too large to keep is refused, never cut (this
+  branch). `isSameBuild` leaves the story out, or a refused save would have lost the player's step
+  on every character whose sheet has text in that box.
+- **The rest.** The PDF's form boxes keep only plain characters (main) and the sheet still
+  records what it wrote for a hand-edited PDF (this branch); Help has both sides' sentences; the
+  app audit walks the personal details through Create, Edit build and a second edit, then this
+  branch's phase 4; the page audit's Wizard part walks the spellbook.
+
+A hand edit to Player, Alignment, Personality traits, Ideals, Bonds, Flaws or Backstory on a PDF
+is listed and not applied, as before: those boxes are wrapped to fit, so their lines can't be read
+back as the labelled lines they came from.
 
 Beyond the review's six engineering findings, the checks themselves found these, and this pass
 fixed them. The first is the one that matters at a table today: **the sheet of every character
@@ -115,7 +150,7 @@ what is missing. **Existing, unchanged** was in the app before and this branch d
 
 | Requirement | Built | Checked | Left to do |
 |---|---|---|---|
-| **O01** · Identity (P0) | **Partial.** The builder collects the name (with suggestions) and Personality & background, free text that Quick fills with a trait, ideal, bond, flaw and hook, all editable. Player attribution, pronouns, appearance and alignment have no field in the builder or in the sheet's model. | Verified: `outputs` (the text reaches the sheet, the file and print). | Owner's call on which identity fields the sheet should gain; it is a sheet-model change that touches the app. |
+| **O01** · Identity (P0) | **Partial.** The builder collects the name (with suggestions) and, since the owner's list of 2026-12-29 (live on main as #620, merged here), Player name, Alignment, Personality traits, Ideals, Bonds and Flaws on Review. They are labelled lines of the sheet's Personality & background text, so the sheet's model did not change; Quick fills the last four and its hook shows under Story seed. Pronouns and appearance have no field; Backstory and Experience have none at the owner's word ("can be skipped"). | Verified: `details`, `rules` and `corrections` (the lines, the sheet, an edit, the saved build), page audit (the file, the PDF's boxes, print) and app audit (Create, Edit build, a second edit). | Pronouns and appearance, if the owner wants them. |
 | **O02** · 2014 race (P0) | **Done.** For the SRD 5.1 races: a subrace is required where the book has them; fixed and chosen increases, and a chosen one cannot repeat a fixed one; size, speed, darkvision, languages, traits and trained weapons and tools. Variants outside the SRD (the variant human) are absent. | Verified: `sources`, `corrections` (subraces; Half-Elf), `guided` (other origins). | — |
 | **O03** · 2014 background (P0) | **Partial.** SRD 5.1 has one background, the Acolyte: its skills, languages, equipment and feature are applied. A class skill the background already gives is a conflict that asks for another. Custom backgrounds and variants are not built. | Verified: `sources`, `guided`. | Custom backgrounds (two skills, two tools or languages, a feature). |
 | **O04** · 2024 species (P0) | **Done.** The 9 species of SRD 5.2.1: traits, lineage choices, size, speed and what arrives at levels 3 and 5. A species gives no ability increases. | Verified: `rules` (species, backgrounds, feats and spells), `guided` (other origins), `generator`. | — |
@@ -157,7 +192,7 @@ what is missing. **Existing, unchanged** was in the app before and this branch d
 | **S01** · Spell identity (P0) | **Partial.** Spells are kept per class; the spellbook apart from the prepared spells; a granted spell carries its source and "always prepared"; ritual and concentration are shown; each casting class has its own ability. Not stored: how a spell was learned, and free uses per source beyond the resources listed. | Verified: `corrections` (the spellbook; a multiclass caster), `fixtures`. | — |
 | **S02** · Casting arithmetic (P0) | **Done.** 8 + proficiency + the class's own casting modifier, and the attack bonus likewise, per class on a multiclass sheet. Never the first class's ability or Intelligence by default. | Verified: `corrections` (three tests), `outputs` (Cleric, Ranger and Paladin in every output), `baseline`. | — |
 | **S03** · Eligibility (P0) | **Partial.** A class chooses from its own list up to its own spell level; a subclass's expanded list is offered and not granted; Magical Secrets opens other lists for a counted number; the picker says why extra spells appear. A spell that is not offered has no line saying why. | Verified: `fixtures` (Bard, Warlock), X06, `corrections`. | A reason beside a spell that cannot be chosen. |
-| **S04** · Spellbook (P0) | **Partial.** The book, the prepared spells and the cantrips are apart; 6 spells and 2 more a level; Signature Spells; rituals marked. Spells copied in play are added on the sheet, not in the builder. | Verified: `corrections` (two tests), `fixtures` (14-34, 14-35, 24-23, 24-24). | Copying, with its cost, if the owner wants it in the builder. |
+| **S04** · Spellbook (P0) | **Partial.** The book, the prepared spells and the cantrips are apart; 6 spells and 2 more a level; Signature Spells; rituals marked. On the Spells step each of the three stops at its number (the owner's list of 2026-12-29, fitted to the book in the merge). Spells copied in play are added on the sheet, not in the builder. | Verified: `corrections` (two tests), `fixtures` (14-34, 14-35, 24-23, 24-24), page audit part 4 (six written in, four prepared, each closing; on a phone). | Copying, with its cost, if the owner wants it in the builder. |
 | **S05** · Multiclass slots (P0) | **Done.** One spellcasting class uses its own table; two or more share the multiclass table, half casters rounded by the edition's rule; slots do not open higher spell choices. | Verified: X05, X06, `corrections` (spell slots: one spellcasting class uses its own table), `outputs`. | — |
 | **S06** · Pact Magic (P0) | **Partial.** Pact slots are apart and come back on a short rest; Mystic Arcanum is chosen per spell level with its own once-a-long-rest line; Eldritch Master. Not modelled: components and focus per casting, and concentration, which are the table's. | Verified: `fixtures` (Warlock), `baseline`. | — |
 | **S07** · Nonclass spells (P0) | **Partial.** A spell from a species, feat or subclass stays with its source and takes no prepared choice; choosing one that is already always prepared is pointed out. Two sources granting the same spell are not counted apart. | Verified: `fixtures`, `generator`. | Separate uses per source. |
@@ -417,8 +452,8 @@ Run on the final tree of this branch, on this machine.
 
 | Command | Result |
 |---|---|
-| `node --experimental-strip-types --test src/lib/character-builder/*.test.ts` | 175 tests, 175 pass, 0 fail |
-| `npm run verify:quick` | 3,008 tests: 3,004 pass, 0 fail, 4 skipped; typecheck clean; lint 0 errors (123 warnings) |
+| `node --experimental-strip-types --test src/lib/character-builder/*.test.ts` | 187 tests, 187 pass, 0 fail |
+| `npm run verify:quick` | 3,027 tests: 3,023 pass, 0 fail, 4 skipped; typecheck clean; lint 0 errors (123 warnings) |
 | `npm run build:cloudflare` | Pass |
 | `npm run build:mobile` | Pass |
 | `node scripts/character-builder-integrity-browser-audit.mjs` | Pass (11 parts) |
@@ -526,12 +561,15 @@ choose" and the step names did, and were reused.
 - The page's shelf: Changed on this device, not saved to your account yet; Save these changes to my
   account; Save mine as a new character; Remove from this device.
 - A hand-edited PDF: This PDF was changed by hand, Open as it was saved, Open with the edits.
-- Buying: Not enough gold left. Spells: in the spellbook.
+- Buying: Not enough gold left. Spells: in the spellbook; Spellbook as the heading over a Wizard's
+  levelled spells (2026-12-29, with main's "N of M chosen").
 - Who approved: "the DM of" a named campaign, or "the DM".
 
 ## 15. Next steps, in order
 
-1. **The owner's decisions.** Open a pull request for this branch, or not yet. And for the
+1. **The owner's decisions.** Open a pull request for this branch, or not yet (it now holds
+   main through `d744fef3`). Which legal source of more subclasses he wants (asked 2026-12-29:
+   the open rules hold one per class). And for the
    initiative defect, now fixed on main (#617): whether older characters should be put right
    without their player (a notice on the sheet, or a correction when it is opened), which neither
    main nor this branch does; and an Android release, since the app carries its own copy of the
