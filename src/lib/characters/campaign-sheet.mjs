@@ -2,6 +2,7 @@ import { importedArrays } from "./import-fields.mjs";
 import { canEditCharacterField } from "./permissions.mjs";
 import { blankSheet, sheetSchema, abilities, skills, modifier } from "./model.mjs";
 import { isUnidentified, keepIdentity, presentedHolding } from "../quire/item-identity.ts";
+import { detailLines } from "../character-builder/details.ts";
 
 /** The character ID is the purse ID. Wallet/holdings are the financial fields of
  * this same character; stored stats never contain a second spendable balance. */
@@ -26,13 +27,15 @@ export function legacyCharacter(legacy, name) {
   s.notes = [legacy.attacks, legacy.equipment, legacy.spells, legacy.proficiencies]
     .filter(Boolean)
     .join("\n\n");
+  // Labelled lines, as the character builder writes personal details (details.ts), so a sheet
+  // read from a PDF fills the same boxes when it is exported again.
   s.description = [
     legacy.alignment && `Alignment: ${legacy.alignment}`,
     legacy.experience && `Experience: ${legacy.experience}`,
-    legacy.traits,
-    legacy.ideals,
-    legacy.bonds,
-    legacy.flaws,
+    detailLines("trait", legacy.traits),
+    detailLines("ideal", legacy.ideals),
+    detailLines("bond", legacy.bonds),
+    detailLines("flaw", legacy.flaws),
   ]
     .filter(Boolean)
     .join("\n");

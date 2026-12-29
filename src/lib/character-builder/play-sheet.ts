@@ -83,6 +83,12 @@ function builtFields(build: CharacterBuild, result: BuildResult, data: SheetData
   };
 }
 
+/**
+ * A sheet's `source`: the marker and the build. The story is left out: it is the sheet's own
+ * Personality & background text from then on, where the player keeps changing it.
+ */
+const buildSource = (build: CharacterBuild) => (BUILD_SOURCE + JSON.stringify({ ...build, story: undefined })).slice(0, 12000);
+
 /** The finished character sheet for a new build (the same sheet an import makes). */
 export function toPlaySheet(build: CharacterBuild, result: BuildResult, data: SheetData): PlaySheet {
   const base = blankSheet();
@@ -95,8 +101,9 @@ export function toPlaySheet(build: CharacterBuild, result: BuildResult, data: Sh
     ...base,
     ...fields,
     hp: f.maxHp,
-    // Quick character mode's story seed (trait, ideal, bond, flaw, hook), when there is one.
-    ...(build.story ? { description: build.story.slice(0, 4000) } : {}),
+    // The Personality & background text: the personal details typed on Review (details.ts) and
+    // quick character mode's story seed (trait, ideal, bond, flaw, hook), when there are any.
+    ...(build.story ? { description: build.story.slice(0, 12000) } : {}),
     ac: Number(result.sheet.armorClass) || 10,
     spellAbility: spellAbilityOf(data.cls) ?? base.spellAbility,
     slots: slots.map((s) => ({ ...s, used: 0 })),
@@ -112,7 +119,7 @@ export function toPlaySheet(build: CharacterBuild, result: BuildResult, data: Sh
     inspiration: !!result.inspiration,
     coins: { ...base.coins, gp: Math.floor(left / 100), sp: Math.floor((left % 100) / 10), cp: left % 10 },
     features: builtFeatures.slice(0, 12000),
-    source: (BUILD_SOURCE + JSON.stringify(build)).slice(0, 12000),
+    source: buildSource(build),
   };
   return sheetSchema.parse(playSheet);
 }
@@ -156,7 +163,11 @@ export function applyBuild(
     spells: [...existing.spells.filter((s) => !fromBuilder(s.source)), ...spells].slice(0, 200),
     resources: mergedResources,
     features: (builtFeatures + extra).slice(0, 12000),
-    source: (BUILD_SOURCE + JSON.stringify(build)).slice(0, 12000),
+    // The builder shows the sheet's own Personality & background text when it edits a sheet
+    // (it puts it in `story`), so what was changed there is saved; a build without one leaves
+    // the sheet's text alone.
+    ...(typeof build.story === "string" ? { description: build.story.slice(0, 12000) } : {}),
+    source: buildSource(build),
   });
 }
 
@@ -183,7 +194,11 @@ export function readBuild(source: string): CharacterBuild | null {
   if (!source.startsWith(BUILD_SOURCE)) return null;
   try {
     const build = JSON.parse(source.slice(BUILD_SOURCE.length));
-    return build?.v === 1 || build?.v === 2 ? upgradeBuild(build) : null;
+    if (build?.v !== 1 && build?.v !== 2) return null;
+    // A story an earlier builder kept in the build is not read back: the sheet's own text is
+    // the one the player has been changing since.
+    const { story: _story, ...rest } = upgradeBuild(build);
+    return rest;
   } catch {
     return null;
   }

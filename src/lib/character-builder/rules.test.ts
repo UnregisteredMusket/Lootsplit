@@ -223,6 +223,31 @@ test("point buy, unarmoured classes, and old level-1 builds", () => {
   assert.deepEqual([up.v, up.classes, up.hp.method, up.improvements, up.spells], [2, [{ key: fighterKey, levels: 1 }], "average", [], {}]);
 });
 
+test("personal details go to the sheet's own text, and an edit works on that text", () => {
+  const soldier = background("Soldier"),
+    fighter = cls("Fighter");
+  const story = "Player: Sam\nAlignment: Lawful Neutral\nTrait: Counts everything.\nHook: A letter arrived.";
+  const build = { ...fighterBuild(), story };
+  const result = buildSheet(build, data({ species: species("Human"), background: soldier }));
+  const sheet = toPlaySheet(build, result, { cls: fighter, background: soldier });
+  assert.equal(sheet.description, story, "the sheet's Personality & background text");
+  // The saved build leaves the story out: from here on it is the sheet's text, which the player
+  // keeps changing, so an edit never brings an old copy back.
+  assert.equal(sheet.source.includes("Counts everything"), false);
+  assert.equal(readBuild(sheet.source)!.story, undefined);
+  const earlier = readBuild(`lootsplitter-build:v1:${JSON.stringify(build)}`)!;
+  assert.equal(earlier.story, undefined, "a story an earlier builder kept in the build is not read back");
+  // The player rewrites the box on the sheet; Level up / Edit build without touching the
+  // details keeps it, and changing a detail in the builder writes the new text.
+  const played = { ...sheet, description: `${story}\nGrew up on the docks.` };
+  assert.equal(applyBuild(played, earlier, result, { cls: fighter, background: soldier }).description, played.description);
+  const changed = applyBuild(played, { ...earlier, story: played.description.replace("Lawful Neutral", "Neutral Good") }, result, { cls: fighter, background: soldier });
+  assert.match(changed.description, /^Player: Sam\nAlignment: Neutral Good\n/);
+  assert.match(changed.description, /Grew up on the docks\.$/);
+  // Emptied in the builder: the box is emptied, not left as it was.
+  assert.equal(applyBuild(played, { ...earlier, story: "" }, result, { cls: fighter, background: soldier }).description, "");
+});
+
 test("the built sheet is valid, keeps its build, and Edit build keeps the player's own things", () => {
   assert.deepEqual(kitItems("Chain Mail, Greatsword, 8 Javelins, and 4 GP; Spear, 14 GP"), {
     items: [
