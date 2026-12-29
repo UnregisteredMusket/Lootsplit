@@ -353,7 +353,7 @@ export function ItemPage({ detail }: { detail: PublicItemDetail }) {
               <article key={source.edition} className="ls-stack">
                 <h2>{i === 0 ? "Description" : `In SRD ${source.edition}`} <small>{source.book}</small></h2>
                 {/* The other book's own numbers, where they differ (a 5.1 Lance deals 1d12). */}
-                {i > 0 && (source.type !== lead?.type || JSON.stringify(source.facts) !== JSON.stringify(lead?.facts)) && (
+                {i > 0 && JSON.stringify([source.type, source.facts]).toLowerCase() !== JSON.stringify([lead?.type, lead?.facts]).toLowerCase() && (
                   <div className="ls-item-other"><p className="ls-item-type">{source.type}</p><Facts source={source} /></div>
                 )}
                 {source.description ? <Description text={source.description} /> : <p>The SRD lists this item without a description.</p>}

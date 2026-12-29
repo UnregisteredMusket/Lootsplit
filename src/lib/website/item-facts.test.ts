@@ -79,7 +79,7 @@ test("gear, tools and the six goods filed as weapons", () => {
 });
 
 test("every item on the list has facts that match its page: the index row is drawn from the same record", () => {
-  const byKey = new Map(SECTIONS.flatMap((section) => rows(section).map((r) => [`${section}/${r.key}`, r] as const)));
+  const byKey = new Map<string, Row>(SECTIONS.flatMap((section) => rows(section).map((r): [string, Row] => [`${section}/${r.key}`, r])));
   let weapons = 0;
   for (const item of PUBLIC_ITEMS) {
     const lead = byKey.get(item.refs[0]!.join("/"))!;
