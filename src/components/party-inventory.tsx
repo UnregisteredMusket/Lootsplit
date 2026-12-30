@@ -454,11 +454,21 @@ export function PartyInventory({
         {h.attuned ? (
           <span className="record-chip is-lead">Attuned</span>
         ) : h.requiresAttunement ? (
-          <span className="record-chip" title={h.requiresAttunement}>
+          <span
+            className="record-chip"
+            title={`${h.name} requires attunement${h.requiresAttunement.replace(/^requires attunement/i, "")}. Open its details to check what your character needs to do.`}
+          >
             Requires attunement
           </span>
         ) : null}
-        {h.uses ? <span className="record-chip">{usesLabel(h.uses)}</span> : null}
+        {h.uses ? (
+          <span
+            className="record-chip"
+            title={`${h.uses.current} of ${h.uses.max} uses left. Check what happens after the last use before spending it.`}
+          >
+            {usesLabel(h.uses)}
+          </span>
+        ) : null}
         {h.pool ? <span className="record-chip">In the pool</span> : null}
         {h.custody ? (
           <span className="record-chip">{h.custody.kind === "transit" ? "In transit" : "Stored"}</span>

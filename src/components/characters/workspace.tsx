@@ -129,6 +129,13 @@ type Roll = {
   total: number;
   mode: string;
 };
+/** "Mira rolled 17 for DEX. Die 14, modifier +3." The sentence a roll result reads as. */
+function rollSentence(r: Roll, check: string, source = false) {
+  if (r.source === "manual") return `${r.character} recorded ${r.total} for ${check}. Manual result.`;
+  const mode = r.mode && r.mode !== "normal" ? ` ${r.mode[0]!.toUpperCase()}${r.mode.slice(1)}.` : "";
+  const from = source ? ` ${r.source === "device" ? "Device" : "Server"} roll.` : "";
+  return `${r.character} rolled ${r.total} for ${check}. ${r.dice.length === 1 ? "Die" : "Dice"} ${r.dice.join(", ")}, modifier ${signed(r.modifier)}.${mode}${from}`;
+}
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : "Unable to complete the request.";
 const number = (value: string) => Number(value) || 0;
@@ -862,7 +869,11 @@ function CharacterEditor({
   if (!sheet || !detail)
     return (
       <div>
-        <p role={error ? "alert" : "status"}>{error || "Loading character…"}</p>
+        <p role={error ? "alert" : "status"}>
+          {error
+            ? `We couldn’t open ${deviceCampaign?.purses.find((p) => `party:${p.id}` === id)?.name ?? "this character"}. Retry before creating or importing another copy. (${error})`
+            : "Loading character…"}
+        </p>
         {error && <button onClick={() => setReload((n) => n + 1)}>Retry character sheet</button>}
       </div>
     );
@@ -1205,6 +1216,9 @@ function CharacterEditor({
             {dirty ? null : <span className="sheet-quick-hp-note">Saves at once</span>}
           </div>
           {sheet.conditions && <p className="condition-pill">{sheet.conditions}</p>}
+          <p className="text-sm text-muted">
+            Choose an attack, save or skill to roll it. Check the roll log for each result.
+          </p>
           <CharacterTabs
             options={[
               ["actions", "Actions"],
@@ -2603,11 +2617,7 @@ function QuickRoll({
         ...(manual ? { total: Number(manualTotal) } : {}),
         requestKey: retry.current.key,
       });
-      setResult(
-        r.source === "manual"
-          ? `${r.total} · Manual result`
-          : `${r.total} · ${r.dice.join(", ")} ${signed(r.modifier)} · ${r.mode}`,
-      );
+      setResult(rollSentence(r, label.replace(/\s[+−-]\d+$/, "")));
       retry.current = { signature: "", key: "" };
       showDice(r);
       onRoll(`${label.replace(/\s[+−-]\d+$/, "")} ${r.total}`);
@@ -2704,9 +2714,7 @@ function DiceTray({
         ...payload,
         requestKey: retry.current.key,
       });
-      setResult(
-        `${r.label}: ${r.total} · ${r.source === "manual" ? "Manual result" : `${r.source === "device" ? "Device" : "Server"} roll [${r.dice.join(", ")}] ${signed(r.modifier)}`}`,
-      );
+      setResult(rollSentence(r, r.label, true));
       retry.current = { signature: "", key: "" };
       showDice(r);
       onRoll(`${r.label} ${r.total}`);

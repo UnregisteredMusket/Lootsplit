@@ -340,6 +340,9 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
             Lootsplitter
           </Link>
           <p className="rail-caption">Your campaign companion</p>
+          <p className="rail-caption rail-hint">
+            Choose a screen from the menu. Use Search to find a character, place or action by name.
+          </p>
           <nav
             className="mt-8 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain"
             aria-label="Sections"

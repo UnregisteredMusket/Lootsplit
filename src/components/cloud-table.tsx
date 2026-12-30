@@ -462,7 +462,11 @@ export function CloudTable() {
                   Turn-based
                 </button>
               </div>
-              <p className="mt-3 text-sm text-muted">
+              <p className="mt-3 text-sm">
+                Choose how players act. In Live, changes appear as they happen. In Turn-based, one
+                participant at a time submits their changes.
+              </p>
+              <p className="mt-1 text-sm text-muted">
                 {hostMode === "live"
                   ? "Everyone can make changes at the same time."
                   : "Online turns: each person uses their own device. One person makes changes at a time, then submits them and ends their turn. A connection is required."}
@@ -839,9 +843,15 @@ export function CloudTable() {
               ))}
             </Fold>
           ) : null}
+          {host && (
+            <div className="mt-6">
+              <h3 className="text-xl text-lead">Session controls</h3>
+              <p className="text-sm text-muted">Choose what players can do between sessions.</p>
+            </div>
+          )}
           {host && !cloud.viewOnly && (
             <Button
-              className="mt-5 w-full"
+              className="mt-3 w-full"
               disabled={unavailable}
               onClick={() => setKeepOnline(true)}
             >

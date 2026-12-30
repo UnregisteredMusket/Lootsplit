@@ -104,7 +104,7 @@ try {
     const adv = (await advantageSaw)?.text;
     assert.match(adv ?? "", /\(\d+\) \+ \d+|\d+ \+ \(\d+\)/, adv);
     assert.match(adv ?? "", /advantage\)$/);
-    assert.equal(total(adv), Number((await page.locator(".quick-roll output").first().textContent())?.split(" ")[0]));
+    assert.equal(total(adv), Number((await page.locator(".quick-roll output").first().textContent())?.match(/ (?:rolled|recorded) (-?\d+) for /)?.[1]));
     assert.ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${width}: no sideways scroll`);
     await page.screenshot({ path: `${out}/${width}-advantage.png` });
     await page.keyboard.press("Escape");

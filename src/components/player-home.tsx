@@ -69,6 +69,10 @@ export function PlayerHome({ top, compass = false }: { top?: ReactNode; compass?
                     {sheet.maxHp ? `HP ${sheet.hp}/${sheet.maxHp}` : "HP —"} · AC {sheet.ac} ·{" "}
                     {formatCopper(toCopper(p.coins))}
                   </p>
+                  <p className="text-sm text-muted">
+                    Open your sheet to roll, or check{" "}
+                    <AppLink href="/party">Inventory &amp; coins</AppLink> for gear and coins.
+                  </p>
                 </div>
                 <AppLink
                   className="player-sheet-link"
