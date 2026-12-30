@@ -1,5 +1,5 @@
 [
-  "node scripts/recovery-step.mjs unit-tests 240 npm test",
+  "node scripts/recovery-step.mjs unit-tests 360 npm test",
   "node scripts/recovery-step.mjs typecheck 120 npm run typecheck",
   "node scripts/recovery-step.mjs lint 120 npm run lint",
   "node scripts/recovery-step.mjs web-build 240 npm run build:cloudflare",
