@@ -80,3 +80,15 @@ export function withDetail(text: string, key: DetailKey, value: string): string 
   const lines = DETAILS.map((d) => detailLines(d.key, now[d.key])).filter(Boolean);
   return [...lines, ...(now.rest ? [now.rest] : [])].join("\n");
 }
+
+/**
+ * A new story (another story seed, another quick character) with the player name and the
+ * alignment the old one held: those two are set by the player, never drawn.
+ */
+export function keepSetDetails(next: string, previous: string): string {
+  const was = detailsOf(previous);
+  let text = next;
+  if (was.player) text = withDetail(text, "player", was.player);
+  if (was.alignment) text = withDetail(text, "alignment", was.alignment);
+  return text;
+}

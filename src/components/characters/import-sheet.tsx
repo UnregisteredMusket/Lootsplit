@@ -6,6 +6,7 @@ import { legacyCharacter } from "@/lib/characters/campaign-sheet.mjs";
 import { sheetSchema, type PlaySheet } from "@/lib/characters/model.mjs";
 import { formatCopper } from "@/lib/quire/money";
 import type { SrdValuation } from "@/lib/quire/srd-item-values";
+import type { PdfEdit } from "@/lib/character-builder/pdf-embed";
 
 /** Gives unpriced imported items their SRD value (bundled from Open5e; works offline). */
 async function withSrdValues(sheet: PlaySheet) {
@@ -26,7 +27,15 @@ export function ImportCharacterSheet({
   const [busy, setBusy] = useState(false),
     [draft, setDraft] = useState<PlaySheet | null>(null),
     [error, setError] = useState(""),
-    [valuation, setValuation] = useState<SrdValuation | null>(null);
+    [valuation, setValuation] = useState<SrdValuation | null>(null),
+    // A Lootsplitter PDF with values typed over it since it was made: both versions, the
+    // differences, and which one the player is reviewing.
+    [handEdits, setHandEdits] = useState<{
+      saved: PlaySheet;
+      edited: PlaySheet;
+      edits: PdfEdit[];
+      use: "saved" | "edited";
+    } | null>(null);
   const review = async (sheet: PlaySheet) => {
     try {
       const priced = await withSrdValues(sheet);
@@ -55,6 +64,7 @@ export function ImportCharacterSheet({
             setBusy(true);
             setError("");
             setFields(undefined);
+            setHandEdits(null);
             try {
               if (file.size > 20 * 1024 * 1024) throw Error("Choose a file smaller than 20 MB.");
               if (file.name.toLowerCase().endsWith(".json")) {
@@ -66,14 +76,28 @@ export function ImportCharacterSheet({
               }
               if (file.name.toLowerCase().endsWith(".pdf") || file.type === "application/pdf") {
                 // Lootsplitter's own PDF sheet carries the whole character: nothing to re-read.
-                const [{ readPdfPlain }, { embeddedCharacter }] = await Promise.all([
-                  import("@/lib/quire/pdf"),
-                  import("@/lib/character-builder/pdf-embed"),
-                ]);
-                const embedded = sheetSchema.safeParse(
-                  embeddedCharacter((await readPdfPlain(file)).fields),
-                );
+                const [{ readPdfPlain }, { embeddedCharacter, pdfVisibleEdits }] =
+                  await Promise.all([
+                    import("@/lib/quire/pdf"),
+                    import("@/lib/character-builder/pdf-embed"),
+                  ]);
+                const read = (await readPdfPlain(file)).fields;
+                const embedded = sheetSchema.safeParse(embeddedCharacter(read));
                 if (embedded.success) {
+                  // Anything typed onto the sheet since it was made is shown, and chosen, in
+                  // the review below; the character as it was saved is what opens first.
+                  const found = pdfVisibleEdits(read, embedded.data);
+                  if (found?.edits.length) {
+                    const withEdits = sheetSchema.safeParse(found.edited);
+                    setHandEdits({
+                      saved: embedded.data,
+                      edited: withEdits.success ? withEdits.data : embedded.data,
+                      edits: withEdits.success
+                        ? found.edits
+                        : found.edits.map((edit) => ({ ...edit, applies: false })),
+                      use: "saved",
+                    });
+                  }
                   await review(embedded.data);
                   return;
                 }
@@ -100,6 +124,7 @@ export function ImportCharacterSheet({
           if (!open && !busy) {
             setDraft(null);
             setValuation(null);
+            setHandEdits(null);
           }
         }}
         title="Review imported character"
@@ -112,6 +137,42 @@ export function ImportCharacterSheet({
               defaults. You can correct every tab before saving an existing character. Campaign
               permissions still apply.
             </p>
+            {handEdits && (
+              <fieldset className="character-import-edits">
+                <legend>This PDF was changed by hand</legend>
+                <p>
+                  {handEdits.edits.length === 1
+                    ? "One field differs"
+                    : `${handEdits.edits.length} fields differ`}{" "}
+                  from the character saved inside the file. Choose which to open.
+                </p>
+                <ul aria-label="Changes typed onto the PDF">
+                  {handEdits.edits.map((edit) => (
+                    <li key={edit.field}>
+                      <b>{edit.label}</b>: {edit.before || "(empty)"} → {edit.after || "(empty)"}
+                      {!edit.applies && <span> · can't be read back; the saved value is kept</span>}
+                    </li>
+                  ))}
+                </ul>
+                {(["saved", "edited"] as const).map((use) => (
+                  <label key={use}>
+                    <input
+                      type="radio"
+                      name="pdf-version"
+                      checked={handEdits.use === use}
+                      disabled={
+                        busy || (use === "edited" && !handEdits.edits.some((x) => x.applies))
+                      }
+                      onChange={async () => {
+                        setHandEdits({ ...handEdits, use });
+                        await review(use === "edited" ? handEdits.edited : handEdits.saved);
+                      }}
+                    />{" "}
+                    {use === "saved" ? "Open as it was saved" : "Open with the edits"}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <h3>{draft.name}</h3>
             <p>
               {draft.classes} · {draft.species} · HP {draft.hp}/{draft.maxHp} · AC {draft.ac}
@@ -167,6 +228,7 @@ export function ImportCharacterSheet({
                 try {
                   await onImport(draft, fields);
                   setDraft(null);
+                  setHandEdits(null);
                 } catch (error) {
                   setError(error instanceof Error ? error.message : "Import failed");
                 } finally {

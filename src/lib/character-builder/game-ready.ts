@@ -17,7 +17,8 @@
 import type { AbilityKey, ClassRules, FeatRules, SpeciesRules, SpellRules, SubclassRules, BackgroundRules, CharacterBuild } from "./rules.ts";
 import { ABILITIES, SKILLS, modifier, proficiencyBonus } from "./rules.ts";
 
-export type ChoiceOption = { value: string; label: string; hint?: string };
+/** `blocked`: why the option can't be taken as the build stands ("needs Pact of the Blade"). */
+export type ChoiceOption = { value: string; label: string; hint?: string; blocked?: string };
 export type Choice = { id: string; group: string; label: string; count: number; options: ChoiceOption[] };
 export type Resource = { name: string; max: number; recovery: "short" | "long" | "manual" };
 export type Attack = { name: string; bonus: number; damage: string; notes: string };
@@ -61,7 +62,8 @@ export function itemIndex(rows: Row[]): Map<string, ItemInfo> {
             type: String(w.damage_type?.name ?? "").toLowerCase(),
             simple: !!w.is_simple,
             martial: !!w.is_martial,
-            ranged: has("ammunition") || /ranged/i.test(String(w.name ?? "")) || (!has("thrown") && !!range),
+            // The dart and the net are simple and martial *ranged* weapons, though thrown.
+            ranged: has("ammunition") || /ranged/i.test(String(w.name ?? "")) || (!has("thrown") && !!range) || /^(dart|net)$/i.test(String(r.name)),
             finesse: has("finesse"),
             light: has("light"),
             heavy: has("heavy"),
@@ -114,6 +116,18 @@ export function findItem(index: Map<string, ItemInfo> | undefined, raw: string):
   return undefined;
 }
 
+/**
+ * Ammunition is sold by the lot ("Arrows (20)": 1 gp and 1 lb for all twenty). A kit that says
+ * "20 arrows" means one lot, not twenty: whole lots become lots, and a loose count is priced
+ * and weighed per piece.
+ */
+export function lotAware<T extends { name: string; quantity: number; info?: ItemInfo }>(line: T): T {
+  const lot = line.info && Number(/\((\d+)\)\s*$/.exec(line.info.name)?.[1] ?? 0);
+  if (!lot || lot < 2 || /\(\d+\)\s*$/.test(line.name) || line.quantity < 2) return line;
+  if (line.quantity % lot === 0) return { ...line, name: line.info!.name, quantity: line.quantity / lot };
+  return { ...line, info: { ...line.info!, copper: Math.round(line.info!.copper / lot), weight: line.info!.weight / lot } };
+}
+
 const COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20 };
 /** "two handaxes" / "20 bolts" / "a set of common clothes" → { quantity, name }. */
 export function countedItem(text: string): { quantity: number; name: string } {
@@ -153,6 +167,15 @@ const INVOCATIONS_2024: [string, number][] = [
 const INVOCATIONS_2014: [string, number][] = [
   ["Agonizing Blast", 2], ["Armor of Shadows", 2], ["Ascendant Step", 9], ["Beast Speech", 2], ["Beguiling Influence", 2], ["Bewitching Whispers", 7], ["Book of Ancient Secrets", 3], ["Chains of Carceri", 15], ["Devil's Sight", 2], ["Dreadful Word", 7], ["Eldritch Sight", 2], ["Eldritch Spear", 2], ["Eyes of the Rune Keeper", 2], ["Fiendish Vigor", 2], ["Gaze of Two Minds", 2], ["Lifedrinker", 12], ["Mask of Many Faces", 2], ["Master of Myriad Forms", 15], ["Minions of Chaos", 9], ["Mire the Mind", 5], ["Misty Visions", 2], ["One with Shadows", 5], ["Otherworldly Leap", 9], ["Repelling Blast", 2], ["Sculptor of Flesh", 7], ["Sign of Ill Omen", 5], ["Thief of Five Fates", 2], ["Thirsting Blade", 5], ["Visions of Distant Realms", 15], ["Voice of the Chain Master", 3], ["Whispers of the Grave", 9], ["Witch Sight", 15],
 ];
+/**
+ * What an invocation needs besides its Warlock level (SRD 5.2.1 "Eldritch Invocation Options";
+ * SRD 5.1 "Eldritch Invocations"): another invocation in the 2024 rules, the Pact Boon or the
+ * Eldritch Blast cantrip in the 2014 rules.
+ */
+const INVOCATION_NEEDS: Record<"2024" | "2014", Record<string, string>> = {
+  "2024": { "Devouring Blade": "Thirsting Blade", "Eldritch Smite": "Pact of the Blade", "Gift of the Protectors": "Pact of the Tome", "Investment of the Chain Master": "Pact of the Chain", Lifedrinker: "Pact of the Blade", "Thirsting Blade": "Pact of the Blade" },
+  "2014": { "Agonizing Blast": "Eldritch Blast", "Book of Ancient Secrets": "Pact of the Tome", "Chains of Carceri": "Pact of the Chain", "Eldritch Spear": "Eldritch Blast", Lifedrinker: "Pact of the Blade", "Repelling Blast": "Eldritch Blast", "Thirsting Blade": "Pact of the Blade", "Voice of the Chain Master": "Pact of the Chain" },
+};
 const METAMAGIC_2024 = ["Careful Spell", "Distant Spell", "Empowered Spell", "Extended Spell", "Heightened Spell", "Quickened Spell", "Seeking Spell", "Subtle Spell", "Transmuted Spell", "Twinned Spell"];
 const METAMAGIC_2014 = ["Careful Spell", "Distant Spell", "Empowered Spell", "Extended Spell", "Heightened Spell", "Quickened Spell", "Subtle Spell", "Twinned Spell"];
 const FIGHTING_STYLES_2014: Record<string, string[]> = {
@@ -200,8 +223,30 @@ export type Ready = {
   spells: GrantedSpell[];
   resources: Resource[];
   lines: string[];
-  /** Extra cantrips a class may choose (Thaumaturge, Magician), by class key. */
+  /** Extra cantrips a class may choose (Thaumaturge, Magician, Land's Bonus Cantrip), by class key. */
   extraCantrips: Record<string, number>;
+  /** Spells a class knows beyond its table (College of Lore's two at level 6), by class key. */
+  extraPrepared: Record<string, number>;
+  /**
+   * Spells added to a class's own list without being granted (2014 The Fiend's Expanded Spell
+   * List): the class may choose them like its own, by class key → spell keys.
+   */
+  expanded: Record<string, string[]>;
+  /**
+   * How many of a class's spells may come from other lists (a Bard's Magical Secrets), by class
+   * key: `count` null is any number, `lists` null is any class's list.
+   */
+  offList: Record<string, { count: number | null; lists: string[] | null; from: string }>;
+  /** Flat bonuses a choice adds to a skill (Thaumaturge: Wisdom to Arcana and Religion). */
+  skillBonuses: { skill: string; bonus: number; from: string }[];
+  /** Half proficiency on checks without it (Jack of All Trades; 2014 Remarkable Athlete). */
+  halfProficiency: { from: string; round: "down" | "up"; abilities?: AbilityKey[] }[];
+  /** Tools with Expertise (a 2014 Rogue's thieves' tools). */
+  toolExpertise: string[];
+  /** Ways to work out Armor Class without armor that the character has; the best one is used. */
+  unarmored: Unarmored[];
+  /** Hit points a feature adds on top of the dice (Draconic Resilience), with its name. */
+  hitPoints: { bonus: number; from: string }[];
   inspiration: boolean;
   speed: number;
   initiative: number;
@@ -211,8 +256,14 @@ export type Ready = {
   armorTraining: string[];
   weaponTraining: string[];
   todo: string[];
+  /** Each "still to choose" line with the id of the choice that settles it. */
+  issues: { text: string; field: string }[];
   warnings: string[];
+  /** Picks that break a rule of their own (an invocation without its pact), with that rule. */
+  conflicts: { text: string; rule: string; field: string }[];
 };
+/** An Armor Class formula for a character wearing no armor. */
+export type Unarmored = "barbarian" | "monk" | "draconic-2014" | "draconic-2024";
 
 const picks = (build: CharacterBuild, id: string) => build.choices?.[id] ?? [];
 const spellByName = (spells: Map<string, SpellRules> | undefined, name: string, edition: string) => {
@@ -228,11 +279,41 @@ const spellByName = (spells: Map<string, SpellRules> | undefined, name: string, 
   return fallback;
 };
 
+const signedBonus = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
+/**
+ * The numbers a class's table gives at a level, as the lines the sheet states. Each comes from
+ * the class table or feature of the edition (2014 PHB pp. 46–113 by the print; SRD 5.2.1 pp. 28–80).
+ */
+export function classNumbers(name: string, L: number, edition: "2024" | "2014", scores: Record<AbilityKey, number>, prof: number): string[] {
+  const out: string[] = [];
+  const wis = modifier(scores.wis);
+  // Extra Attack, and the Fighter's further attacks at 11 and 20.
+  const attacks = name === "Fighter" ? at({ 5: 2, 11: 3, 20: 4 }, L) : ["Barbarian", "Monk", "Paladin", "Ranger"].includes(name) && L >= 5 ? 2 : 0;
+  if (name === "Barbarian") {
+    out.push(`Rage Damage: +${at({ 1: 2, 9: 3, 16: 4 }, L)}.`);
+    if (edition === "2014" && L >= 20) out.push("Rage: unlimited.");
+  }
+  if (name === "Bard") out.push(`Bardic Inspiration die: d${at({ 1: 6, 5: 8, 10: 10, 15: 12 }, L)}.`);
+  if (name === "Cleric" && edition === "2014" && L >= 5) out.push(`Destroy Undead: CR ${["1/2", "1", "2", "3", "4"][at({ 5: 0, 8: 1, 11: 2, 14: 3, 17: 4 }, L)]} or lower.`);
+  if (name === "Druid" && edition === "2014" && L >= 2) {
+    const limit = L >= 8 ? "beasts of CR 1 or lower" : L >= 4 ? "beasts of CR 1/2 or lower, with no flying speed" : "beasts of CR 1/4 or lower, with no flying or swimming speed";
+    out.push(`Wild Shape: ${L >= 20 ? "unlimited; " : ""}${limit}.`);
+  }
+  if (name === "Druid" && edition === "2024" && L >= 2) out.push(`Wild Shape: ${at({ 2: 4, 4: 6, 8: 8 }, L)} known forms of CR ${L >= 8 ? "1" : L >= 4 ? "1/2" : "1/4"} or lower${L >= 8 ? "" : ", with no Fly Speed"}.`);
+  if (attacks) out.push(`Attack action: ${attacks} attacks.`);
+  if (name === "Monk" && L >= 2) out.push(`${edition === "2024" ? "Focus" : "Ki"} save DC: ${8 + prof + wis}.`);
+  if (name === "Paladin" && L >= 6) out.push(`Aura range: ${L >= 18 ? 30 : 10} feet.`);
+  if (name === "Ranger" && edition === "2014" && L >= 20) out.push(`Foe Slayer: ${signedBonus(wis)} to one attack roll or damage roll each turn against a favored enemy.`);
+  if (name === "Rogue") out.push(`Sneak Attack: ${Math.ceil(L / 2)}d6.`);
+  if (name === "Wizard") out.push(`Arcane Recovery: up to ${Math.ceil(L / 2)} slot levels, none of level 6 or higher.`);
+  return out;
+}
+
 /** Everything a legal, game-ready character still has to choose, and what the choices give. */
 export function readiness(ctx: ReadyContext): Ready {
   const { build, entries, species, lineage, background, scores, level } = ctx;
   const edition = build.edition;
-  const r: Ready = { choices: [], skills: [], expertise: [], languages: [], tools: [], feats: [], spells: [], resources: [], lines: [], extraCantrips: {}, inspiration: false, speed: 0, initiative: 0, masteries: [], styles: [], armorTraining: [], weaponTraining: [], todo: [], warnings: [] };
+  const r: Ready = { choices: [], skills: [], expertise: [], languages: [], tools: [], feats: [], spells: [], resources: [], lines: [], issues: [], extraCantrips: {}, extraPrepared: {}, expanded: {}, offList: {}, skillBonuses: [], halfProficiency: [], toolExpertise: [], unarmored: [], hitPoints: [], inspiration: false, speed: 0, initiative: 0, masteries: [], styles: [], armorTraining: [], weaponTraining: [], todo: [], warnings: [], conflicts: [] };
   const prof = proficiencyBonus(level);
   const mod = (k: AbilityKey) => modifier(scores[k]);
   // Subclass training (2014 Life Domain's heavy armour, 2024 Lore's or Valor's …).
@@ -258,8 +339,15 @@ export function readiness(ctx: ReadyContext): Ready {
     const got = picks(build, c.id);
     const valid = got.filter((v) => c.options.some((o) => o.value === v));
     if (valid.length < got.length) r.warnings.push(`${c.label}: ${got.filter((v) => !valid.includes(v)).join(", ")} isn't one of the options.`);
-    if (valid.length < c.count) r.todo.push(`${c.label}: choose ${c.count - valid.length} more.`);
+    if (valid.length < c.count) {
+      r.todo.push(`${c.label}: choose ${c.count - valid.length} more.`);
+      r.issues.push({ text: r.todo.at(-1)!, field: `choice:${c.id}` });
+    }
     if (valid.length > c.count) r.warnings.push(`${c.label}: ${valid.length} chosen, ${c.count} allowed.`);
+    for (const v of valid.slice(0, c.count)) {
+      const why = c.options.find((o) => o.value === v)?.blocked;
+      if (why) r.conflicts.push({ text: `${v} ${why}.`, rule: "An option with a prerequisite can be taken only once the prerequisite is met.", field: `choice:${c.id}` });
+    }
     return valid.slice(0, c.count);
   };
   const addSpell = (name: string, note: string) => {
@@ -294,15 +382,25 @@ export function readiness(ctx: ReadyContext): Ready {
       r.initiative += prof;
     }
   };
+  // Origin feats on offer: every one, less any the character already has that can't be taken twice.
+  const originFeats = () =>
+    [...(ctx.feats?.values() ?? [])]
+      .filter((f) => f.type === "Origin" && !f.book && (f.repeatable || !r.feats.some((g) => norm(g.name.replace(/\s*\(.*\)\s*$/, "")) === norm(f.name))))
+      .map((f) => ({ value: f.name, label: f.name }));
   if (edition === "2024" && background?.feat) originFeat(background.feat, `Background · ${background.name}`, "origin");
+  // A background from an older book gives no feat: under the 2024 rules it grants an Origin feat
+  // of the player's choice (Free Rules, "Backgrounds and Species from Older Books").
+  if (edition === "2024" && background && !background.feat) {
+    const feat = ask({ id: "origin:feat", group: `Background · ${background.name}`, label: "An Origin feat (a background from an older book gives one of your choice)", count: 1, options: originFeats() })[0];
+    if (feat) originFeat(feat, `Background · ${background.name}`, "origin");
+  }
 
   // ── Species ────────────────────────────────────────────────────────────────────────────────
   const sp = species && !species.book ? species.name : "";
   if (sp && edition === "2024") {
     if (sp === "Human") {
       learn(ask({ id: "human:skill", group: "Species · Human", label: "Skillful: one skill", count: 1, options: allSkills.filter((s) => !known.has(s) || picks(build, "human:skill").includes(s)).map((s) => ({ value: s, label: s })) }));
-      const origin = [...(ctx.feats?.values() ?? [])].filter((f) => f.type === "Origin" && !f.book).map((f) => ({ value: f.name, label: f.name }));
-      const feat = ask({ id: "human:feat", group: "Species · Human", label: "Versatile: an Origin feat", count: 1, options: origin })[0];
+      const feat = ask({ id: "human:feat", group: "Species · Human", label: "Versatile: an Origin feat", count: 1, options: originFeats() })[0];
       if (feat) originFeat(feat, "Species · Human (Versatile)", "human:feat");
       r.inspiration = true;
     }
@@ -401,7 +499,8 @@ export function readiness(ctx: ReadyContext): Ready {
   // ── Class options ──────────────────────────────────────────────────────────────────────────
   const styleFeats = [...(ctx.feats?.values() ?? [])].filter((f) => f.type === "Fighting Style" && !f.book);
   const fightingStyle = (id: string, group: string, extra: ChoiceOption[] = []) => {
-    const opt = edition === "2024" ? [...styleFeats.map((f) => ({ value: f.name, label: f.name })), ...extra] : opts(FIGHTING_STYLES_2014[group.replace(/^Class · /, "")] ?? FIGHTING_STYLES_2014.Fighter!);
+    // A style is taken once: a second Fighting Style feature offers the others.
+    const opt = (edition === "2024" ? [...styleFeats.map((f) => ({ value: f.name, label: f.name })), ...extra] : opts(FIGHTING_STYLES_2014[group.replace(/^Class · /, "")] ?? FIGHTING_STYLES_2014.Fighter!)).filter((o) => !r.styles.includes(o.value));
     const got = ask({ id, group, label: "Fighting Style", count: 1, options: opt })[0];
     if (!got) return;
     r.styles.push(got);
@@ -414,8 +513,15 @@ export function readiness(ctx: ReadyContext): Ready {
       for (const x of c) addSpell(x, `${got} · cantrip · ${list === "Cleric" ? "Charisma" : "Wisdom"}`);
     }
   };
-  const expertise = (id: string, group: string, count: number) =>
-    r.expertise.push(...ask({ id, group, label: `Expertise: ${count} skill${count > 1 ? "s" : ""}`, count, options: [...known].sort().map((s) => ({ value: s, label: s })) }));
+  // Expertise is taken once in a skill: a later Expertise feature offers the ones left. `from`
+  // narrows it to a feature's own list (Scholar); `tools` are tool proficiencies it may double.
+  const expertise = (id: string, group: string, count: number, o: { label?: string; from?: string[]; tools?: string[] } = {}) => {
+    const open = (v: string) => !r.expertise.includes(v) && !r.toolExpertise.includes(v);
+    const skills = [...known].filter((s) => (!o.from || o.from.includes(s)) && open(s)).sort();
+    const got = ask({ id, group, label: o.label ?? `Expertise: ${count} skill${count > 1 ? "s" : ""}`, count, options: opts([...skills, ...(o.tools ?? []).filter(open)]) });
+    r.expertise.push(...got.filter((v) => !o.tools?.includes(v)));
+    r.toolExpertise.push(...got.filter((v) => o.tools?.includes(v)));
+  };
   const masteryCount: Record<string, Record<number, number>> = { Barbarian: { 1: 2, 4: 3, 10: 4 }, Fighter: { 1: 3, 4: 4, 10: 5, 16: 6 }, Paladin: { 1: 2 }, Ranger: { 1: 2 }, Rogue: { 1: 2 } };
   for (const e of entries) {
     if (e.cls.book) continue;
@@ -439,37 +545,70 @@ export function readiness(ctx: ReadyContext): Ready {
       if (n === "Cleric") {
         const o = ask({ id: "Cleric:order", group, label: "Divine Order", count: 1, options: [{ value: "Protector", label: "Protector (Martial weapons, Heavy armor)" }, { value: "Thaumaturge", label: "Thaumaturge (one more cantrip; Wisdom to Arcana and Religion)" }] })[0];
         if (o === "Protector") { r.armorTraining.push("Heavy armor"); r.weaponTraining.push("Martial weapons"); }
-        if (o === "Thaumaturge") r.extraCantrips[e.key] = 1;
+        if (o === "Thaumaturge") {
+          r.extraCantrips[e.key] = 1;
+          // SRD 5.2.1 p. 37: a bonus to Intelligence (Arcana or Religion) checks equal to the Wisdom modifier, at least +1.
+          for (const skill of ["Arcana", "Religion"]) r.skillBonuses.push({ skill, bonus: Math.max(1, mod("wis")), from: "Thaumaturge" });
+        }
         if (o) r.lines.push(`Divine Order: ${o}.`);
       }
       if (n === "Druid") {
         const o = ask({ id: "Druid:order", group, label: "Primal Order", count: 1, options: [{ value: "Magician", label: "Magician (one more cantrip; Wisdom to Arcana and Nature)" }, { value: "Warden", label: "Warden (Martial weapons, Medium armor)" }] })[0];
         if (o === "Warden") { r.armorTraining.push("Medium armor"); r.weaponTraining.push("Martial weapons"); }
-        if (o === "Magician") r.extraCantrips[e.key] = 1;
+        if (o === "Magician") {
+          r.extraCantrips[e.key] = 1;
+          // SRD 5.2.1 p. 42: the same for Intelligence (Arcana or Nature) checks.
+          for (const skill of ["Arcana", "Nature"]) r.skillBonuses.push({ skill, bonus: Math.max(1, mod("wis")), from: "Magician" });
+        }
         if (o) r.lines.push(`Primal Order: ${o}.`);
       }
       if (n === "Warlock") {
         const count = at({ 1: 1, 2: 3, 5: 5, 7: 6, 9: 7, 12: 8, 15: 9, 18: 10 }, L);
-        const got = ask({ id: "Warlock:invocations", group, label: `Eldritch Invocations: ${count}`, count, options: INVOCATIONS_2024.filter(([, l]) => l <= L).map(([v, l]) => ({ value: v, label: l > 1 ? `${v} (level ${l}+)` : v })) });
+        const taken = picks(build, "Warlock:invocations");
+        const got = ask({
+          id: "Warlock:invocations",
+          group,
+          label: `Eldritch Invocations: ${count}`,
+          count,
+          options: INVOCATIONS_2024.filter(([, l]) => l <= L).map(([v, l]) => {
+            const needs = INVOCATION_NEEDS["2024"][v];
+            return { value: v, label: l > 1 || needs ? `${v} (${[l > 1 ? `level ${l}+` : "", needs ?? ""].filter(Boolean).join(", ")})` : v, ...(needs && !taken.includes(needs) ? { blocked: `needs ${needs}` } : {}) };
+          }),
+        });
         if (got.length) r.lines.push(`Eldritch Invocations: ${got.join(", ")}.`);
       }
+      // SRD 5.2.1 p. 78: Expertise in one of these six skills the Wizard is proficient in.
+      if (n === "Wizard" && L >= 2) expertise("Wizard:scholar", group, 1, { label: "Scholar: Expertise in one skill", from: ["Arcana", "History", "Investigation", "Medicine", "Nature", "Religion"] });
       if (n === "Sorcerer" && L >= 2) {
         const count = at({ 2: 2, 10: 4, 17: 6 }, L);
         const got = ask({ id: "Sorcerer:metamagic", group, label: `Metamagic: ${count} options`, count, options: opts(METAMAGIC_2024) });
         if (got.length) r.lines.push(`Metamagic: ${got.join(", ")}.`);
       }
       if (n === "Ranger") addSpell("Hunter's Mark", "Favored Enemy · always prepared");
-      if (n === "Paladin" && L >= 2) addSpell("Divine Smite", "Paladin's Smite · always prepared");
+      if (n === "Paladin" && L >= 2) addSpell("Divine Smite", "Paladin's Smite · always prepared; once a Long Rest without a slot");
     } else {
       if ((n === "Fighter" && L >= 1) || ((n === "Paladin" || n === "Ranger") && L >= 2)) fightingStyle(`${n}:style`, group);
       if (n === "Fighter" && e.sub?.name === "Champion" && L >= 10) fightingStyle("Champion:style", "Class · Fighter");
-      if (n === "Rogue") expertise("Rogue:expertise1", group, 2);
-      if (n === "Rogue" && L >= 6) expertise("Rogue:expertise6", group, 2);
+      // 2014 PHB p. 96: two skills, or one skill and the thieves' tools.
+      if (n === "Rogue") expertise("Rogue:expertise1", group, 2, { tools: ["Thieves' Tools"] });
+      if (n === "Rogue" && L >= 6) expertise("Rogue:expertise6", group, 2, { tools: ["Thieves' Tools"] });
       if (n === "Bard" && L >= 3) expertise("Bard:expertise3", group, 2);
       if (n === "Bard" && L >= 10) expertise("Bard:expertise10", group, 2);
       if (n === "Warlock" && L >= 2) {
         const count = at({ 2: 2, 5: 3, 7: 4, 9: 5, 12: 6, 15: 7, 18: 8 }, L);
-        const got = ask({ id: "Warlock:invocations", group, label: `Eldritch Invocations: ${count}`, count, options: INVOCATIONS_2014.filter(([, l]) => l <= L).map(([v, l]) => ({ value: v, label: l > 2 ? `${v} (level ${l}+)` : v })) });
+        const pact = L >= 3 ? picks(build, "Warlock:pact")[0] : undefined;
+        const blast = (build.spells[e.key] ?? []).some((k) => ctx.spells?.get(k)?.name === "Eldritch Blast");
+        const got = ask({
+          id: "Warlock:invocations",
+          group,
+          label: `Eldritch Invocations: ${count}`,
+          count,
+          options: INVOCATIONS_2014.filter(([, l]) => l <= L).map(([v, l]) => {
+            const needs = INVOCATION_NEEDS["2014"][v];
+            const met = !needs || (needs === "Eldritch Blast" ? blast : pact === needs);
+            return { value: v, label: l > 2 || needs ? `${v} (${[l > 2 ? `level ${l}+` : "", needs ?? ""].filter(Boolean).join(", ")})` : v, ...(met ? {} : { blocked: needs === "Eldritch Blast" ? "needs the Eldritch Blast cantrip" : `needs ${needs}` }) };
+          }),
+        });
         if (got.length) r.lines.push(`Eldritch Invocations: ${got.join(", ")}.`);
       }
       if (n === "Warlock" && L >= 3) {
@@ -486,28 +625,117 @@ export function readiness(ctx: ReadyContext): Ready {
         const ne = ask({ id: "Ranger:terrain", group, label: "Natural Explorer: favored terrain", count: at({ 1: 1, 6: 2, 10: 3 }, L), options: opts(TERRAINS) });
         if (fe.length) r.lines.push(`Favored Enemy: ${fe.join(", ")}.`);
         if (ne.length) r.lines.push(`Favored Terrain: ${ne.join(", ")}.`);
+        // 2014 PHB p. 91: with each favored enemy, one language its creatures speak, if they speak one.
+        for (let i = 1; i <= at({ 1: 1, 6: 2, 14: 3 }, L); i++) {
+          const had = new Set([...r.languages, ...[1, 2, 3].filter((x) => x !== i).flatMap((x) => picks(build, `Ranger:language${x}`))]);
+          const got = ask({ id: `Ranger:language${i}`, group, label: "Favored Enemy: a language they speak", count: 1, options: [...opts(LANGUAGES_2014.filter((l) => !had.has(l))), { value: "None", label: "None (they speak no language)" }] })[0];
+          if (got && got !== "None") r.languages.push(got);
+        }
       }
     }
-    // Subclass spells: "Table: X Spells" rows of "|level|Spell, Spell|" up to this class level.
+    // ── Both editions ───────────────────────────────────────────────────────────────────────
+    // The class table's numbers a player reads off the sheet (2014 PHB class tables; SRD 5.2.1).
+    r.lines.push(...classNumbers(n, L, edition, scores, prof));
+    // Armor Class without armor, and hit points a feature adds: the best formula is used (rules.ts).
+    if (n === "Barbarian") r.unarmored.push("barbarian");
+    if (n === "Monk") r.unarmored.push("monk");
+    const resilience = e.sub?.features.find((f) => f.name === "Draconic Resilience" && f.level <= L);
+    if (n === "Sorcerer" && resilience) {
+      // 2014 PHB p. 102: +1 hit point a Sorcerer level, and 13 + Dexterity without armor. SRD 5.2.1
+      // p. 67 (level 3): +3, then +1 a level, and 10 + Dexterity + Charisma without armor.
+      r.unarmored.push(edition === "2024" ? "draconic-2024" : "draconic-2014");
+      r.hitPoints.push({ bonus: L, from: "Draconic Resilience" });
+    }
+    // Half proficiency on checks made without it.
+    if (n === "Bard" && L >= 2) r.halfProficiency.push({ from: "Jack of All Trades", round: "down" });
+    if (edition === "2014" && n === "Fighter" && e.sub?.name === "Champion" && L >= 7) r.halfProficiency.push({ from: "Remarkable Athlete", round: "up", abilities: ["str", "dex", "con"] });
+    // A subclass's Bonus Cantrip (2014 Circle of the Land): one more of the class's cantrips.
+    if (e.sub?.features.some((f) => f.name === "Bonus Cantrip" && f.level <= L && /one additional \w+ cantrip/i.test(f.desc))) r.extraCantrips[e.key] = (r.extraCantrips[e.key] ?? 0) + 1;
+    // Magical Secrets: spells from other lists among a Bard's own.
+    if (n === "Bard") {
+      if (edition === "2014") {
+        // 2014 PHB pp. 54–55: two at 10, 14 and 18, counted in the Spells Known column; College
+        // of Lore learns two more at 6 that are not.
+        const lore = e.sub?.features.some((f) => f.name === "Additional Magical Secrets" && f.level <= L) ? 2 : 0;
+        const count = at({ 10: 2, 14: 4, 18: 6 }, L) + lore;
+        if (count) r.offList[e.key] = { count, lists: null, from: "Magical Secrets" };
+        if (lore) r.extraPrepared[e.key] = (r.extraPrepared[e.key] ?? 0) + lore;
+      } else {
+        // SRD 5.2.1 pp. 33–34: from level 10 new spells may come from the Bard, Cleric, Druid and
+        // Wizard lists; College of Lore prepares two more from the last three at level 6.
+        const lore = e.sub?.features.some((f) => f.name === "Magical Discoveries" && f.level <= L) ? 2 : 0;
+        if (L >= 10) r.offList[e.key] = { count: null, lists: ["Bard", "Cleric", "Druid", "Wizard"], from: "Magical Secrets" };
+        else if (lore) r.offList[e.key] = { count: lore, lists: ["Cleric", "Druid", "Wizard"], from: "Magical Discoveries" };
+        if (lore) r.extraPrepared[e.key] = (r.extraPrepared[e.key] ?? 0) + lore;
+      }
+    }
+    // Mystic Arcanum: one Warlock spell of each level from 6, cast once a Long Rest (levels 11,
+    // 13, 15 and 17 in both editions).
+    if (n === "Warlock")
+      for (const [gate, spellLevel] of [[11, 6], [13, 7], [15, 8], [17, 9]] as const) {
+        if (L < gate) continue;
+        const got = ask({ id: `Warlock:arcanum${spellLevel}`, group, label: `Mystic Arcanum: one level ${spellLevel} Warlock spell`, count: 1, options: [...(ctx.spells?.values() ?? [])].filter((x) => !x.book && x.level === spellLevel && x.classes.includes("Warlock")).map((x) => ({ value: x.name, label: x.name })) })[0];
+        if (got) addSpell(got, "Mystic Arcanum · once a Long Rest without a slot");
+      }
+    // Signature Spells (Wizard 20): two level 3 spells in the spellbook, always prepared.
+    if (n === "Wizard" && L >= 20) {
+      const book = [...new Set([...(build.spellbook?.[e.key] ?? []), ...(build.spells[e.key] ?? [])])].map((k) => ctx.spells?.get(k)).filter((x): x is SpellRules => !!x && x.level === 3);
+      if (book.length < 2) {
+        // Nothing to offer yet: the book itself needs the spells first.
+        r.todo.push("Signature Spells: put two level 3 spells in the spellbook.");
+        r.issues.push({ text: r.todo.at(-1)!, field: `spells:${e.key}` });
+      } else {
+        const got = ask({ id: "Wizard:signature", group, label: "Signature Spells: two level 3 spells in the spellbook", count: 2, options: book.map((x) => ({ value: x.name, label: x.name })) });
+        for (const x of got) addSpell(x, "Signature Spells · always prepared; once a Short Rest without a slot");
+      }
+    }
+    if (r.toolExpertise.length && n === "Rogue") r.lines.push(...r.toolExpertise.map((t) => `${t}: ${signedBonus(2 * prof)} from proficiency (Expertise).`));
+    // Subclass spells: rows of "|level|Spell, Spell|" up to this class level. A feature may hold
+    // one table, or one for each kind of land ("Table: Arid Land", "**Arctic (table)**"): then
+    // the land is a choice and only its table counts.
     if (e.sub) {
       for (const f of e.sub.features) {
         if (!/spells|spell list/i.test(f.name) || !/\|/.test(f.desc)) continue;
-        const tables = [...f.desc.matchAll(/Table:\s*([^\n]+)\n+([\s\S]*?)(?=\n\s*Table:|$)/g)].map((m) => ({ title: m[1]!.trim(), body: m[2]! }));
-        let body = tables.length === 1 ? tables[0]!.body : f.desc;
-        if (tables.length > 1) {
-          const land = ask({ id: `${e.sub.key}:table`, group: `${group} (${e.sub.name})`, label: `${f.name}: type of land`, count: 1, options: tables.map((t) => ({ value: t.title, label: t.title.replace(/\s*Land$/i, "") })) })[0];
-          body = tables.find((t) => t.title === land)?.body ?? "";
+        const tables: { title: string; body: string }[] = [];
+        for (const raw of f.desc.split(/\r?\n/)) {
+          const heading = /^\s*Table:\s*(.+?)\s*$/.exec(raw) ?? /^\s*\*\*(.+?)\s*\(table\)\*\*\s*$/.exec(raw) ?? /^\s*#+\s*(.+?)(?:\s*\(table\))?\s*$/.exec(raw);
+          if (heading) tables.push({ title: heading[1]!.trim(), body: "" });
+          else if (/^\s*\|/.test(raw)) {
+            if (!tables.length) tables.push({ title: "", body: "" });
+            tables.at(-1)!.body += `${raw.trim()}\n`;
+          }
         }
+        // A heading with no rows under it is prose, not a table.
+        const filled = tables.filter((t) => t.body);
+        let body = filled.map((t) => t.body).join("");
+        if (filled.length > 1) {
+          const land = ask({ id: `${e.sub.key}:table`, group: `${group} (${e.sub.name})`, label: `${f.name}: type of land`, count: 1, options: filled.map((t) => ({ value: t.title, label: t.title.replace(/\s*Land$/i, "") })) })[0];
+          body = filled.find((t) => t.title === land)?.body ?? "";
+        }
+        // "The following spells are added to the warlock spell list for you" (2014 The Fiend):
+        // more to choose from, by spell level, and nothing prepared for free.
+        const expands = /expanded/i.test(f.name) || /added to the \w+ spell list/i.test(f.desc);
         for (const row of body.matchAll(/^\|\s*(\d+)\w*\s*\|\s*([^|]+)\|/gm))
-          if (Number(row[1]) <= L) for (const name of row[2]!.split(",")) addSpell(name.trim(), `${e.sub.name} · always prepared`);
+          for (const name of row[2]!.split(",")) {
+            if (expands) {
+              const spell = spellByName(ctx.spells, name.trim(), edition);
+              if (spell) (r.expanded[e.key] ??= []).push(spell.key);
+            } else if (Number(row[1]) <= L) addSpell(name.trim(), `${e.sub.name} · always prepared`);
+          }
       }
     }
     // Resources.
     r.resources.push(...classResources(n, L, edition, scores));
   }
   if (r.styles.includes("Defense")) r.lines.push("Defense: +1 AC while wearing armor (included).");
-  for (const k of Object.keys(r.extraCantrips)) void k;
-  void mod;
+  // The same feature from two classes is one feature: Channel Divinity gains no further use from
+  // the second class, and Extra Attack does not add to itself (2014 PHB p. 164; the 2024 rules
+  // say the same). The larger number stands.
+  const uses = new Map<string, Resource>();
+  for (const x of r.resources) if (!uses.has(x.name) || x.max > uses.get(x.name)!.max) uses.set(x.name, x);
+  r.resources = [...uses.values()];
+  const attacks = r.lines.filter((l) => l.startsWith("Attack action: ")).sort((a, b) => parseInt(b.slice(15), 10) - parseInt(a.slice(15), 10));
+  if (attacks.length > 1) r.lines = r.lines.filter((l) => !l.startsWith("Attack action: ") || l === attacks[0]).filter((l, i, all) => all.indexOf(l) === i);
   return r;
 }
 
@@ -525,26 +753,35 @@ export function classResources(name: string, L: number, edition: "2024" | "2014"
   if (edition === "2024") {
     if (name === "Barbarian") { add("Rage", at({ 1: 2, 3: 3, 6: 4, 12: 5, 17: 6 }, L), "long"); }
     if (name === "Bard") add("Bardic Inspiration", cha, L >= 5 ? "short" : "long");
-    if (name === "Cleric") { add("Channel Divinity", at({ 2: 2, 6: 3, 18: 4 }, L), "short"); }
+    if (name === "Cleric") { add("Channel Divinity", at({ 2: 2, 6: 3, 18: 4 }, L), "short"); add("Divine Intervention", L >= 10 ? 1 : 0, "long"); }
     if (name === "Druid") { add("Wild Shape", at({ 2: 2, 6: 3, 17: 4 }, L), "long"); }
     if (name === "Fighter") { add("Second Wind", at({ 1: 2, 4: 3, 10: 4 }, L), "short"); add("Action Surge", at({ 2: 1, 17: 2 }, L), "short"); add("Indomitable", at({ 9: 1, 13: 2, 17: 3 }, L), "long"); }
     if (name === "Monk") add("Focus Points", L >= 2 ? L : 0, "short");
-    if (name === "Paladin") { add("Lay on Hands (HP pool)", 5 * L, "long"); add("Channel Divinity", at({ 3: 2, 11: 3 }, L), "short"); }
+    if (name === "Paladin") { add("Lay on Hands (HP pool)", 5 * L, "long"); add("Channel Divinity", at({ 3: 2, 11: 3 }, L), "short"); add("Paladin's Smite (Divine Smite without a slot)", L >= 2 ? 1 : 0, "long"); }
+    if (name === "Rogue") add("Stroke of Luck", L >= 20 ? 1 : 0, "short");
     if (name === "Ranger") { add("Favored Enemy (Hunter's Mark without a slot)", at({ 1: 2, 5: 3, 9: 4, 13: 5, 17: 6 }, L), "long"); }
     if (name === "Sorcerer") { add("Sorcery Points", L >= 2 ? L : 0, "long"); add("Innate Sorcery", 2, "long"); }
     if (name === "Warlock") add("Magical Cunning", L >= 2 ? 1 : 0, "long");
     if (name === "Wizard") add("Arcane Recovery", 1, "long");
   } else {
-    if (name === "Barbarian") { add("Rage", at({ 1: 2, 3: 3, 6: 4, 12: 5, 17: 6, 20: 99 }, L), "long"); }
+    // 2014 PHB p. 49: rages are unlimited at level 20, so there is nothing to count (the sheet says so).
+    if (name === "Barbarian") { add("Rage", at({ 1: 2, 3: 3, 6: 4, 12: 5, 17: 6, 20: 0 }, L), "long"); }
     if (name === "Bard") add("Bardic Inspiration", cha, L >= 5 ? "short" : "long");
-    if (name === "Cleric") { add("Channel Divinity", at({ 2: 1, 6: 2, 18: 3 }, L), "short"); }
-    if (name === "Druid") add("Wild Shape", L >= 2 ? 2 : 0, "short");
+    // Divine Intervention comes back after a long rest if it failed and after 7 days if it worked, so the player resets it.
+    if (name === "Cleric") { add("Channel Divinity", at({ 2: 1, 6: 2, 18: 3 }, L), "short"); add("Divine Intervention", L >= 10 ? 1 : 0, "manual"); }
+    // Archdruid (level 20): Wild Shape is unlimited.
+    if (name === "Druid") add("Wild Shape", L >= 2 && L < 20 ? 2 : 0, "short");
     if (name === "Fighter") { add("Second Wind", 1, "short"); add("Action Surge", at({ 2: 1, 17: 2 }, L), "short"); add("Indomitable", at({ 9: 1, 13: 2, 17: 3 }, L), "long"); }
     if (name === "Monk") add("Ki Points", L >= 2 ? L : 0, "short");
-    if (name === "Paladin") { add("Lay on Hands (HP pool)", 5 * L, "long"); add("Channel Divinity", L >= 3 ? 1 : 0, "short"); }
+    if (name === "Paladin") { add("Divine Sense", 1 + modifier(scores.cha), "long"); add("Lay on Hands (HP pool)", 5 * L, "long"); add("Channel Divinity", L >= 3 ? 1 : 0, "short"); }
+    if (name === "Rogue") add("Stroke of Luck", L >= 20 ? 1 : 0, "short");
     if (name === "Sorcerer") add("Sorcery Points", L >= 2 ? L : 0, "long");
+    if (name === "Warlock") add("Eldritch Master", L >= 20 ? 1 : 0, "long");
     if (name === "Wizard") add("Arcane Recovery", 1, "long");
   }
+  // Both editions: each Mystic Arcanum is its own casting; Signature Spells are one free casting each.
+  if (name === "Warlock") for (const [gate, spellLevel] of [[11, 6], [13, 7], [15, 8], [17, 9]] as const) add(`Mystic Arcanum (level ${spellLevel})`, L >= gate ? 1 : 0, "long");
+  if (name === "Wizard") add("Signature Spells", L >= 20 ? 2 : 0, "short");
   return out;
 }
 
@@ -592,13 +829,17 @@ export function attacksFor(opts: {
   const signedN = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
   const out: Attack[] = [];
   const seen = new Set<string>();
-  const martialArts = opts.monkLevel ? (opts.monkLevel >= 17 ? "1d12" : opts.monkLevel >= 11 ? "1d10" : opts.monkLevel >= 5 ? "1d8" : opts.edition === "2024" ? "1d6" : "1d4") : "";
+  const martialArts = martialArtsDie(opts.edition, opts.monkLevel);
   for (const it of opts.items) {
     const w = it.info?.weapon;
     if (!w || seen.has(it.info!.key)) continue;
     seen.add(it.info!.key);
     const proficient = [opts.weapons, ...opts.extraTraining].some((t) => weaponProficient(t, it.info!));
-    const monkWeapon = !!opts.monkLevel && (w.simple || (w.martial && w.light)) && !w.heavy && !w.twoHanded;
+    // Monk weapons are melee weapons: simple ones without heavy or two-handed, plus the
+    // shortsword (2014) or any light martial melee weapon (2024). A dart or a shortbow is not one.
+    const melee = !w.ranged;
+    const monkWeapon =
+      !!opts.monkLevel && melee && !w.heavy && !w.twoHanded && (w.simple || (opts.edition === "2024" ? w.martial && w.light : /^shortsword$/i.test(it.info!.name)));
     const ability: AbilityKey = w.ranged && !w.thrown ? "dex" : w.finesse || monkWeapon ? (m("dex") >= m("str") ? "dex" : "str") : "str";
     let bonus = m(ability) + (proficient ? opts.prof : 0);
     if (w.ranged && opts.styles.includes("Archery")) bonus += 2;
@@ -633,8 +874,18 @@ export function attacksFor(opts: {
   return out.slice(0, 50);
 }
 
+/**
+ * The Martial Arts die by Monk level. 2014 PHB p. 72: d4, d6 at 5, d8 at 11, d10 at 17.
+ * 2024 (SRD 5.2.1 p. 50): d6, d8 at 5, d10 at 11, d12 at 17. "" for no Monk levels.
+ */
+export function martialArtsDie(edition: "2024" | "2014", monkLevel: number): string {
+  if (!monkLevel) return "";
+  const step = monkLevel >= 17 ? 3 : monkLevel >= 11 ? 2 : monkLevel >= 5 ? 1 : 0;
+  return (edition === "2024" ? ["1d6", "1d8", "1d10", "1d12"] : ["1d4", "1d6", "1d8", "1d10"])[step]!;
+}
+
 /** The armour worn and shield carried, from the items, and the AC they give. */
-export function armorClass(opts: { items: (ItemInfo | undefined)[]; scores: Record<AbilityKey, number>; armorText: string; extraTraining: string[]; unarmored: "barbarian" | "monk" | ""; styles: string[] }): { ac: number; worn?: ItemInfo; shield?: ItemInfo; warnings: string[] } {
+export function armorClass(opts: { items: (ItemInfo | undefined)[]; scores: Record<AbilityKey, number>; armorText: string; extraTraining: string[]; unarmored: Unarmored[]; styles: string[] }): { ac: number; worn?: ItemInfo; shield?: ItemInfo; warnings: string[]; parts: string[] } {
   const dex = modifier(opts.scores.dex);
   const t = `${opts.armorText} ${opts.extraTraining.join(" ")}`.toLowerCase();
   const trained = (c: string) => /all armor/.test(t) || new RegExp(`\\b${c}\\b`).test(t);
@@ -648,13 +899,31 @@ export function armorClass(opts: { items: (ItemInfo | undefined)[]; scores: Reco
   const shield = opts.items.find((i): i is ItemInfo => !!i?.armor && i.armor.category === "shield");
   const shieldOk = !!shield && (/shield/.test(t) || /all armor/.test(t));
   if (shield && !shieldOk) warnings.push("Shield: no shield training, so it isn't carried.");
-  let ac = worn ? worn.ac : 10 + dex;
-  if (!worn && opts.unarmored === "barbarian") ac += modifier(opts.scores.con);
-  if (!worn && !shieldOk && opts.unarmored === "monk") ac += modifier(opts.scores.wis);
-  if (shieldOk) ac += 2;
-  if (worn && opts.styles.includes("Defense")) ac += 1;
+  // How the number is made up, part by part, for "explain this number".
+  const plus = (n: number) => (n >= 0 ? `+ ${n}` : `− ${Math.abs(n)}`);
+  // Without armor a character uses one way of working out Armor Class: the best it has. They
+  // never add together (2014 PHB p. 14; SRD 5.2.1 "Armor Class"). A Monk's needs no shield.
+  const con = modifier(opts.scores.con), wis = modifier(opts.scores.wis), cha = modifier(opts.scores.cha);
+  const bare: { ac: number; parts: string[] }[] = [{ ac: 10 + dex, parts: ["10", `${plus(dex)} (Dexterity)`] }];
+  if (opts.unarmored.includes("barbarian")) bare.push({ ac: 10 + dex + con, parts: ["10", `${plus(dex)} (Dexterity)`, `${plus(con)} (Constitution, Unarmored Defense)`] });
+  if (opts.unarmored.includes("monk") && !shieldOk) bare.push({ ac: 10 + dex + wis, parts: ["10", `${plus(dex)} (Dexterity)`, `${plus(wis)} (Wisdom, Unarmored Defense)`] });
+  if (opts.unarmored.includes("draconic-2014")) bare.push({ ac: 13 + dex, parts: ["13 (Draconic Resilience)", `${plus(dex)} (Dexterity)`] });
+  if (opts.unarmored.includes("draconic-2024")) bare.push({ ac: 10 + dex + cha, parts: ["10", `${plus(dex)} (Dexterity)`, `${plus(cha)} (Charisma, Draconic Resilience)`] });
+  const best = bare.reduce((a, b) => (b.ac > a.ac ? b : a));
+  let ac = worn ? worn.ac : best.ac;
+  const parts: string[] = worn
+    ? [`${worn.a.armor!.base} (${worn.a.name})`, ...(worn.a.armor!.addDex ? [`${plus(worn.ac - worn.a.armor!.base)} (Dexterity${worn.a.armor!.dexCap != null ? `, at most ${worn.a.armor!.dexCap}` : ""})`] : [])]
+    : [...best.parts];
+  if (shieldOk) {
+    ac += 2;
+    parts.push("+ 2 (Shield)");
+  }
+  if (worn && opts.styles.includes("Defense")) {
+    ac += 1;
+    parts.push("+ 1 (Defense)");
+  }
   if (worn && worn.a.armor!.strength && opts.scores.str < worn.a.armor!.strength) warnings.push(`${worn.a.name} needs Strength ${worn.a.armor!.strength}: speed −10 ft while worn.`);
-  return { ac, worn: worn?.a, shield: shieldOk ? shield : undefined, warnings };
+  return { ac, worn: worn?.a, shield: shieldOk ? shield : undefined, warnings, parts };
 }
 
 /** SRD 5.1's starting wealth by class (dice of 4 × multiplier), taken as the average. */
@@ -664,10 +933,11 @@ export const STARTING_WEALTH_2014: Record<string, number> = { Barbarian: 50, Bar
  * SRD 5.1's starting equipment ("(a) a greataxe or (b) any martial melee weapon"), as one choice
  * per line; "any … weapon" options ask which weapon.
  */
-export function kit2014(text: string, items: Map<string, ItemInfo> | undefined, build: CharacterBuild, className: string): { choices: Choice[]; items: { name: string; quantity: number }[]; todo: string[] } {
+export function kit2014(text: string, items: Map<string, ItemInfo> | undefined, build: CharacterBuild, className: string): { choices: Choice[]; items: { name: string; quantity: number }[]; todo: string[]; issues: { text: string; field: string }[] } {
   const choices: Choice[] = [];
   const out: { name: string; quantity: number }[] = [];
   const todo: string[] = [];
+  const issues: { text: string; field: string }[] = [];
   // "(if proficient)" is dropped: the attack list already says when a weapon isn't proficient.
   const lines = text
     .split(/\n+/)
@@ -691,7 +961,10 @@ export function kit2014(text: string, items: Map<string, ItemInfo> | undefined, 
         const c: Choice = { id: `${id}:weapon`, group: `Starting equipment · ${className}`, label: `Starting equipment: ${p}`, count: n, options: weaponsOf(kind).map((w) => ({ value: w.name, label: w.name })) };
         choices.push(c);
         const got = (build.choices?.[c.id] ?? []).slice(0, n);
-        if (got.length < n) todo.push(`${c.label}: choose ${n - got.length}.`);
+        if (got.length < n) {
+          todo.push(`${c.label}: choose ${n - got.length}.`);
+          issues.push({ text: todo.at(-1)!, field: `choice:${c.id}` });
+        }
         for (const g of got) out.push({ name: g, quantity: 1 });
         continue;
       }
@@ -712,8 +985,10 @@ export function kit2014(text: string, items: Map<string, ItemInfo> | undefined, 
     choices.push(c);
     const got = build.choices?.[c.id]?.[0];
     const chosen = parts.find((p) => p.key === got);
-    if (!chosen) todo.push(`${c.label}: choose (a)${parts.length > 2 ? ", (b) or (c)" : " or (b)"}.`);
-    else addText(chosen.text, `kit2014:${i}`);
+    if (!chosen) {
+      todo.push(`${c.label}: choose (a)${parts.length > 2 ? ", (b) or (c)" : " or (b)"}.`);
+      issues.push({ text: todo.at(-1)!, field: `choice:${c.id}` });
+    } else addText(chosen.text, `kit2014:${i}`);
   });
-  return { choices, items: out, todo };
+  return { choices, items: out, todo, issues };
 }

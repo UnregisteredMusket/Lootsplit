@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ALIGNMENTS, DETAILS, detailsOf, withDetail } from "./details.ts";
+import { ALIGNMENTS, DETAILS, detailsOf, keepSetDetails, withDetail } from "./details.ts";
 
 test("a quick character's story seed reads as its details, the hook as the rest", () => {
   const seed = "Trait: Counts everything.\nIdeal: Fairness.\nBond: Owes the guild.\nFlaw: Never backs down.\nHook: A letter arrived.";
@@ -50,4 +50,14 @@ test("every detail has its own line label, and the alignments are the nine and U
   for (const d of DETAILS) assert.equal(detailsOf(`${d.line}: x`)[d.key], "x");
   assert.equal(ALIGNMENTS.length, 10);
   assert.equal(new Set(ALIGNMENTS).size, 10);
+});
+
+test("a new story keeps the player name and alignment that were set, and nothing else of the old one", () => {
+  const old = "Player: Sam\nAlignment: Neutral Good\nTrait: Counts everything.\nHook: A letter arrived.";
+  const next = "Trait: Hums while working.\nIdeal: Fairness.\nBond: My old unit.\nFlaw: Never asks for help.\nHook: A debt came due.";
+  assert.equal(keepSetDetails(next, old), `Player: Sam\nAlignment: Neutral Good\n${next}`);
+  // Nothing was set: the new story is as it was drawn. An empty new story keeps just the two.
+  assert.equal(keepSetDetails(next, "Trait: Counts everything."), next);
+  assert.equal(keepSetDetails("", old), "Player: Sam\nAlignment: Neutral Good");
+  assert.equal(keepSetDetails("", ""), "");
 });

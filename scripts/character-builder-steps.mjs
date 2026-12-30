@@ -4,9 +4,19 @@
 // or the page's builder host (website).
 import { expect } from "playwright/test";
 
-/** Go to a step by its name in the step rail. */
+/**
+ * Go to a step by its name: in the step rail on a computer, through "Jump to a step" on a phone
+ * (2026-12-28: phones have one named step button instead of a row of numbers). A step with
+ * reminders left carries their count in its name.
+ */
 export async function goToStep(scope, name) {
-  await scope.getByRole("navigation", { name: "Steps" }).getByRole("button", { name: new RegExp(`^\\d+ ${name}$`) }).click();
+  const steps = scope.getByRole("navigation", { name: "Steps" });
+  const inRail = steps.getByRole("button", { name: new RegExp(`^\\d+ ${name}( \\d+ to choose)?$`) });
+  if (await inRail.isVisible()) await inRail.click();
+  else {
+    await steps.getByRole("button", { name: /^Step \d+ of \d+ · / }).click();
+    await scope.page().getByRole("dialog", { name: "Jump to a step" }).getByRole("button", { name: new RegExp(`^\\d+ · ${name}( Current| \\d+ to choose)?$`) }).click();
+  }
   await expect(scope.getByRole("region", { name, exact: true })).toBeVisible();
 }
 
@@ -20,7 +30,12 @@ export async function next(scope, name) {
 export const stat = (scope, page, name) => scope.getByRole("region", { name: "Review" }).locator("dl > div").filter({ has: page.getByText(name, { exact: true }) }).locator("dd");
 
 export async function buildMiraFighter(scope, page) {
-  await expect(scope.getByRole("region", { name: "Rules", exact: true })).toBeVisible({ timeout: 60000 });
+  // Class first (2026-12-28), then the origin: species and background.
+  await expect(scope.getByRole("region", { name: "Start", exact: true })).toBeVisible({ timeout: 60000 });
+  await next(scope, "Class and level");
+  await scope.getByRole("button", { name: "Choose Fighter", exact: true }).click();
+  await scope.getByRole("checkbox", { name: "Perception", exact: true }).check();
+  await scope.getByRole("checkbox", { name: "Survival", exact: true }).check();
   await next(scope, "Species");
   // Read more shows the full SRD text, and can choose from there.
   await scope.getByRole("button", { name: "Read more about Human", exact: true }).click();
@@ -29,10 +44,6 @@ export async function buildMiraFighter(scope, page) {
   await more.getByRole("button", { name: "Choose Human", exact: true }).click();
   await expect(more).toHaveCount(0);
   await expect(scope.getByRole("button", { name: "Human ✓" })).toHaveAttribute("aria-pressed", "true");
-  await next(scope, "Class and level");
-  await scope.getByRole("button", { name: "Choose Fighter", exact: true }).click();
-  await scope.getByRole("checkbox", { name: "Perception", exact: true }).check();
-  await scope.getByRole("checkbox", { name: "Survival", exact: true }).check();
   await next(scope, "Background");
   await scope.getByRole("button", { name: "Choose Soldier", exact: true }).click();
   const bonuses = scope.getByRole("group", { name: /Ability bonuses/ });

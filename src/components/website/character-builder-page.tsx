@@ -11,36 +11,45 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { AppLink } from "@/components/app-link";
 import { CharacterBuilder } from "@/components/characters/character-builder";
-import { Kicker, PageHero } from "./parts";
+import { Kicker } from "./parts";
 import { Website } from "./site";
 import { accountRequest } from "@/lib/account/client";
 import { downloadJson } from "@/lib/quire/table";
 import { readBuild } from "@/lib/character-builder/play-sheet";
+import { parseDraft, type BuilderDraft } from "@/lib/character-builder/drafts";
+import type { PdfEdit } from "@/lib/character-builder/pdf-embed";
 import { INDEPENDENCE_NOTICE, SRD_ATTRIBUTION, printableSheet, sheetFileName, sheetNumbers } from "@/lib/character-builder/printable";
 import { sheetSchema, type PlaySheet } from "@/lib/characters/model.mjs";
+import {
+  LOCAL_LIMIT,
+  readLocal,
+  reconciled,
+  writeLocal,
+  type AccountCopy,
+  type LocalCharacter,
+} from "@/lib/character-builder/local-characters";
 
-const KEPT = "lootsplit.public-builder.last.v1";
 type Saved = { id: string; revision: number; campaign_code: string; body: PlaySheet };
-type Stage = { kind: "build" } | { kind: "edit"; sheet: PlaySheet; saved?: Saved } | { kind: "done"; sheet: PlaySheet; saved?: Saved };
+type Stage = { kind: "build"; draft?: BuilderDraft } | { kind: "edit"; key: string } | { kind: "done"; key: string };
+/** Why an account save didn't happen, and what the player can do about it. */
+type SaveProblem = { key: string; kind: "stale" | "offline" | "signed-out" | "other"; message: string };
 
-function keep(sheet: PlaySheet | null) {
+const storage = () => {
   try {
-    if (sheet) localStorage.setItem(KEPT, JSON.stringify(sheet));
-    else localStorage.removeItem(KEPT);
+    return window.localStorage;
   } catch {
-    // Storage blocked: the character stays on screen and can still be downloaded.
+    return undefined;
   }
-}
-function kept(): PlaySheet | null {
-  try {
-    const raw = localStorage.getItem(KEPT);
-    const parsed = raw ? sheetSchema.safeParse(JSON.parse(raw)) : null;
-    return parsed?.success ? (parsed.data as PlaySheet) : null;
-  } catch {
-    return null;
-  }
-}
+};
 const errorText = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong. Try again.");
+const problemOf = (key: string, e: unknown): SaveProblem => {
+  const status = (e as { status?: number } | null)?.status;
+  if (status === 409) return { key, kind: "stale", message: "Your account has a newer version of this character, saved from somewhere else." };
+  if (status === 401) return { key, kind: "signed-out", message: "You are signed out. Sign in again, then save." };
+  // No answer at all: the save may or may not have reached the account.
+  if (status === undefined) return { key, kind: "offline", message: "We couldn’t confirm the account save. Download a character file before you leave this page, then check My characters." };
+  return { key, kind: "other", message: errorText(e) };
+};
 
 /** Print the sheet through a hidden frame: the browser's print dialog also offers Save as PDF. */
 function printSheet(sheet: PlaySheet) {
@@ -61,21 +70,47 @@ function printSheet(sheet: PlaySheet) {
 
 export function CharacterBuilderPage() {
   const [stage, setStage] = useState<Stage>({ kind: "build" });
+  const [local, setLocal] = useState<LocalCharacter[]>([]);
+  const [kept, setKept] = useState(true);
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [saved, setSaved] = useState<Saved[]>([]);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<SaveProblem | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
+  const [replacing, setReplacing] = useState(false);
+  // A PDF sheet whose visible fields were changed by hand: nothing is opened until the player chooses.
+  const [edited, setEdited] = useState<{ sheet: PlaySheet; edited: PlaySheet; edits: PdfEdit[] } | null>(null);
   const top = useRef<HTMLDivElement>(null);
 
-  // The last character finished on this device comes back after a reload.
+  /** Keep the list on the device and on screen. Says so when the device refuses. */
+  const store = (next: LocalCharacter[]) => {
+    setLocal(next);
+    const ok = writeLocal(storage(), next);
+    setKept(ok);
+    return ok;
+  };
+  // The characters finished on this device come back after a reload, the latest one open.
   useEffect(() => {
-    const last = kept();
-    if (last) setStage({ kind: "done", sheet: last });
+    const read = readLocal(storage());
+    setLocal(read.list);
+    setKept(read.available);
+    if (read.list[0]) setStage({ kind: "done", key: read.list[0].key });
   }, []);
   const refresh = () =>
     accountRequest<{ characters: Saved[] }>("sheets")
-      .then((d) => setSaved(d.characters.filter((c) => !c.campaign_code)))
+      .then((d) => {
+        const mine = d.characters.filter((c) => !c.campaign_code);
+        setSaved(mine);
+        // Bring each device copy in line with its account copy: untouched ones follow the
+        // account; changed ones are never overwritten, only marked.
+        setLocal((list) => {
+          const next = reconciled(list, mine.map((c): AccountCopy => ({ id: c.id, revision: c.revision, sheet: c.body })));
+          if (next !== list) setKept(writeLocal(storage(), next));
+          return next;
+        });
+      })
       .catch(() => setSaved([]));
   useEffect(() => {
     accountRequest<{ user?: { id: string } } | null>("auth/get-session")
@@ -90,28 +125,61 @@ export function CharacterBuilderPage() {
     setStage(next);
     setNotice("");
     setError("");
+    setProblem(null);
+    setRemoving(null);
+    setReplacing(false);
     requestAnimationFrame(() => top.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
+  const find = (key: string) => local.find((c) => c.key === key);
+  /** Add a character to this device (a new entry: opening or finishing one never replaces another). */
+  function add(sheet: PlaySheet, account?: LocalCharacter["account"]) {
+    if (local.length >= LOCAL_LIMIT) {
+      setError(`This device already keeps ${LOCAL_LIMIT} characters. Remove one under On this device (download it first if you want it), then try again.`);
+      return null;
+    }
+    const entry: LocalCharacter = { key: crypto.randomUUID(), sheet, updatedAt: Date.now(), ...(account ? { account } : {}) };
+    store([entry, ...local]);
+    return entry;
+  }
+  const update = (key: string, patch: Partial<LocalCharacter>) =>
+    store(local.map((c) => (c.key === key ? { ...c, ...patch, updatedAt: Date.now() } : c)).sort((a, b) => b.updatedAt - a.updatedAt));
 
-  async function saveToAccount(sheet: PlaySheet, existing?: Saved) {
+  /**
+   * Save a device character to the account. Returns the problem instead of hiding it: the
+   * device copy is kept either way, marked as changed until the account has it.
+   */
+  async function saveToAccount(key: string, sheet: PlaySheet, asNew = false): Promise<SaveProblem | null> {
+    const entry = find(key);
     setBusy(true);
     setError("");
+    setProblem(null);
     try {
       const r = await accountRequest<{ id: string; revision: number }>(
         "sheets/save",
-        existing ? { id: existing.id, revision: existing.revision, sheet } : { sheet },
+        entry?.account && !asNew ? { id: entry.account.id, revision: entry.account.revision, sheet } : { sheet },
       );
-      const next: Saved = { id: r.id, revision: r.revision, campaign_code: "", body: sheet };
-      setStage({ kind: "done", sheet, saved: next });
+      update(key, { sheet, account: { id: r.id, revision: r.revision }, unsaved: false, stale: false });
       setNotice(`${sheet.name} is in My characters. Open the app to add them to a campaign.`);
-      await refresh();
+      void refresh();
+      return null;
     } catch (e) {
-      setError(
-        `We couldn’t confirm the account save. Download a character file before you leave this page, then check My characters.${e instanceof Error && e.message ? ` (${e.message})` : ""}`,
-      );
+      const found = problemOf(key, e);
+      update(key, { sheet, unsaved: true, ...(found.kind === "stale" ? { stale: true } : {}) });
+      setProblem(found);
+      return found;
     } finally {
       setBusy(false);
     }
+  }
+  /** Drop this device's changes and take the account's version (asked for, and confirmed, by the player). */
+  function takeAccountVersion(key: string) {
+    const entry = find(key);
+    const mine = saved.find((c) => c.id === entry?.account?.id);
+    if (!entry || !mine) return setError("The account's version couldn't be read. Refresh the page and try again.");
+    update(key, { sheet: mine.body, account: { id: mine.id, revision: mine.revision }, unsaved: false, stale: false });
+    setProblem(null);
+    setReplacing(false);
+    setNotice("This device now has the account's version.");
   }
   async function pdfSheet(sheet: PlaySheet | null) {
     setError("");
@@ -122,73 +190,163 @@ export function CharacterBuilderPage() {
       setError(errorText(e));
     }
   }
+  function opened(sheet: PlaySheet) {
+    const entry = add(sheet);
+    if (entry) show({ kind: "done", key: entry.key });
+  }
   async function openFile(file: File) {
     setError("");
+    setEdited(null);
     try {
       if (file.size > 20 * 1024 * 1024) throw Error("Choose a character file smaller than 20 MB.");
       if (/\.pdf$/i.test(file.name) || file.type === "application/pdf") {
         // A Lootsplitter PDF sheet carries the whole character; other PDFs open in the app's importer.
-        const [{ readPdfPlain }, { embeddedCharacter }] = await Promise.all([import("@/lib/quire/pdf"), import("@/lib/character-builder/pdf-embed")]);
-        const parsed = sheetSchema.safeParse(embeddedCharacter((await readPdfPlain(file)).fields));
+        const [{ readPdfPlain }, { embeddedCharacter, pdfVisibleEdits }] = await Promise.all([import("@/lib/quire/pdf"), import("@/lib/character-builder/pdf-embed")]);
+        const { fields } = await readPdfPlain(file);
+        const parsed = sheetSchema.safeParse(embeddedCharacter(fields));
         if (!parsed.success) throw Error("That file didn’t open. Choose a character file or PDF sheet you downloaded from Lootsplitter. Other PDF sheets belong in the app’s sheet import: Characters › Import a new character.");
-        keep(parsed.data as PlaySheet);
-        show({ kind: "done", sheet: parsed.data as PlaySheet });
+        const sheet = parsed.data as PlaySheet;
+        // Anything typed onto the sheet since it was made: shown, and chosen, before it opens.
+        const found = pdfVisibleEdits(fields, sheet);
+        const withEdits = found && found.edits.length ? sheetSchema.safeParse(found.edited) : null;
+        if (found && found.edits.length) {
+          setEdited({ sheet, edited: withEdits?.success ? (withEdits.data as PlaySheet) : sheet, edits: withEdits?.success ? found.edits : found.edits.map((e) => ({ ...e, applies: false })) });
+          requestAnimationFrame(() => top.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+          return;
+        }
+        opened(sheet);
+        if (!found) setNotice("This sheet was made before Lootsplitter could notice edits typed onto a PDF, so it opens as it was saved.");
         return;
       }
       if (file.size > 2 * 1024 * 1024) throw Error("Choose a character file smaller than 2 MB.");
-      const parsed = sheetSchema.safeParse(JSON.parse(await file.text()));
+      const raw: unknown = JSON.parse(await file.text());
+      // An unfinished character saved with Download draft file goes back into the builder.
+      const draft = parseDraft(raw);
+      if (draft) return show({ kind: "build", draft: { ...draft, id: crypto.randomUUID() } });
+      const parsed = sheetSchema.safeParse(raw);
       if (!parsed.success) throw Error("That file didn’t open. Choose a character file you downloaded from Lootsplitter.");
-      const sheet = parsed.data as PlaySheet;
-      keep(sheet);
-      show({ kind: "done", sheet });
+      opened(parsed.data as PlaySheet);
     } catch (e) {
       setError(e instanceof SyntaxError ? "That file didn’t open. Choose a character file you downloaded from Lootsplitter." : errorText(e));
     }
   }
 
-  const sheet = stage.kind === "build" ? null : stage.sheet;
-  const current = stage.kind === "done" ? stage : null;
+  const current = stage.kind === "build" ? undefined : find(stage.key);
+  const sheet = current?.sheet;
+  const stateOf = (c: LocalCharacter) =>
+    c.stale
+      ? "Your account has a newer version"
+      : c.account
+        ? c.unsaved
+          ? "Changed on this device, not saved to your account yet"
+          : "Saved to your account"
+        : "On this device only";
   return (
     <Website footer="paper">
-      <PageHero kicker="No account needed" title="Build a" accent="5E character">
-        <p className="ls-lead">
-          Pick the 2014 or 2024 rules and a level from 1 to 20. Build the sheet yourself or start with Quick character and
-          change the result. You can download a file or print a PDF without an account.
-        </p>
-      </PageHero>
+      <section className="ls-ink ls-builder-head" aria-labelledby="builder-title">
+        <div className="ls-wrap">
+          <Kicker>No account needed</Kicker>
+          <h1 id="builder-title" className="ls-display">
+            Build a <em>5E character</em>
+          </h1>
+          <p className="ls-builder-lead">
+            Pick the 2014 or 2024 rules and a level from 1 to 20. Build the sheet yourself or start with Quick character and
+            change the result. You can download a file or print a PDF without an account.
+          </p>
+        </div>
+      </section>
 
       <section className="ls-ink ls-section ls-builder-section" aria-label="Character builder">
         <div className="ls-wrap ls-stack ls-gap-lg" ref={top}>
-          {(stage.kind === "build" || stage.kind === "edit") && (
+          {edited && (
+            <article className="ls-card ls-builder-conflict" aria-labelledby="pdf-edits">
+              <Kicker>Before this opens</Kicker>
+              <h2 id="pdf-edits" className="ls-display">This PDF was changed by hand</h2>
+              <p>
+                {edited.edits.length === 1 ? "One field differs" : `${edited.edits.length} fields differ`} from the character saved inside the file.
+                Choose which to open. Nothing on this device is replaced either way.
+              </p>
+              <ul aria-label="Changes typed onto the PDF">
+                {edited.edits.map((e) => (
+                  <li key={e.field}>
+                    <b>{e.label}</b>: {e.before || "(empty)"} → {e.after || "(empty)"}
+                    {!e.applies && <span> · can't be read back; the saved value is kept</span>}
+                  </li>
+                ))}
+              </ul>
+              <div className="ls-actions">
+                {edited.edits.some((e) => e.applies) && (
+                  <button
+                    type="button"
+                    className="ls-btn ls-btn-gold"
+                    onClick={() => {
+                      const next = edited.edited;
+                      setEdited(null);
+                      opened(next);
+                    }}
+                  >
+                    Open with the edits
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="ls-btn ls-btn-ink"
+                  onClick={() => {
+                    const next = edited.sheet;
+                    setEdited(null);
+                    opened(next);
+                  }}
+                >
+                  Open as it was saved
+                </button>
+                <button type="button" className="ls-btn ls-btn-ink" onClick={() => setEdited(null)}>
+                  Cancel
+                </button>
+              </div>
+            </article>
+          )}
+
+          {(stage.kind === "build" || (stage.kind === "edit" && sheet)) && (
             <div className="ls-builder-host">
               <CharacterBuilder
+                key={stage.kind === "build" ? `new:${stage.draft?.id ?? ""}` : `edit:${stage.key}`}
                 inline
                 open
                 createLabel="Finish character"
-                editing={stage.kind === "edit" ? stage.sheet : undefined}
+                draft={stage.kind === "build" ? stage.draft : undefined}
+                editing={stage.kind === "edit" ? sheet : undefined}
                 onOpenChange={(open) => {
-                  // Cancel while editing goes back to the character as it was. After a save the
-                  // stage is already "done", so this leaves it alone.
-                  if (!open) setStage((s) => (s.kind === "edit" ? { kind: "done", sheet: s.sheet, saved: s.saved } : s));
+                  // Cancel while editing goes back to the character. After a failed account save
+                  // that is the changed copy kept on this device, marked as not saved yet.
+                  if (!open) setStage((s) => (s.kind === "edit" ? { kind: "done", key: s.key } : s));
                 }}
                 onCreate={(next) => {
-                  keep(next);
-                  show({ kind: "done", sheet: next });
+                  const entry = add(next);
+                  if (!entry) throw Error(`This device already keeps ${LOCAL_LIMIT} characters. Download this one from Review (Download draft file), or remove one under On this device.`);
+                  show({ kind: "done", key: entry.key });
                 }}
                 onSave={async (next) => {
-                  keep(next);
-                  if (stage.kind === "edit" && stage.saved && signedIn) await saveToAccount(next, stage.saved);
-                  else show({ kind: "done", sheet: next });
+                  if (stage.kind !== "edit") return;
+                  const entry = find(stage.key);
+                  // The device copy first, so the edit survives whatever the account says.
+                  update(stage.key, { sheet: next, ...(entry?.account ? { unsaved: true } : {}) });
+                  if (entry?.account && signedIn) {
+                    const failed = await saveToAccount(stage.key, next);
+                    // Keep the editor open on a failed save: the builder shows this message.
+                    if (failed) throw Error(`${failed.kind === "offline" ? "" : "Not saved to your account. "}${failed.message} Your changes are kept on this device.`);
+                  }
+                  show({ kind: "done", key: stage.key });
                 }}
               />
             </div>
           )}
 
-          {current && sheet && (
+          {stage.kind === "done" && current && sheet && (
             <article className="ls-card ls-builder-result" aria-labelledby="built-name">
               <Kicker>Your character</Kicker>
               <h2 id="built-name" className="ls-display">{sheet.name}</h2>
               <p>{[sheet.species, sheet.classes, sheet.background].filter(Boolean).join(" · ")} · Level {sheet.level}</p>
+              <p className="ls-builder-state">{stateOf(current)}</p>
               <dl className="ls-builder-stats">
                 {[
                   ["AC", sheet.ac],
@@ -213,41 +371,52 @@ export function CharacterBuilderPage() {
                   </div>
                 ))}
               </dl>
+              {/* Each way out, named for what it is for and whether it comes back. */}
+              <p className="ls-fine">
+                <b>Keep your character.</b>
+              </p>
+              <ul className="ls-builder-outputs" aria-label="Keep your character">
+                <li>
+                  <button type="button" className="ls-btn ls-btn-ink" onClick={() => void downloadJson(sheetFileName(sheet, "json"), sheet)}>
+                    Download character file
+                  </button>
+                  <span>Download the character file to open it again here or in Lootsplitter.</span>
+                </li>
+                <li>
+                  <button type="button" className="ls-btn ls-btn-ink" onClick={() => void pdfSheet(sheet)}>
+                    Download PDF sheet
+                  </button>
+                  <span>
+                    The PDF sheet is fillable and prints for the table; it keeps the whole character inside it, so it opens here with Open a
+                    character file and in the app with Characters › Import a new character. Anything typed onto it is shown for you to accept first.
+                  </span>
+                </li>
+                <li>
+                  <button type="button" className="ls-btn ls-btn-ink" onClick={() => printSheet(sheet)}>
+                    Print or save as PDF
+                  </button>
+                  <span>Print or save as PDF uses your browser’s print dialog. A printed sheet can’t be opened again.</span>
+                </li>
+              </ul>
               <div className="ls-actions">
-                <button type="button" className="ls-btn ls-btn-ink" onClick={() => void downloadJson(sheetFileName(sheet, "json"), sheet)}>
-                  Download character file
-                </button>
-                <button type="button" className="ls-btn ls-btn-ink" onClick={() => void pdfSheet(sheet)}>
-                  Download PDF sheet
-                </button>
-                <button type="button" className="ls-btn ls-btn-ink" onClick={() => printSheet(sheet)}>
-                  Print or save as PDF
-                </button>
                 {readBuild(sheet.source) && (
-                  <button type="button" className="ls-btn ls-btn-ink" onClick={() => show({ kind: "edit", sheet, saved: current.saved })}>
+                  <button type="button" className="ls-btn ls-btn-ink" onClick={() => show({ kind: "edit", key: current.key })}>
                     Level up / edit
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="ls-btn ls-btn-ink"
-                  onClick={() => {
-                    keep(null);
-                    show({ kind: "build" });
-                  }}
-                >
+                <button type="button" className="ls-btn ls-btn-ink" onClick={() => show({ kind: "build" })}>
                   Build another
                 </button>
               </div>
               {signedIn ? (
-                current.saved ? (
+                current.account && !current.unsaved ? (
                   <p>
-                    Saved to your account. <AppLink href={`/characters?id=${encodeURIComponent(current.saved.id)}`}>Open it in the app →</AppLink>
+                    Saved to your account. <AppLink href={`/characters?id=${encodeURIComponent(current.account.id)}`}>Open it in the app →</AppLink>
                   </p>
                 ) : (
                   <p>
-                    <button type="button" className="ls-btn ls-btn-gold" disabled={busy} onClick={() => void saveToAccount(sheet)}>
-                      {busy ? "Saving…" : "Save to my account"}
+                    <button type="button" className="ls-btn ls-btn-gold" disabled={busy} onClick={() => void saveToAccount(current.key, sheet)}>
+                      {busy ? "Saving…" : current.account ? "Save these changes to my account" : "Save to my account"}
                     </button>
                   </p>
                 )
@@ -257,17 +426,53 @@ export function CharacterBuilderPage() {
                   this device: the character file brings it back anywhere.
                 </p>
               ) : null}
+              {(problem?.key === current.key || current.stale) && (
+                <div role="alert" className="ls-builder-problem">
+                  <p>
+                    {!(problem?.key === current.key && problem.kind === "offline") && <b>Not saved to your account. </b>}
+                    {problem?.key === current.key ? problem.message : "Your account has a newer version of this character, saved from somewhere else."} Your changes are kept on this device.
+                  </p>
+                  {current.stale ? (
+                    replacing ? (
+                      <div className="ls-actions" role="group" aria-label="Use the account's version?">
+                        <span>This drops the changes made on this device.</span>
+                        <button type="button" className="ls-btn ls-btn-ink" onClick={() => setReplacing(false)}>
+                          Keep my changes
+                        </button>
+                        <button type="button" className="ls-btn ls-btn-gold" onClick={() => takeAccountVersion(current.key)}>
+                          Use the account's version
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="ls-actions">
+                        <button type="button" className="ls-btn ls-btn-gold" disabled={busy} onClick={() => void saveToAccount(current.key, sheet, true)}>
+                          Save mine as a new character
+                        </button>
+                        <button type="button" className="ls-btn ls-btn-ink" onClick={() => setReplacing(true)}>
+                          Use the account's version…
+                        </button>
+                      </div>
+                    )
+                  ) : (
+                    <div className="ls-actions">
+                      <button type="button" className="ls-btn ls-btn-gold" disabled={busy} onClick={() => void saveToAccount(current.key, sheet)}>
+                        {busy ? "Saving…" : "Try again"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
               {notice && <p role="status">{notice}</p>}
-              <p className="ls-fine">
-                <b>Keep your character.</b> Download the character file to open it again here or in Lootsplitter. The PDF sheet is fillable and
-                prints for the table; it keeps the whole character inside it, so it opens here with Open a character file and in the app with
-                Characters › Import a new character. Print or save as PDF uses your browser’s print dialog.
-              </p>
             </article>
           )}
           {error && (
             <p role="alert" className="ls-builder-error">
               {error}
+            </p>
+          )}
+          {!kept && (
+            <p role="status" className="ls-builder-error">
+              This browser isn't keeping characters between visits (its storage is blocked or full). Download the character file before closing the page.
             </p>
           )}
 
@@ -276,9 +481,6 @@ export function CharacterBuilderPage() {
             campaign, open that campaign to change their gear or coins.
           </p>
           <div className="ls-builder-tools">
-            <button type="button" className="ls-btn ls-btn-ghost" onClick={() => void pdfSheet(null)}>
-              Blank character sheet (PDF)
-            </button>
             <label className="ls-btn ls-btn-ghost ls-builder-file">
               Open a character file
               <input
@@ -292,7 +494,56 @@ export function CharacterBuilderPage() {
                 }}
               />
             </label>
+            <button type="button" className="ls-btn ls-btn-ghost" onClick={() => void pdfSheet(null)}>
+              Blank character sheet (PDF)
+            </button>
+            <span className="ls-fine">Open a character file reads a character file, a Lootsplitter PDF sheet or a draft file. The blank sheet is an empty one to fill in by hand.</span>
           </div>
+
+          {local.length > 0 && (
+            <section className="ls-builder-saved" aria-labelledby="device-characters">
+              <h2 id="device-characters" className="ls-display">On this device</h2>
+              <ul>
+                {local.map((c) => (
+                  <li key={c.key}>
+                    <span>
+                      <b>{c.sheet.name}</b> {[c.sheet.classes, `level ${c.sheet.level}`].filter(Boolean).join(" · ")}
+                      <small> · {stateOf(c)}</small>
+                    </span>
+                    {removing === c.key ? (
+                      <span className="ls-builder-saved-actions" role="group" aria-label={`Remove ${c.sheet.name} from this device?`}>
+                        <span>{c.account && !c.unsaved ? "It stays in your account." : "It isn't saved anywhere else."}</span>
+                        <button type="button" onClick={() => setRemoving(null)}>
+                          Keep it
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rest = local.filter((x) => x.key !== c.key);
+                            store(rest);
+                            setRemoving(null);
+                            if (stage.kind !== "build" && stage.key === c.key) setStage(rest[0] ? { kind: "done", key: rest[0].key } : { kind: "build" });
+                          }}
+                        >
+                          Remove from this device
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="ls-builder-saved-actions">
+                        <button type="button" onClick={() => show({ kind: "done", key: c.key })} aria-label={`Open ${c.sheet.name}`}>
+                          Open
+                        </button>
+                        <button type="button" onClick={() => setRemoving(c.key)} aria-label={`Remove ${c.sheet.name}`}>
+                          Remove
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="ls-fine">These stay in this browser only. A character file or an account keeps one for good.</p>
+            </section>
+          )}
 
           {signedIn && saved.length > 0 && (
             <section className="ls-builder-saved" aria-labelledby="saved-characters">
@@ -304,7 +555,15 @@ export function CharacterBuilderPage() {
                       <b>{c.body.name}</b> {[c.body.classes, `level ${c.body.level}`].filter(Boolean).join(" · ")}
                     </span>
                     <span className="ls-builder-saved-actions">
-                      <button type="button" onClick={() => show({ kind: "done", sheet: c.body, saved: c })}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // The device copy of this account character, if there is one (it may hold unsaved changes).
+                          const have = local.find((x) => x.account?.id === c.id);
+                          const entry = have ?? add(c.body, { id: c.id, revision: c.revision });
+                          if (entry) show({ kind: "done", key: entry.key });
+                        }}
+                      >
                         Open
                       </button>
                       <AppLink href={`/characters?id=${encodeURIComponent(c.id)}`}>In the app</AppLink>

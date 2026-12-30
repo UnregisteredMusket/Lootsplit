@@ -189,7 +189,10 @@ test("multiclassing, spells and Dwarven Toughness", () => {
   assert.deepEqual(r.slots.map((s) => s.max), [3], "caster level 2");
   assert.ok(r.todo.some((t) => /Cleric: 0 of 3 cantrips/.test(t)));
   assert.ok(r.todo.some((t) => /Cleric: 0 of 4 prepared spells/.test(t)));
-  assert.ok(!r.todo.some((t) => /^Wizard:/.test(t)), "the wizard's 3 cantrips and 4 spells are all chosen");
+  // A build from before the spellbook (2026-12-28): the cantrips and prepared spells are all
+  // chosen, and the only Wizard reminder is the two book entries still to pick.
+  assert.deepEqual(r.todo.filter((t) => /^Wizard:/.test(t)), ["Wizard: 4 of 6 spells in the spellbook."]);
+  assert.ok(!r.warnings.some((w) => /spellbook/.test(w)), "the prepared spells stand in for the old build's book");
   assert.equal(r.spells.length, 7);
   assert.ok(!r.warnings.some((w) => /Multiclassing/.test(w)));
   const weak = buildSheet({ ...build, bonuses: { int: 2, cha: 1 }, scores: { ...build.scores, base: { ...build.scores.base, wis: 12 } } }, data());

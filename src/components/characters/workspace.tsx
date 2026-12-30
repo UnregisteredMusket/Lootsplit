@@ -12,7 +12,15 @@ import { LedgerArt } from "@/components/ledger-art";
 import { Modal } from "@/components/ui";
 import { CharacterBuilder } from "./character-builder";
 import { readBuild } from "@/lib/character-builder/play-sheet";
+import { roomCampaignName } from "@/lib/quire/campaign-name";
 import { AttunementLine } from "./attunement-line";
+
+/** How an approval or exception names the DM who made it. */
+const dmLabel = (campaign?: string) => {
+  // A campaign still carrying the default name has no name to give.
+  const name = roomCampaignName(campaign);
+  return name ? `the DM of ${name}` : "the DM";
+};
 
 function CampaignInventoryArt({
   item,
@@ -392,7 +400,8 @@ export function CharacterWorkspace({
           >
             Build a new character
           </button>
-          <CharacterBuilder open={building} onOpenChange={setBuilding} onCreate={(sheet) => create(sheet)} resourceLibrary={economy.journal?.resourceLibrary} />
+          {/* The DM's seat builds straight into the campaign, so its save is the campaign's approval. */}
+          <CharacterBuilder open={building} onOpenChange={setBuilding} onCreate={(sheet) => create(sheet)} resourceLibrary={economy.journal?.resourceLibrary} approver={seat.role === "dm" ? dmLabel(registry.campaigns.find((c) => c.id === registry.activeId)?.name) : undefined} />
             <details
               className="character-library-controls"
               id="character-library"
@@ -556,11 +565,8 @@ function CharacterEditor({
     return () => observer.disconnect();
   }, []);
   const campaignEconomy = useEconomy();
-  const activeCampaignId = useSyncExternalStore(
-    subscribeCampaigns,
-    getCampaigns,
-    serverCampaigns,
-  ).activeId;
+  const campaignRegistry = useSyncExternalStore(subscribeCampaigns, getCampaigns, serverCampaigns);
+  const activeCampaignId = campaignRegistry.activeId;
   const loadedCampaign = useRef(activeCampaignId);
   const [playView, setPlayView] = useState(true),
     [playTab, setPlayTab] = useState("actions");
@@ -709,10 +715,11 @@ function CharacterEditor({
     return () => c.abort();
   }, [liveSignature, remoteRefresh, dirty, busy, id]);
 
-  async function save(e?: FormEvent, draft?: Sheet) {
+  /** Saves the sheet. Resolves to "" when it is saved, or to why it was not (also shown on the page). */
+  async function save(e?: FormEvent, draft?: Sheet): Promise<string> {
     e?.preventDefault();
     const sheet = draft ?? sheetState;
-    if (!sheet || !detail) return;
+    if (!sheet || !detail) return "";
     setBusy(true);
     setError("");
     try {
@@ -761,8 +768,10 @@ function CharacterEditor({
       }
       announceSheetChange();
       changed();
+      return "";
     } catch (e) {
       setError(errorText(e));
+      return errorText(e) || "The character could not be saved.";
     } finally {
       setBusy(false);
     }
@@ -1010,9 +1019,18 @@ function CharacterEditor({
             onOpenChange={setRebuilding}
             editing={sheet}
             resourceLibrary={campaignEconomy.journal?.resourceLibrary}
+            // The DM of the character's campaign may record exceptions, and their save approves it.
+            approver={
+              (detail.campaign ? detail.campaign.role === "dm" : id.startsWith("party:") && currentSeat.role === "dm")
+                ? dmLabel(campaignRegistry.campaigns.find((c) => c.id === activeCampaignId)?.name)
+                : undefined
+            }
             onSave={async (next) => {
+              // The changed sheet is kept on the page whatever the save says; a refused save
+              // keeps the builder open as well, with the reason, so nothing looks saved that isn't.
               setSheet(next);
-              await save(undefined, next);
+              const refused = await save(undefined, next);
+              if (refused) throw Error(`Not saved. ${refused}`);
             }}
           />
         )}

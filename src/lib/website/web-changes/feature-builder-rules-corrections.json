@@ -1,0 +1,17 @@
+{
+  "title": "Character builder: rules corrections, drafts and a rebuilt phone layout",
+  "summary": "The builder now gets several class rules right that it had wrong, keeps unfinished characters, and says honestly how far a character has been checked.",
+  "items": [
+    "Clerics, Druids, Paladins, Rangers and other casters save with their own spellcasting ability; before, most 2014 casters were saved with Intelligence.",
+    "A Wizard's spellbook stops at its number like the cantrips and the prepared spells. A new story seed, or another quick character, keeps the player name and alignment you set.",
+    "Fixed: the 2014 Cleric's improvement at level 12 and Warlock's at 16, a Monk's Martial Arts die and speed, a Barbarian's speed, Draconic Resilience, Primal Champion, a multiclass Paladin's spell slots, and a 2014 Bard's and Champion's initiative.",
+    "A 2014 Circle of the Land druid chooses one land; The Fiend's expanded spells are choices, not free. A Wizard's spellbook is kept apart from the prepared spells; a Bard's Magical Secrets and a Warlock's Mystic Arcanum can be chosen.",
+    "An unfinished character is kept as a draft on your device and opens at the step you left; a second character no longer replaces the first.",
+    "Changing class, species, background or rules shows what it clears and keeps first, and Undo puts it back.",
+    "Review says Draft, Rules conflict, Manual review or Rules checked, with the rule behind each problem and a link to fix it; a broken rule's line is now easy to read, and a DM can record an exception.",
+    "On a phone the steps are one named button and there is one bar at the bottom; the summary no longer covers the choices. Closing a dialog puts the focus back on the button that opened it.",
+    "A PDF sheet that was typed on after download shows the edits and lets you choose which version to open.",
+    "If the account can't take a save, the builder says so beside its buttons and keeps your changes; a newer version in the account is never overwritten."
+  ],
+  "audience": "everyone"
+}

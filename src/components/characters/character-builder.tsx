@@ -5,7 +5,13 @@ import {
   POINT_BUDGET,
   POINT_COST,
   STANDARD_ARRAY,
+  STATUS_LABEL,
+  affordable,
   blankBuild,
+  buildStatus,
+  CALC_VERSION,
+  choosable,
+  rolledTotals,
   buildSheet,
   equipmentOptions,
   improvementSlots,
@@ -14,6 +20,7 @@ import {
   signed,
   type AbilityKey,
   type BuildData,
+  type BuildFinding,
   type BuildResult,
   type CharacterBuild,
   type FeatRules,
@@ -23,6 +30,8 @@ import {
 import {
   applyBuild,
   initiativeCorrection,
+  isSameBuild,
+  mergeCombat,
   readBuild,
   toPlaySheet,
 } from "@/lib/character-builder/play-sheet";
@@ -37,9 +46,33 @@ import {
   type Choice,
   type ItemInfo,
 } from "@/lib/character-builder/game-ready";
-import { abilityOrder, quickCharacter } from "@/lib/character-builder/generator";
-import { nameBatch, storySeed } from "@/lib/character-builder/names";
-import { detailsOf } from "@/lib/character-builder/details";
+import {
+  abilityOrder,
+  quickFromSeed,
+  rollDice,
+  storyText,
+} from "@/lib/character-builder/generator";
+import { nameBatch } from "@/lib/character-builder/names";
+import {
+  changeBackground,
+  changeClass,
+  changeEdition,
+  changeSpecies,
+  type ChangePlan,
+} from "@/lib/character-builder/changes";
+import {
+  DRAFT_FORMAT,
+  DRAFT_VERSION,
+  discardDraft,
+  hasDecisions,
+  readDrafts,
+  saveDraft,
+  type BuilderDraft,
+  type DraftSave,
+} from "@/lib/character-builder/drafts";
+import { initiativeChange, levelUpSummary } from "@/lib/character-builder/level-up";
+import { downloadJson } from "@/lib/quire/table";
+import { detailsOf, keepSetDetails } from "@/lib/character-builder/details";
 import { BuilderDetails } from "@/components/characters/builder-details";
 import { thirdPartyCredit } from "@/lib/quire/open5e";
 import { formatCopper } from "@/lib/quire/money";
@@ -91,8 +124,40 @@ type StepId =
   | "spells"
   | "equipment"
   | "review";
+/**
+ * The steps in groups (review, 2026-12-28: class, origin, abilities, options, spells when
+ * relevant, equipment and review). A group with one step shows no heading of its own.
+ */
+const STEP_GROUP: Record<StepId, string> = {
+  rules: "",
+  class: "",
+  species: "Origin",
+  background: "Origin",
+  scores: "",
+  choices: "Options",
+  improvements: "Options",
+  hp: "Options",
+  spells: "",
+  equipment: "",
+  review: "",
+};
+/** What each core class is about, in three words (the owner's prototype, 2026-12-28). */
+const CLASS_TAGLINE: Record<string, string> = {
+  Barbarian: "Rage & melee",
+  Bard: "Music & support",
+  Cleric: "Faith & healing",
+  Druid: "Nature magic",
+  Fighter: "Arms & armor",
+  Monk: "Unarmed combat",
+  Paladin: "Sacred oath",
+  Ranger: "Tracking & archery",
+  Rogue: "Stealth & skill",
+  Sorcerer: "Innate magic",
+  Warlock: "Pact magic",
+  Wizard: "Arcane study",
+};
 const STEP_LABEL: Record<StepId, string> = {
-  rules: "Rules",
+  rules: "Start",
   species: "Species",
   class: "Class and level",
   background: "Background",
@@ -117,11 +182,13 @@ const STEP_INTRO: Record<StepId, string> = {
   scores: "Assign your scores. The larger number includes bonuses from your character choices.",
   choices:
     "Choose the skills, tools, languages and other options your build calls for. Open a choice to read the full rule.",
-  improvements: "Review each eligible level. Pick an improvement or a feat from the options for that class.",
+  improvements:
+    "Review each eligible level. Pick an improvement or a feat from the options for that class.",
   hp: "Review hit points for the levels you’ve added. Check the total on your sheet before you move on.",
   spells:
     "Choose spells for each class. Spells already granted by your build are listed separately. C means concentration. R means ritual.",
-  equipment: "Take the starting kit or spend the starting gold on gear. Any unspent coins stay on your sheet.",
+  equipment:
+    "Take the starting kit or spend the starting gold on gear. Any unspent coins stay on your sheet.",
   review:
     "Check the name, hit points, attacks, spells and equipment. Read any notes under Check these before you finish.",
 };
@@ -131,22 +198,8 @@ type ReadMore = {
   title: string;
   meta?: string;
   sections: { heading?: string; text: string }[];
-  choose?: { label: string; chosen: boolean; run: () => void };
+  choose?: { label: string; chosen: boolean; run: () => void; disabled?: boolean };
 };
-
-/** Which step settles a "Still to choose" line. */
-function stepOf(todo: string, choices: Choice[]): StepId {
-  if (/^Starting equipment/.test(todo)) return "equipment";
-  if (choices.some((c) => todo.startsWith(c.label))) return "choices";
-  if (/^Name the/.test(todo)) return "review";
-  if (/subclass|class skills|at least one level/i.test(todo)) return "class";
-  if (/ability bonuses|ability scores? for \+|Point buy|score/i.test(todo)) return "scores";
-  if (/Ability Score Improvement|Epic Boon|\(feat\)|Choose .+ \d+ \(/i.test(todo))
-    return "improvements";
-  if (/cantrips|prepared spells|spells known/i.test(todo)) return "spells";
-  if (/Enter roll/i.test(todo)) return "hp";
-  return "choices";
-}
 
 /** Text that keeps its line breaks (SRD tables stay readable). */
 function SourceText({ text }: { text: string }) {
@@ -170,6 +223,8 @@ export function CharacterBuilder({
   resourceLibrary,
   inline = false,
   createLabel = "Create character",
+  approver,
+  draft: openedDraft,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -185,6 +240,13 @@ export function CharacterBuilder({
   /** Drawn in the page instead of a dialog (the public builder page, 2026-12-26). */
   inline?: boolean;
   createLabel?: string;
+  /**
+   * The DM's name, when the builder runs in a campaign this person runs. Only then can a rules
+   * conflict be recorded as a DM exception, and a saved character be marked approved.
+   */
+  approver?: string;
+  /** A draft opened from a file: the builder starts from it (new builds only). */
+  draft?: BuilderDraft;
 }) {
   // A sheet being edited brings its own Personality & background text, so Review shows the
   // personal details as they are on the sheet now and a save writes back what was changed.
@@ -205,17 +267,75 @@ export function CharacterBuilder({
       level: 1,
       classKey: "",
       speciesKey: "",
+      backgroundKey: "",
       gold: false,
       rolled: false,
     }),
     // New builds pick a way to build on the Rules step, so the two never share a screen.
     [mode, setMode] = useState<"steps" | "quick">("steps"),
-    [names, setNames] = useState<string[]>([]);
+    [names, setNames] = useState<string[]>([]),
+    // Drafts on this device (new builds), a change waiting for the player's yes, and the build
+    // as it was before the last such change (Undo).
+    [shelf, setShelf] = useState<{ drafts: BuilderDraft[]; available: boolean }>({
+      drafts: [],
+      available: true,
+    }),
+    [draftSaved, setDraftSaved] = useState<DraftSave | "">(""),
+    [discarding, setDiscarding] = useState<string | null>(null),
+    [plan, setPlan] = useState<{
+      title: string;
+      confirm: string;
+      done: string;
+      plan: ChangePlan;
+    } | null>(null),
+    [undo, setUndo] = useState<{ build: CharacterBuild; done: string } | null>(null),
+    [pickingClass, setPickingClass] = useState<number | null>(null),
+    [menuOpen, setMenuOpen] = useState(false),
+    [quickNotes, setQuickNotes] = useState<string[]>([]),
+    [exceptionFor, setExceptionFor] = useState<{ finding: string; reason: string } | null>(null);
   const top = useRef<HTMLDivElement>(null);
+  // A dialog opened from here (the step menu, the summary, a change to confirm, Read more) gives
+  // the focus back to the control that opened it. The dialogs open from state, so the control
+  // last pressed is marked when one opens, and the dialog returns the focus to that mark.
+  const pressed = useRef<HTMLElement | null>(null);
+  const dialogOpen = menuOpen || summaryOpen || !!plan || !!more;
   useEffect(() => {
+    if (!dialogOpen) return;
+    document
+      .querySelectorAll("[data-cb-opener]")
+      .forEach((n) => n.removeAttribute("data-cb-opener"));
+    pressed.current?.setAttribute("data-cb-opener", "");
+  }, [dialogOpen]);
+  const draftId = useRef<string | null>(null);
+  const storage = () => {
+    try {
+      return window.localStorage;
+    } catch {
+      return undefined;
+    }
+  };
+  // Saving keeps the changed sheet before the account has answered (the page's device copy, the
+  // app's own sheet). When that sheet comes back as the character being edited it carries this
+  // builder's own build, so a refused save leaves the player on their step with their edit.
+  const latest = useRef(build);
+  latest.current = build;
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const opening = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (open && !opening && original && isSameBuild(original, latest.current)) return;
     if (open && original) setBuild(original);
     if (open) setStep(original ? "class" : "rules");
-  }, [open, original]);
+    if (open && !original) {
+      setShelf(readDrafts(storage()));
+      if (openedDraft) {
+        draftId.current = openedDraft.id;
+        setBuild(openedDraft.build);
+        setMode(openedDraft.mode);
+        setStep(openedDraft.step as StepId);
+      }
+    }
+  }, [open, original, openedDraft]);
   const thirdParty = !!build.sources?.thirdParty,
     useCampaign = !!build.sources?.campaign;
   useEffect(() => {
@@ -266,6 +386,7 @@ export function CharacterBuilder({
         items: data.items,
         species,
         lineage,
+        lineages: species ? data.species.filter((s) => s.parent === species.key) : [],
         background,
       },
     [data, species, lineage, background],
@@ -273,6 +394,27 @@ export function CharacterBuilder({
   const result = useMemo(
     () => (buildData ? buildSheet(build, buildData) : undefined),
     [build, buildData],
+  );
+  // What the build worked out last time (Level up / Edit build), from its own species and
+  // background, so the merge can tell the builder's values from the ones changed on the sheet.
+  const previousResult = useMemo(
+    () =>
+      original && data
+        ? buildSheet(original, {
+            classes: data.classes,
+            subclasses: data.subclasses,
+            feats: data.feats,
+            spells: data.spells,
+            items: data.items,
+            species: data.species.find((x) => x.key === original.species),
+            lineage: original.lineage
+              ? data.species.find((x) => x.key === original.lineage)
+              : undefined,
+            lineages: data.species.filter((x) => x.parent === original.species),
+            background: data.backgrounds.find((b) => b.key === original.background),
+          })
+        : undefined,
+    [original, data],
   );
   const set = (patch: Partial<CharacterBuild>) => setBuild((b) => ({ ...b, ...patch }));
   const setChoice = (id: string, values: string[]) =>
@@ -298,8 +440,9 @@ export function CharacterBuilder({
   const optionChoices = (result?.choices ?? []).filter((c) => !c.id.startsWith("kit2014:"));
   const steps: StepId[] = [
     "rules",
-    "species",
+    // Class first: it decides which scores, skills and spells matter (the review's default).
     "class",
+    "species",
     "background",
     "scores",
     ...(optionChoices.length ? (["choices"] as const) : []),
@@ -311,7 +454,36 @@ export function CharacterBuilder({
   ];
   const current = steps.includes(step) ? step : "review";
   const index = steps.indexOf(current);
-  const go = (to: StepId) => {
+  // A reminder names its step and its field (ids from the rules engine). After the step is
+  // drawn, the field's first control is scrolled into view and focused, so the player lands on
+  // the thing to fix rather than on the reminder they tapped.
+  const [focusField, setFocusField] = useState<{ field: string; n: number } | null>(null);
+  useEffect(() => {
+    if (!focusField) return;
+    const root = top.current;
+    if (!root) return;
+    const tries = [focusField.field, focusField.field.split(":")[0]!];
+    const esc = (v: string) => v.replace(/["\\]/g, "\\$&");
+    const host =
+      tries.map((f) => root.querySelector<HTMLElement>(`[data-field="${esc(f)}"]`)).find(Boolean) ??
+      root.querySelector<HTMLElement>(".cb-main");
+    if (!host) return;
+    const control = host.matches("input, select, textarea, button")
+      ? host
+      : (host.querySelector<HTMLElement>(
+          "input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled])",
+        ) ?? host);
+    if (control === host && !host.hasAttribute("tabindex")) host.setAttribute("tabindex", "-1");
+    control.scrollIntoView?.({ block: "center" });
+    control.focus({ preventScroll: true });
+  }, [focusField]);
+  const go = (to: StepId, field?: string) => {
+    // A reminder followed from a dialog sends the focus to its control, not back to the opener.
+    if (field)
+      document
+        .querySelectorAll("[data-cb-opener]")
+        .forEach((n) => n.removeAttribute("data-cb-opener"));
+    setFocusField(field ? { field, n: Date.now() } : null);
     setStep(to);
     setQuery("");
     setSummaryOpen(false);
@@ -330,27 +502,48 @@ export function CharacterBuilder({
       ? [`Some options come from ${CAMPAIGN_BOOK} (the DM's own workbook).`]
       : []),
   ];
+  /**
+   * The sheet this build makes: a new one, or the existing sheet with the build merged in
+   * (damage, equipment, coins, notes and anything changed on the sheet are kept). Review and
+   * the save both use it, so what is shown is what is saved. Throws when the sheet can't hold it.
+   */
+  function finishedSheet(): PlaySheet | undefined {
+    if (!first || !result) return undefined;
+    const sheetData = { cls: first, background, credits: credits() };
+    // A DM saving a character into their own campaign approves it for that campaign.
+    const stamped: CharacterBuild = {
+      ...build,
+      calc: CALC_VERSION,
+      ...(approver
+        ? { approval: { by: approver, at: new Date().toISOString().slice(0, 10) } }
+        : {}),
+    };
+    return editing
+      ? applyBuild(
+          editing,
+          stamped,
+          result,
+          sheetData,
+          previousResult ? { result: previousResult } : "",
+        )
+      : toPlaySheet(stamped, result, sheetData);
+  }
   async function finish() {
     if (!first || !result || busy) return;
     setBusy(true);
     setError("");
     try {
-      if (editing && onSave) {
-        // The features text the builder wrote last time, so the player's own additions stay.
-        const before = original && buildData ? buildSheet(original, buildData).sheet : undefined;
-        await onSave(
-          applyBuild(
-            editing,
-            build,
-            result,
-            { cls: first, background, credits: credits() },
-            before ? [before.features, before.proficiencies].filter(Boolean).join("\n\n") : "",
-          ),
-        );
-      } else {
-        await onCreate?.(
-          toPlaySheet(build, result, { cls: first, background, credits: credits() }),
-        );
+      // The same sheet Review showed: built by the one function, from the same inputs.
+      const sheet = finishedSheet();
+      if (!sheet) return;
+      if (editing && onSave) await onSave(sheet);
+      else {
+        await onCreate?.(sheet);
+        // Finished: it is a character now, no longer a draft.
+        if (draftId.current) discardDraft(storage(), draftId.current);
+        draftId.current = null;
+        setShelf(readDrafts(storage()));
+        setDraftSaved("");
         setBuild(blankBuild());
         setStep("rules");
       }
@@ -361,31 +554,197 @@ export function CharacterBuilder({
       setBusy(false);
     }
   }
-  function makeQuick() {
+  const quickOptions = () => ({
+    edition: build.edition,
+    level: quick.level,
+    classKey: quick.classKey || undefined,
+    speciesKey: quick.speciesKey || undefined,
+    backgroundKey: quick.backgroundKey || undefined,
+    gold: quick.gold,
+    scores: quick.rolled ? ("rolled" as const) : ("standard" as const),
+  });
+  const newSeed = () => Math.floor(Math.random() * 0xffffffff);
+  /** What the Quick form fixes, in words. */
+  const lockedText = () =>
+    [
+      `level ${quick.level}`,
+      data?.classes.get(quick.classKey)?.name,
+      data?.species.find((x) => x.key === quick.speciesKey)?.name,
+      data?.backgrounds.find((b) => b.key === quick.backgroundKey)?.name,
+      quick.gold ? "starting gold" : "",
+      quick.rolled ? "rolled scores" : "",
+      `the ${build.edition} rules`,
+    ]
+      .filter(Boolean)
+      .join(", ");
+  /** A suggested build from a fresh seed: what the player fixed is kept, the rest is drawn. */
+  function makeQuick(options = quickOptions()) {
     if (!data) return;
-    const made = quickCharacter(
-      data,
-      {
-        edition: build.edition,
-        level: quick.level,
-        classKey: quick.classKey || undefined,
-        speciesKey: quick.speciesKey || undefined,
-        gold: quick.gold,
-        scores: quick.rolled ? "rolled" : "standard",
-      },
-      Math.random,
-    );
-    const seed = storySeed(made.build.name);
-    const story = [
-      `Trait: ${seed.trait}`,
-      `Ideal: ${seed.ideal}`,
-      `Bond: ${seed.bond}`,
-      `Flaw: ${seed.flaw}`,
-      `Hook: ${seed.hook}`,
-    ].join("\n");
-    setBuild({ ...made.build, sources: build.sources, story });
+    const made = quickFromSeed(data, options, newSeed());
+    if (hasDecisions(build)) setUndo({ build, done: "A quick character replaced the choices." });
+    // Who plays the character, and an alignment already chosen, are the player's own.
+    setBuild({
+      ...made.build,
+      story: keepSetDetails(made.build.story ?? "", build.story ?? "") || undefined,
+      sources: build.sources,
+    });
+    setQuickNotes(made.notes);
     go("review");
   }
+
+  // ── Changes that would clear other choices: shown first, applied only on a yes ───────────
+  /** Apply a plan now if it loses nothing; otherwise ask, naming what stays and what goes. */
+  function propose(next: ChangePlan, title: string, confirm: string, done: string) {
+    if (next.next === build) return;
+    if (!next.cleared.length) {
+      setBuild(next.next);
+      return;
+    }
+    setPlan({ title, confirm, done, plan: next });
+  }
+  function applyPlan() {
+    if (!plan) return;
+    setUndo({ build, done: plan.done });
+    setBuild(plan.plan.next);
+    setPlan(null);
+    setPickingClass(null);
+  }
+  async function proposeEdition(ed: "2024" | "2014") {
+    if (!data || ed === build.edition) return;
+    if (!hasDecisions(build)) {
+      set({ edition: ed });
+      return;
+    }
+    try {
+      // The other edition's rules, to match this character's choices by name.
+      const target = await loadBuilderData(ed, thirdParty);
+      propose(
+        changeEdition(build, ed, data, target),
+        `Change to the ${ed} rules?`,
+        "Change the rules",
+        `Changed to the ${ed} rules.`,
+      );
+    } catch {
+      setError("The rules couldn't load. Try again.");
+    }
+  }
+  function chooseClass(i: number, key: string) {
+    if (!data) return;
+    const old = build.classes[i];
+    const to = data.classes.get(key);
+    if (!old?.key || !data.classes.get(old.key)) {
+      // Nothing chosen in this row yet: nothing to carry or lose.
+      if (i === 0)
+        set({
+          classes: build.classes.map((y, j) => (j === 0 ? { key, levels: y.levels } : y)),
+          classSkills: [],
+          classEquipment: "A",
+        });
+      else setClass(i, { key, subclass: undefined });
+      setPickingClass(null);
+      return;
+    }
+    const was = data.classes.get(old.key)!.name;
+    const next = changeClass(build, i, key, data);
+    if (!next.cleared.filter((c) => c !== `Class: ${was} ${old.levels}`).length) {
+      setBuild(next.next);
+      setPickingClass(null);
+      return;
+    }
+    propose(
+      next,
+      `Change ${was} to ${to?.name ?? "another class"}?`,
+      "Change class",
+      `Changed ${was} to ${to?.name ?? "another class"}.`,
+    );
+  }
+  const chooseSpecies = (key: string) =>
+    data &&
+    propose(
+      changeSpecies(build, key, data),
+      "Change species?",
+      "Change species",
+      "Changed species.",
+    );
+  const chooseBackground = (key: string) =>
+    data &&
+    propose(
+      changeBackground(build, key, data),
+      "Change background?",
+      "Change background",
+      "Changed background.",
+    );
+
+  // ── Drafts on this device (new builds) ───────────────────────────────────────────────────
+  const draftLabel = () =>
+    [
+      build.name.trim() || "Unnamed",
+      (lineage ?? species)?.name,
+      build.classes
+        .map((c) => {
+          const cls = data?.classes.get(c.key);
+          return cls ? `${cls.name} ${c.levels}` : "";
+        })
+        .filter(Boolean)
+        .join(" / "),
+      `${build.edition} rules`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const draftNow = (): BuilderDraft => ({
+    format: DRAFT_FORMAT,
+    v: DRAFT_VERSION,
+    id: draftId.current ?? (draftId.current = crypto.randomUUID()),
+    updatedAt: Date.now(),
+    step,
+    mode,
+    label: draftLabel(),
+    build,
+  });
+  // Autosave shortly after a change. A new character becomes a draft with its first decision.
+  useEffect(() => {
+    if (!open || editing || !data || !hasDecisions(build)) return;
+    const timer = setTimeout(() => {
+      const outcome = saveDraft(storage(), draftNow());
+      setDraftSaved(outcome);
+      if (outcome === "saved") setShelf(readDrafts(storage()));
+    }, 400);
+    return () => clearTimeout(timer);
+    // The draft is the build, the step and the mode; the label follows the build.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [build, step, mode, open, editing, !!data]);
+  function resume(d: BuilderDraft) {
+    draftId.current = d.id;
+    setBuild(d.build);
+    setMode(d.mode);
+    setUndo(null);
+    setQuickNotes([]);
+    go(d.step as StepId);
+  }
+  /** A fresh character. The one in progress stays on the shelf as a draft. */
+  function startAnother() {
+    draftId.current = null;
+    setBuild({ ...blankBuild(), edition: build.edition, sources: build.sources });
+    setUndo(null);
+    setQuickNotes([]);
+    setDraftSaved("");
+    go("rules");
+  }
+  function discard(id: string) {
+    discardDraft(storage(), id);
+    setShelf(readDrafts(storage()));
+    setDiscarding(null);
+    if (draftId.current === id) {
+      draftId.current = null;
+      setBuild({ ...blankBuild(), edition: build.edition, sources: build.sources });
+      setDraftSaved("");
+    }
+  }
+  const downloadDraft = () =>
+    void downloadJson(
+      `${(build.name.trim() || "character").replace(/[^\p{L}\p{N}]+/gu, "_")}-draft.json`,
+      draftNow(),
+    );
 
   // ── Read more ────────────────────────────────────────────────────────────────────────────
   const featByName = (name: string) =>
@@ -547,7 +906,7 @@ export function CharacterBuilder({
               : [...picked, v],
       );
     return (
-      <fieldset key={c.id} className="cb-choice" aria-label={c.label}>
+      <fieldset key={c.id} className="cb-choice" aria-label={c.label} data-field={`choice:${c.id}`}>
         <legend>
           {c.label} {c.count > 1 ? `(choose ${c.count}: ${picked.length} chosen)` : ""}
         </legend>
@@ -600,39 +959,134 @@ export function CharacterBuilder({
   const stepBody = (): ReactNode => {
     if (!data || !result) return null;
     switch (current) {
-      case "rules":
+      case "rules": {
+        const others = shelf.drafts.filter((d) => d.id !== draftId.current);
+        const when = (at: number) =>
+          at
+            ? new Date(at).toLocaleString(undefined, {
+                month: "short",
+                day: "numeric",
+                hour: "numeric",
+                minute: "2-digit",
+              })
+            : "";
+        const firstClass = build.classes[0];
         return (
           <>
-            <fieldset className="cb-choice">
-              <legend>Which rules?</legend>
-              <div className="cb-switch">
-                {(["2024", "2014"] as const).map((ed) => (
-                  <label key={ed} className={build.edition === ed ? "is-chosen" : ""}>
-                    <input
-                      type="radio"
-                      name="edition"
-                      checked={build.edition === ed}
-                      onChange={() =>
-                        set({
-                          edition: ed,
-                          species: "",
-                          lineage: undefined,
-                          background: "",
-                          bonuses: {},
-                          classes: [{ key: "", levels: build.classes[0]?.levels ?? 1 }],
-                          classSkills: [],
-                          improvements: [],
-                          spells: {},
-                          choices: {},
-                          purchases: [],
-                        })
-                      }
-                    />{" "}
-                    {ed === "2024" ? "2024 rules (SRD 5.2)" : "2014 rules (SRD 5.1)"}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            {!editing && others.length > 0 && (
+              <section className="cb-drafts" aria-label="Drafts on this device">
+                <h4>Resume a draft</h4>
+                <ul>
+                  {others.map((d) => (
+                    <li key={d.id}>
+                      <span>
+                        <strong>{d.label || "Unnamed"}</strong>
+                        <small>Changed {when(d.updatedAt)}</small>
+                      </span>
+                      {discarding === d.id ? (
+                        <span
+                          className="cb-draft-actions"
+                          role="group"
+                          aria-label="Discard this draft?"
+                        >
+                          <span>Discard this draft?</span>
+                          <Button variant="secondary" onClick={() => setDiscarding(null)}>
+                            Keep it
+                          </Button>
+                          <Button onClick={() => discard(d.id)}>Discard draft</Button>
+                        </span>
+                      ) : (
+                        <span className="cb-draft-actions">
+                          <Button
+                            onClick={() => resume(d)}
+                            aria-label={`Resume ${d.label || "Unnamed"}`}
+                          >
+                            Resume
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            onClick={() => setDiscarding(d.id)}
+                            aria-label={`Discard ${d.label || "Unnamed"}`}
+                          >
+                            Discard
+                          </Button>
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {!editing && hasDecisions(build) && (
+              <p className="cb-note">
+                In progress: {draftLabel()}.{" "}
+                <button type="button" className="cb-link" onClick={startAnother}>
+                  Start another character
+                </button>{" "}
+                (this one stays as a draft).
+              </p>
+            )}
+            {!editing && !shelf.available && (
+              <p className="cb-note" role="status">
+                This browser isn't keeping drafts (its storage is blocked), so an unfinished
+                character would be lost with the page. Download draft file on the Review step keeps
+                it.
+              </p>
+            )}
+            {!editing && (
+              <fieldset className="cb-choice" data-field="mode">
+                <legend>How do you want to build?</legend>
+                <div className="cb-switch">
+                  {(["steps", "quick"] as const).map((m) => (
+                    <label key={m} className={mode === m ? "is-chosen" : ""}>
+                      <input
+                        type="radio"
+                        name="build-mode"
+                        checked={mode === m}
+                        onChange={() => setMode(m)}
+                      />{" "}
+                      {m === "steps" ? "Step by step" : "Quick character"}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            {/* The step's intro (copy concept) is about the rules, so it sits with them. */}
+            <p className="cb-note cb-intro">{STEP_INTRO.rules}</p>
+            <div className="cb-row cb-start-row">
+              <fieldset className="cb-choice" data-field="edition">
+                <legend>Which rules?</legend>
+                <div className="cb-switch">
+                  {(["2024", "2014"] as const).map((ed) => (
+                    <label key={ed} className={build.edition === ed ? "is-chosen" : ""}>
+                      <input
+                        type="radio"
+                        name="edition"
+                        checked={build.edition === ed}
+                        onChange={() => void proposeEdition(ed)}
+                      />{" "}
+                      {ed === "2024" ? "2024 rules (SRD 5.2)" : "2014 rules (SRD 5.1)"}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              {!editing && mode === "steps" && build.classes.length === 1 && firstClass && (
+                <label>
+                  Starting level
+                  <select
+                    aria-label="Starting level"
+                    value={firstClass.levels}
+                    onChange={(e) => setClass(0, { levels: Number(e.target.value) })}
+                  >
+                    {Array.from({ length: 20 }, (_, n) => n + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
             <label className="cb-check">
               <input
                 type="checkbox"
@@ -669,26 +1123,8 @@ export function CharacterBuilder({
               You can’t choose more than a choice allows. Anything else off the rules is listed
               under Check these. Third-party options name their book and are credited on the sheet.
               {editing &&
-                " Saving keeps damage taken, equipment, coins, AC, attacks and your own notes and spells."}
+                " Saving keeps damage taken, equipment, coins, your own notes and spells, and any Armor Class or attack you changed on the sheet."}
             </p>
-            {!editing && (
-              <fieldset className="cb-choice">
-                <legend>How do you want to build?</legend>
-                <div className="cb-switch">
-                  {(["steps", "quick"] as const).map((m) => (
-                    <label key={m} className={mode === m ? "is-chosen" : ""}>
-                      <input
-                        type="radio"
-                        name="build-mode"
-                        checked={mode === m}
-                        onChange={() => setMode(m)}
-                      />{" "}
-                      {m === "steps" ? "Step by step" : "Quick character"}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
             {!editing && mode === "steps" && (
               <p className="cb-note">
                 Choose each part yourself, one step at a time. Start with Next:{" "}
@@ -699,8 +1135,8 @@ export function CharacterBuilder({
               <section className="cb-quick" aria-label="Quick character">
                 <p className="cb-note">
                   Choose a level. Set a class or species if you have one in mind, or leave either
-                  open. Lootsplitter fills in the sheet and suggests a name and a starting story. You
-                  can change the result before you finish.
+                  open. Lootsplitter fills in the sheet and suggests a name and a starting story.
+                  You can change the result before you finish.
                 </p>
                 <div className="cb-row">
                   <label>
@@ -741,12 +1177,27 @@ export function CharacterBuilder({
                     >
                       <option value="">Any species</option>
                       {data.species
-                        .filter((s) => !s.parent)
-                        .map((s) => (
-                          <option key={s.key} value={s.key}>
-                            {label(s)}
+                        .filter((x) => !x.parent)
+                        .map((x) => (
+                          <option key={x.key} value={x.key}>
+                            {label(x)}
                           </option>
                         ))}
+                    </select>
+                  </label>
+                  <label>
+                    Background
+                    <select
+                      aria-label="Quick character background"
+                      value={quick.backgroundKey}
+                      onChange={(e) => setQuick({ ...quick, backgroundKey: e.target.value })}
+                    >
+                      <option value="">Any background</option>
+                      {data.backgrounds.map((b) => (
+                        <option key={b.key} value={b.key}>
+                          {label(b)}
+                        </option>
+                      ))}
                     </select>
                   </label>
                 </div>
@@ -766,11 +1217,15 @@ export function CharacterBuilder({
                   />{" "}
                   Roll the scores (4d6, drop the lowest)
                 </label>
-                <Button onClick={makeQuick}>Make a quick character</Button>
+                <p className="cb-note" role="status">
+                  Kept as you set it: {lockedText()}. Chosen for you: everything else.
+                </p>
+                <Button onClick={() => makeQuick()}>Make a quick character</Button>
               </section>
             )}
           </>
         );
+      }
       case "species": {
         const roots = data.species.filter(
           (s) => !s.parent && matches(`${s.name} ${s.traits.map((t) => t.name).join(" ")}`),
@@ -806,18 +1261,18 @@ export function CharacterBuilder({
           choose: {
             label: build.species === s.key ? "Chosen" : `Choose ${s.name}`,
             chosen: build.species === s.key,
-            run: () =>
-              set({
-                species: s.key,
-                lineage: undefined,
-                ...(build.edition === "2014" ? { bonuses: {} } : {}),
-              }),
+            run: () => chooseSpecies(s.key),
           },
         });
         return (
           <>
             {search("Search species")}
-            <div className="cb-cards" role="list" aria-label="Species to choose from">
+            <div
+              className="cb-cards"
+              role="list"
+              aria-label="Species to choose from"
+              data-field="species"
+            >
               {roots.map((s) =>
                 card({
                   id: s.key,
@@ -829,12 +1284,7 @@ export function CharacterBuilder({
                   ],
                   blurb: s.traits.map((t) => t.name).join(" · "),
                   chosen: build.species === s.key,
-                  onChoose: () =>
-                    set({
-                      species: s.key,
-                      lineage: undefined,
-                      ...(build.edition === "2014" ? { bonuses: {} } : {}),
-                    }),
+                  onChoose: () => chooseSpecies(s.key),
                   readMore: () => setMore(speciesMore(s)),
                 }),
               )}
@@ -842,7 +1292,7 @@ export function CharacterBuilder({
             {lineages.length > 0 && (
               <>
                 <h4>Lineage or subrace</h4>
-                <div className="cb-cards" role="list" aria-label="Lineages">
+                <div className="cb-cards" role="list" aria-label="Lineages" data-field="lineage">
                   {lineages.map((l) =>
                     card({
                       id: l.key,
@@ -868,7 +1318,7 @@ export function CharacterBuilder({
               </>
             )}
             {build.edition === "2014" && choice && (
-              <fieldset className="cb-choice">
+              <fieldset className="cb-choice" data-field="species-bonuses">
                 <legend>
                   {(lineage ?? species)!.name}: +{choice.amount} to {choice.count} abilities of your
                   choice
@@ -1023,41 +1473,35 @@ export function CharacterBuilder({
                       <button
                         type="button"
                         className="cb-link"
-                        onClick={() =>
-                          i === 0
-                            ? set({
-                                classes: build.classes.map((x, j) =>
-                                  j === 0 ? { key: "", levels: x.levels } : x,
-                                ),
-                                classSkills: [],
-                                classEquipment: "A",
-                              })
-                            : setClass(i, { key: "", subclass: undefined })
-                        }
+                        aria-expanded={pickingClass === i}
+                        onClick={() => setPickingClass(pickingClass === i ? null : i)}
                       >
-                        Change class
+                        {pickingClass === i ? `Keep ${cls.name}` : "Change class"}
                       </button>
                       {i > 0 && (
                         <button
                           type="button"
                           className="cb-link"
-                          onClick={() =>
+                          onClick={() => {
+                            setUndo({ build, done: `Removed ${cls.name}.` });
                             set({
                               classes: build.classes.filter((_, j) => j !== i),
                               spells: { ...build.spells, [c.key]: [] },
-                            })
-                          }
+                            });
+                          }}
                         >
                           Remove {cls.name}
                         </button>
                       )}
                     </div>
-                  ) : (
+                  ) : null}
+                  {(!cls || pickingClass === i) && (
                     <>
                       {i === 0 && search("Search classes")}
                       <div
                         className="cb-cards"
                         role="list"
+                        data-field="class"
                         aria-label={
                           i === 0 ? "Classes to choose from" : `Class ${i + 1} to choose from`
                         }
@@ -1073,39 +1517,26 @@ export function CharacterBuilder({
                                 x.primary,
                                 ...(x.caster !== "NONE" ? ["spells"] : []),
                               ].filter(Boolean),
-                              blurb: firstSentence(
-                                x.allFeatures
-                                  .filter((f) => f.level === 1)
-                                  .map((f) => f.name)
-                                  .join(", ") || x.primary,
-                              ),
-                              chosen: false,
-                              onChoose: () =>
-                                i === 0
-                                  ? set({
-                                      classes: build.classes.map((y, j) =>
-                                        j === 0 ? { key: x.key, levels: y.levels } : y,
-                                      ),
-                                      classSkills: [],
-                                      classEquipment: "A",
-                                    })
-                                  : setClass(i, { key: x.key, subclass: undefined }),
+                              blurb: [
+                                !x.book && CLASS_TAGLINE[x.name],
+                                firstSentence(
+                                  x.allFeatures
+                                    .filter((f) => f.level === 1)
+                                    .map((f) => f.name)
+                                    .join(", ") || x.primary,
+                                ),
+                              ]
+                                .filter(Boolean)
+                                .join(". "),
+                              chosen: x.key === c.key,
+                              onChoose: () => chooseClass(i, x.key),
                               readMore: () =>
                                 setMore({
                                   ...classMore(x.key),
                                   choose: {
-                                    label: `Choose ${x.name}`,
-                                    chosen: false,
-                                    run: () =>
-                                      i === 0
-                                        ? set({
-                                            classes: build.classes.map((y, j) =>
-                                              j === 0 ? { key: x.key, levels: y.levels } : y,
-                                            ),
-                                            classSkills: [],
-                                            classEquipment: "A",
-                                          })
-                                        : setClass(i, { key: x.key, subclass: undefined }),
+                                    label: x.key === c.key ? "Chosen" : `Choose ${x.name}`,
+                                    chosen: x.key === c.key,
+                                    run: () => chooseClass(i, x.key),
                                   },
                                 }),
                             }),
@@ -1116,7 +1547,12 @@ export function CharacterBuilder({
                   {cls?.subclassLevel && c.levels >= cls.subclassLevel && (
                     <>
                       <h4>Subclass</h4>
-                      <div className="cb-cards" role="list" aria-label={`${cls.name} subclass`}>
+                      <div
+                        className="cb-cards"
+                        role="list"
+                        aria-label={`${cls.name} subclass`}
+                        data-field={`subclass:${cls.key}`}
+                      >
                         {subs.map((s) =>
                           card({
                             id: s.key,
@@ -1154,7 +1590,7 @@ export function CharacterBuilder({
             )}
             <p role="status">Character level {level}</p>
             {first && (
-              <fieldset className="cb-choice">
+              <fieldset className="cb-choice" data-field="class-skills">
                 <legend>
                   {first.name} skills: choose {first.skills.count} ({build.classSkills.length}{" "}
                   chosen)
@@ -1214,12 +1650,7 @@ export function CharacterBuilder({
             choose: {
               label: build.background === key ? "Chosen" : `Choose ${b.name}`,
               chosen: build.background === key,
-              run: () =>
-                set({
-                  background: key,
-                  bonuses: build.edition === "2024" ? {} : build.bonuses,
-                  backgroundEquipment: "A",
-                }),
+              run: () => chooseBackground(key),
             },
           };
         };
@@ -1230,10 +1661,20 @@ export function CharacterBuilder({
             : "1-1-1";
         const plus = (amount: number) =>
           (ABILITIES.find((a) => build.bonuses[a.key] === amount)?.key ?? "") as AbilityKey | "";
+        // A background from an older book lists no abilities: with the 2024 rules any may be raised.
+        const anyAbility = !!background && background.abilities.length === 0;
+        const bonusAbilities = anyAbility
+          ? ABILITIES.map((a) => a.key)
+          : (background?.abilities ?? []);
         return (
           <>
             {search("Search backgrounds")}
-            <div className="cb-cards" role="list" aria-label="Backgrounds to choose from">
+            <div
+              className="cb-cards"
+              role="list"
+              aria-label="Backgrounds to choose from"
+              data-field="background"
+            >
               {data.backgrounds
                 .filter((b) => matches(`${b.name} ${b.skills.join(" ")}`))
                 .map((b) =>
@@ -1245,20 +1686,19 @@ export function CharacterBuilder({
                       .filter(Boolean)
                       .join(" · "),
                     chosen: build.background === b.key,
-                    onChoose: () =>
-                      set({
-                        background: b.key,
-                        bonuses: build.edition === "2024" ? {} : build.bonuses,
-                        backgroundEquipment: "A",
-                      }),
+                    onChoose: () => chooseBackground(b.key),
                     readMore: () => setMore(bgMore(b.key)),
                   }),
                 )}
             </div>
-            {background && build.edition === "2024" && background.abilities.length > 0 && (
-              <fieldset className="cb-choice">
+            {background && build.edition === "2024" && (
+              <fieldset className="cb-choice" data-field="bonuses">
                 <legend>
-                  Ability bonuses ({background.abilities.map(abilityName).join(", ")})
+                  Ability bonuses (
+                  {anyAbility
+                    ? "any abilities: this background is from an older book"
+                    : background.abilities.map(abilityName).join(", ")}
+                  )
                 </legend>
                 <div className="cb-switch">
                   <label className={bonusMode === "2-1" ? "is-chosen" : ""}>
@@ -1277,13 +1717,44 @@ export function CharacterBuilder({
                       checked={bonusMode === "1-1-1"}
                       onChange={() =>
                         set({
-                          bonuses: Object.fromEntries(background.abilities.map((k) => [k, 1])),
+                          bonuses: Object.fromEntries(
+                            bonusAbilities.slice(0, 3).map((k) => [k, 1]),
+                          ),
                         })
                       }
                     />{" "}
-                    +1 to all three
+                    {anyAbility ? "+1 to three abilities" : "+1 to all three"}
                   </label>
                 </div>
+                {bonusMode === "1-1-1" && anyAbility && (
+                  <div className="cb-row">
+                    {[0, 1, 2].map((i) => {
+                      const picked = bonusAbilities.filter((k) => build.bonuses[k] === 1);
+                      return (
+                        <label key={i}>
+                          +1 to
+                          <select
+                            aria-label={`+1 to, ${i + 1} of 3`}
+                            value={picked[i] ?? ""}
+                            onChange={(e) => {
+                              const next = [...picked];
+                              next[i] = e.target.value as AbilityKey;
+                              set({ bonuses: Object.fromEntries(next.map((k) => [k, 1])) });
+                            }}
+                          >
+                            {bonusAbilities
+                              .filter((k) => k === picked[i] || !picked.includes(k))
+                              .map((k) => (
+                                <option key={k} value={k}>
+                                  {abilityName(k)}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
                 {bonusMode === "2-1" && (
                   <div className="cb-row">
                     {[2, 1].map((amount) => (
@@ -1302,7 +1773,7 @@ export function CharacterBuilder({
                           }}
                         >
                           <option value="">Choose</option>
-                          {background.abilities.map((k) => (
+                          {bonusAbilities.map((k) => (
                             <option key={k} value={k}>
                               {abilityName(k)}
                             </option>
@@ -1333,6 +1804,41 @@ export function CharacterBuilder({
                 ) as Record<AbilityKey, number>);
           set({ scores: { method, base } });
         };
+        // The dice the builder rolled, when it did: the set of totals the scores must use.
+        const dice = build.scores.method === "rolled" ? build.scores.rolls : undefined;
+        const totals = rolledTotals(dice);
+        const pool = build.scores.method === "standard" ? [...STANDARD_ARRAY] : totals;
+        /**
+         * Give an ability one of the set's values. If another ability holds it, the two trade,
+         * so the set stays whole (each value used once) whatever is picked.
+         */
+        const assign = (key: AbilityKey, value: number) => {
+          const mine = build.scores.base[key];
+          const holder = ABILITIES.find((a) => a.key !== key && build.scores.base[a.key] === value);
+          set({
+            scores: {
+              ...build.scores,
+              base: {
+                ...build.scores.base,
+                [key]: value,
+                ...(holder ? { [holder.key]: mine } : {}),
+              },
+            },
+          });
+        };
+        const roll = () => {
+          const rolled = rollDice(Math.random);
+          const order = first ? abilityOrder(first) : ABILITIES.map((a) => a.key);
+          set({
+            scores: {
+              method: "rolled",
+              rolls: rolled,
+              base: Object.fromEntries(
+                order.map((k, i) => [k, rolled[i]![1]! + rolled[i]![2]! + rolled[i]![3]!]),
+              ) as Record<AbilityKey, number>,
+            },
+          });
+        };
         const suggest = () => {
           const order = abilityOrder(first);
           const values =
@@ -1351,7 +1857,7 @@ export function CharacterBuilder({
         };
         return (
           <>
-            <div className="cb-switch" role="radiogroup" aria-label="Method">
+            <div className="cb-switch" role="radiogroup" aria-label="Method" data-field="scores">
               {(
                 [
                   ["standard", "Standard array"],
@@ -1390,6 +1896,38 @@ export function CharacterBuilder({
                 points left
               </p>
             )}
+            {(build.scores.method === "manual" || build.scores.method === "rolled") && (
+              <div className="cb-rolls">
+                <div className="cb-chips">
+                  <Button variant="secondary" onClick={roll}>
+                    {totals ? "Roll again" : "Roll 4d6 for me"}
+                  </Button>
+                  {totals && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => set({ scores: { method: "manual", base: build.scores.base } })}
+                    >
+                      Type my own scores
+                    </Button>
+                  )}
+                </div>
+                {totals && dice ? (
+                  <ul aria-label="Rolled dice" className="cb-dice">
+                    {dice.map((d, n) => (
+                      <li key={n}>
+                        <strong>{totals[n]}</strong> = {d[3]} + {d[2]} + {d[1]}{" "}
+                        <small>(dropped {d[0]})</small>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="cb-note">
+                    Scores typed in here can't be confirmed by the builder, so the character goes to
+                    Manual review. Rolling here keeps the dice with the character.
+                  </p>
+                )}
+              </div>
+            )}
             {first && (
               <Button variant="secondary" onClick={suggest}>
                 Place them for a {first.name}
@@ -1401,20 +1939,23 @@ export function CharacterBuilder({
                 return (
                   <label key={a.key} className="cb-score">
                     <span>{a.name}</span>
-                    {build.scores.method === "standard" ? (
+                    {pool ? (
                       <select
                         aria-label={`${a.name} score`}
                         value={build.scores.base[a.key]}
-                        onChange={(e) => setBase(a.key, Number(e.target.value))}
+                        onChange={(e) => assign(a.key, Number(e.target.value))}
                       >
-                        {STANDARD_ARRAY.map((v) => (
-                          <option key={v} value={v}>
-                            {v}
-                            {(used.get(v) ?? 0) > 1 && build.scores.base[a.key] === v
-                              ? " (twice)"
-                              : ""}
-                          </option>
-                        ))}
+                        {/* A value outside the set (an older build) stays selectable until changed. */}
+                        {[...new Set([...pool, build.scores.base[a.key]])]
+                          .sort((x, y) => y - x)
+                          .map((v) => (
+                            <option key={v} value={v}>
+                              {v}
+                              {(used.get(v) ?? 0) > 1 && build.scores.base[a.key] === v
+                                ? " (twice)"
+                                : ""}
+                            </option>
+                          ))}
                       </select>
                     ) : (
                       <input
@@ -1429,6 +1970,7 @@ export function CharacterBuilder({
                     <strong>
                       {total} <small>({signed(modifier(total))})</small>
                     </strong>
+                    <small className="cb-parts">{result.explain.scores[a.key]}</small>
                     {build.scores.method === "point-buy" &&
                       POINT_COST[build.scores.base[a.key]] !== undefined && (
                         <small>{POINT_COST[build.scores.base[a.key]]} pts</small>
@@ -1439,8 +1981,14 @@ export function CharacterBuilder({
             </div>
             <p className="cb-note">
               The large number is the final score, with species, background, improvement and feat
-              bonuses included.
+              bonuses included. The line under it shows where each part comes from. Picking a value
+              another ability holds trades the two.
             </p>
+            {result.explain.spells.map((line) => (
+              <p key={line} className="cb-note">
+                {line}
+              </p>
+            ))}
           </>
         );
       }
@@ -1486,6 +2034,7 @@ export function CharacterBuilder({
                 <div
                   key={s.slot}
                   role="group"
+                  data-field={`improvement:${s.slot}`}
                   aria-label={`${s.cls.name} ${s.level}`}
                   className="cb-class"
                 >
@@ -1641,7 +2190,7 @@ export function CharacterBuilder({
             {build.hp.method === "rolled" && (
               <div className="cb-scores">
                 {Array.from({ length: extraLevels }, (_, i) => (
-                  <label key={i} className="cb-score">
+                  <label key={i} className="cb-score" data-field={`hp:${i}`}>
                     <span>Level {i + 2} roll</span>
                     <input
                       aria-label={`Level ${i + 2} hit point roll`}
@@ -1672,21 +2221,44 @@ export function CharacterBuilder({
               if (!cls) return null;
               const levels = build.classes.find((c) => c.key === need.classKey)?.levels ?? 1;
               const chosen = build.spells[cls.key] ?? [];
+              // The class's own list, what a subclass adds to it, and (a Bard's Magical Secrets)
+              // other classes' lists. Those others would bury the list, so they show when searched
+              // for by name, or once chosen.
+              const lists = result.spellLists[cls.key];
+              const own = (s: SpellRules) =>
+                s.classes.includes(cls.name) || !!lists?.expanded.includes(s.key);
               const list = [...data.spells.values()].filter(
                 (s) =>
-                  s.classes.includes(cls.name) &&
+                  choosable(s, cls, lists) &&
                   s.level <= need.maxLevel &&
                   (s.level > 0 || need.cantrips > 0 || !need.counted),
               );
-              const shown = list.filter((s) => matches(s.name) || chosen.includes(s.key));
+              const shown = list.filter(
+                (s) =>
+                  (own(s) ? matches(s.name) : !!query.trim() && matches(s.name)) ||
+                  chosen.includes(s.key),
+              );
+              const added = list.filter((s) => lists?.expanded.includes(s.key));
               const count = (cantrip: boolean) =>
                 chosen.filter((k) => (data.spells.get(k)?.level === 0) === cantrip).length;
-              // Cantrips and levelled spells each stop at their number (owner, 2026-12-29: "You
-              // can select more than you are supposed to"). A character that already holds more
-              // keeps them, to untick.
+              // A spellbook (Wizard): levelled spells go into the book first, and the prepared
+              // ones are picked from it. A build from before the book treats its prepared spells
+              // as the book until the player changes it.
+              const levelOf = (key: string) => data.spells.get(key)?.level ?? 0;
+              const book = need.book
+                ? (build.spellbook?.[cls.key] ?? chosen.filter((k) => levelOf(k) > 0))
+                : [];
+              const inBook = (key: string) => book.includes(key);
+              // Cantrips, the prepared or known spells and the spellbook each stop at their
+              // number (owner, 2026-12-29: "You can select more than you are supposed to"). A
+              // character that already holds more keeps them, to untick.
               const limit = (cantrip: boolean) => (cantrip ? need.cantrips : need.prepared);
               const full = (cantrip: boolean) => need.counted && count(cantrip) >= limit(cantrip);
-              const closed = (s: SpellRules) => !chosen.includes(s.key) && full(s.level === 0);
+              const bookFull = !!need.book && book.length >= need.book;
+              // Preparing a spell that isn't in the book writes it in, so it needs room there too.
+              const closed = (s: SpellRules) =>
+                !chosen.includes(s.key) &&
+                (full(s.level === 0) || (s.level > 0 && !inBook(s.key) && bookFull));
               const toggle = (key: string) => {
                 const spell = data.spells.get(key);
                 if (spell && closed(spell)) return;
@@ -1697,6 +2269,23 @@ export function CharacterBuilder({
                       ? chosen.filter((k) => k !== key)
                       : [...chosen, key],
                   },
+                  // Preparing a spell that isn't in the book yet writes it in as well.
+                  ...(need.book && levelOf(key) > 0 && !chosen.includes(key) && !inBook(key)
+                    ? { spellbook: { ...build.spellbook, [cls.key]: [...book, key] } }
+                    : {}),
+                });
+              };
+              const toggleBook = (key: string) => {
+                if (!inBook(key) && bookFull) return;
+                set({
+                  spellbook: {
+                    ...build.spellbook,
+                    [cls.key]: inBook(key) ? book.filter((k) => k !== key) : [...book, key],
+                  },
+                  // A spell taken out of the book can't stay prepared.
+                  ...(inBook(key) && chosen.includes(key)
+                    ? { spells: { ...build.spells, [cls.key]: chosen.filter((k) => k !== key) } }
+                    : {}),
                 });
               };
               const known =
@@ -1707,14 +2296,14 @@ export function CharacterBuilder({
                 (x, y) => x - y,
               );
               // "5 of 5 chosen", and what to do about it once the number is reached or passed.
-              const tally = (cantrip: boolean) =>
+              const tallyOf = (have: number, max: number) =>
                 need.counted && (
                   <small>
-                    {count(cantrip)} of {limit(cantrip)} chosen
+                    {have} of {max} chosen
                   </small>
                 );
-              const atLimit = (cantrip: boolean) => {
-                const over = count(cantrip) - limit(cantrip);
+              const limitNote = (have: number, max: number) => {
+                const over = have - max;
                 if (!need.counted || over < 0) return null;
                 return (
                   <p className={over > 0 ? "cb-note cb-over" : "cb-note"} role="status">
@@ -1724,61 +2313,109 @@ export function CharacterBuilder({
                   </p>
                 );
               };
-              const chips = (lv: number) => (
-                <div className="cb-chips">
-                  {shown
-                    .filter((s) => s.level === lv)
-                    .map((s) => (
-                      <span key={s.key} className={chipClass(chosen.includes(s.key), closed(s))}>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={chosen.includes(s.key)}
-                            disabled={closed(s)}
-                            onChange={() => toggle(s.key)}
-                          />
-                          {s.name}
-                          {s.book && <small> · {s.book}</small>}
-                          {s.concentration && <small> C</small>}
-                          {s.ritual && <small> R</small>}
-                        </label>
-                        <button
-                          type="button"
-                          className="cb-link"
-                          aria-label={`Read more about ${s.name}`}
-                          onClick={() =>
-                            setMore(
-                              spellMore(
-                                s,
-                                closed(s)
-                                  ? undefined
-                                  : {
-                                      label: chosen.includes(s.key) ? "Remove" : `Choose ${s.name}`,
-                                      chosen: chosen.includes(s.key),
-                                      run: () => toggle(s.key),
-                                    },
-                              ),
-                            )
-                          }
-                        >
-                          ⓘ
-                        </button>
-                      </span>
-                    ))}
-                </div>
-              );
+              const tally = (cantrip: boolean) => tallyOf(count(cantrip), limit(cantrip));
+              const atLimit = (cantrip: boolean) => limitNote(count(cantrip), limit(cantrip));
+              const chips = (lv: number) => {
+                // In a spellbook class a levelled spell's own tick writes it in the book, and a
+                // second tick prepares it.
+                const booked = !!need.book && lv > 0;
+                return (
+                  <div className="cb-chips">
+                    {shown
+                      .filter((s) => s.level === lv)
+                      .map((s) => {
+                        const on = booked ? inBook(s.key) : chosen.includes(s.key);
+                        const shut = booked ? !on && bookFull : closed(s);
+                        return (
+                          <span
+                            key={s.key}
+                            className={chipClass(on || chosen.includes(s.key), shut)}
+                          >
+                            <label>
+                              <input
+                                type="checkbox"
+                                aria-label={booked ? `${s.name}, in the spellbook` : undefined}
+                                checked={on}
+                                disabled={shut}
+                                onChange={() => (booked ? toggleBook(s.key) : toggle(s.key))}
+                              />
+                              {s.name}
+                              {s.book && <small> · {s.book}</small>}
+                              {!own(s) && <small> · {s.classes.join(", ")}</small>}
+                              {s.concentration && <small> C</small>}
+                              {s.ritual && <small> R</small>}
+                            </label>
+                            {booked && on && (
+                              <label>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`${s.name}, prepared`}
+                                  checked={chosen.includes(s.key)}
+                                  disabled={closed(s)}
+                                  onChange={() => toggle(s.key)}
+                                />
+                                Prepared
+                              </label>
+                            )}
+                            <button
+                              type="button"
+                              className="cb-link"
+                              aria-label={`Read more about ${s.name}`}
+                              onClick={() =>
+                                setMore(
+                                  spellMore(
+                                    s,
+                                    closed(s)
+                                      ? undefined
+                                      : {
+                                          label: chosen.includes(s.key)
+                                            ? "Remove"
+                                            : `Choose ${s.name}`,
+                                          chosen: chosen.includes(s.key),
+                                          run: () => toggle(s.key),
+                                        },
+                                  ),
+                                )
+                              }
+                            >
+                              ⓘ
+                            </button>
+                          </span>
+                        );
+                      })}
+                  </div>
+                );
+              };
               return (
-                <fieldset key={cls.key} className="cb-choice">
+                <fieldset key={cls.key} className="cb-choice" data-field={`spells:${cls.key}`}>
                   <legend>
                     {cls.name} {levels}:{" "}
                     {need.counted
-                      ? `${need.cantrips ? `${count(true)} of ${need.cantrips} cantrips · ` : ""}${count(false)} of ${need.prepared} ${known ? "spells known" : "prepared spells"}`
+                      ? `${need.cantrips ? `${count(true)} of ${need.cantrips} cantrips · ` : ""}${count(false)} of ${need.prepared} ${known ? "spells known" : "prepared spells"}${need.book ? ` · ${book.length} of ${need.book} in the spellbook` : ""}`
                       : `${chosen.length} chosen (no spell table for this class: check its book)`}{" "}
                     (up to level {need.maxLevel})
                   </legend>
                   {granted.length > 0 && (
                     <p className="cb-note">
                       Always prepared, free: {granted.map((g) => g.spell.name).join(", ")}.
+                    </p>
+                  )}
+                  {added.length > 0 && (
+                    <p className="cb-note">
+                      Added to the {cls.name} list for you: {added.map((s) => s.name).join(", ")}.
+                    </p>
+                  )}
+                  {lists?.offList && (
+                    <p className="cb-note">
+                      {lists.offList.from}:{" "}
+                      {lists.offList.count === null
+                        ? "spells"
+                        : `up to ${lists.offList.count} spells`}{" "}
+                      may come from{" "}
+                      {lists.offList.lists
+                        ? `the ${lists.offList.lists.join(", ")} lists`
+                        : "any class's list"}
+                      . Search for one by name.
                     </p>
                   )}
                   {/* Cantrips in their own box, squared, apart from the levelled spells (owner,
@@ -1796,6 +2433,16 @@ export function CharacterBuilder({
                   )}
                   {shownLevels.some((lv) => lv > 0) && (
                     <div className="cb-spells">
+                      {!!need.book && (
+                        <>
+                          <h4>Spellbook {tallyOf(book.length, need.book)}</h4>
+                          {limitNote(book.length, need.book)}
+                          <p className="cb-note">
+                            Tick a spell to write it in the spellbook, then tick Prepared on the
+                            ones you prepare. Cantrips are not kept in the book.
+                          </p>
+                        </>
+                      )}
                       <h4>
                         {known ? "Spells known" : "Prepared spells"} {tally(false)}
                       </h4>
@@ -1826,6 +2473,8 @@ export function CharacterBuilder({
             : {};
         const bgOpts = background ? equipmentOptions(background.equipment) : {};
         const left = result.budget.copper - result.budget.spent;
+        // One question for every way of buying: the list, an item's details and "one more".
+        const canBuy = (copper: number) => affordable(result.budget, copper);
         const shopItems = [...new Map([...data.items.values()].map((i) => [i.key, i])).values()]
           .filter((i) => i.copper > 0 && !/vehicle/i.test(i.category) && matchesShop(i.name))
           // What the gold can buy first, then the rest; alphabetical within each.
@@ -1947,6 +2596,10 @@ export function CharacterBuilder({
                           <button
                             type="button"
                             aria-label={`One more ${p.name}`}
+                            disabled={!info || !canBuy(info.copper)}
+                            title={
+                              !info || !canBuy(info.copper) ? "Not enough gold left" : undefined
+                            }
                             onClick={() => setQty(p.name, p.quantity + 1)}
                           >
                             +
@@ -1974,8 +2627,9 @@ export function CharacterBuilder({
                       onClick={() =>
                         setMore(
                           itemMore(i, {
-                            label: `Buy a ${i.name}`,
+                            label: canBuy(i.copper) ? `Buy a ${i.name}` : "Not enough gold left",
                             chosen: false,
+                            disabled: !canBuy(i.copper),
                             run: () =>
                               setQty(
                                 i.name,
@@ -1993,7 +2647,7 @@ export function CharacterBuilder({
                     </small>
                     <Button
                       variant="secondary"
-                      disabled={i.copper > left}
+                      disabled={!canBuy(i.copper)}
                       onClick={() =>
                         setQty(i.name, (basket.find((p) => p.name === i.name)?.quantity ?? 0) + 1)
                       }
@@ -2022,23 +2676,128 @@ export function CharacterBuilder({
   }
 
   function review(result: BuildResult) {
-    // The quick character's hook: its trait, ideal, bond and flaw are in the boxes above.
+    // The quick character's hook: its trait, ideal, bond and flaw are in the boxes above it.
     const storyRest = detailsOf(build.story ?? "").rest;
-    // A sheet an earlier builder saved holds the whole initiative bonus where the sheet keeps
-    // what it adds to Dexterity, so the app showed Dexterity twice. Saving puts that right;
-    // Review says so first.
-    const initiativeNote =
-      editing && original && buildData
-        ? initiativeCorrection(
-            editing,
-            buildSheet(original, buildData).sheet.initiative,
+    // The sheet as it will be saved. When editing, that is the existing sheet with the build
+    // merged in, so the numbers here are the ones the save writes.
+    let saved: PlaySheet | undefined;
+    let refused = "";
+    try {
+      saved = finishedSheet();
+    } catch (e) {
+      refused = e instanceof Error ? e.message : "This build can't be saved to the sheet.";
+    }
+    const kept = editing ? mergeCombat(editing, result, previousResult).kept : [];
+    const stand = buildStatus(result, build.exceptions);
+    const levelUp =
+      editing && previousResult
+        ? levelUpSummary(
+            previousResult,
             result,
+            build.classes.flatMap((c) => {
+              const cls = data?.classes.get(c.key);
+              return cls ? [{ cls, levels: c.levels }] : [];
+            }),
           )
         : undefined;
+    // What happens by itself, with the initiative the sheet shows when this save changes it. A
+    // sheet an earlier builder saved holds the whole bonus where the sheet keeps what it adds to
+    // Dexterity, so the app showed Dexterity twice: the save puts it right, and the line says why.
+    const initiativeLine =
+      editing && saved
+        ? ((previousResult
+            ? initiativeCorrection(editing, previousResult.sheet.initiative, result)
+            : undefined) ?? initiativeChange(editing, saved, false))
+        : undefined;
+    const gains = [...(levelUp?.gains ?? []), ...(initiativeLine ? [initiativeLine] : [])];
+    /** One finding: what is wrong, the rule behind it, the way to the control that fixes it. */
+    const finding = (f: BuildFinding, waived: boolean) => {
+      const exception = build.exceptions?.find((e) => e.finding === f.text);
+      return (
+        <li key={`${f.kind}:${f.text}`} className="cb-finding" data-kind={f.kind}>
+          <span>{f.text}</span>
+          <small>{f.rule}</small>
+          {waived && exception && (
+            <small className="cb-exception">
+              DM exception by {exception.by}, {exception.at}: {exception.reason}{" "}
+              {approver && (
+                <button
+                  type="button"
+                  className="cb-link"
+                  onClick={() =>
+                    set({ exceptions: build.exceptions?.filter((e) => e.finding !== f.text) })
+                  }
+                >
+                  Withdraw
+                </button>
+              )}
+            </small>
+          )}
+          <span className="cb-finding-actions">
+            {f.field !== "review" && (
+              <button
+                type="button"
+                className="cb-link"
+                data-issue-step={f.step}
+                data-issue-field={f.field}
+                onClick={() => go(f.step, f.field)}
+              >
+                Go to {STEP_LABEL[f.step as StepId] ?? "the step"}
+              </button>
+            )}
+            {approver && f.kind === "conflict" && !waived && exceptionFor?.finding !== f.text && (
+              <button
+                type="button"
+                className="cb-link"
+                onClick={() => setExceptionFor({ finding: f.text, reason: "" })}
+              >
+                Allow as a DM exception
+              </button>
+            )}
+          </span>
+          {approver && exceptionFor?.finding === f.text && (
+            <span className="cb-exception-form">
+              <label>
+                Reason (kept with the character)
+                <input
+                  value={exceptionFor.reason}
+                  maxLength={200}
+                  onChange={(e) => setExceptionFor({ finding: f.text, reason: e.target.value })}
+                />
+              </label>
+              <Button
+                disabled={!exceptionFor.reason.trim()}
+                onClick={() => {
+                  set({
+                    exceptions: [
+                      ...(build.exceptions ?? []).filter((e) => e.finding !== f.text),
+                      {
+                        finding: f.text,
+                        reason: exceptionFor.reason.trim(),
+                        by: approver,
+                        at: new Date().toISOString().slice(0, 10),
+                      },
+                    ],
+                  });
+                  setExceptionFor(null);
+                }}
+              >
+                Record the exception
+              </Button>
+              <Button variant="secondary" onClick={() => setExceptionFor(null)}>
+                Cancel
+              </Button>
+            </span>
+          )}
+        </li>
+      );
+    };
+    const damage = editing && saved ? saved.maxHp - saved.hp : 0;
+    const attacks = editing && saved ? saved.attacks : result.attacks;
     return (
       <>
         <div className="cb-row">
-          <label>
+          <label data-field="name">
             Character name
             <input
               value={build.name}
@@ -2070,11 +2829,128 @@ export function CharacterBuilder({
           </div>
         </div>
         <div className="cb-review">
+          <p className="cb-status" data-status={stand.status} role="status">
+            <strong>{STATUS_LABEL[stand.status]}</strong>
+            {stand.status === "draft" &&
+              `: ${result.issues.length} ${result.issues.length === 1 ? "choice" : "choices"} left. You can save it as it is and finish later.`}
+            {stand.status === "conflict" &&
+              `: ${stand.conflicts.length} ${stand.conflicts.length === 1 ? "rule is" : "rules are"} broken (Check these).`}
+            {stand.status === "manual" &&
+              ": everything the builder can check passes; the rest is listed under Manual review."}
+            {stand.status === "exception" &&
+              ": legal at this table by the DM's recorded exception."}
+            {stand.status === "checked" && `: every check for the ${build.edition} rules passes.`}
+            {build.approval && ` Campaign approved by ${build.approval.by}, ${build.approval.at}.`}
+          </p>
+          <p className="cb-note">
+            Rules profile: {build.edition} rules (SRD {build.edition === "2024" ? "5.2.1" : "5.1"})
+            {result.books.length > 0 &&
+              `, with ${result.books.length} third-party ${result.books.length === 1 ? "book" : "books"}`}
+            {useCampaign && ", and this campaign's index"} · builder rules of {CALC_VERSION}.
+            {editing &&
+              original &&
+              original.calc !== CALC_VERSION &&
+              ` This character was last saved with ${original.calc ? `the builder rules of ${original.calc}` : "an earlier version of the builder"}: what those rules now work out differently is under What changes, and nothing is rewritten until you save.`}
+          </p>
+          {build.quick && !editing && (
+            <section className="cb-suggested" aria-label="Suggested build">
+              <h4>Suggested build</h4>
+              <p className="cb-note">
+                Made by Quick character (seed {build.quick.seed}). Kept as you set it:{" "}
+                {build.quick.locked.join(", ")}. The rest is a suggestion: change any of it, or draw
+                again.
+              </p>
+              {quickNotes.length > 0 && (
+                <ul aria-label="Why these choices">
+                  {quickNotes.map((n) => (
+                    <li key={n}>{n}</li>
+                  ))}
+                </ul>
+              )}
+              <div className="cb-chips" role="group" aria-label="Draw again">
+                <button
+                  type="button"
+                  className="cb-chip"
+                  onClick={() =>
+                    set({
+                      name: nameBatch(lineage?.name ?? species?.name ?? "", 1)[0] ?? build.name,
+                    })
+                  }
+                >
+                  New name
+                </button>
+                <button
+                  type="button"
+                  className="cb-chip"
+                  onClick={() =>
+                    set({
+                      story: keepSetDetails(storyText(build.name || "They"), build.story ?? ""),
+                    })
+                  }
+                >
+                  New story seed
+                </button>
+                <button
+                  type="button"
+                  className="cb-chip"
+                  onClick={() =>
+                    makeQuick({
+                      ...build.quick!.options,
+                      edition: build.edition,
+                      level: build.quick!.options.level,
+                      gold: !!build.quick!.options.gold,
+                      scores: build.quick!.options.scores ?? "standard",
+                      classKey: build.quick!.options.classKey,
+                      speciesKey: build.quick!.options.speciesKey,
+                      backgroundKey: build.quick!.options.backgroundKey,
+                    })
+                  }
+                >
+                  New suggestion (keeps what you set)
+                </button>
+              </div>
+            </section>
+          )}
+          {levelUp && (gains.length > 0 || levelUp.optional.length > 0) && (
+            <section className="cb-levelup" aria-label="What changes">
+              <h4>What changes</h4>
+              {gains.length > 0 && (
+                <>
+                  <h5>Happens by itself</h5>
+                  <ul aria-label="Happens by itself">
+                    {gains.map((g) => (
+                      <li key={g}>{g}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {levelUp.choices.length > 0 && (
+                <p className="cb-note">
+                  To choose: {levelUp.choices.length} (listed under Still to choose).
+                </p>
+              )}
+              {levelUp.optional.length > 0 && (
+                <>
+                  <h5>You may also</h5>
+                  <ul aria-label="You may also">
+                    {levelUp.optional.map((o) => (
+                      <li key={o}>{o}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </section>
+          )}
           <dl>
             {(
               [
-                ["AC", editing ? String(editing.ac) : result.sheet.armorClass],
-                ["HP", result.sheet.hitPoints || "—"],
+                ["AC", saved ? String(saved.ac) : result.sheet.armorClass],
+                [
+                  "HP",
+                  damage > 0 && saved
+                    ? `${saved.hp} of ${saved.maxHp}`
+                    : result.sheet.hitPoints || "—",
+                ],
                 ["Initiative", result.sheet.initiative],
                 ["Speed", result.sheet.speed],
                 ["Proficiency", result.sheet.proficiency],
@@ -2087,12 +2963,22 @@ export function CharacterBuilder({
               </div>
             ))}
           </dl>
-          {initiativeNote && <p className="cb-note">{initiativeNote}</p>}
-          {result.attacks.length > 0 && (
+          {refused && <p role="alert">{refused}</p>}
+          {kept.length > 0 && (
+            <>
+              <h4>Kept from your sheet</h4>
+              <ul aria-label="Kept from your sheet" className="cb-kept">
+                {kept.map((k) => (
+                  <li key={k}>{k}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {attacks.length > 0 && (
             <>
               <h4>Attacks</h4>
               <ul className="cb-attacks">
-                {result.attacks.map((a) => (
+                {attacks.map((a) => (
                   <li key={a.name}>
                     <strong>{a.name}</strong> {signed(a.bonus)} · {a.damage}
                     {a.notes && <small> · {a.notes}</small>}
@@ -2140,33 +3026,76 @@ export function CharacterBuilder({
             <>
               <h4>Still to choose</h4>
               <ul aria-label="Still to choose">
-                {result.todo.map((t) => (
-                  <li key={t}>
+                {result.issues.map((t) => (
+                  <li key={t.text}>
                     <button
                       type="button"
                       className="cb-link"
-                      onClick={() => go(stepOf(t, result.choices))}
+                      data-issue-step={t.step}
+                      data-issue-field={t.field}
+                      onClick={() => go(t.step, t.field)}
                     >
-                      {t}
+                      {t.text}
                     </button>
                   </li>
                 ))}
               </ul>
             </>
           )}
-          {result.warnings.length > 0 && (
+          {(stand.conflicts.length > 0 || stand.waived.length > 0) && (
             <>
               <h4>Check these</h4>
               <p className="cb-note">
-                These choices may fall outside the selected rules. You can keep them. Check with your
-                DM if your table uses different rules.
+                These choices may fall outside the selected rules. You can keep them. Check with
+                your DM if your table uses different rules.
               </p>
               <ul aria-label="Check these" className="cb-warnings">
-                {result.warnings.map((t) => (
-                  <li key={t}>{t}</li>
-                ))}
+                {[...stand.conflicts, ...stand.waived].map((f) =>
+                  finding(f, stand.waived.includes(f)),
+                )}
               </ul>
             </>
+          )}
+          {stand.manual.length > 0 && (
+            <>
+              <h4>Manual review</h4>
+              <p className="cb-note">
+                The builder can't check these itself. The DM, or the book they come from, decides.
+              </p>
+              <ul aria-label="Manual review">{stand.manual.map((f) => finding(f, false))}</ul>
+            </>
+          )}
+          {stand.advisory.length > 0 && (
+            <>
+              <h4>Worth knowing</h4>
+              <ul aria-label="Worth knowing">{stand.advisory.map((f) => finding(f, false))}</ul>
+            </>
+          )}
+          <details className="cb-explain">
+            <summary>What the builder checks</summary>
+            <p className="cb-note">
+              Checked against the System Reference Document for the {build.edition} rules: required
+              choices, class and subclass levels, the improvement schedule, ability score methods
+              and limits, class skills, spell lists, spell levels and how many spells a class knows
+              or prepares, the Wizard's spellbook, spell slots and Pact Magic, feat slots and the
+              prerequisites the builder can read, multiclass ability requirements, and the starting
+              gold.
+            </p>
+            <p className="cb-note">
+              Not checked, and left to the table: options from third-party books or a campaign's own
+              index, dice rolled away from the builder, the level each class was taken at, and
+              features that work at the table rather than on the sheet (forms, companions,
+              conditions). Rules checked never means more than this.
+            </p>
+          </details>
+          {!editing && (
+            <p className="cb-note">
+              <button type="button" className="cb-link" onClick={downloadDraft}>
+                Download draft file
+              </button>{" "}
+              keeps this build as it stands, to finish later or on another device (Open a character
+              file reads it back).
+            </p>
           )}
         </div>
       </>
@@ -2175,57 +3104,132 @@ export function CharacterBuilder({
 
   // With Quick character chosen, its button is the Rules step's only way forward.
   const quickOnRules = !editing && mode === "quick" && current === "rules";
-  const summary = result && (
-    <aside className={summaryOpen ? "cb-summary is-open" : "cb-summary"} aria-label="Summary">
-      <button
-        type="button"
-        className="cb-summary-bar"
-        aria-expanded={summaryOpen}
-        onClick={() => setSummaryOpen(!summaryOpen)}
-      >
-        <strong>{build.name || "Your character"}</strong>
-        <span>
-          {[result.sheet.race, result.sheet.classLevel].filter(Boolean).join(" · ") ||
-            "Nothing chosen yet"}
-        </span>
-        <span>
-          AC {editing ? editing.ac : result.sheet.armorClass} · HP {result.sheet.hitPoints || "—"}
-          {result.todo.length ? ` · ${result.todo.length} to choose` : " · ready"}
-        </span>
-      </button>
-      <div className="cb-summary-body">
-        <dl>
-          {ABILITIES.map((a) => (
-            <div key={a.key}>
-              <dt>{a.name.slice(0, 3)}</dt>
-              <dd>
-                {result.scores[a.key]} <small>{signed(modifier(result.scores[a.key]))}</small>
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {result.todo.length > 0 && (
-          <ul aria-label="To choose">
-            {result.todo.slice(0, 8).map((t) => (
-              <li key={t}>
-                <button
-                  type="button"
-                  className="cb-link"
-                  onClick={() => go(stepOf(t, result.choices))}
-                >
-                  {t}
-                </button>
+  // Where the build stands, and how many reminders each step still has.
+  const standing = result ? buildStatus(result, build.exceptions) : undefined;
+  const pending = (id: StepId) => (result?.issues ?? []).filter((i) => i.step === id).length;
+  const savedAc = result
+    ? editing
+      ? mergeCombat(editing, result, previousResult).ac
+      : Number(result.sheet.armorClass)
+    : 0;
+  const summaryBody = result && standing && (
+    <div className="cb-summary-body">
+      <p className="cb-status" data-status={standing.status}>
+        <strong>{STATUS_LABEL[standing.status]}</strong>
+        {standing.status === "draft" && ` · ${result.issues.length} to choose`}
+        {build.quick && standing.status !== "checked" ? " · Suggested build" : ""}
+      </p>
+      <dl className="cb-tiles">
+        <div>
+          <dt>AC</dt>
+          <dd>{savedAc}</dd>
+        </div>
+        <div>
+          <dt>HP</dt>
+          <dd>{result.sheet.hitPoints || "—"}</dd>
+        </div>
+        <div>
+          <dt>Speed</dt>
+          <dd>{result.sheet.speed}</dd>
+        </div>
+      </dl>
+      <dl>
+        {ABILITIES.map((a) => (
+          <div key={a.key} title={result.explain.scores[a.key]}>
+            <dt>{a.name.slice(0, 3)}</dt>
+            <dd>
+              {result.scores[a.key]} <small>{signed(modifier(result.scores[a.key]))}</small>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {first && (
+        <details className="cb-explain">
+          <summary>How these numbers are made</summary>
+          <ul>
+            <li>
+              <strong>AC {result.sheet.armorClass}</strong> = {result.explain.ac}
+              {editing && savedAc !== Number(result.sheet.armorClass)
+                ? ` (the sheet keeps its own ${savedAc})`
+                : ""}
+            </li>
+            {result.explain.hp && (
+              <li>
+                <strong>HP {result.sheet.hitPoints}</strong> = {result.explain.hp}
+              </li>
+            )}
+            <li>
+              <strong>Speed {result.sheet.speed}</strong> = {result.explain.speed}
+            </li>
+            <li>
+              <strong>Initiative {result.sheet.initiative}</strong> = {result.explain.initiative}
+            </li>
+            {result.explain.spells.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+            {ABILITIES.filter((a) =>
+              result.explain.scores[a.key].includes(
+                " ",
+                result.explain.scores[a.key].indexOf("base") + 4,
+              ),
+            ).map((a) => (
+              <li key={a.key}>
+                <strong>
+                  {a.name} {result.scores[a.key]}
+                </strong>{" "}
+                = {result.explain.scores[a.key]}
               </li>
             ))}
-            {result.todo.length > 8 && <li>…and {result.todo.length - 8} more (see Review)</li>}
           </ul>
-        )}
-      </div>
+        </details>
+      )}
+      {result.todo.length > 0 && (
+        <ul aria-label="To choose">
+          {result.issues.slice(0, 8).map((t) => (
+            <li key={t.text}>
+              <button
+                type="button"
+                className="cb-link"
+                data-issue-step={t.step}
+                data-issue-field={t.field}
+                onClick={() => go(t.step, t.field)}
+              >
+                {t.text}
+              </button>
+            </li>
+          ))}
+          {result.todo.length > 8 && <li>…and {result.todo.length - 8} more (see Review)</li>}
+        </ul>
+      )}
+    </div>
+  );
+  const identity = result && (
+    <>
+      <strong>{build.name || "Your character"}</strong>
+      <span>
+        {[result.sheet.race, result.sheet.classLevel].filter(Boolean).join(" · ") ||
+          "Nothing chosen yet"}
+      </span>
+    </>
+  );
+  // On a computer the summary sits beside the steps; on a phone it opens from the bottom strip.
+  const summary = result && (
+    <aside className="cb-summary" aria-label="Summary">
+      <div className="cb-summary-bar">{identity}</div>
+      {summaryBody}
     </aside>
   );
 
   const body = (
-    <div className={inline ? "cb cb-inline" : "cb"} ref={top}>
+    <div
+      className={inline ? "cb cb-inline" : "cb"}
+      ref={top}
+      onClickCapture={(e) => {
+        pressed.current = (e.target as HTMLElement).closest<HTMLElement>(
+          "button, a[href], summary",
+        );
+      }}
+    >
       {!data && !error && <p role="status">Loading the rules…</p>}
       {data && result && (
         <>
@@ -2236,15 +3240,40 @@ export function CharacterBuilder({
             <p className="cb-stepcount">
               Step {index + 1} of {steps.length}
             </p>
+            {/* Phones: one named button opens the list of steps (no row of bare numbers). */}
+            <button
+              type="button"
+              className="cb-stepmenu"
+              aria-haspopup="dialog"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+            >
+              Step {index + 1} of {steps.length} · {STEP_LABEL[current]} ▾
+            </button>
+            {!editing && draftSaved && (
+              <p className="cb-draft-state" role="status">
+                {draftSaved === "saved"
+                  ? "Draft saved on this device"
+                  : draftSaved === "full"
+                    ? "Drafts are full on this device: discard one to keep this one"
+                    : "Not kept: this browser blocks storage"}
+              </p>
+            )}
             <ol>
               {steps.map((s, i) => (
-                <li key={s}>
+                <li key={s} className={STEP_GROUP[s] ? "cb-grouped" : undefined}>
+                  {STEP_GROUP[s] && STEP_GROUP[s] !== STEP_GROUP[steps[i - 1] ?? "rules"] && (
+                    <span className="cb-group-name">{STEP_GROUP[s]}</span>
+                  )}
                   <button
                     type="button"
                     aria-current={s === current ? "step" : undefined}
                     onClick={() => go(s)}
                   >
                     <span>{i + 1}</span> {STEP_LABEL[s]}
+                    {pending(s) > 0 && (
+                      <small aria-label={`${pending(s)} to choose`}>{pending(s)}</small>
+                    )}
                   </button>
                 </li>
               ))}
@@ -2252,23 +3281,56 @@ export function CharacterBuilder({
           </nav>
           <section className="cb-main" aria-label={STEP_LABEL[current]}>
             <h3>{STEP_LABEL[current]}</h3>
-            <p className="cb-note cb-intro">{STEP_INTRO[current]}</p>
+            {current !== "rules" && <p className="cb-note cb-intro">{STEP_INTRO[current]}</p>}
+            {undo && (
+              <p className="cb-undo" role="status">
+                {undo.done}{" "}
+                <button
+                  type="button"
+                  className="cb-link"
+                  onClick={() => {
+                    setBuild(undo.build);
+                    setUndo(null);
+                  }}
+                >
+                  Undo
+                </button>
+              </p>
+            )}
             {stepBody()}
           </section>
           {!quickOnRules && summary}
         </>
       )}
-      {error && <p role="alert">{error}</p>}
+      {/* One strip at the bottom: back, the character so far (phones), and the way forward.
+          What a save answered is its first row, in view with the buttons it is about. */}
       <div className="cb-actions">
+        {error && <p role="alert">{error}</p>}
         {(!inline || editing) && (
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
         )}
         {index > 0 && (
-          <Button variant="secondary" onClick={() => go(steps[index - 1]!)}>
-            Back
+          <Button variant="secondary" onClick={() => go(steps[index - 1]!)} aria-label="Back">
+            <span aria-hidden="true">← </span>
+            <span className="cb-back-word">Back</span>
           </Button>
+        )}
+        {result && !quickOnRules && (
+          <button
+            type="button"
+            className="cb-preview"
+            aria-haspopup="dialog"
+            aria-expanded={summaryOpen}
+            onClick={() => setSummaryOpen(true)}
+          >
+            <strong>{build.name || first?.name || "Your character"} ↑</strong>
+            <span>
+              AC {savedAc} · HP {result.sheet.hitPoints || "—"}
+              {result.todo.length ? ` · ${result.todo.length} to choose` : ""}
+            </span>
+          </button>
         )}
         {quickOnRules ? null : current !== "review" ? (
           <Button onClick={() => go(steps[index + 1]!)}>
@@ -2289,8 +3351,95 @@ export function CharacterBuilder({
           </Button>
         )}
       </div>
+      {menuOpen && (
+        <Modal
+          open
+          onOpenChange={(o) => !o && setMenuOpen(false)}
+          title="Jump to a step"
+          returnFocus="[data-cb-opener]"
+        >
+          <ol className="cb-steplist">
+            {steps.map((s, i) => (
+              <li key={s}>
+                {STEP_GROUP[s] && STEP_GROUP[s] !== STEP_GROUP[steps[i - 1] ?? "rules"] && (
+                  <span className="cb-group-name">{STEP_GROUP[s]}</span>
+                )}
+                <button
+                  type="button"
+                  aria-current={s === current ? "step" : undefined}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    go(s);
+                  }}
+                >
+                  <span>
+                    {i + 1} · {STEP_LABEL[s]}
+                  </span>
+                  <small>
+                    {s === current ? "Current" : pending(s) ? `${pending(s)} to choose` : ""}
+                  </small>
+                </button>
+              </li>
+            ))}
+          </ol>
+        </Modal>
+      )}
+      {summaryOpen && result && (
+        <Modal
+          open
+          onOpenChange={(o) => !o && setSummaryOpen(false)}
+          title="Summary"
+          returnFocus="[data-cb-opener]"
+        >
+          <div className="cb-summary cb-summary-sheet">
+            <div className="cb-summary-bar">{identity}</div>
+            {summaryBody}
+          </div>
+        </Modal>
+      )}
+      {plan && (
+        <Modal
+          open
+          onOpenChange={(o) => !o && setPlan(null)}
+          title={plan.title}
+          returnFocus="[data-cb-opener]"
+        >
+          <div className="cb-more">
+            <section>
+              <h4>This clears</h4>
+              <ul aria-label="This clears">
+                {plan.plan.cleared.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            </section>
+            {plan.plan.kept.length > 0 && (
+              <section>
+                <h4>This keeps</h4>
+                <ul aria-label="This keeps">
+                  {["Name, ability scores and story", ...plan.plan.kept].map((k) => (
+                    <li key={k}>{k}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <p className="cb-note">You can undo this straight afterwards.</p>
+            <div className="cb-actions">
+              <Button variant="secondary" onClick={() => setPlan(null)}>
+                Cancel
+              </Button>
+              <Button onClick={applyPlan}>{plan.confirm}</Button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {more && (
-        <Modal open onOpenChange={(o) => !o && setMore(null)} title={more.title}>
+        <Modal
+          open
+          onOpenChange={(o) => !o && setMore(null)}
+          title={more.title}
+          returnFocus="[data-cb-opener]"
+        >
           <div className="cb-more">
             {more.meta && <p className="cb-note">{more.meta}</p>}
             {more.sections
@@ -2307,6 +3456,7 @@ export function CharacterBuilder({
               </Button>
               {more.choose && !more.choose.chosen && (
                 <Button
+                  disabled={more.choose.disabled}
                   onClick={() => {
                     more.choose!.run();
                     setMore(null);
