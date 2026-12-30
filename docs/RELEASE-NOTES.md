@@ -1,6 +1,6 @@
 # Lootsplitter 1.21.6
 
-Android version code **35**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.5 build (#618, `5d350ae2`): #619 to #626. Tabletop protocol stays at 39.
+Android version code **35**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.5 build (#618, `5d350ae2`): #619 to #627. Tabletop protocol stays at 39.
 
 ## Added
 
