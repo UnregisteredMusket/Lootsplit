@@ -773,6 +773,10 @@ export function useMapTabletopTools(
           <output aria-label="Measured distance">
             {measured.toFixed(1)} {measureUnit}
           </output>
+          <small className="text-muted">
+            Measuring a path won’t move a token. Move your character’s token when the DM and turn
+            rules allow.
+          </small>
           <Button
             onClick={() => {
               setPoints([]);
@@ -856,6 +860,10 @@ export function useMapTabletopTools(
           {" "}
           {tool.startsWith("fog-") && (
             <div className="tabletop-tool-settings">
+              <small className="text-muted">
+                Preview the scene as a player before you reveal the next room. Review tokens,
+                markers and the artwork itself.
+              </small>
               <label>
                 Operation
                 <select

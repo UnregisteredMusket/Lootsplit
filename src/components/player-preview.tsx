@@ -42,7 +42,8 @@ export function PlayerPreviewBanner() {
     <div className="player-preview-banner" role="status" aria-live="polite">
       <Eye size={18} aria-hidden="true" />
       <p>
-        <strong>Previewing as {preview.name}</strong> — read-only
+        <strong>Previewing as {preview.name}</strong>. This preview is read-only. Stop it to
+        return to your DM controls.
       </p>
       <Button
         variant="secondary"

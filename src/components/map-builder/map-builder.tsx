@@ -116,6 +116,10 @@ function Setup({ map, onStart }: { map?: CampaignMap; onStart: (b: MapBuild) => 
   return (
     <div className="mx-auto max-w-2xl space-y-5 p-6">
       <h1 className="font-display text-3xl">{map ? `Build ${map.name}` : "Build a map"}</h1>
+      <p className="text-sm text-muted">
+        Choose a battle map or world map. Lay out the terrain, place landmarks and label the places
+        your party will visit.
+      </p>
       {map && <p className="text-sm text-muted">This map has no build yet. Saving replaces its picture with the one you build here; its markers, tokens, fog and pins stay.</p>}
       <div role="radiogroup" aria-label="Kind of map" className="flex flex-wrap gap-2">
         {(["battle", "world"] as const).map((k) => (
