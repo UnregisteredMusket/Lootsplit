@@ -62,13 +62,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      # 360, not 240 (2026-12-30): the limit dates from October 4 and the suite, now over 3,000 tests,
-      # already took 232 s on a slow runner (main 5d350ae2). On main 161ec1b7 the character builder's
-      # two 480-cell tests took 40.6 s and 28.1 s, and the step was stopped at test 2,389 with no
-      # test failing. The limit is there to stop a hung step, not to time it; the job's own
-      # 15 minutes still bound the whole.
       - name: unit-tests
-        run: node scripts/recovery-step.mjs unit-tests 360 npm test
+        run: node scripts/recovery-step.mjs unit-tests 240 npm test
       - name: typecheck
         run: node scripts/recovery-step.mjs typecheck 120 npm run typecheck
       - name: lint
