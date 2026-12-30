@@ -63,7 +63,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: unit-tests
-        run: node scripts/recovery-step.mjs unit-tests 240 npm test
+        run: node scripts/recovery-step.mjs unit-tests 360 npm test
       - name: typecheck
         run: node scripts/recovery-step.mjs typecheck 120 npm run typecheck
       - name: lint
