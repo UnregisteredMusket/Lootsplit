@@ -179,6 +179,9 @@ export function PropertyMarketplace() {
         <div>
           <p className="property-eyebrow">The adventurer's property register</p>
           <h2>Deeds & dwellings</h2>
+          <p className="text-sm text-muted">
+            Compare up to three listings. Check the price and location before buying.
+          </p>
           <p>A hearth to return to. A stronghold to call your own.</p>
           <p className="property-location">
             <MapPin aria-hidden="true" />

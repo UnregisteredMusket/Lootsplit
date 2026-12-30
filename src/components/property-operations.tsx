@@ -1037,6 +1037,9 @@ function StaffContractEditor({ contract: before }: { contract: Estate["staff"][n
         command={() => ({ kind: "estate-staff", before, staff: contract })}
         onRecorded={form.settle}
       >
+        <p className="text-sm text-muted">
+          Check wages, permitted work and the spending cap before the manager can order supplies.
+        </p>
         <Field label="Employee name">
           <TextInput
             required
