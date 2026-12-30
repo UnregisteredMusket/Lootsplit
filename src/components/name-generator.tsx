@@ -62,8 +62,8 @@ export function NameGenerator() {
       <p className="text-xs uppercase tracking-widest text-accent">Works offline</p>
       <h2 className="mt-2 font-display text-2xl">Find a name</h2>
       <p className="mt-2 text-sm text-muted">
-        Original fantasy names for your world. Generate a handful, copy a favorite, or save it for
-        future shops.
+        Choose a naming style and generate a few options. Save the names you want to keep, or copy
+        a favorite. Original fantasy names for your world.
       </p>
       <div className="mt-4 grid grid-cols-2 gap-2">
         <label className="text-sm">

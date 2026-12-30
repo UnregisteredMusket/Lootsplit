@@ -14,6 +14,10 @@ export function Notices() {
 
   return (
     <div>
+      <p className="mb-2 text-sm text-muted">
+        Choose which alerts you want. Browser notifications depend on browser support and
+        permission.
+      </p>
       <PushNotices />
       <Switch
         checked={on}
