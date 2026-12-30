@@ -16,13 +16,27 @@ export type BuilderData = {
 type Row = Record<string, unknown>;
 const byKey = <T extends { key: string }>(list: T[]) => new Map(list.map((x) => [x.key, x]));
 
+/**
+ * The third-party books wrote their subclasses for the 2014 classes (`srd_fighter`). With the 2024
+ * rules loaded, such a subclass joins the 2024 class of the same name (`srd-2024_fighter`) and
+ * says which rules it was written for, so the 2024 classes have more than the SRD's one subclass
+ * (owner, 2026-12-29: "Only 1 subclass is available for each class."). The 2024 rules take older
+ * subclasses this way: what one gives at level 1 or 2 arrives when the class picks its subclass.
+ */
+function withOlderSubclass(sub: SubclassRules, classes: Map<string, ClassRules>): SubclassRules {
+  if (classes.has(sub.classKey) || !sub.classKey.startsWith("srd_")) return sub;
+  const newer = `srd-2024_${sub.classKey.slice("srd_".length)}`;
+  return classes.has(newer) ? { ...sub, classKey: newer, writtenFor: "2014" } : sub;
+}
+
 /** The builder's data from raw SRD rows (also how the tests build it). */
 export function builderDataFrom(rows: Record<"classes" | "species" | "backgrounds" | "feats" | "spells" | "items", Row[]>): BuilderData {
   const c = rows.classes;
+  const classes = byKey(c.filter((r) => !r.subclass_of).map((r) => classRules(r)));
   return {
     items: itemIndex(rows.items as Record<string, any>[]),
-    classes: byKey(c.filter((r) => !r.subclass_of).map((r) => classRules(r))),
-    subclasses: byKey(c.filter((r) => r.subclass_of).map((r) => subclassRules(r))),
+    classes,
+    subclasses: byKey(c.filter((r) => r.subclass_of).map((r) => withOlderSubclass(subclassRules(r), classes))),
     feats: byKey(rows.feats.map((r) => featRules(r))),
     spells: byKey(
       rows.spells

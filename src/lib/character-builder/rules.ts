@@ -197,7 +197,39 @@ export function classRules(row: Row): ClassRules {
   };
 }
 
-export type SubclassRules = { key: string; name: string; classKey: string; features: Feature[]; book: string; bookKey: string };
+export type SubclassRules = {
+  key: string;
+  name: string;
+  classKey: string;
+  features: Feature[];
+  book: string;
+  bookKey: string;
+  /**
+   * Set when a third-party book wrote the subclass for the other rules' class of the same name
+   * and the builder offers it with this one (a 2014 subclass with a 2024 class).
+   */
+  writtenFor?: "2014";
+  /** Named and written by the player (`BuildClass.own`): the builder can't check it. */
+  own?: boolean;
+};
+/** How long a player's own subclass may be: a name, and what it gives. */
+export const OWN_SUBCLASS_NAME_MAX = 60;
+export const OWN_SUBCLASS_TEXT_MAX = 3000;
+/** The id a player's own subclass goes by in a class's list of cards. */
+export const ownSubclassKey = (classKey: string) => `own:${classKey}`;
+/** A player's own subclass as the engine reads one: its text is a single feature at the class's subclass level. */
+export function ownSubclassRules(cls: Pick<ClassRules, "key" | "subclassLevel">, own: { name: string; text: string }): SubclassRules {
+  const name = own.name.trim().slice(0, OWN_SUBCLASS_NAME_MAX);
+  return {
+    key: ownSubclassKey(cls.key),
+    name,
+    classKey: cls.key,
+    features: [{ name, desc: own.text.trim().slice(0, OWN_SUBCLASS_TEXT_MAX), level: cls.subclassLevel ?? 3 }],
+    book: "",
+    bookKey: "",
+    own: true,
+  };
+}
 export function subclassRules(row: Row): SubclassRules {
   const parent = row.subclass_of as { key?: string } | string | undefined;
   return {
@@ -315,7 +347,13 @@ export function backgroundRules(row: Row): BackgroundRules {
 }
 
 /** One class in the build: the first is the starting class (its saves, skills and kit). */
-export type BuildClass = { key: string; levels: number; subclass?: string };
+export type BuildClass = {
+  key: string;
+  levels: number;
+  subclass?: string;
+  /** A subclass the player named and wrote, in place of one from a book (`subclass` is then unset). */
+  own?: { name: string; text: string };
+};
 /** An Ability Score Improvement or Epic Boon slot's choice. */
 export type Improvement = {
   /** `${classKey}@${classLevel}`. */
@@ -987,10 +1025,28 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
   const subclassOf = new Map<string, SubclassRules>();
   for (const e of entries) {
     if (!e.cls?.subclassLevel || e.levels < e.cls.subclassLevel) continue;
+    if (e.own) {
+      // The player's own subclass: named and written by them, kept as they wrote it.
+      const sub = ownSubclassRules(e.cls, e.own);
+      if (!sub.name) need(`Name your own ${e.cls.name} subclass.`, "class", `subclass:${e.key}`);
+      else {
+        if (!sub.features[0]?.desc) need(`Write what ${sub.name} gives.`, "class", `subclass:${e.key}`);
+        manual(`${sub.name} is the player's own ${e.cls.name} subclass: the builder can't check it.`, "class", `subclass:${e.key}`, "The DM decides whether a subclass from outside the rules is allowed.");
+        subclassOf.set(e.key, sub);
+      }
+      continue;
+    }
     const sub = e.subclass ? data.subclasses?.get(e.subclass) : undefined;
     if (!sub) need(`Choose a ${e.cls.name} subclass.`, "class", `subclass:${e.key}`);
     else {
       if (sub.classKey !== e.cls.key) conflict(`${sub.name} belongs to another class.`, "class", `subclass:${e.key}`, 'A subclass belongs to one class.');
+      if (sub.writtenFor)
+        manual(
+          `${sub.name} was written for the ${sub.writtenFor} rules' ${e.cls.name}. Here it is taken at level ${e.cls.subclassLevel}, with everything it gives before then; where it repeats something this ${e.cls.name} already has, the DM decides.`,
+          "class",
+          `subclass:${e.key}`,
+          "A subclass written for the older rules gives its level 1 and 2 features when the class chooses its subclass.",
+        );
       subclassOf.set(e.key, sub);
     }
   }
@@ -1238,7 +1294,13 @@ export function buildSheet(build: CharacterBuild, data: BuildData): BuildResult 
       ? [
           ...e.cls.allFeatures.filter((f) => f.level <= e.levels && f.name !== "Ability Score Improvement" && f.name !== "Epic Boon" && !/subclass/i.test(f.name)),
           ...(subclassOf.get(e.key)?.features.filter((f) => f.level <= e.levels) ?? []),
-        ].map((f) => ({ head: `${f.name} (${subclassOf.get(e.key)?.features.includes(f) ? subclassOf.get(e.key)!.name : e.cls!.name} ${f.level || 3}).`, body: f.desc }))
+        ].map((f) => {
+          const sub = subclassOf.get(e.key);
+          if (!sub?.features.includes(f)) return { head: `${f.name} (${e.cls!.name} ${f.level || 3}).`, body: f.desc };
+          if (sub.own) return { head: `${sub.name} (${e.cls!.name} subclass, written by the player).`, body: f.desc };
+          // A subclass written for the older rules gives its early features when this class takes its subclass.
+          return { head: `${f.name} (${sub.name} ${sub.writtenFor ? Math.max(f.level || 3, e.cls!.subclassLevel ?? 3) : f.level || 3}).`, body: f.desc };
+        })
       : [],
   );
   // Each casting class casts with its own ability (2014 PHB p. 164; SRD 5.2.1 p. 25): one line
