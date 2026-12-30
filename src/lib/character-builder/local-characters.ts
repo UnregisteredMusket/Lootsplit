@@ -14,6 +14,8 @@ export const LOCAL_KEY = "lootsplit.public-builder.characters.v1";
 export const LEGACY_KEY = "lootsplit.public-builder.last.v1";
 /** Characters kept at once. A full shelf refuses a new one and says so; it never drops an old one. */
 export const LOCAL_LIMIT = 30;
+/** The id of the one character the earlier page kept, once it is carried onto the shelf. */
+const CARRIED_OVER = "kept-before-2026-12-28";
 
 export type LocalCharacter = {
   key: string;
@@ -57,7 +59,7 @@ export function readLocal(store: Store | undefined | null): { list: LocalCharact
     const legacy = store.getItem(LEGACY_KEY);
     if (legacy) {
       const sheet = sheetSchema.safeParse(JSON.parse(legacy));
-      if (sheet.success && !list.some((c) => JSON.stringify(c.sheet) === JSON.stringify(sheet.data))) list.unshift({ key: "kept-before-2026-12-28", sheet: sheet.data as PlaySheet, updatedAt: Date.now() });
+      if (sheet.success && !list.some((c) => JSON.stringify(c.sheet) === JSON.stringify(sheet.data))) list.unshift({ key: CARRIED_OVER, sheet: sheet.data as PlaySheet, updatedAt: Date.now() });
       if (!sheet.success || writeLocal(store, list)) store.removeItem(LEGACY_KEY);
     }
     return { list: list.sort((a, b) => b.updatedAt - a.updatedAt), available: true };

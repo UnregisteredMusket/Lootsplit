@@ -14,6 +14,11 @@
 # - a7cfb46c (2026-12-24, character builder phase 2): `src/lib/character-builder/rules.test.ts`,
 #   the SRD class key "srd-2024_fighter" written after `classKey:`; the test now reads the key
 #   from the data.
+# - b6c35611 (2026-12-28, builder review): `src/lib/character-builder/drafts.test.ts`, the SRD
+#   class key "srd-2024_fighter" written after `classKey:` and `key:`; the test now names it once.
+# - 960b9428 (2026-12-28, builder review): `src/lib/character-builder/local-characters.ts`, the id
+#   "kept-before-2026-12-28" of a character carried onto the device's shelf, written after
+#   `key:`; it is now a named constant.
 # Commits are listed, not paths, so a new secret in any of these files is still found.
 # Never allowlist a live credential: rotate it, then remove it.
 # One path is listed: `src/lib/quire/srd/`, the public SRD reference built from Open5e
@@ -35,4 +40,6 @@ commits = [
   "7a3d10b33c463c5b272bd33b16af8e23a726e8a0",
   "3328534fb477e1dc839ef31569cbc4ebee73537a",
   "a7cfb46c1c10509d3a5908359f84e345300c86b3",
+  "b6c3561198d10b3b3370ed54a75fd26361fddb05",
+  "960b942893f2e6b019ae76ec370144172d047f15",
 ]

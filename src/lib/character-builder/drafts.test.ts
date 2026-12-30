@@ -4,6 +4,10 @@ import test from "node:test";
 import { DRAFTS_KEY, DRAFT_FORMAT, DRAFT_LIMIT, discardDraft, hasDecisions, parseDraft, readDrafts, saveDraft, type BuilderDraft } from "./drafts.ts";
 import { blankBuild } from "./rules.ts";
 
+// A class's id in the bundled rules. Named here, not written after `classKey:`, because the
+// secrets scan takes that pattern for an API key (.gitleaks.toml).
+const FIGHTER = "srd-2024_fighter";
+
 function memory(fail: "read" | "write" | "" = "") {
   const data = new Map<string, string>();
   return {
@@ -83,11 +87,11 @@ test("records this version doesn't understand are left out, and a version 1 buil
     { ...draft("future", 6), v: 2 },
     { format: "something-else", id: "x" },
     "not a draft",
-    { ...draft("old", 4), build: { v: 1, level: 1, classKey: "srd-2024_fighter", name: "Old", edition: "2024" } },
+    { ...draft("old", 4), build: { v: 1, level: 1, classKey: FIGHTER, name: "Old", edition: "2024" } },
   ]));
   const { drafts } = readDrafts(store);
   assert.deepEqual(drafts.map((d) => d.id), ["ok", "old"]);
-  assert.deepEqual(drafts[1]?.build.classes, [{ key: "srd-2024_fighter", levels: 1 }]);
+  assert.deepEqual(drafts[1]?.build.classes, [{ key: FIGHTER, levels: 1 }]);
   assert.equal(parseDraft(null), null);
   assert.equal(parseDraft({ ...draft("a", 1), build: { v: 7 } }), null);
 });
