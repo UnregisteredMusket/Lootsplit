@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { assertRuntimeConfig } from "./runtime-policy.mjs";
 import { assertWorkersDev } from "./domain-readiness.mjs";
-import { assertWorkerSize } from "./worker-size.mjs";
+import { assertWorkerSize, referenceDataNames, trimWorkerSourceMap } from "./worker-size.mjs";
 
 const root = "dist/website-release";
 export function fileHashes(directory, prefix = "") {
@@ -46,6 +46,9 @@ if (process.argv[1]?.endsWith("/release-artifact.mjs")) {
     mkdirSync(root, { recursive: true });
     // Vite has already built once. Wrangler produces the final uploadable bundle once.
     execFileSync(process.execPath, ["node_modules/wrangler/bin/wrangler.js", "deploy", "--dry-run", "--outdir", `${root}/worker`], { stdio: "inherit" });
+    // The source map names every source but does not carry the text of the bundled reference data.
+    const trimmed = trimWorkerSourceMap(`${root}/worker`, referenceDataNames());
+    console.log(`Worker source map: the text of ${trimmed.sources} reference data files left out (${(trimmed.bytesBefore / 1048576).toFixed(2)} MiB to ${(trimmed.bytesAfter / 1048576).toFixed(2)} MiB)`);
     // Stop here, on the pull request, when the bundle nears Cloudflare's upload limits.
     assertWorkerSize(`${root}/worker`);
     cpSync("dist/client", `${root}/assets`, { recursive: true });

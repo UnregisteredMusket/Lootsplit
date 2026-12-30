@@ -138,6 +138,8 @@ The SRD data the app searches is committed in `src/lib/quire/srd/` (owner, 2026-
 
 Cloudflare refuses a release whose Worker source map is over 60 MiB or whose script is over 10 MiB after gzip; the site then stays on its previous build (this happened on 2026-12-22, #583). `scripts/worker-size.mjs` measures the bundle that `release-artifact.mjs prepare` makes, in the build job of every pull request and of main: it prints the sizes, raises a GitHub warning above 58 MiB / 9 MiB, and fails the build above 59 MiB / 9.5 MiB. On 2026-12-24 main measured 57.52 MiB and 6.91 MiB. Most of the bundle is the bundled Open5e reference data. New data for server code is served as static assets and read through `env.ASSETS` (see `cloudflare/creature-assets.mjs`), never imported into `cloudflare/` code. Raising the lines needs the owner's say-so.
 
+Since 2026-12-30 `release-artifact.mjs prepare` first leaves the text of the bundled reference data out of the source map (`trimWorkerSourceMap` in `scripts/worker-size.mjs`). Wrangler's map lists the server build's files as its sources with their whole text, and the 27 data files under `src/lib/quire/srd/` were 18 MiB of a 58 MiB map. A data file's source keeps its name and its mappings and gets `null` for its text, so stack traces read as before; code keeps its text. Measured on the builder review's bundle: 58.51 MiB before, 40.39 MiB after. This does not make the Worker itself smaller: bundled data still counts toward the 10 MiB script limit (7.04 MiB gzip on 2026-12-30), so new data is still served as static assets.
+
 ## Where the words live (copy concept, 2026-12-28)
 
 The website and app wording follows the owner's Copybook (Dec 28 copy concept). To change it later:
