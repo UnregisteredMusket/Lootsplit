@@ -10,7 +10,10 @@ import {
   blankBuild,
   buildStatus,
   CALC_VERSION,
+  OWN_SUBCLASS_NAME_MAX,
+  OWN_SUBCLASS_TEXT_MAX,
   choosable,
+  ownSubclassKey,
   rolledTotals,
   buildSheet,
   equipmentOptions,
@@ -640,7 +643,7 @@ export function CharacterBuilder({
           classSkills: [],
           classEquipment: "A",
         });
-      else setClass(i, { key, subclass: undefined });
+      else setClass(i, { key, subclass: undefined, own: undefined });
       setPickingClass(null);
       return;
     }
@@ -839,7 +842,7 @@ export function CharacterBuilder({
     blurb: ReactNode;
     chosen: boolean;
     onChoose: () => void;
-    readMore: () => void;
+    readMore?: () => void;
     tags?: string[];
   }) => (
     <article
@@ -861,14 +864,16 @@ export function CharacterBuilder({
         <Button variant={chosen ? "primary" : "secondary"} aria-pressed={chosen} onClick={onChoose}>
           {chosen ? `${name} ✓` : `Choose ${name}`}
         </Button>
-        <button
-          type="button"
-          className="cb-link"
-          onClick={readMore}
-          aria-label={`Read more about ${name}`}
-        >
-          Read more
-        </button>
+        {readMore && (
+          <button
+            type="button"
+            className="cb-link"
+            onClick={readMore}
+            aria-label={`Read more about ${name}`}
+          >
+            Read more
+          </button>
+        )}
       </div>
     </article>
   );
@@ -1399,11 +1404,21 @@ export function CharacterBuilder({
           const sub = data.subclasses.get(key)!;
           return {
             title: label(sub),
-            meta: `${data.classes.get(sub.classKey)?.name ?? ""} subclass`,
-            sections: sub.features.map((f) => ({
-              heading: `${f.name} (level ${f.level})`,
-              text: f.desc,
-            })),
+            meta: `${data.classes.get(sub.classKey)?.name ?? ""} subclass${sub.writtenFor ? ` · written for the ${sub.writtenFor} rules` : ""}`,
+            sections: [
+              ...(sub.writtenFor
+                ? [
+                    {
+                      heading: `With the ${build.edition} rules`,
+                      text: `Taken at level ${data.classes.get(sub.classKey)?.subclassLevel ?? 3}, with everything it gives before then. Where it repeats something the class already has, your DM decides. Review sends it to Manual review.`,
+                    },
+                  ]
+                : []),
+              ...sub.features.map((f) => ({
+                heading: `${f.name} (level ${f.level})`,
+                text: f.desc,
+              })),
+            ],
             choose: { label: chosen ? "Chosen" : `Choose ${sub.name}`, chosen, run: onChoose },
           };
         };
@@ -1547,6 +1562,23 @@ export function CharacterBuilder({
                   {cls?.subclassLevel && c.levels >= cls.subclassLevel && (
                     <>
                       <h4>Subclass</h4>
+                      {/* The SRDs hold one subclass a class (owner, 2026-12-29: "Only 1 subclass
+                          is available for each class."): say where more come from. */}
+                      {!thirdParty && (
+                        <p className="cb-note">
+                          The System Reference Document has one {cls.name} subclass.{" "}
+                          <button
+                            type="button"
+                            className="cb-link"
+                            onClick={() =>
+                              set({ sources: { ...build.sources, thirdParty: true } })
+                            }
+                          >
+                            Also offer the third-party books
+                          </button>{" "}
+                          for more, or write your own.
+                        </p>
+                      )}
                       <div
                         className="cb-cards"
                         role="list"
@@ -1557,24 +1589,67 @@ export function CharacterBuilder({
                           card({
                             id: s.key,
                             name: label(s),
+                            tags: s.writtenFor ? [`Written for the ${s.writtenFor} rules`] : undefined,
                             blurb: s.features
                               .map((f) => f.name)
                               .filter((n, k, all) => all.indexOf(n) === k)
                               .slice(0, 4)
                               .join(" · "),
-                            chosen: c.subclass === s.key,
-                            onChoose: () => setClass(i, { subclass: s.key }),
+                            chosen: !c.own && c.subclass === s.key,
+                            onChoose: () => setClass(i, { subclass: s.key, own: undefined }),
                             readMore: () =>
                               setMore(
                                 subMore(
                                   s.key,
-                                  () => setClass(i, { subclass: s.key }),
-                                  c.subclass === s.key,
+                                  () => setClass(i, { subclass: s.key, own: undefined }),
+                                  !c.own && c.subclass === s.key,
                                 ),
                               ),
                           }),
                         )}
+                        {card({
+                          id: ownSubclassKey(cls.key),
+                          name: "Your own subclass",
+                          blurb:
+                            "Name it and write what it gives. The builder can't check it, so Review sends it to Manual review for your DM.",
+                          chosen: !!c.own,
+                          onChoose: () =>
+                            setClass(i, {
+                              subclass: undefined,
+                              own: c.own ?? { name: "", text: "" },
+                            }),
+                        })}
                       </div>
+                      {c.own && (
+                        <div className="cb-own-subclass" role="group" aria-label={`Your own ${cls.name} subclass`}>
+                          <label>
+                            Subclass name
+                            <input
+                              aria-label="Subclass name"
+                              maxLength={OWN_SUBCLASS_NAME_MAX}
+                              value={c.own.name}
+                              onChange={(e) =>
+                                setClass(i, { own: { name: e.target.value, text: c.own?.text ?? "" } })
+                              }
+                            />
+                          </label>
+                          <label>
+                            Features
+                            <textarea
+                              aria-label="Subclass features"
+                              rows={c.own.text ? 8 : 4}
+                              maxLength={OWN_SUBCLASS_TEXT_MAX}
+                              value={c.own.text}
+                              onChange={(e) =>
+                                setClass(i, { own: { name: c.own?.name ?? "", text: e.target.value } })
+                              }
+                            />
+                          </label>
+                          <p className="cb-note">
+                            Written on the sheet under Features as you write it here.
+                          </p>
+                        </div>
+                      )}
                     </>
                   )}
                 </div>

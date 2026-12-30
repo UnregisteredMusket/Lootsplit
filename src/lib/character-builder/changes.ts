@@ -38,7 +38,7 @@ function described(build: CharacterBuild, data: BuilderData): Map<string, string
     const cls = data.classes.get(c.key);
     if (!cls) return;
     put(`class:${i}`, `Class: ${cls.name} ${c.levels}`);
-    const sub = c.subclass ? data.subclasses.get(c.subclass) : undefined;
+    const sub = c.own?.name.trim() ? { name: c.own.name.trim() } : c.subclass ? data.subclasses.get(c.subclass) : undefined;
     if (sub) put(`subclass:${cls.name}`, `Subclass: ${sub.name}`);
     for (const key of build.spells[c.key] ?? []) {
       const s = data.spells.get(key);
@@ -158,7 +158,8 @@ export function changeEdition(build: CharacterBuild, to: "2024" | "2014", from: 
     if (was && cls) keyOf.set(was.key, cls.key);
     const subWas = c.subclass ? from.subclasses.get(c.subclass) : undefined;
     const sub = cls && subWas ? [...target.subclasses.values()].find((s) => s.classKey === cls.key && s.name === subWas.name) : undefined;
-    return { key: cls?.key ?? "", levels: c.levels, ...(sub ? { subclass: sub.key } : {}) };
+    // A subclass the player wrote goes with the class under either rules.
+    return { key: cls?.key ?? "", levels: c.levels, ...(sub ? { subclass: sub.key } : {}), ...(cls && c.own ? { own: c.own } : {}) };
   });
   const first = target.classes.get(classes[0]?.key ?? "");
   const proposed: CharacterBuild = {

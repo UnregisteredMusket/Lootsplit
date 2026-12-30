@@ -1,0 +1,10 @@
+{
+  "title": "Character builder: more subclasses",
+  "summary": "A class is no longer limited to the System Reference Document's one subclass: the third-party books' subclasses work with the 2024 classes too, and you can write your own.",
+  "items": [
+    "Under Subclass, Also offer the third-party books adds the subclasses from Tome of Heroes and the other books Open5e carries, for all twelve classes under the 2024 rules as well as the 2014 rules.",
+    "A subclass written for the 2014 rules says so. With a 2024 class it is taken at level 3 with everything it gives before then, and Review sends the character to Manual review.",
+    "Your own subclass: name it and write what it gives. It goes on the sheet under Features as you wrote it, and to Manual review for your DM."
+  ],
+  "audience": "everyone"
+}

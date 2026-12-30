@@ -112,7 +112,8 @@ export function findItem(index: Map<string, ItemInfo> | undefined, raw: string):
     if (hit) return hit;
   }
   // "Arrows" is listed as "Arrows (20)" in some SRDs; "Crossbow Bolts" as "Bolts".
-  for (const [k, v] of index) if (k.startsWith(norm(name)) || norm(name).startsWith(k.replace(/\d+$/, "")) && k.length > 4 && /\d+$/.test(k)) return v;
+  const key = norm(name);
+  for (const [k, v] of index) if (k.startsWith(key) || key.startsWith(k.replace(/\d+$/, "")) && k.length > 4 && /\d+$/.test(k)) return v;
   return undefined;
 }
 
@@ -309,6 +310,29 @@ export function classNumbers(name: string, L: number, edition: "2024" | "2014", 
   return out;
 }
 
+/**
+ * A search of a feature's or a trait's text, kept by text. The texts are the books' own and stay
+ * the same from one evaluation to the next, and these searches are slow on a long text (they try
+ * every position in it), so each text is searched once. A player's own subclass text changes as
+ * it is typed, so the store is emptied when it grows large rather than kept for ever.
+ */
+function oncePerText(find: (text: string) => string | undefined): (text: string) => string | undefined {
+  const found = new Map<string, string | undefined>();
+  return (text) => {
+    if (found.has(text)) return found.get(text);
+    if (found.size >= 4000) found.clear();
+    const sentence = find(text);
+    found.set(text, sentence);
+    return sentence;
+  };
+}
+const PROFICIENCY_SENTENCE = /[^.]*proficiency with (?:the )?[^.]*\./i;
+const TRAINING_SENTENCE = /[^.]*training with [^.]*\./i;
+/** The sentence of a subclass feature that gives weapon or armour training. */
+const featureTraining = oncePerText((text) => PROFICIENCY_SENTENCE.exec(text)?.[0] ?? TRAINING_SENTENCE.exec(text)?.[0]);
+/** The sentence of a species trait that gives weapon or armour training. */
+const traitTraining = oncePerText((text) => PROFICIENCY_SENTENCE.exec(text)?.[0]);
+
 /** Everything a legal, game-ready character still has to choose, and what the choices give. */
 export function readiness(ctx: ReadyContext): Ready {
   const { build, entries, species, lineage, background, scores, level } = ctx;
@@ -320,14 +344,14 @@ export function readiness(ctx: ReadyContext): Ready {
   for (const e of entries)
     for (const f of e.sub?.features ?? [])
       if (f.level <= e.levels) {
-        const sentence = /[^.]*proficiency with (?:the )?[^.]*\./i.exec(f.desc)?.[0] ?? /[^.]*training with [^.]*\./i.exec(f.desc)?.[0];
+        const sentence = featureTraining(f.desc);
         if (!sentence) continue;
         if (/armor/i.test(sentence)) r.armorTraining.push(sentence);
         if (/weapon/i.test(sentence)) r.weaponTraining.push(sentence);
       }
   // Species weapon and armour training (2014 Dwarven Combat Training, Elf Weapon Training …).
   for (const t of [...(species?.traits ?? []), ...(lineage?.traits ?? [])]) {
-    const sentence = /[^.]*proficiency with (?:the )?[^.]*\./i.exec(t.desc)?.[0];
+    const sentence = traitTraining(t.desc);
     if (!sentence) continue;
     if (/armor/i.test(sentence)) r.armorTraining.push(sentence);
     else r.weaponTraining.push(sentence);

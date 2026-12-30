@@ -307,6 +307,57 @@ try {
     await page.screenshot({ path: `${out}/spells-390.png` });
     await context.close();
   }
+  {
+    // 5. Subclasses on a phone (owner, 2026-12-29: "Only 1 subclass is available for each
+    //    class."): the SRD's one, the third-party books' with the 2024 class, and one the player
+    //    names and writes.
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await context.newPage();
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(origin + "/character-builder", { waitUntil: "domcontentloaded" });
+    const host = page.locator(".ls-builder-host");
+    await expect(host.getByRole("button", { name: "Next: Class and level", exact: true })).toBeVisible({ timeout: 20000 });
+    await goToStep(host, "Class and level");
+    await host.getByRole("button", { name: "Choose Fighter", exact: true }).click();
+    // A 2024 class chooses its subclass at level 3: nothing to choose before then.
+    await expect(host.getByRole("list", { name: "Fighter subclass", exact: true })).toHaveCount(0);
+    await host.getByRole("spinbutton", { name: "Levels" }).fill("3");
+    const subs = host.getByRole("list", { name: "Fighter subclass", exact: true });
+    await expect(subs.getByRole("listitem")).toHaveText([/^Champion/, /^Your own subclass/]);
+    await expect(host.getByText("The System Reference Document has one Fighter subclass.")).toBeVisible();
+    // The books are one tap away, and their subclasses say which rules they were written for.
+    await host.getByRole("button", { name: "Also offer the third-party books", exact: true }).click();
+    const legionary = subs.getByRole("listitem", { name: "Legionary (Tome of Heroes)", exact: true });
+    await expect(legionary).toBeVisible({ timeout: 20000 });
+    await expect(legionary).toContainText("Written for the 2014 rules");
+    assert.ok((await subs.getByRole("listitem").count()) >= 8, "the books add Fighter subclasses");
+    await expect(host.getByText("The System Reference Document has one Fighter subclass.")).toHaveCount(0);
+    await legionary.getByRole("button", { name: "Read more about Legionary (Tome of Heroes)", exact: true }).click();
+    const more = page.getByRole("dialog", { name: "Legionary (Tome of Heroes)", exact: true });
+    await expect(more).toContainText("Fighter subclass · written for the 2014 rules");
+    await expect(more).toContainText("With the 2024 rules");
+    await more.getByRole("button", { name: "Choose Legionary", exact: true }).click();
+    await expect(legionary.getByRole("button", { name: "Legionary (Tome of Heroes) ✓", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await goToStep(host, "Review");
+    const review = host.getByRole("region", { name: "Review", exact: true });
+    await expect(review).toContainText("Legionary was written for the 2014 rules' Fighter. Here it is taken at level 3, with everything it gives before then; where it repeats something this Fighter already has, the DM decides.");
+    // Your own subclass: named and written here, on the sheet as written, and never called checked.
+    await goToStep(host, "Class and level");
+    await subs.getByRole("button", { name: "Choose Your own subclass", exact: true }).click();
+    const own = host.getByRole("group", { name: "Your own Fighter subclass", exact: true });
+    await expect(legionary.getByRole("button", { name: "Choose Legionary (Tome of Heroes)", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await own.getByRole("textbox", { name: "Subclass name", exact: true }).fill("Battle Dancer");
+    await own.getByRole("textbox", { name: "Subclass features", exact: true }).fill("Level 3, Rhythm: add your Charisma modifier to initiative.");
+    assert.equal(await sideways(page), false, "390: the subclass choices fit");
+    await own.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${out}/own-subclass-390.png` });
+    await goToStep(host, "Review");
+    await expect(review).toContainText("Battle Dancer is the player's own Fighter subclass: the builder can't check it.");
+    await expect(review).not.toContainText("Legionary was written for");
+    // The summary names the class with the player's subclass.
+    await expect(host.getByText(/Fighter \(Battle Dancer\) 3/).first()).toBeAttached();
+    await context.close();
+  }
   assert.deepEqual(errors, []);
   console.log("Public character builder audit passed.");
 } finally {

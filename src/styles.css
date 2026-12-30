@@ -5687,6 +5687,9 @@ button.map-claim-chip { min-height:44px; cursor:pointer; font-weight:600; }
 /* Review: the personal details. */
 .cb textarea { border-radius:10px; border:1px solid var(--color-border); background:var(--color-bg); color:var(--color-fg); padding:8px 10px; font:inherit; resize:vertical; min-height:64px; }
 .cb-details-text { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); align-items:start; }
+/* A player's own subclass (Class step): its name and what it gives, under the subclass cards. */
+.cb-own-subclass { display:grid; gap:8px; margin-top:10px; max-width:640px; }
+.cb-own-subclass .cb-note { margin:0; }
 .cb-group { display:flex; flex-direction:column; gap:10px; padding:10px 0; border-top:1px solid var(--color-border); }
 .cb-class { display:flex; flex-direction:column; gap:8px; padding:10px; border:1px solid var(--color-border); border-radius:12px; }
 .cb-class-head { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
