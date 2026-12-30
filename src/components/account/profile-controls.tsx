@@ -57,6 +57,10 @@ export function ProfileControls({
     <section className="portal-card">
       <p className="portal-eyebrow">YOUR MEMBER PROFILE</p>
       <h2>Profile & preferences</h2>
+      <p className="portal-subtle">
+        Review your name and portrait. Open Community profile to choose what appears in Find a
+        group.
+      </p>
       <p>
         Member since: {new Date(profile.member_since).toLocaleDateString()} · Last Online:{" "}
         {profile.last_online ? new Date(profile.last_online).toLocaleString() : "Not recorded yet"}

@@ -419,6 +419,10 @@ function NpcEditor({
       <h2 ref={heading} tabIndex={-1} style={{ scrollMarginTop: "6rem" }}>
         {npc ? "Configure NPC" : template ? "New non-party NPC (copy)" : "New non-party NPC"}
       </h2>
+      <p className="text-sm text-muted">
+        Check the name, place, occupation and inventory. Keep anything the party hasn’t learned in
+        the DM notes.
+      </p>
       <CommandForm
         label={npc ? "Save NPC configuration" : "Create NPC"}
         dirty

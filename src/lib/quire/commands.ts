@@ -489,7 +489,9 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
   }
   const own = (purseId: string) => {
     if (seat.role !== "dm" && !seat.purseIds.includes(purseId))
-      throw new Error("You do not have permission to spend from this account.");
+      throw new Error(
+        "You do not have permission to spend from this account. Choose a purse you control or ask the DM to allow spending from the party fund.",
+      );
     const p = t.purses.find((p) => p.id === purseId);
     if (!p) throw new Error("Account no longer exists.");
     return p;
@@ -514,9 +516,11 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
   // Split the party: name the acting character's group; whole party: today's wording.
   const notHere = (purseId: string, what: string) => {
     const group = purseGroup(t, purseId);
-    return partySplit(t) && group
-      ? `${what} isn't where ${t.purses.find((p) => p.id === purseId)?.name ?? "this character"}'s group (${groupInfo(t, group).name}) is.`
-      : `${what} is not available at the party's current location.`;
+    const where =
+      partySplit(t) && group
+        ? `${what} isn't where ${t.purses.find((p) => p.id === purseId)?.name ?? "this character"}'s group (${groupInfo(t, group).name}) is.`
+        : `${what} is not available at the party's current location.`;
+    return what === "This shop" ? `${where} Your character must be at this location to shop here.` : where;
   };
   const coins = (purseId: string, delta: number) => {
     const p = t.purses.find((p) => p.id === purseId);
@@ -1354,7 +1358,9 @@ function applyOwnedCommand(t: CloudTable, seat: CloudSeat, raw: Command, executi
     if (shop.blackMarket && !journal.world?.blackMarketActive) throw Error("This black-market vendor is hidden.");
     if (shop.closed) throw new Error("This shop is closed.");
     if (s.quantity !== null && s.quantity < cmd.quantity)
-      throw new Error("Not enough stock. Refresh and choose a smaller quantity.");
+      throw new Error(
+        "Not enough stock: the shop’s stock changed. No purchase went through. Check the available quantity before you try again.",
+      );
     // Named market events apply at read time, exactly as the shop's Why this price? shows them.
     const events = lineEvents(journal, shop, s);
     // Factions controlling the shop, by the party's tier (factions.ts), in the same pipeline.

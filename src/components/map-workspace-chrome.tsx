@@ -582,7 +582,7 @@ export function MapEmptyWorkspace({
         <h2>No map available</h2>
         <p>
           {dm
-            ? "Import your first map to begin exploring."
+            ? "Import a map to explore, or open the map builder from the map library to draw one."
             : "The Dungeon Master has not shared an accessible map yet."}
         </p>
         {dm && <button onClick={() => setOpen(true)}>Open map library</button>}

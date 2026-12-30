@@ -332,6 +332,9 @@ export function ResourcePacks() {
           </div>
           {preview && (
             <div aria-label="Resource import preview" className="space-y-2">
+              <p className="text-sm text-muted">
+                Check the records and warnings in the preview. The pack is private to the DM.
+              </p>
               <p>
                 {preview.plan.status}: {draft.entries.length} references ·{" "}
                 {preview.plan.warnings.length} warnings

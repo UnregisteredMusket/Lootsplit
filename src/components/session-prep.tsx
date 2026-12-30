@@ -75,8 +75,9 @@ export function SessionPrep() {
   return (
     <section className="npc-generator session-prep" aria-label="Prepare a session">
       <p className="text-sm text-muted">
-        Eight short steps to get a session ready. Fill all of them from your campaign, re-roll one,
-        or write your own. Save keeps it as a journal entry only you can read. {PREP_ATTRIBUTION}
+        Use the eight prompts to plan the session. Fill in your own notes or generate suggestions
+        from your campaign, then edit any that don’t fit. Save keeps it as a journal entry only you
+        can read. {PREP_ATTRIBUTION}
       </p>
       <div className="npc-generator-grid">
         <label>

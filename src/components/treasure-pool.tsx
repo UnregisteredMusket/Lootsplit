@@ -983,6 +983,9 @@ export function LootClaimsReview() {
             {plan && (
               <div className="coin-split-confirm">
                 <strong>Confirm the resolution</strong>
+                <p className="text-sm">
+                  Review the proposed recipients. Confirm to move these items and save a receipt.
+                </p>
                 <ul>
                   <li>
                     {plan.lots.reduce((s, l) => s + l.quantity, 0)} item{plan.lots.reduce((s, l) => s + l.quantity, 0) === 1 ? "" : "s"} leave the treasure pool

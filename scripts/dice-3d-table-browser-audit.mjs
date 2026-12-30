@@ -90,7 +90,7 @@ try {
   const tvSaw = settledCaption(tv);
   await player.locator(".quick-roll button").first().click();
   const own = await playerSaw;
-  const recorded = Number((await player.locator(".quick-roll output").first().textContent())?.split(" ")[0]);
+  const recorded = Number((await player.locator(".quick-roll output").first().textContent())?.match(/ (?:rolled|recorded) (-?\d+) for /)?.[1]);
   assert.equal(total(own), recorded, `player caption ${own}`);
   assert.equal(await dmSaw, own, "the DM sees the player's roll");
   assert.equal(await tvSaw, own, "the TV display throws it too");

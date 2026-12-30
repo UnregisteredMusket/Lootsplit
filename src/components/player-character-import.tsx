@@ -83,7 +83,7 @@ export function PlayerCharacterImport({ code }: { code: string }) {
               requestKey: key.current,
             });
             key.current = crypto.randomUUID();
-            setNotice("Import submitted for DM review.");
+            setNotice("Import submitted for DM review. The campaign character will change only after approval.");
             setRefresh((n) => n + 1);
           } catch (e) {
             setError(e instanceof Error ? e.message : "Import failed.");
@@ -135,7 +135,9 @@ export function PlayerCharacterImport({ code }: { code: string }) {
       {requests.map((r) => (
         <p key={r.id}>
           {r.body.name} → {targets.find((target) => target.id === r.purse_id)?.name || r.purse_id}:{" "}
-          {r.status}. Campaign money and inventory are preserved.
+          {r.status === "pending"
+            ? "under review. Your DM has the proposed sheet. The campaign character will change only after approval."
+            : `${r.status}. Campaign money and inventory are preserved.`}
         </p>
       ))}
     </details>

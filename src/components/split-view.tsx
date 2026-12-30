@@ -596,7 +596,13 @@ export function SplitHeaderControls() {
               sideOffset={8}
               collisionPadding={12}
             >
-              <p className="split-menu-note">Opens on the right. Drag the divider to resize.</p>
+              <p className="split-menu-note">
+                Open two screens side by side. The new one opens on the right; drag the divider to
+                resize.
+                {split.dm
+                  ? " A second DM pane still shows DM information. Use Player display to show the table a map."
+                  : ""}
+              </p>
               <ScreenItems
                 screens={screens}
                 lastUsed={lastUsed}

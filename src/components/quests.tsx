@@ -1274,7 +1274,7 @@ function CloseSheet({ quest, close }: { quest: Quest; close: () => void }) {
         <Button
           disabled={busy}
           onClick={async () => {
-            if (await run({ id: commandId, kind: "quest-close", questId: quest.id, revision: quest.revision, status: target, ...(text.trim() ? { text: text.trim() } : {}), ...(message ? { message: true } : {}) }, reopening ? "Quest reopened." : status === "completed" ? "Quest completed." : "Quest marked failed."))
+            if (await run({ id: commandId, kind: "quest-close", questId: quest.id, revision: quest.revision, status: target, ...(text.trim() ? { text: text.trim() } : {}), ...(message ? { message: true } : {}) }, reopening ? "Quest reopened." : status === "completed" ? "Quest completed. Award the reward separately, then link its receipt to the quest." : "Quest marked failed."))
               close();
           }}
         >

@@ -63,6 +63,10 @@ export function ShipManagement({ holding: h }: { holding: Holding }) {
       {s && (
         <>
           <h3>Ship · {h.name}</h3>
+          <p className="text-sm text-muted">
+            Check the crew, condition and cargo before requesting a voyage. The ship travels when the
+            DM approves the time.
+          </p>
           <p>
             {s.mode} ·{" "}
             {h.locationId
@@ -427,6 +431,13 @@ export function ShipBoardingReviews({ propertyId }: { propertyId?: string }) {
               {t.purses.find((p) => p.id === r.purseId)?.name}: {r.action}{" "}
               {t.holdings.find((h) => h.id === r.propertyId)?.name} · awaiting review
             </p>
+            {r.action === "board" ? (
+              <p className="text-sm text-muted">
+                Waiting for the DM. Once approved, you’ll travel with{" "}
+                {t.holdings.find((h) => h.id === r.propertyId)?.name ?? "the ship"} and keep your
+                sheet and gear.
+              </p>
+            ) : null}
           </article>
         ))}
       </>

@@ -340,6 +340,9 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
             Lootsplitter
           </Link>
           <p className="rail-caption">Your campaign companion</p>
+          <p className="rail-caption rail-hint">
+            Choose a screen from the menu. Use Search to find a character, place or action by name.
+          </p>
           <nav
             className="mt-8 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain"
             aria-label="Sections"
@@ -505,7 +508,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
         open={leaving}
         onOpenChange={setLeaving}
         title="Switch to player?"
-        body="This browser will act as a player. You will need the campaign password to become the dungeon master again."
+        body="This browser will act as a player. The campaign password is required to switch back to the DM."
         confirmLabel="Switch to player"
         onConfirm={() => {
           if (roleChangeBlocked()) return;
@@ -547,7 +550,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
     const watch = getCloudWatch();
     if (!watch.joined) return null;
     const reason =
-      "Disconnect from the shared campaign before changing roles. Open Multiplayer and leave the room or end the session first.";
+      "Leave the room or return to local play first. Open Multiplayer to leave the room or end the session.";
     setBlocked(reason);
     setLeaving(false);
     setSwitching(false);

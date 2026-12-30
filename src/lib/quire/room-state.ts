@@ -29,7 +29,7 @@ export function roomSaveDetail(state: RoomStatusInput, { online = true } = {}) {
   if (!state.joined || state.lastSync === 0) return "";
   if (!online)
     return state.pending
-      ? "You’re offline. Keep this page open. Reconnect and check Pending changes before leaving."
+      ? "You’re offline. Keep this page open. Check Pending changes and any receipts before you retry. Export a recovery copy if one is available."
       : "Reconnect to confirm the latest campaign state.";
   if (state.pending) {
     if (state.error || state.status === "attention")

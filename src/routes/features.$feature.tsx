@@ -72,7 +72,10 @@ const FEATURE_EYEBROWS: Record<Feature, string> = {
  * chapters 25 and 28–31). `player` replaces `dm` for players; an empty line shows nothing. */
 const FEATURE_INTROS: Record<Feature, { dm: string; player?: string }> = {
   economy: { dm: "Check how much the exchange will buy or sell, then review the quote for your quantity." },
-  npcs: { dm: "Find someone the party has met, check where they are and see what you can do here." },
+  npcs: {
+    dm: "Find someone the party has met, check where they are and see what you can do here.",
+    player: "Choose someone you’ve met here to open a conversation. A different character may know different people.",
+  },
   trading: {
     dm: "Review both sides before you accept. If someone proposes a change, read the new terms before accepting or making another offer.",
   },

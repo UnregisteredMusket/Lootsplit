@@ -184,6 +184,10 @@ export function StatBlockBuilder({
       </button>
       <Modal open={open} onOpenChange={setOpen} title="Build a stat block">
         <div className="character-builder stat-block-builder">
+          <p className="text-sm text-muted">
+            Start from a creature, a challenge rating or class levels. Review the result before you
+            use it in an encounter.
+          </p>
           <section>
             <fieldset className="sb-start">
               <legend>Start from</legend>

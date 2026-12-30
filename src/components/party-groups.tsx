@@ -243,6 +243,10 @@ function SplitPartyDialog({ onClose }: { onClose: () => void }) {
         </ol>
         {step === "groups" && (
           <>
+            <p className="text-sm text-muted">
+              Choose who travels together and where each group is going. Members still share the
+              party’s funds and treasure pool.
+            </p>
             <p className="gnote">
               Everyone stays in the party: shared balances, the treasure pool, fairness and coin splits are unchanged. Each group gets its own place, shops,
               services and NPCs nearby.

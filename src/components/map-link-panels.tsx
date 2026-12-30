@@ -114,6 +114,7 @@ export function LinkMapPanel({
   }
   return (
     <Panel id="map-link-heading" title="Link a map here" close={close}>
+      <p>Choose a destination map for this entrance. Players can follow it when your sharing settings allow.</p>
       <input
         ref={searchRef}
         className="map-quick-search"

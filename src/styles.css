@@ -615,6 +615,11 @@ input,select,textarea { max-width: 100%; }
   font-size: 0.8rem;
   margin: 1rem 0.5rem;
 }
+.rail-caption.rail-hint {
+  margin-top: -0.5rem;
+  max-width: 14rem;
+  line-height: 1.35;
+}
 /* App shell skip link (WCAG 2.4.1): off screen until focused, then above the header. */
 .app-skip {
   position: fixed;

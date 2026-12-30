@@ -1234,7 +1234,7 @@ function EncounterEditor({
             ? `${xpAlreadyNotice(xpAlready)} Refresh to see it.`
             : "Saved. Refresh to see the latest version."
           : path === "award"
-            ? "Loot transferred. This encounter cannot award loot again."
+            ? "Loot transferred. This encounter cannot award loot again. The party received these rewards: open the receipt to see where the items and coins went."
             : xpAlready
               ? xpAlreadyNotice(xpAlready)
               : path === "award-xp"
@@ -1871,6 +1871,12 @@ function EncounterEditor({
               {detail.status === "review" ? "READY FOR LOOT REVIEW" : detail.status.toUpperCase()}
             </p>
             <h2>{draft.name}</h2>
+            {detail.code === "personal" && (
+              <p className="text-sm text-muted">
+                Only you can see this draft. Export it into a campaign before you run it for the
+                party or award loot.
+              </p>
+            )}
             {detail.code !== "personal" &&
               detail.code === (getCloudTable().joined ? getCloudTable().code : "device") && (
                 <PlayerDisplayButton encounterId={detail.id} />
@@ -2702,6 +2708,10 @@ function EncounterEditor({
         {tab === "build" && (
           <div className="encounter-panel">
             <h3>Encounter builder</h3>
+            <p className="text-sm text-muted">
+              Choose enemies or generate a group for this party. The difficulty estimate uses the
+              2014 XP rules.
+            </p>
             {!locked && <div className="character-toolbar encounter-build-party">{partyImport}</div>}
             <label>
               Encounter name
@@ -3099,6 +3109,10 @@ function EncounterEditor({
             <p className="text-sm text-muted">
               Total {formatCopper(awardCopper)} ({awardCopper.toLocaleString("en")} cp).
             </p>
+            <p className="text-sm">
+              Where should the coins go? Choose one purse to keep the original denominations or
+              split their value among selected characters.
+            </p>
             <fieldset className="coin-split-group" disabled={readOnly}>
               <legend>Coins go to</legend>
               <div className="coin-split-mode">
@@ -3263,6 +3277,10 @@ function EncounterEditor({
                 Send all items to the treasure pool
               </button>
             </div>
+            <p className="text-sm">
+              Choose a recipient for each item. For contested gear, send it to the treasure pool so
+              players can make claims.
+            </p>
             <p className="text-sm text-muted">
               “Assign all to party inventory” makes the items ordinary holdings of the party fund.
               “Send all items to the treasure pool” puts them in the party fund <em>and</em> opens
