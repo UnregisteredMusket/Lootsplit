@@ -942,6 +942,11 @@ export function RunTracker({
           Next turn <span aria-hidden="true">▶</span>
         </button>
       </div>
+      {activeName ? (
+        <p className="text-sm text-muted">
+          Round {draft.round} · {activeName} is acting. Choose Next turn when they finish.
+        </p>
+      ) : null}
     </div>
   );
 }

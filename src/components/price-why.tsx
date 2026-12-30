@@ -42,6 +42,12 @@ export function PriceWhy({
       </button>
       {open && (
         <span id={id} role="region" aria-label="Price breakdown" className="price-why-panel">
+          <span className="price-why-note">
+            The {b.base.label.toLowerCase()} is {cp(b.base.copper)}.
+            {b.factors.length
+              ? ` The lines below show which shop and campaign settings change it to ${cp(b.unit)}${b.quantity !== 1 ? " each" : ""}.`
+              : ""}
+          </span>
           <span className="price-why-row">
             <span>{b.base.label}</span>
             <span>{cp(b.base.copper)}</span>

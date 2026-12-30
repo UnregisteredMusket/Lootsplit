@@ -781,6 +781,11 @@ function SmithDesignForm({
       {review && (
         <div className="smith-review" role="region" aria-label="Commission review">
           <h3>{review.terms.design.name}</h3>
+          <p className="text-sm text-muted">
+            Review the design, materials and final quote. The smith needs {review.terms.workDays}{" "}
+            approved downtime day{review.terms.workDays === 1 ? "" : "s"} of work after the order
+            starts.
+          </p>
           <p>
             Pay {formatCopper(review.terms.costCopper)} now · {review.terms.workDays} approved
             downtime days · item value {formatCopper(review.terms.valueCopper)}.
