@@ -456,9 +456,27 @@ export const blankBuild = (): CharacterBuild => ({
   spells: {},
 });
 
+/**
+ * A class row as it was saved. A player's own subclass comes from a sheet, a draft or a character
+ * file, so it is read as a name and a text within their limits, and dropped when it is neither.
+ */
+function savedClass(c: BuildClass): BuildClass {
+  if (!("own" in c)) return c;
+  const { own, ...rest } = c as BuildClass & { own?: unknown };
+  if (!own || typeof own !== "object") return rest;
+  const { name, text } = own as { name?: unknown; text?: unknown };
+  return {
+    ...rest,
+    own: {
+      name: (typeof name === "string" ? name : "").slice(0, OWN_SUBCLASS_NAME_MAX),
+      text: (typeof text === "string" ? text : "").slice(0, OWN_SUBCLASS_TEXT_MAX),
+    },
+  };
+}
+
 /** Read any saved build (v1 or v2) as the current shape. */
 export function upgradeBuild(build: CharacterBuild | BuildV1): CharacterBuild {
-  if (build.v === 2) return { ...blankBuild(), ...build };
+  if (build.v === 2) return { ...blankBuild(), ...build, ...(Array.isArray(build.classes) ? { classes: build.classes.map(savedClass) } : {}) };
   const { classKey, level: _level, v: _v, ...rest } = build;
   return { ...blankBuild(), ...rest, classes: [{ key: classKey, levels: 1 }] };
 }

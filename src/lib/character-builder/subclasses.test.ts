@@ -9,7 +9,7 @@ import { changeClass, changeEdition } from "./changes.ts";
 import { buildDataFor, quickCharacter, seeded } from "./generator.ts";
 import { builderDataFrom } from "./load.ts";
 import { readBuild, toPlaySheet } from "./play-sheet.ts";
-import { OWN_SUBCLASS_NAME_MAX, OWN_SUBCLASS_TEXT_MAX, buildSheet, buildStatus, ownSubclassKey, type CharacterBuild } from "./rules.ts";
+import { OWN_SUBCLASS_NAME_MAX, OWN_SUBCLASS_TEXT_MAX, buildSheet, buildStatus, ownSubclassKey, upgradeBuild, type CharacterBuild } from "./rules.ts";
 
 type Edition = "2024" | "2014";
 type Row = Record<string, unknown>;
@@ -127,4 +127,18 @@ test("your own subclass is kept in the saved build, follows the class to the oth
   const changed = changeClass(build, 0, wizard.key, data);
   assert.deepEqual(changed.next.classes[0], { key: wizard.key, levels: 3 });
   assert.ok(changed.cleared.includes("Subclass: Battle Dancer"), JSON.stringify(changed.cleared));
+});
+
+test("an own subclass read from a file is a name and a text, cut to their limits; anything else is dropped", () => {
+  const data = srdOnly["2024"];
+  const fighter = classOf(data, "Fighter");
+  const base = made("2024", "Fighter", 3);
+  const saved = (own: unknown) => upgradeBuild({ ...base, classes: [{ key: fighter.key, levels: 3, own }] } as unknown as CharacterBuild);
+  assert.deepEqual(saved({ name: "Battle Dancer", text: "Rhythm." }).classes[0], { key: fighter.key, levels: 3, own: { name: "Battle Dancer", text: "Rhythm." } });
+  assert.deepEqual(saved({ name: 7, text: ["x"] }).classes[0], { key: fighter.key, levels: 3, own: { name: "", text: "" } });
+  assert.deepEqual(saved({ name: "N".repeat(500), text: "t".repeat(9000) }).classes[0].own, { name: "N".repeat(OWN_SUBCLASS_NAME_MAX), text: "t".repeat(OWN_SUBCLASS_TEXT_MAX) });
+  for (const broken of [true, "Battle Dancer", null, 3]) assert.deepEqual(saved(broken).classes[0], { key: fighter.key, levels: 3 }, String(broken));
+  // A class without one is untouched, and the engine reads every one of these without failing.
+  assert.deepEqual(upgradeBuild(base).classes, base.classes);
+  for (const own of [{ name: 7, text: ["x"] }, true, null]) assert.doesNotThrow(() => sheetOf(saved(own), data));
 });
