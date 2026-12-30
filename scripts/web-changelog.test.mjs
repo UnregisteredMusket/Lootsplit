@@ -9,6 +9,7 @@ import {
   HISTORY_FILE,
   OPT_OUT_LABEL,
   collectEntries,
+  CONFIRM_AT_ONCE,
   confirmDeploys,
   forPage,
   historyProblems,
@@ -144,6 +145,38 @@ test("notes are stamped with the first successful deploy that contains them, gro
   );
   assert.deepEqual(Object.keys(withoutBookkeeping(day1)).includes("notes"), false);
   assert.deepEqual(historyProblems(entries.map(withoutBookkeeping)), []);
+});
+
+test("deploys are confirmed a few at a time, never all at once", async () => {
+  // Main 5ab8ee9a (2026-12-30) asked GitHub about 106 deploys at once and was refused: 130 here.
+  const many = Array.from({ length: 130 }, (_, i) => ({
+    sha: String(i).padStart(40, "0"),
+    date: new Date(Date.UTC(2026, 9, 24, 0, i)).toISOString(),
+    verifyRunId: 1000 + i,
+    runs: [{ id: 2000 + i, attempt: 1 }],
+  }));
+  const notes = many.map((_, i) => ({ path: `n/${i}.json`, note: note(`Note ${i}`), commit: `n${i}`, pr: 400 + i }));
+  const contains = (deploySha, noteCommit) => Number(deploySha) >= Number(noteCommit.slice(1));
+  let asking = 0;
+  let most = 0;
+  const confirmed = await confirmDeploys({
+    notes,
+    deploys: many,
+    contains,
+    outcome: async () => {
+      most = Math.max(most, ++asking);
+      await new Promise((done) => setTimeout(done, 1));
+      asking--;
+      return "deployed";
+    },
+  });
+  assert.ok(most > 1 && most <= CONFIRM_AT_ONCE, `asked about ${most} deploys at once`);
+  assert.ok(CONFIRM_AT_ONCE < 100, "GitHub refuses more than 100 requests at once");
+  assert.deepEqual(
+    confirmed.map((d) => d.deployRunId),
+    many.map((d) => d.runs[0].id),
+    "every deploy is still confirmed, in order",
+  );
 });
 
 test("a superseded release (success, nothing deployed) never stamps a note live", async () => {

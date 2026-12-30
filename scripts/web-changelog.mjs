@@ -406,6 +406,13 @@ export function stampNotes({ notes, deploys, contains, current = null }) {
 }
 
 /**
+ * Deploys confirmed at the same time. With 115 pending notes the main build asked GitHub about
+ * 106 deploys at once and was refused (HTTP 403, main `5ab8ee9a`, 2026-12-30): GitHub allows 100
+ * requests at once. Twenty keeps the step quick and well inside that, however many notes wait.
+ */
+export const CONFIRM_AT_ONCE = 20;
+
+/**
  * Keep only real deployments among the successful release runs `stampNotes` would use.
  *
  * deploys:  candidates, oldest first: [{ sha, date, verifyRunId, runs: [{ id, attempt, conclusion }] }]
@@ -431,24 +438,25 @@ export async function confirmDeploys({ notes, deploys, contains, outcome }) {
     }
     const pending = [...used].filter((d) => !checked.has(d));
     if (!pending.length) return list.map((d) => checked.get(d) ?? d);
-    await Promise.all(
-      pending.map(async (deploy) => {
-        let confirmed = null;
-        for (const run of deploy.runs) {
-          const result = await outcome(run);
-          // A failed run without a recognisable deploy job deployed nothing (audit G6 reads failed
-          // runs too); an unrecognisable successful run still fails closed.
-          if (!result && run.conclusion === "failure") continue;
-          if (!result) throw new Error(`Release run ${run.id} has no recognisable deploy job`);
-          // A commit that deployed but whose live audit failed is live (audit G6, "live, unaudited").
-          if (isDeployedOutcome(result)) {
-            confirmed = { ...deploy, deployRunId: run.id };
-            break;
-          }
+    const confirm = async (deploy) => {
+      let confirmed = null;
+      for (const run of deploy.runs) {
+        const result = await outcome(run);
+        // A failed run without a recognisable deploy job deployed nothing (audit G6 reads failed
+        // runs too); an unrecognisable successful run still fails closed.
+        if (!result && run.conclusion === "failure") continue;
+        if (!result) throw new Error(`Release run ${run.id} has no recognisable deploy job`);
+        // A commit that deployed but whose live audit failed is live (audit G6, "live, unaudited").
+        if (isDeployedOutcome(result)) {
+          confirmed = { ...deploy, deployRunId: run.id };
+          break;
         }
-        checked.set(deploy, confirmed);
-      }),
-    );
+      }
+      checked.set(deploy, confirmed);
+    };
+    // A few at a time: each deploy is a request to GitHub, which refuses more than 100 at once.
+    for (let start = 0; start < pending.length; start += CONFIRM_AT_ONCE)
+      await Promise.all(pending.slice(start, start + CONFIRM_AT_ONCE).map(confirm));
     list = list.filter((d) => !checked.has(d) || checked.get(d));
   }
 }
@@ -468,7 +476,8 @@ async function githubJson(path, { attempts = 3 } = {}) {
       });
       if (response.ok) return await response.json();
       lastError = new Error(`GitHub ${path}: HTTP ${response.status}`);
-      if (response.status < 500 && response.status !== 429) break;
+      // 403 and 429 are also how GitHub says "too many requests for now", so they are tried again.
+      if (response.status < 500 && response.status !== 429 && response.status !== 403) break;
     } catch (error) {
       lastError = error;
     }
