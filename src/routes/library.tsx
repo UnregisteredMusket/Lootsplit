@@ -151,9 +151,9 @@ function LibraryHub() {
         <div>
           <h1>Library</h1>
           <p>
-            {dm
-              ? "Rules references, your PDF books, handouts and the name generator."
-              : "Search shared campaign records and read the available reference indices."}
+            Search by name. Choose a source to narrow the results to your campaign, an import or an
+            Open5e reference.
+            {dm ? " Your PDF books, handouts and the name generator are here too." : ""}
           </p>
         </div>
       </div>

@@ -151,8 +151,9 @@ function SessionRecapDialog({
             }}
           >
             <p className="text-sm">
-              Draft for the players. It leaves out NPCs, hidden characters, DM-only records and each character&apos;s
-              private purchases and finances. Edit it, then share it once.
+              Check the player version for spoilers. Make any edits before sharing it in the party
+              journal. It leaves out NPCs, hidden characters, DM-only records and each character&apos;s
+              private purchases and finances, and it is shared once.
             </p>
             <input
               className="ledger-search"

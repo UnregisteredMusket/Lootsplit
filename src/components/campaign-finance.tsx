@@ -228,6 +228,10 @@ export function CampaignFinance({
                   {pending.name} · {pending.days} days · Day {pending.fromDay} →{" "}
                   {pending.fromDay + pending.days}
                 </strong>
+                <p className="text-sm text-muted">
+                  {pending.days} day{pending.days === 1 ? "" : "s"} will pass. Check income,
+                  expenses, travel and work in progress. These amounts are still a preview.
+                </p>
                 <p role="status">
                   Preview only: {pending.days} in-game days · Revenue{" "}
                   {formatCopper(

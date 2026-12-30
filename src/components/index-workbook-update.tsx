@@ -199,7 +199,7 @@ export function IndexWorkbookUpdate({ file, onDone }: { file?: File; onDone?: ()
           <h2>Update from an index workbook</h2>
           <p className="text-sm text-muted">
             Bring back a filled-in campaign index (sheets Places, NPCs, Shops and Quests, and any of the book sheets Monsters, Magic Items, Classes, Species, Spells, Backgrounds, Feats, Equipment, Rules and Conditions). Names the campaign doesn't have yet are added: new NPCs stay hidden from players and new quests stay with you. For names it has, only what is missing is added: empty descriptions, keepers and quest text are
-            filled, and new notes, sources and quest details go into DM notes. Nothing you wrote is replaced. Lines marked "players read this" (place descriptions, NPC descriptions and lines, shop keepers and notes, quest text and a quest's places) are seen by players once they can see that place, NPC, shop or quest; NPC and quest DM notes stay with you. Review every change before it is saved.
+            filled, and new notes, sources and quest details go into DM notes. Nothing you wrote is replaced. Lines marked "players read this" (place descriptions, NPC descriptions and lines, shop keepers and notes, quest text and a quest's places) are seen by players once they can see that place, NPC, shop or quest; NPC and quest DM notes stay with you. Review every change before it is saved: check the books and entries in the preview before importing. Your campaign index stays separate from the public rules list.
           </p>
           <label className="block text-sm">
             Index workbook (.xlsx)
