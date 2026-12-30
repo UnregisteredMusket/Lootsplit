@@ -28,6 +28,15 @@ Android version code **35**, same package and permanent signing certificate. Ins
 
 Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. 1.21.5 installs keep working with the website.
 
+## Release verification
+
+Published December 30, 2026 by `android-release.yml` (run 52754885718), started automatically by the version bump merged to main `8df87eb9` (#629). First attempt; every job passed: main verification, both native widget checks, the signed-APK upgrade gate and publish.
+
+Independent inspection of the public APK, downloaded through the GitHub API:
+- SHA-256 `ff1642b1f9ebc4b351c2b8060dae9b0d6063ebacdd3845a1f61b174857320dd2` (37,871,838 bytes), matching SHA256SUMS.txt and the asset digest GitHub reports.
+- Its v2 signing block carries the permanent certificate (`baca95a8…f730a0`, unchanged from 1.21.5); the block's signature verifies with that certificate and its content digest matches the file.
+- The manifest keeps package `com.unregisteredmusket.lootsplit`, versionCode 35, versionName 1.21.6.
+
 ---
 
 # Lootsplitter 1.21.5
