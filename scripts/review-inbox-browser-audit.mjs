@@ -318,7 +318,7 @@ try {
     const confirm = themedDialog(page);
     await expect(confirm).toBeVisible();
     await expect(confirm).toContainText("Approve 2 payments under 10 gp?");
-    await expect(confirm).toContainText("Total 7 gp, 5 sp");
+    await expect(confirm).toContainText("their total of 7 gp, 5 sp");
     await expect(confirm).toContainText("Ferry crossing");
     await expect(confirm).toContainText("Inn bill");
     await page.screenshot({ path: `${output}/bulk-confirm-${width}.png` });

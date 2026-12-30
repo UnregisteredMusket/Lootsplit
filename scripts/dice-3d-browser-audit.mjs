@@ -22,7 +22,8 @@ const browser = await chromium.launch({
 const errors = [];
 const warnings = [];
 const overlay = (page, state) => page.locator(`.dice-roll-overlay[data-${state}="true"]`);
-const total = (text) => Number(/: (-?\d+)/.exec(text ?? "")?.[1]);
+// A caption reads "Name · Roll: 22 (19 + 3)"; a written result reads "Name rolled 22 for …".
+const total = (text) => Number(/(?:: | rolled | recorded )(-?\d+)/.exec(text ?? "")?.[1]);
 /**
  * The caption of the next throw this page settles. Settled dice clear themselves after 2.6 s, so
  * it is armed before the click and caught even if the dice clear before it is read (audit G3).

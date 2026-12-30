@@ -2617,7 +2617,7 @@ function QuickRoll({
         ...(manual ? { total: Number(manualTotal) } : {}),
         requestKey: retry.current.key,
       });
-      setResult(rollSentence(r, label.replace(/\s[+−-]\d+$/, "")));
+      setResult(rollSentence(r, label.replace(/^Roll /, "").replace(/\s[+−-]\d+$/, "")));
       retry.current = { signature: "", key: "" };
       showDice(r);
       onRoll(`${label.replace(/\s[+−-]\d+$/, "")} ${r.total}`);
