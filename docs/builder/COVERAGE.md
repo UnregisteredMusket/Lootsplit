@@ -9,9 +9,11 @@ asks for a coverage tracker that keeps what was built apart from what was checke
   2026-12-28) and his list of 2026-12-29 (#620: personal details on Review, lists that stop at
   their number, cantrips apart from spells, the kobold emblem on the PDF sheet). Main `d744fef3`
   (2026-12-29, which also has #621's item look-up) is merged into the branch; section 3 says how
-  the two were fitted together. The rest of the branch is on GitHub for safekeeping only: **no
-  pull request, not merged, not deployed, nothing released.** The brief says not to; opening a
-  pull request is the owner's call.
+  the two were fitted together. The brief said not to merge, deploy or release, and to leave the
+  work for the owner's review. **On 2026-12-30 (04:50 ET) the owner said "Yes. Finish
+  everything"** to opening this branch's pull request and merging it once its checks pass. This
+  file is the record that goes with that pull request; its results below are from this machine,
+  and the pull request's own checks are the gate.
 - **Verified** means a named automated test or browser audit passes on this tree. **Measured**
   means a number a script took in a browser, outside the suite. **Not verified** means built and
   not checked. **Not run** means the check was not carried out at all.
@@ -38,7 +40,7 @@ is `cb/corrections.test.ts`. The **integrity audit** is
 | `npm run verify:quick` | 3,027 tests: 3,023 pass, 0 fail, 4 skipped; typecheck clean; lint 0 errors (123 warnings) |
 | Browser audits | integrity, page and app audits pass against the local development server, again after the merge of 2026-12-29 |
 | Production builds | `npm run build:cloudflare` and `npm run build:mobile` pass. Worker bundle measured with Wrangler's dry run: source map 58.51 MiB (main: 58.23; the build fails above 59, Cloudflare refuses above 60), script 7.04 MiB gzip of 10 |
-| CI | **Not run**: there is no pull request. The integrity audit is registered in `verify.yml` for when there is |
+| CI | Runs on the pull request opened 2026-12-30 (not run before it: the brief held the branch back). The integrity audit is registered in `verify.yml` |
 | Android app | **Not tested.** The mobile web bundle builds; no device or emulator was used |
 | People | **No usability study** (T08) |
 
@@ -260,7 +262,7 @@ what is missing. **Existing, unchanged** was in the app before and this branch d
 | **T04** · Combination tests (P0) | **Partial.** X01 to X12; legal and illegal multiclass paths, duplicate grants, missing inputs and the edition change. "Before, at and after every grant" holds for the grants the fixtures name, not for every feature. | Verified: `fixtures`, `corrections`, `changes`. | — |
 | **T05** · Differential outputs (P0) | **Partial.** Review, the saved sheet as the app reads it, the reopened file, the PDF's fields, the character inside the PDF, print, the level-up merge and a device campaign's record of the character agree. A shared room's record was not compared. | Verified: `outputs` (8 tests), integrity audit part 11, app audit (the campaign's coins, items, Armor Class, hit points and initiative against Review). | A shared room. |
 | **T06** · Quick build suite (P0) | **Done.** Fixed seeds for every class, level and edition: no choice left open, no conflict, no negative balance. Seeds that failed are kept as tests. | Verified: `generator`, `baseline`, `corrections` (gold: 12 classes × 2 editions × 6 seeds). | — |
-| **T07** · Release criteria (P0) | **Partial.** This file is the coverage statement; the product says what it checks under "What the builder checks"; Rules checked means the SRD rules and no more. Nothing is released. | n/a | The owner's decision to open a pull request. |
+| **T07** · Release criteria (P0) | **Partial.** This file is the coverage statement; the product says what it checks under "What the builder checks"; Rules checked means the SRD rules and no more. Released to the website by the pull request of 2026-12-30, on the owner's word. | n/a | The owner's decision to open a pull request. |
 | **T08** · Usability evaluation (P1) | **Not run.** Not run: no people were available. Scripts walked the flows, which is not a usability result. | Not run | A session with a new player and a DM on a phone and a desktop. |
 
 ## 5. The 72 supplied cases
@@ -463,7 +465,7 @@ Run on the final tree of this branch, on this machine.
 | `node scripts/web-changelog.mjs validate` | Valid |
 
 The audits need `AUDIT_ORIGIN=http://127.0.0.1:8080`, a running `npm run dev` and
-`CHROMIUM_EXECUTABLE_PATH`. `verify.yml` was not run: there is no pull request.
+`CHROMIUM_EXECUTABLE_PATH`. `verify.yml` runs on the pull request opened 2026-12-30.
 
 ## 11. Migration and rollback
 
@@ -567,13 +569,13 @@ choose" and the step names did, and were reused.
 
 ## 15. Next steps, in order
 
-1. **The owner's decisions.** Open a pull request for this branch, or not yet (it now holds
-   main through `d744fef3`). Which legal source of more subclasses he wants (asked 2026-12-29:
-   the open rules hold one per class). And for the
-   initiative defect, now fixed on main (#617): whether older characters should be put right
-   without their player (a notice on the sheet, or a correction when it is opened), which neither
-   main nor this branch does; and an Android release, since the app carries its own copy of the
-   builder.
+1. **The owner's decisions.** Taken on 2026-12-30 ("Yes. Finish everything"): this branch's
+   pull request; more subclasses, read as both of the legal sources put to him on 2026-12-29
+   (the third-party books' subclasses with the 2024 classes too, and a subclass the player names
+   and writes), in a pull request of their own after this one; then an Android release, since
+   the app carries its own copy of the builder. Still his: for the initiative defect, fixed on
+   main (#617), whether older characters should be put right without their player (a notice on
+   the sheet, or a correction when it is opened), which neither main nor this branch does.
 2. **X12 in a shared room:** a builder-made character joins through the import request, with a
    player's window open; compare the room's record with Review, and repeat the request. This
    closes the rest of E07 and T05 and the campaign half of T01.
@@ -583,4 +585,5 @@ choose" and the step names did, and were reused.
 5. **The order of levels** (C01), which also settles the multiclass checks sent to Manual review
    (C05) and later starts (C08); then a later class's training.
 6. **A person with a screen reader** on a phone and a desktop, and a usability session (T08).
-7. **Android:** build the app through `android-release.yml` only when the owner wants a release.
+7. **Android:** 1.21.6 (versionCode 35) follows this branch and the subclasses, through
+   `android-release.yml` only.
