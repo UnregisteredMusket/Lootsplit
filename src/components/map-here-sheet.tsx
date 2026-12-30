@@ -191,7 +191,8 @@ export function MapHereSheet({
       <>
         {header("Here", "Everything you can use at the party's location")}
         <p className="map-here-note">
-          {partyName} is in {sheet.locationName}
+          {partyName} is in {sheet.locationName}. See nearby places, services and people here.
+          Browsing another town’s map doesn’t move your character there.
         </p>
         {planJourney && (
           <div className="map-here-travel">

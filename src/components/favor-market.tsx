@@ -148,6 +148,10 @@ function AskRow({ faction, entry, character, favor }: { faction: Faction; entry:
       {entry.description ? <p className="text-sm text-muted">{entry.description}</p> : null}
       {entry.available ? (
         <form className="favor-ask grid gap-2" onSubmit={submit}>
+          <p className="text-sm text-muted">
+            This costs {entry.cost} Favor if approved. Your balance won’t change while the DM
+            considers the request.
+          </p>
           <Field label="Note to the DM (optional)">
             <TextInput aria-label={`Note for ${entry.name}`} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
           </Field>

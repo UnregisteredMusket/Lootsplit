@@ -78,6 +78,10 @@ export function ManagementPanel({
   );
   const appearance = (
     <div className="setting-preferences">
+      <p className="text-sm text-muted">
+        Choose a light or dark theme here and change the reading size for PDFs. Turn menu scenery
+        on or off in Custom colors &amp; display preferences.
+      </p>
       <label>
         Theme
         <select
@@ -279,6 +283,11 @@ export function ManagementPanel({
       returnFocus=".settings-trigger"
     >
       <div className="management-panel">
+        <p className="text-sm text-muted">
+          {dm
+            ? "Choose what to change on this device or which rules apply to the campaign."
+            : "Choose what to change on this device."}
+        </p>
         {/* Help on every screen, and the DM's session chip on phones (design M4, D5). */}
         <div className="management-quick">
           <AppLink

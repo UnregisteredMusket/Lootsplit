@@ -215,6 +215,10 @@ function PartyPage() {
           </AppLink>
         )}
       </div>
+      <p className="mt-2 text-sm text-muted">
+        Choose a holder to see what they carry. Open Pool for unclaimed treasure or Fairness to
+        compare awards.
+      </p>
       <div
         id="party-panel-fairness"
         role="tabpanel"
@@ -1049,6 +1053,10 @@ function AddHolding({ purses }: { purses: Purse[] }) {
 
   return (
     <>
+      <p className="mb-2 text-sm text-muted">
+        Who gets {name.trim() || "this loot"}? Choose a character, a party fund or, from a party
+        fund, the treasure pool.
+      </p>
       <Segmented
         label="Loot source"
         value={source}
@@ -1382,6 +1390,22 @@ function GiveToPlayer({
               aria-label="Quantity to give"
             />
           ) : null}
+          {(() => {
+            const held = mine.find((holding) => holding.id === holdingId);
+            const what = [
+              amount.trim(),
+              held ? `${Math.max(1, Math.floor(Number(qty) || 1))} × ${held.name}` : "",
+            ]
+              .filter(Boolean)
+              .join(" and ");
+            const from = purses.find((purse) => purse.id === fromId)?.name;
+            const to = recipients.find((person) => person.id === toId)?.name;
+            return what && from && to ? (
+              <p className="text-sm text-muted" aria-live="polite">
+                Move {what} from {from} to {to}. Both balances update together.
+              </p>
+            ) : null;
+          })()}
           <Button type="submit" variant="secondary" disabled={busy}>
             {busy ? "Giving…" : "Give"}
           </Button>

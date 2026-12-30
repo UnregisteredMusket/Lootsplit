@@ -274,8 +274,8 @@ export function EconomyHealth() {
     <section className="economy-health" aria-labelledby="economy-health-title">
       <h2 id="economy-health-title">Economy health</h2>
       <p className="text-muted">
-        DM only. Where the party's money comes from and where it goes, computed on this device from the ledger. Nothing is
-        stored or changed.
+        See what entered or left the campaign economy. Transfers within the campaign appear separately. DM only,
+        computed on this device from the ledger. Nothing is stored or changed.
       </p>
       <Coverage view={view} />
       <div className="econ-summary">

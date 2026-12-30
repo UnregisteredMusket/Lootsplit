@@ -34,7 +34,7 @@ function LibraryHome() {
         <ImportButton disabled={Boolean(job)} onFiles={importFiles} />
       </div>
       <p className="mt-3 max-w-prose text-sm text-muted">
-        Import a PDF you already own. It stays in this browser on this device. Players cannot read the book. Mark one entry as a handout if they should. The item catalog is the list shops stock from.
+        Import a PDF you own. This book stays on this device. Players can read only the handouts you choose to share. The item catalog is the list shops stock from.
       </p>
       <Link to="/catalog" className="mt-3 inline-flex min-h-11 items-center text-sm">
         Open the item catalog

@@ -171,9 +171,9 @@ export function useMapSketches(scope: { key: string; ephemeral: boolean }, mapId
       )}
       {notice && <p role="status">{notice}</p>}
       <p className="text-sm text-muted">
-        {mode === "pen" ? "Draw on the map." : "Tap the map to place text."} Personal notes on this
-        device{scope.ephemeral ? " for this guest session" : ""}. Use a map marker to share a
-        campaign note.
+        {mode === "pen" ? "Draw on the map." : "Tap the map to place text."} Only you can see this
+        drawing, on this device{scope.ephemeral ? " for this guest session" : ""}. Use a shared
+        marker if you want the party to see a location.
       </p>
     </>
   );

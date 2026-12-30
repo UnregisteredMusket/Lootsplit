@@ -45,7 +45,7 @@ function CatalogPage() {
       <h1 className="font-display text-4xl tracking-tight">Catalog</h1>
       <p className="mt-2 max-w-prose text-sm text-muted">
         {dm
-          ? "Your item collection, open rules, and names for your world."
+          ? "Your item collection, open rules, and names for your world. Review the item name, source and price before sending it to a shop."
           : "Searchable, read-only references for your adventure."}
       </p>
       {!dm && !access.allowed ? (

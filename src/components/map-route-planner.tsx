@@ -712,7 +712,8 @@ export function useRoutePlanner({
               {legList}
               {kind === "party" && legs.length > 0 && (
                 <p className="map-route-help">
-                  You choose each leg's terrain; Lootsplitter doesn't read the artwork. Terrain is
+                  Check the route, travelers and cost before the DM approves the journey. You choose
+                  each leg's terrain; Lootsplitter doesn't read the artwork. Terrain is
                   recorded as the party's travel environment while they're on that leg.
                 </p>
               )}

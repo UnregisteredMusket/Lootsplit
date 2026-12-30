@@ -185,6 +185,11 @@ export function FairnessLedger({
           ) : null
         }
       />
+      <p className="mt-2 text-sm text-muted">
+        {away
+          ? "See your recorded loot. Choose your total to see the receipts behind it. Nothing moves when you open this view."
+          : "Compare each character’s recorded loot with the party average. Choose a total to see the receipts behind it. Nothing moves when you open this view."}
+      </p>
       {coverage}
       {view.unreadable > 0 && (
         <div className="loot-warn" role="note">

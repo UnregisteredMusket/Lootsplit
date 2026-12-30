@@ -42,7 +42,10 @@ function SharePage() {
       <div className="multiplayer-heading">
         <p className="eyebrow">Your party, together</p>
         <h1>Campaign</h1>
-        <p className="text-sm text-muted">Multiplayer · your party, messages and rolls</p>
+        <p className="text-sm text-muted">
+          Room holds the invitation and the players. Chat keeps the conversation together. Rolls
+          shows the shared dice history. Open Alerts for updates that need your attention.
+        </p>
       </div>
       <div className="mode-switch mb-5" role="tablist" aria-label="Multiplayer sections">
         {[

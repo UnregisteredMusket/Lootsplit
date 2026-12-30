@@ -72,8 +72,9 @@ export function ShopServices({ shop, purseId }: { shop: Shop; purseId: string })
     <section className="world-card" aria-label="Services at this shop" id="services">
       <h2>Services</h2>
       <p>
-        Spellcasting, commissions and rooms are ordered in conversation with the NPC who provides them, so they must be
-        here. Effects are recorded only: the DM updates character sheets.
+        Choose a service to see the cost, who receives it and whether it takes time to finish.
+        Spellcasting, commissions and rooms are ordered in conversation with the NPC who provides
+        them, so they must be here. Effects are recorded only: the DM updates character sheets.
       </p>
       {providers.map((p) => (
         <ProviderCard key={p.id} provider={p} table={t} purseId={purseId} dm={dm} orders={services.orders} />

@@ -221,6 +221,10 @@ export function DowntimeActivities({
                     ...(historical ? { historicalContext } : {}),
                   })}
                 >
+                  <p className="text-sm text-muted">
+                    Choose the trainer and pupil at the same location. Describe the lesson and
+                    request the hours you need.
+                  </p>
                   <fieldset className="training-step">
                     <legend>Participants</legend>
                     <label>
@@ -464,6 +468,13 @@ function TrainingRequestArticle({ request: r, dm, locked }: { request: TrainingR
               <p>
                 {labels[r.category]} · {r.topic} · {hours(r.minutes)} hours · {r.status}
               </p>
+              {r.status === "pending" ? (
+                <p className="text-sm text-muted">
+                  These hours are held for both participants. Approval records the time.
+                  Cancellation or denial releases it. The lesson won’t change the sheet
+                  automatically.
+                </p>
+              ) : null}
               {r.description && <p>{r.description}</p>}
               {r.historicalContext && <p>Historical context: {r.historicalContext}</p>}
               {r.className && <p>Class comparison: {r.className}</p>}

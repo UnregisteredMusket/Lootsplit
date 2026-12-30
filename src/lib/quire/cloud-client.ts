@@ -839,11 +839,15 @@ async function refresh(conditional = false) {
       if (s.pending.length) rememberRevokedRecovery(s, isEphemeralCampaign());
       if (s.role !== "player") await noteIncompleteDeviceCopy();
       await detachTable(s.role === "player");
+      // The server's wording stays as it is (released apps match it); only what this device shows changes.
+      const closed = message === "This room is closed.";
       notify(
-        "Campaign access ended",
+        closed ? "Room closed" : "Campaign access ended",
         s.pending.length
-          ? "Your seat was released. Export the unsent recovery copy before closing this document."
-          : "Your seat was released. Authorized session reports remain in My account.",
+          ? `${closed ? "The DM closed this room." : "Your seat was released."} Export the unsent recovery copy before closing this document.`
+          : closed
+            ? "The DM closed this room. Ask for a fresh invitation when play resumes."
+            : "Your seat was released. Authorized session reports remain in My account.",
         "mode",
       );
       return;

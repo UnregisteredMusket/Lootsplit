@@ -16,6 +16,9 @@ export function TableRules() {
   const table = useWorldTable();
   return (
     <div className="table-rules">
+      <p className="text-sm text-muted">
+        Changes here affect this campaign. Review the rule and its effect on players before saving.
+      </p>
       <SplitRuleSetting table={table} />
       <FollowViewSettings table={table} dm scope="" />
     </div>

@@ -22,7 +22,8 @@ const browser = await chromium.launch({
 const errors = [];
 const warnings = [];
 const overlay = (page, state) => page.locator(`.dice-roll-overlay[data-${state}="true"]`);
-const total = (text) => Number(/: (-?\d+)/.exec(text ?? "")?.[1]);
+// A caption reads "Name · Roll: 22 (19 + 3)"; a written result reads "Name rolled 22 for …".
+const total = (text) => Number(/(?:: | rolled | recorded )(-?\d+)/.exec(text ?? "")?.[1]);
 /**
  * The caption of the next throw this page settles. Settled dice clear themselves after 2.6 s, so
  * it is armed before the click and caught even if the dice clear before it is read (audit G3).
@@ -104,7 +105,7 @@ try {
     const adv = (await advantageSaw)?.text;
     assert.match(adv ?? "", /\(\d+\) \+ \d+|\d+ \+ \(\d+\)/, adv);
     assert.match(adv ?? "", /advantage\)$/);
-    assert.equal(total(adv), Number((await page.locator(".quick-roll output").first().textContent())?.split(" ")[0]));
+    assert.equal(total(adv), Number((await page.locator(".quick-roll output").first().textContent())?.match(/ (?:rolled|recorded) (-?\d+) for /)?.[1]));
     assert.ok(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${width}: no sideways scroll`);
     await page.screenshot({ path: `${out}/${width}-advantage.png` });
     await page.keyboard.press("Escape");

@@ -537,7 +537,13 @@ function BuySheet({
           <div className="mt-2">
             <PriceWhy breakdown={quote.breakdown} dm={dm} />
           </div>
-          <p className="mt-2 text-sm" aria-live="polite">
+          {asked ? (
+            <p className="mt-2 text-sm font-medium">
+              {asked} × {line.name} costs {formatCopper(price)}. Pay from {payer.name}. {payer.name} will
+              receive the goods.
+            </p>
+          ) : null}
+          <p className="mt-1 text-sm" aria-live="polite">
             {asked
               ? `${asked} × ${formatCopper(quote.unit)} = ${formatCopper(price)}. Available ${formatCopper(available)}; afterward ${formatCopper(available - price)}.`
               : "Choose a whole quantity of at least one."}
@@ -659,12 +665,13 @@ function SellSheet({
   onClose: () => void;
   onAdd: (quantity: number) => void;
 }) {
-  const { sell } = useEconomy();
+  const { sell, purses } = useEconomy();
   const seat = useSeat();
   const { locked: readinessLocked } = useFinanceReadiness();
   const [qty, setQty] = useState("1");
   const asked = whole(qty);
   const quote = useSaleQuote(shop, holding, asked);
+  const seller = purses.find((purse) => purse.id === holding?.purseId);
   // One command ID per sale, reused if the same sale is retried.
   const action = useCommandId(`${holding?.id}|${qty}`);
   const [busy, setBusy] = useState(false);
@@ -722,7 +729,13 @@ function SellSheet({
       <div className="mt-2">
         <PriceWhy breakdown={quote.sale} dm={seat.role === "dm"} label="Why this payout?" />
       </div>
-      <p className="mt-2 text-sm" aria-live="polite">
+      {asked && !quote.eligibility && !quote.refused ? (
+        <p className="mt-2 text-sm font-medium">
+          {shop.name} offers {formatCopper(quote.payout)} for {asked} × {holding.name}.
+          {seller ? ` The coins go to ${seller.name}.` : ""}
+        </p>
+      ) : null}
+      <p className="mt-1 text-sm" aria-live="polite">
         {asked
           ? `Preview payout ${formatCopper(quote.payout)}; quantity remaining ${holding.quantity - asked}.`
           : "Choose a whole quantity of at least one."}

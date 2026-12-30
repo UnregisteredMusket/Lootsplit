@@ -1391,7 +1391,7 @@ test("resume-queue", async ({ devices, baseURL: origin }, testInfo) => {
   });
   await expect(review).toBeVisible();
   await expect(
-    device.getByRole("link", { name: "Verify ownership in My account", exact: true }),
+    device.getByRole("link", { name: "Open My account to check ownership", exact: true }),
   ).toHaveCount(0);
   await device.setViewportSize({ width: 390, height: 844 });
   await device.screenshot({

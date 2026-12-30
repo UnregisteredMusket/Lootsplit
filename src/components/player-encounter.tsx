@@ -101,6 +101,20 @@ export function PlayerEncounter() {
         <h1>Encounter</h1>
         <span className="player-encounter-round">Round {view.round}</span>
       </div>
+      {activeAt >= 0 && (
+        <p className="text-sm text-muted">
+          {(() => {
+            const own = purses.find((p) => seat.purseIds.includes(p.id) && p.sheet && p.sheet.maxHp)?.sheet;
+            return [
+              `Round ${view.round} · ${mine(order[activeAt]!) ? "You are" : `${order[activeAt]!.name} is`} acting.`,
+              upNext ? `${mine(upNext) ? "You are" : `${upNext.name} is`} up next.` : "",
+              own ? `Your HP is ${own.hp}/${own.maxHp}.` : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+          })()}
+        </p>
+      )}
       {activeAt >= 0 && mine(order[activeAt]) && <p className="player-encounter-turn">It is your turn.</p>}
       {upNext && mine(upNext) && !mine(order[activeAt]) && <p className="player-encounter-turn">You're next.</p>}
       {awaited.length > 0 && cloud.live && (

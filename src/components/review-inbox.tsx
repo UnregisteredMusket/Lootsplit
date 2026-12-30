@@ -340,8 +340,9 @@ function BulkPayments({ items, approve }: { items: ReviewItem[]; approve: (item:
       body: (
         <>
           <p>
-            Total {formatCopper(sum)}. Each payment is approved on its own and charged once; any that
-            can't be recorded stay pending.
+            Review the {list.length} {list.length === 1 ? "payment" : "payments"} and their total of{" "}
+            {formatCopper(sum)}. Each payment is checked separately and charged once; any that can't
+            be recorded stay pending. Reopen the queue to check for any still waiting.
           </p>
           <ul className="review-bulk-list">
             {list.map((i) => (

@@ -99,19 +99,18 @@ export function SyncStatus({
       ))}
       {state.unverifiedRecoveries ? (
         <p>
-          {state.unverifiedRecoveries} older recovery cop
-          {state.unverifiedRecoveries === 1 ? "y is" : "ies are"} preserved on this device.{" "}
+          {state.unverifiedRecoveries === 1
+            ? "A recovery copy is still on this device. "
+            : `${state.unverifiedRecoveries} recovery copies are still on this device. `}
           {state.legacyRecoveryChecked
             ? "Ownership could not be confirmed with this account. "
             : ""}
           <Link to="/account" className="underline">
             {state.legacyRecoveryChecked
               ? "Review device recovery copies in My account"
-              : "Verify ownership in My account"}
-          </Link>{" "}
-          {state.legacyRecoveryChecked
-            ? "The copies remain private and unchanged."
-            : "to recover authorized work."}
+              : "Open My account to check ownership"}
+          </Link>
+          {state.legacyRecoveryChecked ? " The copies remain private and unchanged." : "."}
         </p>
       ) : null}
       {state.joined ? (

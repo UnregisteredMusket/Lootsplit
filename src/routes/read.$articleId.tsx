@@ -77,7 +77,11 @@ function ReadPage() {
             {bookTitle || "PDF"}
           </Link>
           <div className="mt-2 flex items-start justify-between gap-3">
-            <p className="text-sm text-muted">{pageLabel(article.pageStart, article.pageEnd)}</p>
+            <p className="text-sm text-muted">
+              {bookTitle || "PDF"} · {pageLabel(article.pageStart, article.pageEnd)}
+              <br />
+              Save this entry to Favorites if you’ll need it during play.
+            </p>
             <button
               type="button"
               onClick={() => void toggle()}
@@ -100,6 +104,11 @@ function ReadPage() {
               {handout ? "Handout" : "Share with players"}
             </button>
           </div>
+          <p className="mt-1 text-sm text-muted">
+            {handout
+              ? "The party will see this handout. The rest of your book stays private."
+              : "Read this entry once more before you share it. The party will see it as a handout; the rest of your book stays private."}
+          </p>
           <div className={cn("mt-4 rounded-xl p-4", prefs.nightReading ? "bg-elevated text-fg" : "bg-paper text-ink")}>
             <h1 className="font-display text-4xl leading-tight tracking-tight">{article.title}</h1>
             <div className="mt-4 max-w-prose">
