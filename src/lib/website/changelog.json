@@ -1,5 +1,28 @@
 [
   {
+    "version": "1.21.6",
+    "date": "2026-12-30",
+    "summary": "Everything the website gained since 1.21.5: the character builder's rules corrections, drafts, personal details and more subclasses; item pages that open with the item's numbers; and the rest of the new wording.",
+    "features": [
+      "Character builder: Review takes the player name, alignment, personality traits, ideals, bonds and flaws, and they fill the matching boxes on the PDF sheet.",
+      "Character builder: an unfinished character is kept as a draft on your device and opens at the step you left.",
+      "Character builder: Also offer the third-party books adds their subclasses for the 2024 classes as well as the 2014 ones, and you can write your own subclass.",
+      "Item look-up: an item's page opens with what the item is and its numbers, and the item list is folded into categories."
+    ],
+    "improvements": [
+      "Review says Draft, Rules conflict, Manual review or Rules checked, with the rule behind each problem and a link to fix it.",
+      "Spells: cantrips sit apart from the levelled spells, and a list stops at its number, a Wizard's spellbook included.",
+      "On a phone the builder's steps are one named button and there is one bar at the bottom.",
+      "The PDF sheet carries the kobold emblem on each page.",
+      "The rest of the new wording: the Party, the character sheet, shops, encounters, maps, people and property, downtime, the Library and Settings."
+    ],
+    "fixes": [
+      "Clerics, Druids, Paladins, Rangers and other casters save with their own spellcasting ability; before, most 2014 casters were saved with Intelligence.",
+      "Corrected class rules: the 2014 Cleric's improvement at level 12 and Warlock's at 16, a Monk's Martial Arts die and speed, a Barbarian's speed, Draconic Resilience, Primal Champion, a multiclass Paladin's spell slots, and a 2014 Bard's and Champion's initiative.",
+      "Acid, Alchemist's Fire, Holy Water, Net, Oil and Torch are listed under Adventuring Gear, as in the rules, and priced as general goods."
+    ]
+  },
+  {
     "version": "1.21.5",
     "date": "2026-12-29",
     "summary": "Everything the website gained since 1.21.4: a fillable PDF character sheet, clearer wording on every screen and in Help, and a fix for initiative on characters made in the builder.",

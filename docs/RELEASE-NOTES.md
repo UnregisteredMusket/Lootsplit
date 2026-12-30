@@ -1,3 +1,35 @@
+# Lootsplitter 1.21.6
+
+Android version code **35**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.5 build (#618, `5d350ae2`): #619 to #626. Tabletop protocol stays at 39.
+
+## Added
+
+- **Personal details in the builder** (#620): Review has Personality & background: Player name, Alignment, Personality traits, Ideals, Bonds and Flaws, all optional. They fill the matching boxes on the PDF sheet, and Level up / Edit build shows what the sheet holds now.
+- **Builder drafts** (#622): an unfinished character is kept as a draft on the device and opens at the step it was left; a second character no longer replaces the first.
+- **More subclasses** (#625): under Subclass, Also offer the third-party books adds the subclasses from Tome of Heroes and the other books Open5e carries, for all twelve classes under the 2024 rules as well as the 2014 rules. A subclass written for the 2014 rules says so and goes to Manual review with a 2024 class. Your own subclass takes a name and what it gives, and goes to Manual review for the DM.
+- **Item look-up quick facts** (#621): an item's page says what the item is under its name with its key numbers, then Item details; the item list is folded into categories, with each item's quick facts under its name. Search results show the same facts.
+
+## Improved
+
+- **Review** (#622): says Draft, Rules conflict, Manual review or Rules checked, with the rule behind each problem and a link to fix it; a DM can record an exception. Changing class, species, background or rules shows what it clears and keeps first, and Undo puts it back.
+- **Spells and lists** (#620, #622): cantrips sit in their own box, apart from the levelled spells; a list stops at its number (cantrips, prepared spells, class skills and a Wizard's spellbook); a Wizard's spellbook is kept apart from the prepared spells.
+- **Builder on a phone** (#622): the steps are one named button and there is one bar at the bottom; the summary no longer covers the choices.
+- **PDF sheet** (#620, #622): each page carries the kobold emblem; an asterisk marks a prepared spell; a sheet that was typed on after download shows the edits and lets the player choose which version to open.
+- **The rest of the new wording** (#623): the Party, the character sheet, shops, encounters, maps, people and property, downtime, the Library and Settings.
+
+## Fixed
+
+- **Spellcasting ability** (#622): Clerics, Druids, Paladins, Rangers and other casters save with their own spellcasting ability; before, most 2014 casters were saved with Intelligence.
+- **Class rules** (#622): the 2014 Cleric's improvement at level 12 and Warlock's at 16, a Monk's Martial Arts die and speed, a Barbarian's speed, Draconic Resilience, Primal Champion, a multiclass Paladin's spell slots, and a 2014 Bard's and Champion's initiative. A 2014 Circle of the Land druid chooses one land; The Fiend's expanded spells are choices, not free.
+- **Saving to an account** (#622): if the account can't take a save, the builder says so beside its buttons and keeps the changes; a newer version in the account is never overwritten.
+- **Adventuring Gear** (#621): Acid, Alchemist's Fire, Holy Water, Net, Oil and Torch are listed under Adventuring Gear, as in the rules, and priced as general goods.
+
+## After updating
+
+Nothing to reconnect. Local campaigns, sign-in and placed widgets are kept. 1.21.5 installs keep working with the website.
+
+---
+
 # Lootsplitter 1.21.5
 
 Android version code **34**, same package and permanent signing certificate. Install over the existing app; do not uninstall or clear saved data. Bundles the web client merged since the 1.21.4 build (#610, `61d9d264`): #611 to #617. Tabletop protocol stays at 39.
