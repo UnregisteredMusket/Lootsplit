@@ -1095,7 +1095,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 | Development / accounts-2 / dev-map-link-wheel | open | 2 | 14s → 22s | +8s | +57.14% |
 | Development / accounts-2 / dev-character-builder | open | 3 | 9s → 42s | +33s | +366.67% |
 | verify | open | 2 | 40s → 122s | +82s | +205% |
-| Development / accounts-2 / dev-public-character-builder | open | 3 | 12s → 27s | +15s | +125% |
+| Development / accounts-2 / dev-public-character-builder | open | 4 | 12s → 32s | +20s | +166.67% |
 | Development / accounts-2 / dev-character-builder | open | 3 | 10s → 43s | +33s | +330% |
 | Development / accounts-2 / dev-public-character-builder | open | 5 | 11s → 33s | +22s | +200% |
 | verify / Development / accounts-2 / dev-character-builder | open | 2 | 13s → 29s | +16s | +123.08% |
@@ -1105,6 +1105,7 @@ Open trends require investigation. Resolved trends retain their history; each ve
 
 | Date (UTC) | Operation | Before → after | Added | Increase | Result | State | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- | --- |
+| 2026-12-31T07:42:48Z | step: Development / accounts-2 / dev-public-character-builder | 27s → 32s | +5s | +18.52% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52725845703/job/163182933057) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52924226321/job/163851460909) |
 | 2026-12-30T14:16:05Z | job: Development / accounts | 867s → 1296s | +429s | +49.48% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/42157779692/job/127695972768) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52764173797/job/163312365991) |
 | 2026-12-30T14:04:41Z | step: Development / accounts / Install Chromium for Playwright | 461s → 594s | +133s | +28.85% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/39808146364/job/119926940869) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52764173797/job/163312365991) |
 | 2026-12-30T14:02:11Z | step: Development / accounts-2 / dev-map-builder | 20s → 23s | +3s | +15% | success | open | [Before](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51665045249/job/159703401865) · [After](https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52764173797/job/163312365995) |
