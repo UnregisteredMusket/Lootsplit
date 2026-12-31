@@ -3205,5 +3205,2179 @@
         "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/42540447766"
       }
     ]
+  },
+  {
+    "id": "2026-11-10-web-2386e62c",
+    "status": "published",
+    "date": "2026-11-10",
+    "commit": "2386e62cfb61e5e297167e1d5f187230565d57ce",
+    "title": "Settlement limits on what shops buy and stock · Settlement sizes for cities and towns",
+    "summary": "6 changes: 5 for Dungeon Masters, 1 for the Android app.",
+    "improvements": [
+      "Turn on a per-item sale cap: shops in a small place refuse items worth more than its limit, or pay the limit instead, as you choose.",
+      "Suggested limits follow Pathfinder: a thorp pays at most 50 gp for one item, a small town 1,000 gp, a metropolis 16,000 gp.",
+      "New shops' generated stock stops at the place's rarest: hamlets common, villages uncommon, large towns rare, large cities magic. Items you add by hand are never limited.",
+      "Change any size's limit or rarest stock, or give one place its own, under Manage regions, cities, towns and areas.",
+      "Players see the limit in Why this payout? when they sell; shops already open keep their stock.",
+      "Choose a size for a city or town in Market under Manage regions, cities, towns and areas. Its areas share it.",
+      "Pick Pathfinder's eight sizes (the default) or five simple steps, and rename any size.",
+      "A size suggests the wealth of new shops there: hamlets start Poor, small towns Modest, large towns Rich and large cities Princely.",
+      "Optionally give new shops in a place a merchant purse and a refill amount.",
+      "Shops that already exist keep their wealth and purse; a size only sets the starting values of new shops.",
+      "Players see a place's size and population where they can already see the place, never your new-shop settings.",
+      "Build and edit a library of shop lists in Market under Shop lists.",
+      "Save any shop's current stock as a list from the shop's Edit mode.",
+      "Swap stock to a list: the shop gets the list's items at its prices and quantities, and the old stock is saved as a list named after the shop and the date.",
+      "Coins, merchant purses, what a shop buys and items characters own never change.",
+      "Players see only the shop's new stock; your lists stay private.",
+      "Sell to shop, Sell and split and Why this payout? say the place's limit and that players would be refused or paid the limit.",
+      "The shop's own Most paid for one item and its purse still apply to your sales.",
+      "Players, player links and guests are capped exactly as before.",
+      "Charges fields in Add loot and an encounter's loot review show the saved value until you start typing, then exactly what you type.",
+      "Downloads offers Android 1.19.0 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept.",
+      "Fixes since 1.18.0: Uses left typing, reopened shared rooms keeping your last action, and the DM's screen missing players' dice."
+    ],
+    "changes": [
+      {
+        "title": "Settlement limits on what shops buy and stock",
+        "summary": "A city's or town's size can now cap what its shops pay for one item and how rare the stock of new shops there can be. Both are yours to switch and adjust.",
+        "items": [
+          "Turn on a per-item sale cap: shops in a small place refuse items worth more than its limit, or pay the limit instead, as you choose.",
+          "Suggested limits follow Pathfinder: a thorp pays at most 50 gp for one item, a small town 1,000 gp, a metropolis 16,000 gp.",
+          "New shops' generated stock stops at the place's rarest: hamlets common, villages uncommon, large towns rare, large cities magic. Items you add by hand are never limited.",
+          "Change any size's limit or rarest stock, or give one place its own, under Manage regions, cities, towns and areas.",
+          "Players see the limit in Why this payout? when they sell; shops already open keep their stock."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Settlement sizes for cities and towns",
+        "summary": "DMs can give each city or town a size, from Thorp to Metropolis, and new shops there start with the wealth that size suggests.",
+        "items": [
+          "Choose a size for a city or town in Market under Manage regions, cities, towns and areas. Its areas share it.",
+          "Pick Pathfinder's eight sizes (the default) or five simple steps, and rename any size.",
+          "A size suggests the wealth of new shops there: hamlets start Poor, small towns Modest, large towns Rich and large cities Princely.",
+          "Optionally give new shops in a place a merchant purse and a refill amount.",
+          "Shops that already exist keep their wealth and purse; a size only sets the starting values of new shops.",
+          "Players see a place's size and population where they can already see the place, never your new-shop settings."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Shop lists: swap a shop's stock for the season or the story",
+        "summary": "DMs can build named stock lists, such as Winter goods or Post-siege, and swap any shop's stock to one whenever they choose. The stock it replaces is saved as a list, so you can swap back.",
+        "items": [
+          "Build and edit a library of shop lists in Market under Shop lists.",
+          "Save any shop's current stock as a list from the shop's Edit mode.",
+          "Swap stock to a list: the shop gets the list's items at its prices and quantities, and the old stock is saved as a list named after the shop and the date.",
+          "Coins, merchant purses, what a shop buys and items characters own never change.",
+          "Players see only the shop's new stock; your lists stay private."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "The DM can sell above a town's sale cap, with a warning",
+        "summary": "A settlement's per-item sale cap now applies to players only. When you sell above it, the sale goes through at the full payout and you see what players would get first.",
+        "items": [
+          "Sell to shop, Sell and split and Why this payout? say the place's limit and that players would be refused or paid the limit.",
+          "The shop's own Most paid for one item and its purse still apply to your sales.",
+          "Players, player links and guests are capped exactly as before."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Uses left keeps what you type right after changing Maximum uses",
+        "summary": "The earlier fix still let a quick entry in Uses left, right after changing Maximum uses, add the new digit to the old number (5 became 75). The box now updates in the same step as the maximum.",
+        "items": [
+          "Charges fields in Add loot and an encounter's loot review show the saved value until you start typing, then exactly what you type."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Android 1.19.0 download with phone vibration on the map wheel",
+        "summary": "The website's Android download is now version 1.19.0: the map's action wheel uses the phone's own vibration, plus the fixes made since 1.18.0.",
+        "items": [
+          "Downloads offers Android 1.19.0 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept.",
+          "Fixes since 1.18.0: Uses left typing, reopened shared rooms keeping your last action, and the DM's screen missing players' dice."
+        ],
+        "audience": "android"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/a192290a6115...2386e62cfb61"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/42868543155"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/42871841270"
+      }
+    ]
+  },
+  {
+    "id": "2026-11-11-web-f4295e72",
+    "status": "published",
+    "date": "2026-11-11",
+    "commit": "f4295e72f95ae489d4fe7a57b516bbf443cf736b",
+    "title": "Features page lists factions, quests, XP, sell & split and more",
+    "summary": "15 changes: 9 for everyone, 4 for Dungeon Masters, 1 for players, 1 for the Android app.",
+    "improvements": [
+      "New entries: fairness ledger, sell & split, unidentified items, ledger CSV export, XP and milestones, attunement, charges and uses, and 3D dice.",
+      "Also new: merchant purses, market events, settlement sizes, Why this price?, shop lists, factions and Favor, the favor market and quests.",
+      "And: split the party, session recaps, preview as player and the What players can see page.",
+      "How it works on an entry opens its topic in the Help guide.",
+      "The player Help guide shows Lootsplit is now Lootsplitter once instead of twice.",
+      "On a device in the player role, buying and selling at a shop follow exactly the rules of a shared room. Selling an unidentified item records it under the name players see, never its true name.",
+      "Undoing a purchase refunds the coins and takes the item back, but no longer raises a shelf above the quantity its shop list gives it after the list was swapped back in.",
+      "Deleting a shared campaign also removes its stored map images, roll history, manual-roll setting and your encounters for it. Its recovery backup still holds them, and restoring it brings them back.",
+      "When a campaign can't be deleted, the message now names the one reason: your access changed, the campaign changed, or its recovery copy is too large.",
+      "A campaign's factions together are limited to 400 KB. Factions saved before stay as they are and can always be edited smaller.",
+      "In the Android app, the TV / player display switch now explains that the display opens from a web browser.",
+      "The message reads: The price changed. Review it again; nothing was charged.",
+      "Market listings bought from the market board are checked the same way.",
+      "Android 1.19.0 and older apps keep buying and selling at the current price, as before.",
+      "Sell to shop, Sell & split and player links all follow the cap; the price you'd pay includes market events, faction standing and your Charisma.",
+      "Why this payout? shows the cap as its own line when it lowers the payout. Nothing changes where a shop already paid less than its price.",
+      "A vendor in another town, a hidden black-market vendor, an unrevealed place or a listing elsewhere stays out of a player's Activity, price-change history, archived sessions and CSV export.",
+      "When the party reaches that place, or the DM reveals the vendor, its lines appear for players.",
+      "When the DM buys or sells for a character or party fund at a shop its players can't see, players keep every line and receipt, with the shop named only as \"a merchant\".",
+      "The DM still sees every line. Older lines that can't be matched to their shop or place now show to the DM only.",
+      "The DM's Give to an NPC, an exchange treasury or a hidden character posts its chat note to the DM only; transfers between party characters still show in party chat.",
+      "A player's Give to an account they can't see is refused like an unknown recipient, and nothing moves.",
+      "Asking a hidden, distant or unknown NPC for a barter quote or making an offer answers only \"This NPC is no longer here.\"",
+      "Newly imported NPCs get IDs that can't be guessed from one another. NPCs already in a campaign keep theirs.",
+      "Share in party chat on a bought rumour now sends it to everyone in a shared room, not only to your own screen.",
+      "A merchant's \"can't afford\" warning now uses the price you are paid, including market events, faction standing and a town's sale cap.",
+      "Loans, repayments and exchange trades add coins on top of the ones you hold: platinum and electrum are no longer changed into gold.",
+      "A repayment you cannot afford now says so, instead of mentioning the coin limit.",
+      "Smith prices with a decimal multiplier are exact: 90 cp of labour at ×1.1 is 99 cp, not 100.",
+      "A DM coin edit above the largest supported balance (10,000,000,000 gp) is refused, so downtime keeps working.",
+      "Deleting a pooled item or a character on a device also removes its open treasure-pool claims, as in a shared room.",
+      "The wait after repeated wrong passwords now applies only to the network they came from, so a stranger can no longer keep you out of your account. Heavy guessing from many networks still slows everyone else down.",
+      "The Android app, which has no human check, allows 5 new accounts a day and 20 sign-ins an hour from one network. The website is unchanged.",
+      "Sign-up tells one network only a few times a day that an email already has an account.",
+      "If online storage is nearly full, new online backups and account characters pause with a clear message; play and campaign saves always continue.",
+      "Icons draw at once with their family or category artwork and switch to the item's, spell's or creature's own artwork a moment later.",
+      "The public gold-spent total on the home page is now recounted about every half hour in the background instead of on each visit.",
+      "The per-campaign limit of 3 online backups and your account's backup storage apply as before; a replaced backup is removed only after the new one is completely saved.",
+      "Backups saved earlier read as before.",
+      "After a kick or ban, Share join link and Copy session code give the new link at once; the old one stops working.",
+      "Seated players keep playing with nothing to do.",
+      "A banned account cannot join or link a seat again, signed in or not; a kicked player rejoins through Copy fresh invitation, signed in or not.",
+      "Item edits (name, notes), a purse's coin amounts and NPC service ticks keep what you typed until you save or cancel.",
+      "Saving NPC barter rules, downtime hours, property, staff, supplier, rent, postal, ship and dock settings keeps the section open and shows that it was recorded.",
+      "If the account check fails when you open or reload the app, your own campaign stays open with a Retry notice and the account is checked again when you reconnect.",
+      "Clear wait in NPC barter activity now says why when it cannot clear.",
+      "Reloading a shared campaign no longer sends Player joined or Mode changed notifications.",
+      "The name, price and quantity boxes follow sales and price changes made on another device or tab while Edit is open.",
+      "Tabbing through a row without typing saves nothing.",
+      "If the item changed elsewhere after you started typing, your change is refused, the shop is unchanged, and the message says what the item is now. Shared rooms refuse it the same way.",
+      "Messages: an unknown, hidden or absent NPC all answer This NPC is not available at the current location.",
+      "Barter offers: an unknown account, a hidden NPC or an absent NPC all answer This NPC is not available for bartering at the current location.",
+      "The DM still sees the detailed reason, such as NPC no longer exists.",
+      "Covers coin postings and edits, Make change, Sell and split, Use and Recharge, and attunement on Android 1.16.0 and earlier.",
+      "The message now says unfinished actions, not only map actions.",
+      "Downloads and Help say Android 1.19.0 has no shop lists or settlement sale and rarity limits; use the website for these."
+    ],
+    "changes": [
+      {
+        "title": "Features page lists factions, quests, XP, sell & split and more",
+        "summary": "The Features page had fallen behind the app. It now lists twenty more features, and each entry links to the Help topic that explains it.",
+        "items": [
+          "New entries: fairness ledger, sell & split, unidentified items, ledger CSV export, XP and milestones, attunement, charges and uses, and 3D dice.",
+          "Also new: merchant purses, market events, settlement sizes, Why this price?, shop lists, factions and Favor, the favor market and quests.",
+          "And: split the party, session recaps, preview as player and the What players can see page.",
+          "How it works on an entry opens its topic in the Help guide.",
+          "The player Help guide shows Lootsplit is now Lootsplitter once instead of twice."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Unidentified sales stay secret on a player device, and shelf undo fixes",
+        "summary": "Follow-ups to the November audit that needed the owner's decision: player-device shop trades follow the shared rules, undoing a purchase after a stock swap no longer adds extra stock, campaign deletion clears what only that campaign used, and a few clearer messages.",
+        "items": [
+          "On a device in the player role, buying and selling at a shop follow exactly the rules of a shared room. Selling an unidentified item records it under the name players see, never its true name.",
+          "Undoing a purchase refunds the coins and takes the item back, but no longer raises a shelf above the quantity its shop list gives it after the list was swapped back in.",
+          "Deleting a shared campaign also removes its stored map images, roll history, manual-roll setting and your encounters for it. Its recovery backup still holds them, and restoring it brings them back.",
+          "When a campaign can't be deleted, the message now names the one reason: your access changed, the campaign changed, or its recovery copy is too large.",
+          "A campaign's factions together are limited to 400 KB. Factions saved before stay as they are and can always be edited smaller.",
+          "In the Android app, the TV / player display switch now explains that the display opens from a web browser."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Buy and Sell refuse a price that changed after you saw it",
+        "summary": "In a shared room, a purchase or sale is checked against the price your screen showed. If the DM repriced the item, cut what the shop pays or swapped its stock in the meantime, nothing is charged and you're asked to review the new price.",
+        "items": [
+          "The message reads: The price changed. Review it again; nothing was charged.",
+          "Market listings bought from the market board are checked the same way.",
+          "Android 1.19.0 and older apps keep buying and selling at the current price, as before."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Selling an item back to a shop never pays more than the shop charges",
+        "summary": "Good faction standing made some shops pay more for an item than they charged for it, so buying and selling back made money. A shop now pays at most what it would charge that character for the same item.",
+        "items": [
+          "Sell to shop, Sell & split and player links all follow the cap; the price you'd pay includes market events, faction standing and your Charisma.",
+          "Why this payout? shows the cap as its own line when it lowers the payout. Nothing changes where a shop already paid less than its price."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Activity no longer names shops and places players can't see",
+        "summary": "The DM's edits, restocks, schedules and price changes for a shop, stock line, place or property listing now reach a player's Activity only while that player can see it.",
+        "items": [
+          "A vendor in another town, a hidden black-market vendor, an unrevealed place or a listing elsewhere stays out of a player's Activity, price-change history, archived sessions and CSV export.",
+          "When the party reaches that place, or the DM reveals the vendor, its lines appear for players.",
+          "When the DM buys or sells for a character or party fund at a shop its players can't see, players keep every line and receipt, with the shop named only as \"a merchant\".",
+          "The DM still sees every line. Older lines that can't be matched to their shop or place now show to the DM only."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Hidden NPCs stay unnamed in transfers and barter replies",
+        "summary": "A Give to a hidden NPC, an NPC or an exchange treasury no longer posts the recipient's name to party chat, and players can't pay accounts they can't see. Barter replies never name an NPC a player can't see.",
+        "items": [
+          "The DM's Give to an NPC, an exchange treasury or a hidden character posts its chat note to the DM only; transfers between party characters still show in party chat.",
+          "A player's Give to an account they can't see is refused like an unknown recipient, and nothing moves.",
+          "Asking a hidden, distant or unknown NPC for a barter quote or making an offer answers only \"This NPC is no longer here.\"",
+          "Newly imported NPCs get IDs that can't be guessed from one another. NPCs already in a campaign keep theirs."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Shared rumours reach the party, and coin edges add up",
+        "summary": "Several small money fixes from the November audit: rumours shared in party chat now reach everyone in a shared room, and merchant warnings, loans and smith prices match what is actually paid.",
+        "items": [
+          "Share in party chat on a bought rumour now sends it to everyone in a shared room, not only to your own screen.",
+          "A merchant's \"can't afford\" warning now uses the price you are paid, including market events, faction standing and a town's sale cap.",
+          "Loans, repayments and exchange trades add coins on top of the ones you hold: platinum and electrum are no longer changed into gold.",
+          "A repayment you cannot afford now says so, instead of mentioning the coin limit.",
+          "Smith prices with a decimal multiplier are exact: 90 cp of labour at ×1.1 is 99 cp, not 100.",
+          "A DM coin edit above the largest supported balance (10,000,000,000 gp) is refused, so downtime keeps working.",
+          "Deleting a pooled item or a character on a device also removes its open treasure-pool claims, as in a shared room."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Sign-in waits apply per network, and abuse limits on accounts",
+        "summary": "Wrong passwords sent from someone else's network no longer make you wait to sign in, and the account service now limits scripted sign-ups and protects shared storage.",
+        "items": [
+          "The wait after repeated wrong passwords now applies only to the network they came from, so a stranger can no longer keep you out of your account. Heavy guessing from many networks still slows everyone else down.",
+          "The Android app, which has no human check, allows 5 new accounts a day and 20 sign-ins an hour from one network. The website is unchanged.",
+          "Sign-up tells one network only a few times a day that an email already has an account.",
+          "If online storage is nearly full, new online backups and account characters pause with a clear message; play and campaign saves always continue."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Lighter pages: the website loads less code before it draws",
+        "summary": "Every page, the public website included, no longer downloads the whole Help guide and the full SRD icon list up front. Help and the home page load their own parts, and item icons fetch their artwork table when an icon first appears.",
+        "items": [
+          "Icons draw at once with their family or category artwork and switch to the item's, spell's or creature's own artwork a moment later.",
+          "The public gold-spent total on the home page is now recounted about every half hour in the background instead of on each visit."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Online backups of large campaigns now save",
+        "summary": "Saving a campaign larger than 2 MB to My account → Backups used to fail with a general error. Large backups are now stored in pieces and download and restore exactly like any other online backup.",
+        "items": [
+          "The per-campaign limit of 3 online backups and your account's backup storage apply as before; a replaced backup is removed only after the new one is completely saved.",
+          "Backups saved earlier read as before."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Kicking or banning a player now changes the join link",
+        "summary": "A removed player could sign out and come back as another unclaimed character with the link they already had. Kicking or banning now replaces the room's join link, and a removed account can no longer claim a seat.",
+        "items": [
+          "After a kick or ban, Share join link and Copy session code give the new link at once; the old one stops working.",
+          "Seated players keep playing with nothing to do.",
+          "A banned account cannot join or link a seat again, signed in or not; a kicked player rejoins through Copy fresh invitation, signed in or not."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Your edits stay put when you switch windows",
+        "summary": "Switching to another window or another seat acting no longer puts back what the DM was typing, saving a form keeps it open with its confirmation, and a failed account check on reload no longer locks you out of your campaign.",
+        "items": [
+          "Item edits (name, notes), a purse's coin amounts and NPC service ticks keep what you typed until you save or cancel.",
+          "Saving NPC barter rules, downtime hours, property, staff, supplier, rent, postal, ship and dock settings keeps the section open and shows that it was recorded.",
+          "If the account check fails when you open or reload the app, your own campaign stays open with a Retry notice and the account is checked again when you reconnect.",
+          "Clear wait in NPC barter activity now says why when it cannot clear.",
+          "Reloading a shared campaign no longer sends Player joined or Mode changed notifications."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Shop Edit no longer puts sold stock or old prices back",
+        "summary": "A shop left open on Edit while an item sold or was repriced elsewhere could write the old quantity, price or name back when you tabbed through its row. Edit's boxes now show the current values and save only what you type.",
+        "items": [
+          "The name, price and quantity boxes follow sales and price changes made on another device or tab while Edit is open.",
+          "Tabbing through a row without typing saves nothing.",
+          "If the item changed elsewhere after you started typing, your change is refused, the shop is unchanged, and the message says what the item is now. Shared rooms refuse it the same way."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Hidden NPCs can't be found by guessing their ID",
+        "summary": "A player who sends a message or a barter offer to a made-up NPC ID now gets the same answer as for a hidden NPC or one that isn't here, so the answer no longer shows whether a hidden NPC exists.",
+        "items": [
+          "Messages: an unknown, hidden or absent NPC all answer This NPC is not available at the current location.",
+          "Barter offers: an unknown account, a hidden NPC or an absent NPC all answer This NPC is not available for bartering at the current location.",
+          "The DM still sees the detailed reason, such as NPC no longer exists."
+        ],
+        "audience": "players"
+      },
+      {
+        "title": "Older Android apps ask to update instead of failing to load a shared turn",
+        "summary": "When the DM or a player has an unfinished turn from the website that an older Android app can't read, the app now says so and asks you to finish it on the website, instead of failing to load the campaign.",
+        "items": [
+          "Covers coin postings and edits, Make change, Sell and split, Use and Recharge, and attunement on Android 1.16.0 and earlier.",
+          "The message now says unfinished actions, not only map actions.",
+          "Downloads and Help say Android 1.19.0 has no shop lists or settlement sale and rarity limits; use the website for these."
+        ],
+        "audience": "android"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/2386e62cfb61...f4295e72f95a"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/43088333556"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/43092452931"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-04-web-bd12cf80",
+    "status": "published",
+    "date": "2026-12-04",
+    "commit": "bd12cf80ca466a3333465cb96a084e402fd71395",
+    "title": "Features page lists Make change, Return to party and Economy health · 3D dice that land on the wrong faces are hidden",
+    "summary": "4 changes: 2 for everyone, 1 for the Android app, 1 behind the scenes.",
+    "improvements": [
+      "Make change, Return to party and Economy health each have an entry with a link to their Help topic.",
+      "Recording ship damage or a teleport no longer closes the form's Recorded notice straight away.",
+      "A trade offer to a character you can't see is refused with the same answer as a made-up one.",
+      "The roll itself was always right: it is decided and saved before the dice are thrown.",
+      "The caption with the total stays on screen; Close dice and Escape work as before.",
+      "Downloads offers Android 1.20.0 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept.",
+      "Also in this version: the November privacy and safety fixes, edits that stay put when you switch windows, and 3D dice that never show the wrong faces.",
+      "In the past month 12 of 13 alarms were runs that had passed every check.",
+      "Slow runs name their slowest step in the history, so a real slowdown is still visible."
+    ],
+    "changes": [
+      {
+        "title": "Features page lists Make change, Return to party and Economy health",
+        "summary": "Three features that shipped in November were missing from the Features page. Also, the DM's ship damage and teleport form keeps its confirmation after you record something.",
+        "items": [
+          "Make change, Return to party and Economy health each have an entry with a link to their Help topic.",
+          "Recording ship damage or a teleport no longer closes the form's Recorded notice straight away.",
+          "A trade offer to a character you can't see is refused with the same answer as a made-up one."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "3D dice that land on the wrong faces are hidden",
+        "summary": "Very rarely the 3D dice settled on faces that didn't match the recorded roll, while the caption showed the right result. Those dice are now hidden, so you only ever see the recorded roll.",
+        "items": [
+          "The roll itself was always right: it is decided and saved before the dice are thrown.",
+          "The caption with the total stays on screen; Close dice and Escape work as before."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Android 1.20.0 download with shop lists, settlement sizes and price checks",
+        "summary": "The website's Android download is now version 1.20.0. It catches the app up with the website: settlement sizes and sale limits, shop lists, and Buy and Sell refused when the price changed after you saw it.",
+        "items": [
+          "Downloads offers Android 1.20.0 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept.",
+          "Also in this version: the November privacy and safety fixes, edits that stay put when you switch windows, and 3D dice that never show the wrong faces."
+        ],
+        "audience": "android"
+      },
+      {
+        "title": "Shared-campaign health check no longer raises false alarms",
+        "summary": "The half-hourly test of shared campaigns marked itself failed when a complete, working round trip took a little over 10 seconds. It now fails only when a step fails or the run passes 25 seconds, and notes slow runs instead.",
+        "items": [
+          "In the past month 12 of 13 alarms were runs that had passed every check.",
+          "Slow runs name their slowest step in the history, so a real slowdown is still visible."
+        ],
+        "audience": "behind-the-scenes"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/f4295e72f95a...bd12cf80ca46"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47397637759"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47401327513"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-05-web-3f276f8b",
+    "status": "published",
+    "date": "2026-12-05",
+    "commit": "3f276f8b0ae2ada77420c5558c62c00bd90bd1ef",
+    "title": "Quests gets its own tab, and the connections map zooms · Downtime hours only for the party, plus NPCs you choose",
+    "summary": "4 changes: 1 for everyone, 3 for Dungeon Masters.",
+    "improvements": [
+      "Quests (Quest log for players) is a tab in the bottom bar on phones and the side rail on wider screens.",
+      "Connections: drag to move, scroll or pinch to zoom, or use − / + / Fit.",
+      "Choosing a quest lights up its chain and opens a panel with its giver, what players read, open objectives, reward and connections; follow them from quest to quest, or Open the quest.",
+      "NPC settings have a new Track downtime hours checkbox for NPCs outside the party.",
+      "An NPC who trains or teaches still can: it gets the period's hours when it first does.",
+      "Periods approved earlier keep their hours; the list hides NPCs who never used any.",
+      "Import quests reads an Excel workbook (.xlsx) or CSV on your device. Each sheet becomes an arc; prerequisite and outcome columns that name other quests become connections; the rest goes into DM notes.",
+      "Every imported quest is a draft only you see until you reveal it. Importing the same file again adds nothing.",
+      "Comes after links a quest to the ones that lead to it, with a note only you see. Connections lays every connected quest out by arc; choose one to light up its whole chain.",
+      "Players see a connection only between quests they both know, and never your notes.",
+      "Choose a PDF or a text file, or paste the text. Each session starts on its own line, like \"Session 4: The Runestone 9/17/25\"; the date becomes the entry's first line.",
+      "The file is read on your device. Review what was found, untick what you don't want and fix titles before anything is saved.",
+      "Entries are DM private or shared with the party, your choice. Sessions already in the journal are skipped, so importing the same file twice adds nothing."
+    ],
+    "changes": [
+      {
+        "title": "Quests gets its own tab, and the connections map zooms",
+        "summary": "Quests is now a main tab beside Market, Library and Maps. The connections map can be moved and zoomed, and choosing a quest opens a panel with its details.",
+        "items": [
+          "Quests (Quest log for players) is a tab in the bottom bar on phones and the side rail on wider screens.",
+          "Connections: drag to move, scroll or pinch to zoom, or use − / + / Fit.",
+          "Choosing a quest lights up its chain and opens a panel with its giver, what players read, open objectives, reward and connections; follow them from quest to quest, or Open the quest."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Downtime hours only for the party, plus NPCs you choose",
+        "summary": "Approving downtime used to give hours to every character and NPC in the campaign, so the Unallocated hours list filled up with NPCs who never use downtime. Now only characters and NPCs in the party get hours, and any other NPC you tick in its settings.",
+        "items": [
+          "NPC settings have a new Track downtime hours checkbox for NPCs outside the party.",
+          "An NPC who trains or teaches still can: it gets the period's hours when it first does.",
+          "Periods approved earlier keep their hours; the list hides NPCs who never used any."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Import your quest list and see how quests connect",
+        "summary": "Quests can now have a type, an arc and connections, and Import quests turns a spreadsheet of quests into drafts with their connections. Connections shows every linked quest as a map.",
+        "items": [
+          "Import quests reads an Excel workbook (.xlsx) or CSV on your device. Each sheet becomes an arc; prerequisite and outcome columns that name other quests become connections; the rest goes into DM notes.",
+          "Every imported quest is a draft only you see until you reveal it. Importing the same file again adds nothing.",
+          "Comes after links a quest to the ones that lead to it, with a note only you see. Connections lays every connected quest out by arc; choose one to light up its whole chain.",
+          "Players see a connection only between quests they both know, and never your notes."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Import your session notes into the journal",
+        "summary": "Import sessions on the Session journal turns a document of your session write-ups into journal entries, one per session.",
+        "items": [
+          "Choose a PDF or a text file, or paste the text. Each session starts on its own line, like \"Session 4: The Runestone 9/17/25\"; the date becomes the entry's first line.",
+          "The file is read on your device. Review what was found, untick what you don't want and fix titles before anything is saved.",
+          "Entries are DM private or shared with the party, your choice. Sessions already in the journal are skipped, so importing the same file twice adds nothing."
+        ],
+        "audience": "dm"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/bd12cf80ca46...3f276f8b0ae2"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47498865315"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/47501051929"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-08-web-16e1719c",
+    "status": "published",
+    "date": "2026-12-08",
+    "commit": "16e1719ccdcc6684c574b45f3cc3bd5b15fdbdbc",
+    "title": "Delete journal entries · Library entries show their descriptions and how everything connects",
+    "summary": "9 changes: 3 for everyone, 6 for Dungeon Masters.",
+    "improvements": [
+      "Delete entry on an entry's page removes it after asking.",
+      "Select entries adds tick boxes to the journal contents, with Select all shown and Delete selected, to remove several at once.",
+      "Archived session reports keep their own copies.",
+      "Each row in Campaign records shows a short summary and where the entry is; In a place keeps one place and everything inside it, and Sort by orders by name, type or place.",
+      "An open entry lists its Connected entries both ways: a shop's place and keeper, a quest's giver and places, what is inside a place.",
+      "Show connections (or the Connections tab) draws an entry in the middle with everything it connects to, for the DM and for players, each seeing only entries they may read.",
+      "Quests are Library entries too, and an NPC's own account no longer appears a second time as a Character.",
+      "The DM can write a place's description straight from its entry; a place imported from a resource pack shows the pack's text to the DM until one is written.",
+      "On a map, a place card opens with a quick summary of its entry and See more in the Library.",
+      "Tags sort and filter the NPC list: group by tag, by place, or by the living and each graveyard.",
+      "Deceased is only ever the DM's choice, never automatic at 0 HP. A deceased NPC keeps its things but no longer trades, barters, offers services, takes messages or trains. Players who can see the NPC see that it died and where it rests.",
+      "Any place can be marked a graveyard, on a map or only in the list.",
+      "Delete NPC asks first. Its coins, items and properties pass to its heir if it has one, otherwise they are deleted with it; history stays.",
+      "Update Lootsplitter to see and use these; older apps keep working and keep these settings.",
+      "Maps: Generate a dungeon makes rooms and corridors or natural caves; each room's key entry is a marker only you see, and the map starts hidden.",
+      "Journal: Prepare a session suggests a strong start, scenes, ten secrets and clues, locations, NPCs, monsters and treasure from your campaign.",
+      "Save the prep as a journal entry only you can read.",
+      "Delete encounter in an encounter, or Select in Saved encounters to tick several and Delete selected. Each asks first. Awarded encounters stay, because they back the award receipts.",
+      "Back to draft returns a started or concluded encounter to editing; loot taken from loot tables is resolved again on the next conclude.",
+      "Every catalog item has a \"Use in generators\" checkbox; custom items are included unless you untick them.",
+      "Saved names can go in name lists: paste many at once, rename or remove a list, and roll names from one list.",
+      "Catalog → Shop types: choose the categories and items a type of shop stocks and where its shop and keeper names come from.",
+      "Create a shop can use your shop types and name lists. Everything is saved with the campaign and its backups.",
+      "Generate an NPC: occupation, wealth, name list, place and goods; the draft is editable and starts hidden.",
+      "Generate a quest: a motivation, giver, place and party level make a draft quest with objectives, a reward in words and DM notes.",
+      "Goods and rewards come only from catalog items ticked for generators.",
+      "NPC DM notes are never shown to players. Update Lootsplitter to see them; older apps keep working and keep them.",
+      "Objectives come one per line from an Objectives column (numbering left out, \"Optional:\" ticked Optional) and start hidden from players unless you untick that.",
+      "A Promised reward column fills the quest's reward; a Where column links the campaign's places it names and keeps the text in DM notes.",
+      "A status of Completed or Failed closes the imported quest, and the Actual outcome becomes a DM-only chronicle line; other statuses stay in DM notes.",
+      "A giver cell naming several people (\"Benna / Grindal\") gives the quest to each of them; a short name is matched to the longer one in the same list.",
+      "A quest can now name up to five more quest-givers (Also given by), and objectives, rewards and DM notes hold longer text (500, 1,000 and 8,000 characters).",
+      "A title written on two rows becomes one quest from the fuller row, and a quest already in the campaign is updated from its row instead of skipped; importing the same file again changes nothing.",
+      "Quest givers: each giver name in your list can link to an existing NPC (likely matches are chosen for you), become a new NPC hidden from players at a place you choose, or stay in the quest's DM notes.",
+      "Drafts: a bin on each draft, tick boxes with Select all and Delete selected, and Delete all drafts. Each asks first; quests players have seen are never deleted."
+    ],
+    "changes": [
+      {
+        "title": "Delete journal entries",
+        "summary": "Journal entries can now be deleted: the DM can delete any entry, and everyone else the entries they wrote.",
+        "items": [
+          "Delete entry on an entry's page removes it after asking.",
+          "Select entries adds tick boxes to the journal contents, with Select all shown and Delete selected, to remove several at once.",
+          "Archived session reports keep their own copies."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Library entries show their descriptions and how everything connects",
+        "summary": "Campaign records in the Library now show a summary of every entry, open with the whole description and the entries it is connected to, and can be drawn as an interactive connections map. Map place cards give a quick summary with See more in the Library.",
+        "items": [
+          "Each row in Campaign records shows a short summary and where the entry is; In a place keeps one place and everything inside it, and Sort by orders by name, type or place.",
+          "An open entry lists its Connected entries both ways: a shop's place and keeper, a quest's giver and places, what is inside a place.",
+          "Show connections (or the Connections tab) draws an entry in the middle with everything it connects to, for the DM and for players, each seeing only entries they may read.",
+          "Quests are Library entries too, and an NPC's own account no longer appears a second time as a Character.",
+          "The DM can write a place's description straight from its entry; a place imported from a resource pack shows the pack's text to the DM until one is written.",
+          "On a map, a place card opens with a quick summary of its entry and See more in the Library."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "NPC tags, deceased NPCs, graveyards and deleting NPCs",
+        "summary": "The DM can tag NPCs and sort the NPC list by tag, mark an NPC deceased with a graveyard, name an heir, and delete an NPC after a warning.",
+        "items": [
+          "Tags sort and filter the NPC list: group by tag, by place, or by the living and each graveyard.",
+          "Deceased is only ever the DM's choice, never automatic at 0 HP. A deceased NPC keeps its things but no longer trades, barters, offers services, takes messages or trains. Players who can see the NPC see that it died and where it rests.",
+          "Any place can be marked a graveyard, on a map or only in the list.",
+          "Delete NPC asks first. Its coins, items and properties pass to its heir if it has one, otherwise they are deleted with it; history stays.",
+          "Update Lootsplitter to see and use these; older apps keep working and keep these settings."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Dungeon generator and Prepare a session",
+        "summary": "Generate a dungeon or cave map with a 5-foot grid and a DM-only room key, and prepare a session in eight steps filled from your campaign. No AI.",
+        "items": [
+          "Maps: Generate a dungeon makes rooms and corridors or natural caves; each room's key entry is a marker only you see, and the map starts hidden.",
+          "Journal: Prepare a session suggests a strong start, scenes, ten secrets and clues, locations, NPCs, monsters and treasure from your campaign.",
+          "Save the prep as a journal entry only you can read."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Delete encounters, or send them back to draft",
+        "summary": "Encounters can now be deleted, one at a time or several at once, and a started or concluded encounter can go back to draft.",
+        "items": [
+          "Delete encounter in an encounter, or Select in Saved encounters to tick several and Delete selected. Each asks first. Awarded encounters stay, because they back the award receipts.",
+          "Back to draft returns a started or concluded encounter to editing; loot taken from loot tables is resolved again on the next conclude."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Generators: your own items, name lists and shop types",
+        "summary": "Choose which catalog items generators may use, keep saved names in named lists, and define your campaign's own shop types for Create a shop.",
+        "items": [
+          "Every catalog item has a \"Use in generators\" checkbox; custom items are included unless you untick them.",
+          "Saved names can go in name lists: paste many at once, rename or remove a list, and roll names from one list.",
+          "Catalog → Shop types: choose the categories and items a type of shop stocks and where its shop and keeper names come from.",
+          "Create a shop can use your shop types and name lists. Everything is saved with the campaign and its backups."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "NPC and quest generators, and NPC DM notes",
+        "summary": "Generate NPCs and basic quests from your saved names, places, NPCs and catalog, with SRD stat blocks found on Open5e. No AI; you edit every draft. NPCs also get DM-only notes.",
+        "items": [
+          "Generate an NPC: occupation, wealth, name list, place and goods; the draft is editable and starts hidden.",
+          "Generate a quest: a motivation, giver, place and party level make a draft quest with objectives, a reward in words and DM notes.",
+          "Goods and rewards come only from catalog items ticked for generators.",
+          "NPC DM notes are never shown to players. Update Lootsplitter to see them; older apps keep working and keep them."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Quest import keeps every column of your quest index",
+        "summary": "Import quests now fills a quest's objectives, promised reward, places and status from your spreadsheet, names every quest-giver a row lists, and merges or updates repeated quests instead of leaving them out.",
+        "items": [
+          "Objectives come one per line from an Objectives column (numbering left out, \"Optional:\" ticked Optional) and start hidden from players unless you untick that.",
+          "A Promised reward column fills the quest's reward; a Where column links the campaign's places it names and keeps the text in DM notes.",
+          "A status of Completed or Failed closes the imported quest, and the Actual outcome becomes a DM-only chronicle line; other statuses stay in DM notes.",
+          "A giver cell naming several people (\"Benna / Grindal\") gives the quest to each of them; a short name is matched to the longer one in the same list.",
+          "A quest can now name up to five more quest-givers (Also given by), and objectives, rewards and DM notes hold longer text (500, 1,000 and 8,000 characters).",
+          "A title written on two rows becomes one quest from the fuller row, and a quest already in the campaign is updated from its row instead of skipped; importing the same file again changes nothing."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Link quest givers on import, and delete drafts in bulk",
+        "summary": "Import quests now matches each quest giver to one of your NPCs or creates it as a hidden NPC, and Drafts can be deleted one at a time, by ticking several, or all at once.",
+        "items": [
+          "Quest givers: each giver name in your list can link to an existing NPC (likely matches are chosen for you), become a new NPC hidden from players at a place you choose, or stay in the quest's DM notes.",
+          "Drafts: a bin on each draft, tick boxes with Select all and Delete selected, and Delete all drafts. Each asks first; quests players have seen are never deleted."
+        ],
+        "audience": "dm"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/3f276f8b0ae2...16e1719ccdcc"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48130656610"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48135907480"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-09-web-6f512c93",
+    "status": "published",
+    "date": "2026-12-09",
+    "commit": "6f512c9382638ff3e56425eb21a001235d95332b",
+    "title": "A calmer Library and quicker dropdowns · A clearer map: redesigned menu, tidier pins and party context",
+    "summary": "7 changes: 3 for everyone, 4 for Dungeon Masters.",
+    "improvements": [
+      "Library's search now sits directly above Campaign records, the list it filters; the catalog list is no longer repeated below it.",
+      "The DM's Player reference lookup, index workbook update and resource packs (with campaign export) are grouped in a Library tools fold at the foot of the page.",
+      "Dropdowns with 12 or fewer choices open without a search box, and on phones and tablets a longer list no longer pops up the keyboard until you tap its search box.",
+      "The map menu (tap the map's name) is redesigned into Maps, Go to and Campaign groups with icons, and now includes Quests.",
+      "People, shops and properties shown at their place appear once you zoom in; a count on the zoom pill takes you there.",
+      "A DM opening an NPC away from the party sees Party elsewhere and a DM preview, with Barter and Shop locked as they are for players.",
+      "On phones, the DM's map setup tools open from one wrench button instead of a permanent second toolbar.",
+      "Market's location filters are one Location picker: all locations, the party's location, campaignwide shops, any campaign place or a shop's own place.",
+      "On the Desk, the fold under Campaign tools is now called Display, backups & this campaign (players: Multiplayer, display & this campaign).",
+      "Catalog's Generate items is a fold, so the item list starts near the top of the page.",
+      "Library → DM resource packs → Export this campaign writes places, shops and stock, NPCs, characters and funds, catalog goods, name lists, quests, journal entries, sessions, all activity, maps, encounters and every other record as resource-pack entries.",
+      "Places keep their region, town and area tree, and shops and NPCs stay in their places, so Review campaign locations and shops can rebuild them in another campaign.",
+      "A large campaign downloads as one file of several packs, and Resource pack JSON imports them all together.",
+      "Library → Update from an index workbook reads the Places, NPCs, Shops and Quests sheets and fills only what is missing: place descriptions, shop keepers, quest text and rewards, plus notes, sources and quest details in DM notes.",
+      "Nothing already written is replaced; differing text is listed as kept, and place moves follow the region, city or town and area rules.",
+      "Every change can be reviewed and unticked before it is saved, and choosing the workbook again shows only what is still missing.",
+      "Maps → Edit map & anchors → Import pins file reads place names with x and y positions and pins every place it finds in the campaign.",
+      "A pin can name the place it is inside, so places that share a name land on the right one. Names it can't match are listed, and nothing is pinned for them.",
+      "Check the pins before saving: positions are fractions of the image they were measured on.",
+      "Choose Location type Room in Market → Manage regions, cities, towns and areas, then the place it is inside.",
+      "Rooms work like other places for maps, NPCs, shops, quests and the party's location.",
+      "Update from an index workbook now puts a place inside another as a room where the region, town and area rules would not allow it, so a filled-in index imports in full.",
+      "The Android app (1.20.0 and older) shows rooms as areas or towns and can't edit them; edit rooms on the website."
+    ],
+    "changes": [
+      {
+        "title": "A calmer Library and quicker dropdowns",
+        "summary": "Library has one search box above its records, the DM's setup tools fold away, and short dropdowns open straight to their choices.",
+        "items": [
+          "Library's search now sits directly above Campaign records, the list it filters; the catalog list is no longer repeated below it.",
+          "The DM's Player reference lookup, index workbook update and resource packs (with campaign export) are grouped in a Library tools fold at the foot of the page.",
+          "Dropdowns with 12 or fewer choices open without a search box, and on phones and tablets a longer list no longer pops up the keyboard until you tap its search box."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "A clearer map: redesigned menu, tidier pins and party context",
+        "summary": "The map menu is redesigned, crowded world maps stay readable, and NPC cards tell the DM where the party is.",
+        "items": [
+          "The map menu (tap the map's name) is redesigned into Maps, Go to and Campaign groups with icons, and now includes Quests.",
+          "People, shops and properties shown at their place appear once you zoom in; a count on the zoom pill takes you there.",
+          "A DM opening an NPC away from the party sees Party elsewhere and a DM preview, with Barter and Shop locked as they are for players.",
+          "On phones, the DM's map setup tools open from one wrench button instead of a permanent second toolbar."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Simpler Market filters and a shorter Catalog",
+        "summary": "Market has one Location filter, the Desk's second Campaign tools is renamed, and Catalog's item generator folds away.",
+        "items": [
+          "Market's location filters are one Location picker: all locations, the party's location, campaignwide shops, any campaign place or a shop's own place.",
+          "On the Desk, the fold under Campaign tools is now called Display, backups & this campaign (players: Multiplayer, display & this campaign).",
+          "Catalog's Generate items is a fold, so the item list starts near the top of the page."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Export a whole campaign as a resource pack",
+        "summary": "DMs can download everything in a campaign as a resource pack and import it into this or another campaign's Library.",
+        "items": [
+          "Library → DM resource packs → Export this campaign writes places, shops and stock, NPCs, characters and funds, catalog goods, name lists, quests, journal entries, sessions, all activity, maps, encounters and every other record as resource-pack entries.",
+          "Places keep their region, town and area tree, and shops and NPCs stay in their places, so Review campaign locations and shops can rebuild them in another campaign.",
+          "A large campaign downloads as one file of several packs, and Resource pack JSON imports them all together."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Update a campaign from a filled-in index workbook",
+        "summary": "DMs can bring back a campaign index spreadsheet they filled in, review what it adds, and apply it to the campaign.",
+        "items": [
+          "Library → Update from an index workbook reads the Places, NPCs, Shops and Quests sheets and fills only what is missing: place descriptions, shop keepers, quest text and rewards, plus notes, sources and quest details in DM notes.",
+          "Nothing already written is replaced; differing text is listed as kept, and place moves follow the region, city or town and area rules.",
+          "Every change can be reviewed and unticked before it is saved, and choosing the workbook again shows only what is still missing."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Pin many places on a map from a file",
+        "summary": "DMs can pin a whole list of places on a map at once from a JSON or CSV pins file.",
+        "items": [
+          "Maps → Edit map & anchors → Import pins file reads place names with x and y positions and pins every place it finds in the campaign.",
+          "A pin can name the place it is inside, so places that share a name land on the right one. Names it can't match are listed, and nothing is pinned for them.",
+          "Check the pins before saving: positions are fractions of the image they were measured on."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Rooms: places inside any place",
+        "summary": "Besides regions, cities, towns and areas, a place can now be a room inside any place or another room, such as a tavern's attic, a cave's halls or a wreck on a reef.",
+        "items": [
+          "Choose Location type Room in Market → Manage regions, cities, towns and areas, then the place it is inside.",
+          "Rooms work like other places for maps, NPCs, shops, quests and the party's location.",
+          "Update from an index workbook now puts a place inside another as a room where the region, town and area rules would not allow it, so a filled-in index imports in full.",
+          "The Android app (1.20.0 and older) shows rooms as areas or towns and can't edit them; edit rooms on the website."
+        ],
+        "audience": "dm"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/16e1719ccdcc...6f512c938263"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48300180518"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48309006507"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-10-web-fc7f434c",
+    "status": "published",
+    "date": "2026-12-10",
+    "commit": "fc7f434cce7c69aee955c7f7e8b40d5b490078e9",
+    "title": "The compass is now how Home and the Desk open · A compass for getting round the app (optional for now)",
+    "summary": "8 changes: 6 for everyone, 1 for Dungeon Masters, 1 for the Android app.",
+    "improvements": [
+      "Tap an area to fan out its screens, or drag the die to an area and outward to a screen.",
+      "On other pages, tap the die button for Home, or press and hold it to open the compass where you let go.",
+      "Prefer the tab bar? Tick Classic UI mode at the top of Settings & Management. It is remembered on that device.",
+      "Everything Home and the Desk had before is still there, below the compass.",
+      "During an encounter the turn bar sits above the die button.",
+      "Untick Classic UI mode at the top of Settings & Management to try it. Tick it again for the layout you know.",
+      "Tap an area on the compass to fan out its screens, or drag the die to an area and outward to a screen.",
+      "The outer ring is a dial of six shortcuts you can change, pin to, or hide. Signed in, it follows your account.",
+      "DMs get a preview card for the chosen screen under the compass. Swipe it down to leave only the compass.",
+      "Players: Actions, Skills, Spells and Features open in place on Home, which now carries the whole character sheet.",
+      "On other pages, tap the die button to go Home. Press and hold it to pick the die up and open the compass anywhere.",
+      "Quick settings at the top of Settings & Management: theme, Classic UI mode, die button side and the dial.",
+      "Everything the Desk and Home had before is still there, below the compass.",
+      "An NPCs sheet can carry Barter stance and ten line columns (greeting, opens a trade, accepts, counter-offer, refuses, offer too low, no interest, come back later, asks the DM, farewell). Only lines an NPC doesn't already have are filled.",
+      "Talking to an NPC now opens with its stance's greeting and farewell, not always the fair one.",
+      "Dragging the die turns it under your finger; letting go rolls it back to the middle.",
+      "The die you pick up from the die button turns as you carry it, then bounces and rolls into place.",
+      "Screens are loaded in the background from the title screen on, so opening one no longer shows the loading mark.",
+      "A screen that is already loaded can no longer fail with a brief error after the site is updated while you have it open.",
+      "Dragging the die on a touch screen no longer scrolls the page instead of moving the die.",
+      "Press and hold on the die button picks the die up on phones; let go and the compass opens.",
+      "Tapping a screen on the compass opens it. The DM's preview card is gone.",
+      "With the compass on, the Desk no longer repeats Multiplayer settings, the Pinned row and Campaign tools.",
+      "With the compass on, player Home no longer repeats Your services. Classic UI mode still shows all of these.",
+      "Pins now move with the map in one step instead of being redrawn on every finger movement, so large world maps stay smooth.",
+      "People, shops and properties at their places appear just after you stop zooming, rather than popping in and out during a pinch.",
+      "A new touch always starts a fresh gesture, so a pan after a pinch no longer behaves like a zoom.",
+      "Places, NPCs and quests from the workbook are saved in batches of up to 40, so hundreds of updates are no longer refused partway for sending changes too quickly.",
+      "If a batch is refused, nothing in it is saved, and choosing the workbook again lists what is still missing.",
+      "Downloads offers Android 1.21.1 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept.",
+      "Prefer the bottom tab bar? Tick Classic UI mode at the top of Settings & Management.",
+      "The app no longer asks to update for rooms, longer quest text, NPC notes or downtime tracking."
+    ],
+    "changes": [
+      {
+        "title": "The compass is now how Home and the Desk open",
+        "summary": "Home and the Desk open on a compass of every screen, and a die button replaces the bottom tab bar on phones. Classic UI mode in Settings & Management brings the earlier layout back.",
+        "items": [
+          "Tap an area to fan out its screens, or drag the die to an area and outward to a screen.",
+          "On other pages, tap the die button for Home, or press and hold it to open the compass where you let go.",
+          "Prefer the tab bar? Tick Classic UI mode at the top of Settings & Management. It is remembered on that device.",
+          "Everything Home and the Desk had before is still there, below the compass.",
+          "During an encounter the turn bar sits above the die button."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "A compass for getting round the app (optional for now)",
+        "summary": "Home and the Desk can show a compass of every screen, with a die button on other pages. It is off until you untick Classic UI mode in Settings & Management.",
+        "items": [
+          "Untick Classic UI mode at the top of Settings & Management to try it. Tick it again for the layout you know.",
+          "Tap an area on the compass to fan out its screens, or drag the die to an area and outward to a screen.",
+          "The outer ring is a dial of six shortcuts you can change, pin to, or hide. Signed in, it follows your account.",
+          "DMs get a preview card for the chosen screen under the compass. Swipe it down to leave only the compass.",
+          "Players: Actions, Skills, Spells and Features open in place on Home, which now carries the whole character sheet.",
+          "On other pages, tap the die button to go Home. Press and hold it to pick the die up and open the compass anywhere.",
+          "Quick settings at the top of Settings & Management: theme, Classic UI mode, die button side and the dial.",
+          "Everything the Desk and Home had before is still there, below the compass."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Index workbooks fill NPC barter lines",
+        "summary": "Update from an index workbook can now give NPCs a barter stance and their own dialogue lines.",
+        "items": [
+          "An NPCs sheet can carry Barter stance and ten line columns (greeting, opens a trade, accepts, counter-offer, refuses, offer too low, no interest, come back later, asks the DM, farewell). Only lines an NPC doesn't already have are filled.",
+          "Talking to an NPC now opens with its stance's greeting and farewell, not always the fair one."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "The compass die rolls, and screens open without stopping to load",
+        "summary": "The die now turns as you drag it and tumbles back when you let go. The app also loads every screen in the background as soon as it opens, so moving between screens no longer pauses.",
+        "items": [
+          "Dragging the die turns it under your finger; letting go rolls it back to the middle.",
+          "The die you pick up from the die button turns as you carry it, then bounces and rolls into place.",
+          "Screens are loaded in the background from the title screen on, so opening one no longer shows the loading mark.",
+          "A screen that is already loaded can no longer fail with a brief error after the site is updated while you have it open."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Compass: dragging the die works on phones, and screens open at once",
+        "summary": "On a phone you can now drag the die to a screen and pick the die button up. Choosing a screen opens it straight away, and the Desk and Home drop the menus the compass already covers.",
+        "items": [
+          "Dragging the die on a touch screen no longer scrolls the page instead of moving the die.",
+          "Press and hold on the die button picks the die up on phones; let go and the compass opens.",
+          "Tapping a screen on the compass opens it. The DM's preview card is gone.",
+          "With the compass on, the Desk no longer repeats Multiplayer settings, the Pinned row and Campaign tools.",
+          "With the compass on, player Home no longer repeats Your services. Classic UI mode still shows all of these."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Map pins move with the map in one layer",
+        "summary": "Maps with many pins pan and pinch-zoom smoothly again.",
+        "items": [
+          "Pins now move with the map in one step instead of being redrawn on every finger movement, so large world maps stay smooth.",
+          "People, shops and properties at their places appear just after you stop zooming, rather than popping in and out during a pinch.",
+          "A new touch always starts a fresh gesture, so a pan after a pinch no longer behaves like a zoom."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Index workbook updates save in batches",
+        "summary": "Update from an index workbook now saves large workbooks completely in a shared room.",
+        "items": [
+          "Places, NPCs and quests from the workbook are saved in batches of up to 40, so hundreds of updates are no longer refused partway for sending changes too quickly.",
+          "If a batch is refused, nothing in it is saved, and choosing the workbook again lists what is still missing."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Android 1.21.1 download with the compass",
+        "summary": "The website's Android download is now version 1.21.1. The app opens on the compass, with a die button on other pages, and catches up with the website's quests, rooms, generators and Library connections.",
+        "items": [
+          "Downloads offers Android 1.21.1 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept.",
+          "Prefer the bottom tab bar? Tick Classic UI mode at the top of Settings & Management.",
+          "The app no longer asks to update for rooms, longer quest text, NPC notes or downtime tracking."
+        ],
+        "audience": "android"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/6f512c938263...fc7f434cce7c"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48662195181"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48665115881"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-11-web-56c9f4b7",
+    "status": "published",
+    "date": "2026-12-11",
+    "commit": "56c9f4b72a88334a5ce247f726e651b83d97ee1a",
+    "title": "Computers keep the classic layout; the compass stays on phones and tablets",
+    "summary": "2 changes: 1 for everyone, 1 for the Android app.",
+    "improvements": [
+      "In a window 1024 pixels wide or more, the Desk and Home use the classic layout with the sidebar again, with no compass or die button, whatever Classic UI mode is set to.",
+      "Phones and tablets still open on the compass, and Classic UI mode still brings the tab bar back there.",
+      "Each screen is the same on both, so improvements to a screen reach computers and phones alike.",
+      "Downloads offers Android 1.21.2 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept."
+    ],
+    "changes": [
+      {
+        "title": "Computers keep the classic layout; the compass stays on phones and tablets",
+        "summary": "On a computer Lootsplitter is back to its classic layout with the sidebar. Phones and tablets keep the compass.",
+        "items": [
+          "In a window 1024 pixels wide or more, the Desk and Home use the classic layout with the sidebar again, with no compass or die button, whatever Classic UI mode is set to.",
+          "Phones and tablets still open on the compass, and Classic UI mode still brings the tab bar back there.",
+          "Each screen is the same on both, so improvements to a screen reach computers and phones alike."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Android 1.21.2 download: the die rolls and screens open without waiting",
+        "summary": "The website's Android download is now version 1.21.2. The compass die rolls as you drag it, and the app loads every screen in the background so moving around no longer pauses.",
+        "items": [
+          "Downloads offers Android 1.21.2 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept."
+        ],
+        "audience": "android"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/79139aafa158...56c9f4b72a88"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48742187252"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48752245137"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-12-web-ea55190c",
+    "status": "published",
+    "date": "2026-12-12",
+    "commit": "ea55190c90eb7406af2bc6534f6c5b38a02d914f",
+    "title": "Market and shops redesigned · Desktop site mode keeps the classic layout · Import files and blank files in the Library",
+    "summary": "3 changes: 2 for everyone, 1 for Dungeon Masters.",
+    "improvements": [
+      "Market shows price-change history as a chart, market conditions, the shops where the party is, the trade exchange, listings and recent activity. Search also lists matching items across shops, cheapest first.",
+      "In a shop, Buy, Sell and Services are tabs. Tap an item to see why it costs what it does and your balance afterward, then buy it or add it to a basket and agree several purchases and sales together.",
+      "A character's basket can have the party fund pay a quarter, half or all of the cost in the same step.",
+      "Dungeon masters open a shop on Shop inventory, where an item's name, price and quantity are edited in one place, with Activity (undo a purchase) and Services beside it. Buying for a character is behind a Counter tick box that starts off.",
+      "Market settings (the gear on Market) holds New shop, Create a shop, Shop lists, Black market, Prices from a book and Market locations, plus Restock, Open all and Close all for the shops where the party is. Shop settings holds the Open switch, Restock, the shop editor, Duplicate shop and Remove shop.",
+      "Pin a shop to the top of the Market list with its star; the pin is kept on your device.",
+      "When a browser says it is a computer, Lootsplitter uses the classic layout at any width, with no compass or die button.",
+      "Phones and tablets in their usual mode keep the compass. Many tablet browsers ask for the desktop site by default; turn that off in the browser's menu to use the compass there.",
+      "The Android app still chooses by screen width.",
+      "Library › Library tools › Import files takes several files at once, or pasted rows. It says what each file is and opens its review: index workbooks, quest lists, session write-ups and place names are reviewed right there.",
+      "Files that belong to another screen, like NPC files, commodity lists, resource packs, map pins, encounters, backups, character sheets and books, are named with a link to the screen that imports them. A PDF asks whether it is a session write-up, a character sheet or a book.",
+      "Blank files downloads an index workbook (.xlsx) with Places, NPCs, Shops and Quests sheets, a Read me, notes on what each column takes and drop-down lists, or a blank quest list or commodity list (.csv). Start from this campaign lists the names you already have.",
+      "Updating from an index workbook now adds places, NPCs, shops and quests the campaign doesn't have yet. New NPCs stay hidden from players and new quests stay with you until you share them. A quest's places can be written on the Quests sheet.",
+      "Every import button on the other screens works as before."
+    ],
+    "changes": [
+      {
+        "title": "Market and shops redesigned",
+        "summary": "The Market is now an information page and each shop has a clearer counter. Dungeon masters get a management view of each shop, and their setup tools move to Market settings and Shop settings.",
+        "items": [
+          "Market shows price-change history as a chart, market conditions, the shops where the party is, the trade exchange, listings and recent activity. Search also lists matching items across shops, cheapest first.",
+          "In a shop, Buy, Sell and Services are tabs. Tap an item to see why it costs what it does and your balance afterward, then buy it or add it to a basket and agree several purchases and sales together.",
+          "A character's basket can have the party fund pay a quarter, half or all of the cost in the same step.",
+          "Dungeon masters open a shop on Shop inventory, where an item's name, price and quantity are edited in one place, with Activity (undo a purchase) and Services beside it. Buying for a character is behind a Counter tick box that starts off.",
+          "Market settings (the gear on Market) holds New shop, Create a shop, Shop lists, Black market, Prices from a book and Market locations, plus Restock, Open all and Close all for the shops where the party is. Shop settings holds the Open switch, Restock, the shop editor, Duplicate shop and Remove shop.",
+          "Pin a shop to the top of the Market list with its star; the pin is kept on your device."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Desktop site mode keeps the classic layout",
+        "summary": "A browser set to its desktop site, such as Chrome's Desktop site on a phone, now gets the classic layout instead of the compass.",
+        "items": [
+          "When a browser says it is a computer, Lootsplitter uses the classic layout at any width, with no compass or die button.",
+          "Phones and tablets in their usual mode keep the compass. Many tablet browsers ask for the desktop site by default; turn that off in the browser's menu to use the compass there.",
+          "The Android app still chooses by screen width."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Import files and blank files in the Library",
+        "summary": "DMs can bring several files in at once from one place, and download blank files laid out exactly as the import reads them.",
+        "items": [
+          "Library › Library tools › Import files takes several files at once, or pasted rows. It says what each file is and opens its review: index workbooks, quest lists, session write-ups and place names are reviewed right there.",
+          "Files that belong to another screen, like NPC files, commodity lists, resource packs, map pins, encounters, backups, character sheets and books, are named with a link to the screen that imports them. A PDF asks whether it is a session write-up, a character sheet or a book.",
+          "Blank files downloads an index workbook (.xlsx) with Places, NPCs, Shops and Quests sheets, a Read me, notes on what each column takes and drop-down lists, or a blank quest list or commodity list (.csv). Start from this campaign lists the names you already have.",
+          "Updating from an index workbook now adds places, NPCs, shops and quests the campaign doesn't have yet. New NPCs stay hidden from players and new quests stay with you until you share them. A quest's places can be written on the Quests sheet.",
+          "Every import button on the other screens works as before."
+        ],
+        "audience": "dm"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/56c9f4b72a88...ea55190c90eb"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48959919217"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/48962390631"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-17-web-69efd608",
+    "status": "published",
+    "date": "2026-12-17",
+    "commit": "69efd60897b49e7258e82243a37fed3e362c2bcc",
+    "title": "Ships, Places and Services on the compass, and one Review Inbox · Change your sign-in email",
+    "summary": "3 changes: 2 for everyone, 1 behind the scenes.",
+    "improvements": [
+      "Ships has its own selection beside Property, and its own section in Property Management.",
+      "Players have a Services selection under World; DMs have Places in the Market area.",
+      "The Review Inbox also lists Favor requests, NPC barter offers left to the DM and trade offers waiting on an NPC.",
+      "The record of what happened is called Activity everywhere.",
+      "On phones, Pin to dial adds a feature screen to the compass dial.",
+      "Pay and Add on a player's Home sheet, and the Review Inbox link on Property, now show only for the DM, who is the only one they worked for.",
+      "On My account, Sign-in email takes a new address and your current password. Nothing is sent to either address.",
+      "Your password, recovery key, campaigns and backups stay the same, and devices that are signed in stay signed in.",
+      "Failed checks come first, so the home-screen widget always lists them.",
+      "Dependabot update jobs are one check instead of one each.",
+      "When GitHub or Cloudflare analytics cannot be read, the checks that depend on it keep their last result, marked as not rechecked."
+    ],
+    "changes": [
+      {
+        "title": "Ships, Places and Services on the compass, and one Review Inbox",
+        "summary": "Screens that had no menu entry now have one on the compass and in the classic sidebar, the Review Inbox lists every kind of waiting request, and each thing has one name.",
+        "items": [
+          "Ships has its own selection beside Property, and its own section in Property Management.",
+          "Players have a Services selection under World; DMs have Places in the Market area.",
+          "The Review Inbox also lists Favor requests, NPC barter offers left to the DM and trade offers waiting on an NPC.",
+          "The record of what happened is called Activity everywhere.",
+          "On phones, Pin to dial adds a feature screen to the compass dial.",
+          "Pay and Add on a player's Home sheet, and the Review Inbox link on Property, now show only for the DM, who is the only one they worked for."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Change your sign-in email",
+        "summary": "You can now change the email address your account signs in with, from My account.",
+        "items": [
+          "On My account, Sign-in email takes a new address and your current password. Nothing is sent to either address.",
+          "Your password, recovery key, campaigns and backups stay the same, and devices that are signed in stay signed in."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Field monitor: one problem per cause",
+        "summary": "The site owner's monitor now lists failed checks first and no longer counts one unreadable outside source as dozens of separate problems.",
+        "items": [
+          "Failed checks come first, so the home-screen widget always lists them.",
+          "Dependabot update jobs are one check instead of one each.",
+          "When GitHub or Cloudflare analytics cannot be read, the checks that depend on it keep their last result, marked as not rechecked."
+        ],
+        "audience": "behind-the-scenes"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/ea55190c90eb...69efd60897b4"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50134751572"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50139169006"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-18-web-cce1624b",
+    "status": "published",
+    "date": "2026-12-18",
+    "commit": "cce1624b3b0cfe8dad205fe511c45402d38a4441",
+    "title": "A current turn screen for running encounters · Allies, neutrals and enemies, and joining a fight in progress",
+    "summary": "8 changes: 5 for everyone, 3 for Dungeon Masters.",
+    "improvements": [
+      "Switch between Current turn and Turn order at any time; your choice is remembered.",
+      "Tap Actions, an attack, then an enemy: Virtual Mode rolls to hit and for damage and applies it; Pen & Paper mode asks for the damage.",
+      "Action points are counted under 5e, Pathfinder or Custom rules, and the DM can change any of them by hand.",
+      "Ability scores, attacks and speed come from character sheets and the SRD.",
+      "Players see their own turn on their Encounter screen, to look at only.",
+      "Three Side buttons (Ally, Neutral, Enemy) on every combatant, before and during an encounter; Undo takes a change back.",
+      "Neutral creatures give no enemy XP and are shown to players by name only.",
+      "Add combatant, Add enemies from the index and Add the party during an encounter: the newcomer joins at once, and a blank one opens for its details.",
+      "Under Actions, each spell level shows its slots with Use and Give back.",
+      "A party character's slots are their character sheet's, so the sheet stays right.",
+      "A creature's slots are read from its stat block notes.",
+      "Players see their own slots on their turn.",
+      "While an encounter runs, the Battle tracker shows one compact row per combatant; tap one for a damage pad, condition choices and its actions.",
+      "Undo, automatic saving, and an optional Skip defeated enemies on Next turn.",
+      "Add the party in one tap; a party character's HP in the tracker is their character sheet's HP.",
+      "Players have an Encounter screen: the turn order, the round, whose turn it is and their own HP. Enemies appear by name, and the name shakes when that enemy is hit.",
+      "The DM chooses whether players also see a rough state or HP numbers, can hide a combatant, and can ask every player for initiative.",
+      "Reference searches, the encounter creature list and the NPC and quest generators answer at once.",
+      "On a campaign kept on your device they work without a connection.",
+      "The data is the same SRD 5.1 and 5.2 content, built from Open5e and credited in Resources.",
+      "The whole turn order stays in sight beside the current turn.",
+      "Actions and Items are both open, with no extra tap.",
+      "Click anyone in the turn order to aim the HP pad at them.",
+      "The More actions button no longer appears on a computer, where every button already shows.",
+      "An encounter you open comes into view by itself.",
+      "Combatants are one-line rows that open when tapped; a new combatant opens itself.",
+      "Rarely used buttons sit behind More actions, and Save in and Import behind Save in & import.",
+      "The four tabs are larger and easier to hit.",
+      "A computer shows everything as before.",
+      "Quick encounter starts a running encounter at once; it is discarded when you end it unless you keep it.",
+      "Start encounter saves unsaved changes itself.",
+      "Add enemies from the index on the Battle tracker; repeats are numbered (Goblin 2) to match numbered rings or bases.",
+      "Remove combatant sits in plain sight, and the enemy mark is a triangle instead of an X."
+    ],
+    "changes": [
+      {
+        "title": "A current turn screen for running encounters",
+        "summary": "A running encounter now has a Current turn view beside the Turn order: the enemies on top, the creature whose turn it is below, with its actions and action points.",
+        "items": [
+          "Switch between Current turn and Turn order at any time; your choice is remembered.",
+          "Tap Actions, an attack, then an enemy: Virtual Mode rolls to hit and for damage and applies it; Pen & Paper mode asks for the damage.",
+          "Action points are counted under 5e, Pathfinder or Custom rules, and the DM can change any of them by hand.",
+          "Ability scores, attacks and speed come from character sheets and the SRD.",
+          "Players see their own turn on their Encounter screen, to look at only."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Allies, neutrals and enemies, and joining a fight in progress",
+        "summary": "A combatant's side changes with one tap, neutral is a new side, and creatures added mid-encounter join at once.",
+        "items": [
+          "Three Side buttons (Ally, Neutral, Enemy) on every combatant, before and during an encounter; Undo takes a change back.",
+          "Neutral creatures give no enemy XP and are shown to players by name only.",
+          "Add combatant, Add enemies from the index and Add the party during an encounter: the newcomer joins at once, and a blank one opens for its details."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Spell slots on the current turn screen",
+        "summary": "Spell slots can be used and given back while running a turn.",
+        "items": [
+          "Under Actions, each spell level shows its slots with Use and Give back.",
+          "A party character's slots are their character sheet's, so the sheet stays right.",
+          "A creature's slots are read from its stat block notes.",
+          "Players see their own slots on their turn."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "A faster Battle tracker, and an Encounter screen for players",
+        "summary": "Running an encounter now takes a tap and a number, and players can follow the turn order on their own screen, with or without a battle map.",
+        "items": [
+          "While an encounter runs, the Battle tracker shows one compact row per combatant; tap one for a damage pad, condition choices and its actions.",
+          "Undo, automatic saving, and an optional Skip defeated enemies on Next turn.",
+          "Add the party in one tap; a party character's HP in the tracker is their character sheet's HP.",
+          "Players have an Encounter screen: the turn order, the round, whose turn it is and their own HP. Enemies appear by name, and the name shakes when that enemy is hit.",
+          "The DM chooses whether players also see a rough state or HP numbers, can hide a combatant, and can ask every player for initiative."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "SRD references load with the app",
+        "summary": "Creatures, spells, equipment, magic items and conditions from the SRD now come with Lootsplitter instead of being fetched from Open5e as you play.",
+        "items": [
+          "Reference searches, the encounter creature list and the NPC and quest generators answer at once.",
+          "On a campaign kept on your device they work without a connection.",
+          "The data is the same SRD 5.1 and 5.2 content, built from Open5e and credited in Resources."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "The current turn screen makes use of a computer screen",
+        "summary": "On a computer the Current turn view shows the turn order, the current turn, Actions and Items side by side.",
+        "items": [
+          "The whole turn order stays in sight beside the current turn.",
+          "Actions and Items are both open, with no extra tap.",
+          "Click anyone in the turn order to aim the HP pad at them.",
+          "The More actions button no longer appears on a computer, where every button already shows."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Encounters are easier to handle on a phone",
+        "summary": "The Encounters screen keeps everything it had, with less scrolling and bigger targets on a phone.",
+        "items": [
+          "An encounter you open comes into view by itself.",
+          "Combatants are one-line rows that open when tapped; a new combatant opens itself.",
+          "Rarely used buttons sit behind More actions, and Save in and Import behind Save in & import.",
+          "The four tabs are larger and easier to hit.",
+          "A computer shows everything as before."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Quick encounters, and enemies from the index right on the tracker",
+        "summary": "Start an encounter in one tap, add SRD enemies without leaving the Battle tracker, and remove a combatant without hunting for the button.",
+        "items": [
+          "Quick encounter starts a running encounter at once; it is discarded when you end it unless you keep it.",
+          "Start encounter saves unsaved changes itself.",
+          "Add enemies from the index on the Battle tracker; repeats are numbered (Goblin 2) to match numbered rings or bases.",
+          "Remove combatant sits in plain sight, and the enemy mark is a triangle instead of an X."
+        ],
+        "audience": "dm"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/4693831c6f86...cce1624b3b0c"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50326938818"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50334227444"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-19-web-e8374155",
+    "status": "published",
+    "date": "2026-12-19",
+    "commit": "e83741556b6c4012bc0055ce571dcb8b40feb822",
+    "title": "Encounters are a pen and paper tracker · Character sheets show through on the current turn screen",
+    "summary": "4 changes: 1 for everyone, 3 for Dungeon Masters.",
+    "improvements": [
+      "The current turn screen shows an attack's bonus and damage dice; the DM types the damage.",
+      "Roll enemy initiative and the Roll button on a player's initiative request are turned off.",
+      "Your roll mode elsewhere in Lootsplitter is unchanged.",
+      "Level, species and class, saving throws, passive Perception, speed, spell attack and save DC on the current turn.",
+      "Spells with Cast: a slot of the spell's level is used on the sheet, and Virtual Mode rolls the spell's dice into the HP adjustment.",
+      "Resources such as Ki or Rage with Use and Give back, features, and each attack's notes.",
+      "Import party members to encounter: choose who joins; initiative bonus and conditions come from the sheet.",
+      "Pick a die for a table (d4 to d100): each result shows its numbers and chance, and a table that does not cover its die is flagged.",
+      "Save for reuse keeps a table on the campaign's Saved loot tables shelf; attach it to any encounter.",
+      "Regional loot table builds a table for a place from your catalog and the SRD items, favouring what local shops sell, the kind of country, the enemies fought and how dangerous they were, and shows why each result was chosen.",
+      "Generate & add enemies lists the enemies it added right under the button, with who is in the encounter so far and a button to the Battle tracker.",
+      "The button is on the Battle tracker (a Quick encounter included) and on Builder & generator.",
+      "When nobody can be imported, it says why instead of disappearing."
+    ],
+    "changes": [
+      {
+        "title": "Encounters are a pen and paper tracker",
+        "summary": "Virtual Mode is turned off for encounters for now: Lootsplitter tracks the fight and you roll at the table.",
+        "items": [
+          "The current turn screen shows an attack's bonus and damage dice; the DM types the damage.",
+          "Roll enemy initiative and the Roll button on a player's initiative request are turned off.",
+          "Your roll mode elsewhere in Lootsplitter is unchanged."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Character sheets show through on the current turn screen",
+        "summary": "A party character's turn now reads much more from their character sheet, and party members are imported from a list.",
+        "items": [
+          "Level, species and class, saving throws, passive Perception, speed, spell attack and save DC on the current turn.",
+          "Spells with Cast: a slot of the spell's level is used on the sheet, and Virtual Mode rolls the spell's dice into the HP adjustment.",
+          "Resources such as Ki or Rage with Use and Give back, features, and each attack's notes.",
+          "Import party members to encounter: choose who joins; initiative bonus and conditions come from the sheet."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Loot tables: dice, saved tables and regional tables",
+        "summary": "Loot tables can use a real die, be saved for reuse, and be built for a region from your campaign's own data.",
+        "items": [
+          "Pick a die for a table (d4 to d100): each result shows its numbers and chance, and a table that does not cover its die is flagged.",
+          "Save for reuse keeps a table on the campaign's Saved loot tables shelf; attach it to any encounter.",
+          "Regional loot table builds a table for a place from your catalog and the SRD items, favouring what local shops sell, the kind of country, the enemies fought and how dangerous they were, and shows why each result was chosen."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Builder & generator shows what it did",
+        "summary": "Generating enemies now says what was added, and party members can be imported from the builder too.",
+        "items": [
+          "Generate & add enemies lists the enemies it added right under the button, with who is in the encounter so far and a button to the Battle tracker.",
+          "The button is on the Battle tracker (a Quick encounter included) and on Builder & generator.",
+          "When nobody can be imported, it says why instead of disappearing."
+        ],
+        "audience": "dm"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/cce1624b3b0c...e83741556b6c"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50455625591"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/50457088471"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-22-web-d16b5a36",
+    "status": "published",
+    "date": "2026-12-22",
+    "commit": "d16b5a366a38289b42896d088fee2bb000fe28b5",
+    "title": "Look things up without leaving the encounter · Search Open5e from the Library search bar",
+    "summary": "9 changes: 5 for everyone, 3 for Dungeon Masters, 1 for the Android app.",
+    "improvements": [
+      "The DM can look up any creature, spell, item or condition beside the tracker.",
+      "Players have the same tab on their Encounter screen; while an encounter runs, the creatures in it are left out.",
+      "Search in: All, Records & imported data, or Open5e. Your choice is remembered on this device.",
+      "Record type also lists each Open5e section, and Rules edition keeps both editions, SRD 5.2 (2024) or SRD 5.1 (2014).",
+      "Results show the best name match first and open with their facts, description and source credit; the DM can add items to the catalog from there.",
+      "It searches the SRD copy that comes with Lootsplitter, so it works without a connection. Players see only the indices their DM allows.",
+      "Classes and subclasses (with their features by level, hit points and saving throws), species, backgrounds, feats and the rules chapters join monsters, spells, equipment, magic items and conditions, in both SRD 5.1 and 5.2.",
+      "Find them in the Library search (Search in: All or Open5e) and in the Catalog's Open5e reference; they work offline like the rest.",
+      "Players can read them whenever any reference lookup is open, and not while an encounter pauses lookup.",
+      "Kobold Press (Tome of Beasts 1 to 3 and 2023, Creature Codex, Deep Magic, Vault of Magic, Tome of Heroes, Warlock), EN Publishing's Level Up books, the Black Flag SRD, Tal'Dorei Campaign Setting, Spells That Don't Suck and Open5e's own.",
+      "In the Library search and the Catalog's Open5e reference, Source picks All sources, the official rules (SRD 5.1, SRD 5.2 or both) or Third-party books; results name their book.",
+      "Each entry credits its book and licence; the Open Game License with every book's notice is on the Credits page.",
+      "They load the first time you search them and then work offline.",
+      "While an encounter runs the screen is the tracker alone; everything else is under Encounter tools.",
+      "Pick anyone in the list at any time and edit them; Next turn only moves the turn marker.",
+      "Lasting effects: pick damage types and conditions (colour coded), drag the bar for up to 20 turns, pick a die and how many, and a modifier; at the start of the next round a box comes up when you pick that combatant.",
+      "Creatures from the enemy index show their ability scores and modifiers.",
+      "The tracker saves after every change, keeps trying if a save fails, and puts itself back after a reload.",
+      "The creature-by-creature Current turn screen, with its action points, is retired.",
+      "Search and generate enemies from SRD 5.2, SRD 5.1 and the third-party books (Tome of Beasts 1 to 3, Creature Codex, Level Up, Black Flag and more); each result names its book.",
+      "Source narrows the list to one group, or to your campaign's imported creatures; typing a book's name finds its monsters.",
+      "The map's Add creatures here searches the same list, and the Reference lookup tab can search the third-party books too.",
+      "Regional loot tables can include the third-party books' magic items.",
+      "A running encounter comes first, with Open the Battle tracker and Encounter tools.",
+      "Each saved draft has its own Start encounter.",
+      "Back to saved encounters returns to the list from an opened encounter.",
+      "A strip shows who is up and who is next; a line lists the lasting effects due this round.",
+      "Tap a combatant's HP for a number pad with big keys, then Damage or Heal.",
+      "Tap a creature's arrow to read its attacks, actions and features in place, whether it came from the enemy index, Open5e or a stat block.",
+      "Several enemies of one kind fold into one row; damage them one by one or all at once.",
+      "Rows carry badges for conditions and lasting effects, Bloodied at half HP, and defeated creatures drop to the bottom.",
+      "On a phone a combatant's panel slides up from the bottom in three parts: HP, Conditions, and Attacks & features or Character sheet.",
+      "Downloads offers Android 1.21.3 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept."
+    ],
+    "changes": [
+      {
+        "title": "Look things up without leaving the encounter",
+        "summary": "A Reference lookup tab on the edge of the encounter screens slides in a search of the Open5e reference.",
+        "items": [
+          "The DM can look up any creature, spell, item or condition beside the tracker.",
+          "Players have the same tab on their Encounter screen; while an encounter runs, the creatures in it are left out."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Search Open5e from the Library search bar",
+        "summary": "The Library's search now finds every Open5e creature, spell, item, magic item and condition alongside your campaign records, with a choice of where to look.",
+        "items": [
+          "Search in: All, Records & imported data, or Open5e. Your choice is remembered on this device.",
+          "Record type also lists each Open5e section, and Rules edition keeps both editions, SRD 5.2 (2024) or SRD 5.1 (2014).",
+          "Results show the best name match first and open with their facts, description and source credit; the DM can add items to the catalog from there.",
+          "It searches the SRD copy that comes with Lootsplitter, so it works without a connection. Players see only the indices their DM allows."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Open5e classes, species, backgrounds, feats and rules",
+        "summary": "Every category on open5e.com is now in Lootsplitter: searching \"Paladin\" finds the class, its subclass, features and hit points.",
+        "items": [
+          "Classes and subclasses (with their features by level, hit points and saving throws), species, backgrounds, feats and the rules chapters join monsters, spells, equipment, magic items and conditions, in both SRD 5.1 and 5.2.",
+          "Find them in the Library search (Search in: All or Open5e) and in the Catalog's Open5e reference; they work offline like the rest.",
+          "Players can read them whenever any reference lookup is open, and not while an encounter pauses lookup."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Open5e's third-party books",
+        "summary": "Lootsplitter now carries every book on Open5e, not just the official rules: about 6,900 more monsters, spells, magic items, classes, species, backgrounds and feats.",
+        "items": [
+          "Kobold Press (Tome of Beasts 1 to 3 and 2023, Creature Codex, Deep Magic, Vault of Magic, Tome of Heroes, Warlock), EN Publishing's Level Up books, the Black Flag SRD, Tal'Dorei Campaign Setting, Spells That Don't Suck and Open5e's own.",
+          "In the Library search and the Catalog's Open5e reference, Source picks All sources, the official rules (SRD 5.1, SRD 5.2 or both) or Third-party books; results name their book.",
+          "Each entry credits its book and licence; the Open Game License with every book's notice is on the Credits page.",
+          "They load the first time you search them and then work offline."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "A simpler battle tracker that does not lose your turn order",
+        "summary": "After a real game showed its problems, running an encounter is now one list you edit freely, with lasting effects, ability scores and saving you can rely on.",
+        "items": [
+          "While an encounter runs the screen is the tracker alone; everything else is under Encounter tools.",
+          "Pick anyone in the list at any time and edit them; Next turn only moves the turn marker.",
+          "Lasting effects: pick damage types and conditions (colour coded), drag the bar for up to 20 turns, pick a die and how many, and a modifier; at the start of the next round a box comes up when you pick that combatant.",
+          "Creatures from the enemy index show their ability scores and modifiers.",
+          "The tracker saves after every change, keeps trying if a save fails, and puts itself back after a reload.",
+          "The creature-by-creature Current turn screen, with its action points, is retired."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Every monster book in the encounter builder",
+        "summary": "The encounter builder's enemy index now holds every Open5e book that comes with Lootsplitter, plus your campaign's own imported creatures.",
+        "items": [
+          "Search and generate enemies from SRD 5.2, SRD 5.1 and the third-party books (Tome of Beasts 1 to 3, Creature Codex, Level Up, Black Flag and more); each result names its book.",
+          "Source narrows the list to one group, or to your campaign's imported creatures; typing a book's name finds its monsters.",
+          "The map's Add creatures here searches the same list, and the Reference lookup tab can search the third-party books too.",
+          "Regional loot tables can include the third-party books' magic items."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "A clearer start to Encounters",
+        "summary": "The Encounters screen opens on what is running, then Quick encounter, then your saved encounters.",
+        "items": [
+          "A running encounter comes first, with Open the Battle tracker and Encounter tools.",
+          "Each saved draft has its own Start encounter.",
+          "Back to saved encounters returns to the list from an opened encounter."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "The battle tracker, redrawn",
+        "summary": "Running an encounter now shows more at a glance and takes fewer taps, from drawings the owner approved.",
+        "items": [
+          "A strip shows who is up and who is next; a line lists the lasting effects due this round.",
+          "Tap a combatant's HP for a number pad with big keys, then Damage or Heal.",
+          "Tap a creature's arrow to read its attacks, actions and features in place, whether it came from the enemy index, Open5e or a stat block.",
+          "Several enemies of one kind fold into one row; damage them one by one or all at once.",
+          "Rows carry badges for conditions and lasting effects, Bloodied at half HP, and defeated creatures drop to the bottom.",
+          "On a phone a combatant's panel slides up from the bottom in three parts: HP, Conditions, and Attacks & features or Character sheet."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Android 1.21.3 download: the new encounters and all of Open5e",
+        "summary": "The website's Android download is now version 1.21.3, with everything the website gained since 1.21.2: the simpler encounter tracker, the Market and shop overhaul, and the whole Open5e reference, third-party books included, in the Library and the encounter builder.",
+        "items": [
+          "Downloads offers Android 1.21.3 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept."
+        ],
+        "audience": "android"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/fb9932ec71c2...d16b5a366a38"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51119322639"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51124129184"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-23-web-1a1af424",
+    "status": "published",
+    "date": "2026-12-23",
+    "commit": "1a1af4241bfce59c36d8c9b4fc01e427a3081921",
+    "title": "Index workbooks take your books' monsters, spells and more",
+    "summary": "An index workbook can now carry sheets for the open5e.com categories (Monsters, Magic Items, Classes, Species, Spells, Backgrounds, Feats, Equipment, Rules and Conditions), and Import files brings them in.",
+    "improvements": [
+      "Their rows go into one resource pack only you see, so Library search finds them with their book and page.",
+      "Monsters with full stats can be added from the encounter builder's imported creatures; magic items keep their rarity and equipment its price.",
+      "Rows a resource pack already has are left out, and the blank index workbook includes the new sheets."
+    ],
+    "changes": [
+      {
+        "title": "Index workbooks take your books' monsters, spells and more",
+        "summary": "An index workbook can now carry sheets for the open5e.com categories (Monsters, Magic Items, Classes, Species, Spells, Backgrounds, Feats, Equipment, Rules and Conditions), and Import files brings them in.",
+        "items": [
+          "Their rows go into one resource pack only you see, so Library search finds them with their book and page.",
+          "Monsters with full stats can be added from the encounter builder's imported creatures; magic items keep their rarity and equipment its price.",
+          "Rows a resource pack already has are left out, and the blank index workbook includes the new sheets."
+        ],
+        "audience": "dm"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/d16b5a366a38...1a1af4241bfc"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51289252517"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51293332353"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-24-web-886c05c3",
+    "status": "published",
+    "date": "2026-12-24",
+    "commit": "886c05c38d8dd4b62cf1dad21af8ebc8e356f815",
+    "title": "Map builder · Link maps from the map wheel · Map menu: add a grid, NPCs and tokens on any map",
+    "summary": "5 changes for Dungeon Masters.",
+    "improvements": [
+      "Maps → map settings → Build a map, for a battle map on squares or a world or region map.",
+      "Drawn textures (floors, terrain, water, lava, biomes) and stamps (trees, rocks, furniture, light sources, mountains, forests, towns, castles), plus symbols from game-icons.net.",
+      "On a battle map, walls, doors and windows become the map's walls for fog and vision, and torches and campfires become lights.",
+      "The layers are saved with the map: Edit in map builder opens it again. Players only ever see the picture.",
+      "Link map on the wheel's outer ring (Link a map here… in the right-click menu) places a door to the map you pick, and a door back on that map.",
+      "Mark the other map as inside this one, or keep the doors to yourself with DM only.",
+      "Hold a door (or right-click it) for Door settings: where it leads, its name, who sees it, or Remove.",
+      "Pin here finds any place, shop, NPC or other record in one search and pins it where you held.",
+      "Add a grid lays a hidden grid of 5 ft squares over the map; Add creatures, Add NPCs, Add characters and Place party add it first on a map without one.",
+      "Add NPCs here places the campaign NPCs you tick, hidden from players until you show them.",
+      "The wheel now reads Encounter, Creatures, NPCs, Characters, Place party, Move party, Grid and More; Ping and Reveal are under More and keep their keys.",
+      "Encounter controls on the map: Quick encounter here starts one straight away, the encounter holding this map's creatures is chosen for you, and Open in Encounters opens the running encounter on the Encounters screen.",
+      "The map's title menu has Edit this map… and New map (Import, Generate a dungeon, Build).",
+      "The map editor now also sets the map's parent and whether it is the default map for its place.",
+      "Show players, in the top bar, says whether players see this map and shows it to them; a hidden map is shared first.",
+      "Size grid from a square: drag a square onto one square of the map and size it; the grid for the whole map follows, and Apply grid shows it with grid mode on.",
+      "The wheel's outer ring holds Square size, Grid lines, Grid mode, Ping and Reveal; the inner ring is unchanged.",
+      "Grid display and Grid mode are also in the right-click menu's Grid group."
+    ],
+    "changes": [
+      {
+        "title": "Map builder",
+        "summary": "Build battle maps and world maps inside Lootsplitter: paint terrain, draw rooms, walls and doors, rivers and roads, place stamps and write labels, then save the picture to a map and keep editing it later.",
+        "items": [
+          "Maps → map settings → Build a map, for a battle map on squares or a world or region map.",
+          "Drawn textures (floors, terrain, water, lava, biomes) and stamps (trees, rocks, furniture, light sources, mountains, forests, towns, castles), plus symbols from game-icons.net.",
+          "On a battle map, walls, doors and windows become the map's walls for fog and vision, and torches and campfires become lights.",
+          "The layers are saved with the map: Edit in map builder opens it again. Players only ever see the picture."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Link maps from the map wheel",
+        "summary": "Link one map to another in one step: hold the map where the door goes, choose Link map, pick the map. Doors are two-way by default, and any record can be pinned from one search.",
+        "items": [
+          "Link map on the wheel's outer ring (Link a map here… in the right-click menu) places a door to the map you pick, and a door back on that map.",
+          "Mark the other map as inside this one, or keep the doors to yourself with DM only.",
+          "Hold a door (or right-click it) for Door settings: where it leads, its name, who sees it, or Remove.",
+          "Pin here finds any place, shop, NPC or other record in one search and pins it where you held."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Map menu: add a grid, NPCs and tokens on any map",
+        "summary": "On a map without a grid, such as an exploration map, the map menu and the press-and-hold wheel can now add a grid and place creatures, NPCs, characters and the party without starting an encounter. The map's encounter controls gained Quick encounter here.",
+        "items": [
+          "Add a grid lays a hidden grid of 5 ft squares over the map; Add creatures, Add NPCs, Add characters and Place party add it first on a map without one.",
+          "Add NPCs here places the campaign NPCs you tick, hidden from players until you show them.",
+          "The wheel now reads Encounter, Creatures, NPCs, Characters, Place party, Move party, Grid and More; Ping and Reveal are under More and keep their keys.",
+          "Encounter controls on the map: Quick encounter here starts one straight away, the encounter holding this map's creatures is chosen for you, and Open in Encounters opens the running encounter on the Encounters screen."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Map menu: new maps, this map, and Show players",
+        "summary": "Make and edit maps from the map's title menu, and show a map to players from the top bar in one step.",
+        "items": [
+          "The map's title menu has Edit this map… and New map (Import, Generate a dungeon, Build).",
+          "The map editor now also sets the map's parent and whether it is the default map for its place.",
+          "Show players, in the top bar, says whether players see this map and shows it to them; a hidden map is shared first."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Map wheel outer ring and grid from a square",
+        "summary": "The map's press-and-hold wheel has an outer ring with the grid tools, Ping and Reveal, and a battle map's grid can now be set by fitting one square over it.",
+        "items": [
+          "Size grid from a square: drag a square onto one square of the map and size it; the grid for the whole map follows, and Apply grid shows it with grid mode on.",
+          "The wheel's outer ring holds Square size, Grid lines, Grid mode, Ping and Reveal; the inner ring is unchanged.",
+          "Grid display and Grid mode are also in the right-click menu's Grid group."
+        ],
+        "audience": "dm"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/eaf849a2d17d...886c05c38d8d"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51680775306"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51684021160"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-25-web-acf30048",
+    "status": "published",
+    "date": "2026-12-25",
+    "commit": "acf30048bdd61884f85a008ff9d9ada7643e775e",
+    "title": "Character builder: levels, feats, spells and multiclassing",
+    "summary": "8 changes: 6 for everyone, 2 for Dungeon Masters.",
+    "improvements": [
+      "Subclasses, Ability Score Improvements or feats, and the Epic Boon at 19.",
+      "Hit points by the average or your own rolls.",
+      "Spells from each class's list, with the cantrip and prepared spell counts and the spell slots worked out, Pact Magic included.",
+      "Add a class to multiclass; spell slots follow the multiclass table.",
+      "Level up / Edit build on a built character keeps damage taken, used slots, equipment, coins and your own notes.",
+      "Choose the 2024 or 2014 rules; 2014 species give their own ability increases, with lineages such as Hill Dwarf.",
+      "Also offer the third-party books: each option names its book, and the sheet credits it.",
+      "DMs: optional columns on the index workbook's Classes, Species, Backgrounds, Feats and Spells sheets add your own options under This campaign's index.",
+      "Characters → Build a new character, beside Import a new character.",
+      "Standard array, point buy or your own rolled scores, with the background's ability bonuses.",
+      "The review shows AC, HP, initiative and passive Perception, and anything still to choose.",
+      "Uses the rules bundled with Lootsplitter from Open5e, so it works offline.",
+      "Look up an item from the home page or browse all 1,222 at Item prices; each item has its own page with its price, rarity, facts and description.",
+      "Price it for your world with the same price modifiers a Dungeon Master sets in Lootsplitter: shop wealth, season, shortage, war, plague, roads, scarcity, inflation, the black market and what 1 gp is worth.",
+      "Each page shows why the price is what it is, what a shop would pay for the item, and its price through the five seasons.",
+      "Magic items use the SRD 5.2.1 value for their rarity; ordinary gear uses its listed price.",
+      "Encounters → Builder & generator → Build a stat block: start from a challenge rating and a role, from class levels, or from an existing creature rescaled to a new rating.",
+      "Edit the printed block freely; Lootsplitter shows what its numbers rate.",
+      "Add it to the encounter, save it to Campaign creatures (only the DM sees it), copy it or print it.",
+      "The home page now says what Lootsplitter is in its first line, and shows the compass Desk for the Dungeon Master beside the compass Home for players.",
+      "On a phone the eight areas are a grid you can see at once, and the maker's note opens in full with one tap.",
+      "Every screenshot and the 30-second video were remade from the current app.",
+      "Item pages show the book price and what a shop charges side by side at the top, with the price modifiers grouped as The shop, The world and Your gold piece.",
+      "How joining works is in the player guide, one tap from the For players card.",
+      "Setup sits just above the tools bar (it was a wrench under the title).",
+      "All the setup tools show at once, with their names, where the play tools were; Play brings the play tools back.",
+      "The zoom controls move up above the setup tools so they stay in reach.",
+      "Settings & Management › Table rules holds the party split rule and Character tokens follow players' map view; map settings links there.",
+      "On a map from the map builder, a door you open or a light you switch off stays that way when you save the build again.",
+      "The Walls & doors tool on a built map links to editing its walls in the map builder."
+    ],
+    "changes": [
+      {
+        "title": "Character builder: levels, feats, spells and multiclassing",
+        "summary": "The character builder now builds characters at any level from 1 to 20, and can level up a character it built.",
+        "items": [
+          "Subclasses, Ability Score Improvements or feats, and the Epic Boon at 19.",
+          "Hit points by the average or your own rolls.",
+          "Spells from each class's list, with the cantrip and prepared spell counts and the spell slots worked out, Pact Magic included.",
+          "Add a class to multiclass; spell slots follow the multiclass table.",
+          "Level up / Edit build on a built character keeps damage taken, used slots, equipment, coins and your own notes."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Character builder: 2014 rules, third-party books and your own index",
+        "summary": "The character builder can use the 2014 rules and the third-party books Open5e carries, and DMs can add their own classes, feats and spells through their index workbook.",
+        "items": [
+          "Choose the 2024 or 2014 rules; 2014 species give their own ability increases, with lineages such as Hill Dwarf.",
+          "Also offer the third-party books: each option names its book, and the sheet credits it.",
+          "DMs: optional columns on the index workbook's Classes, Species, Backgrounds, Feats and Spells sheets add your own options under This campaign's index."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Character builder",
+        "summary": "Build a level 1 character step by step from the 2024 rules: species, class, background, ability scores, skills and starting equipment, with the numbers worked out for you.",
+        "items": [
+          "Characters → Build a new character, beside Import a new character.",
+          "Standard array, point buy or your own rolled scores, with the background's ability bonuses.",
+          "The review shows AC, HP, initiative and passive Perception, and anything still to choose.",
+          "Uses the rules bundled with Lootsplitter from Open5e, so it works offline."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Item prices: look up any D&D 5e item and price it for your world",
+        "summary": "A free look-up on the home page and at Item prices: every item in the D&D 5e System Reference Documents with its book price, and what a shop would charge for it in your world.",
+        "items": [
+          "Look up an item from the home page or browse all 1,222 at Item prices; each item has its own page with its price, rarity, facts and description.",
+          "Price it for your world with the same price modifiers a Dungeon Master sets in Lootsplitter: shop wealth, season, shortage, war, plague, roads, scarcity, inflation, the black market and what 1 gp is worth.",
+          "Each page shows why the price is what it is, what a shop would pay for the item, and its price through the five seasons.",
+          "Magic items use the SRD 5.2.1 value for their rarity; ordinary gear uses its listed price."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Build NPC and enemy stat blocks",
+        "summary": "DMs can build stat blocks for enemies and NPCs in the encounter builder and add them to a fight or keep them with the campaign.",
+        "items": [
+          "Encounters → Builder & generator → Build a stat block: start from a challenge rating and a role, from class levels, or from an existing creature rescaled to a new rating.",
+          "Edit the printed block freely; Lootsplitter shows what its numbers rate.",
+          "Add it to the encounter, save it to Campaign creatures (only the DM sees it), copy it or print it."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "A refreshed website, built for phones first",
+        "summary": "The home page is shorter and clearer on a phone, every picture and the video show Lootsplitter as it is today, and item pages put the prices first.",
+        "items": [
+          "The home page now says what Lootsplitter is in its first line, and shows the compass Desk for the Dungeon Master beside the compass Home for players.",
+          "On a phone the eight areas are a grid you can see at once, and the maker's note opens in full with one tap.",
+          "Every screenshot and the 30-second video were remade from the current app.",
+          "Item pages show the book price and what a shop charges side by side at the top, with the price modifiers grouped as The shop, The world and Your gold piece.",
+          "How joining works is in the player guide, one tap from the For players card."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Map setup tools on phones, with names",
+        "summary": "On a phone, the Setup switch above the map's toolbar swaps the play tools for the setup tools, and every setup tool now shows its name.",
+        "items": [
+          "Setup sits just above the tools bar (it was a wrench under the title).",
+          "All the setup tools show at once, with their names, where the play tools were; Play brings the play tools back.",
+          "The zoom controls move up above the setup tools so they stay in reach."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Table rules in Settings & Management",
+        "summary": "The rules that apply to every map now live together in Settings & Management, and built maps keep the doors you open.",
+        "items": [
+          "Settings & Management › Table rules holds the party split rule and Character tokens follow players' map view; map settings links there.",
+          "On a map from the map builder, a door you open or a light you switch off stays that way when you save the build again.",
+          "The Walls & doors tool on a built map links to editing its walls in the map builder."
+        ],
+        "audience": "dm"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/886c05c38d8d...acf30048bdd6"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51740663241"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51744420354"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-26-web-dda9a5aa",
+    "status": "published",
+    "date": "2026-12-26",
+    "commit": "dda9a5aacc8a674ee3fe76ba498b71485804218e",
+    "title": "The character builder, step by step, with a quick character mode · Names that sound like each species",
+    "summary": "8 changes: 6 for everyone, 1 for Dungeon Masters, 1 for the Android app.",
+    "improvements": [
+      "Species, classes, subclasses and backgrounds are cards; Read more shows the whole source text, every trait and feature.",
+      "Every option a legal fifth-edition character picks is asked for: origin feats, languages, tools, fighting styles, weapon mastery, invocations and the rest.",
+      "Finished sheets come with armour worn, attacks for each weapon, class resources and the starting kit itemized with weights and prices.",
+      "Take the starting gold instead of the kit and buy your gear from the SRD equipment list.",
+      "Quick character makes a whole legal character at once, with an original name and a story seed.",
+      "2014 Paladins can now choose their spells.",
+      "The character builder's name suggestions and quick characters use it.",
+      "DMs: Generate an NPC has New names sound (Human, Elf, Dwarf, Halfling, Gnome, Dragonborn, Orc, Tiefling, Goliath), and Find a name offers the same sounds for people.",
+      "Levels 1 to 20 with the 2024 or 2014 rules: subclasses, multiclassing, feats, spells and spell slots.",
+      "Download your character as a file the app imports, or print it and save it as a PDF.",
+      "Signed in, save it to your account: it appears in My characters, ready for a campaign.",
+      "The home page, item pages, Find a group and a few app labels use “5E”.",
+      "Every website page’s footer notes that the rules text is openly licensed and that Lootsplitter is not affiliated with any game publisher.",
+      "Why this price? names each level beside the change it makes, such as War: Regional conflict +55%.",
+      "Inflation says how far prices move, such as Prices 1.3 times their list value.",
+      "A shop's price equals the book price until you move a modifier; Scarcity starts at Flat.",
+      "What is 1 gp worth? starts at $100, the usual reading of a modest lifestyle at 1 gp a day.",
+      "Re-pricing to keep an item's real value now measures from that $100 standard.",
+      "Challenge rating, defence, offence and damage a round sit as tags under the block.",
+      "The printed block reads like a book's stat block and can still be edited freely.",
+      "Downloads offers Android 1.21.4 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept."
+    ],
+    "changes": [
+      {
+        "title": "The character builder, step by step, with a quick character mode",
+        "summary": "The character builder now goes one step at a time, shows the full rules text for every choice, and makes characters that are ready to play.",
+        "items": [
+          "Species, classes, subclasses and backgrounds are cards; Read more shows the whole source text, every trait and feature.",
+          "Every option a legal fifth-edition character picks is asked for: origin feats, languages, tools, fighting styles, weapon mastery, invocations and the rest.",
+          "Finished sheets come with armour worn, attacks for each weapon, class resources and the starting kit itemized with weights and prices.",
+          "Take the starting gold instead of the kit and buy your gear from the SRD equipment list.",
+          "Quick character makes a whole legal character at once, with an original name and a story seed.",
+          "2014 Paladins can now choose their spells."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Names that sound like each species",
+        "summary": "A new name generator learns how each species' names sound and makes fresh ones, offline.",
+        "items": [
+          "The character builder's name suggestions and quick characters use it.",
+          "DMs: Generate an NPC has New names sound (Human, Elf, Dwarf, Halfling, Gnome, Dragonborn, Orc, Tiefling, Goliath), and Find a name offers the same sounds for people."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "A free character builder on the website",
+        "summary": "Anyone can now build a fifth-edition character on the website, with no account: open Character builder in the menu or on the home page.",
+        "items": [
+          "Levels 1 to 20 with the 2024 or 2014 rules: subclasses, multiclassing, feats, spells and spell slots.",
+          "Download your character as a file the app imports, or print it and save it as a PDF.",
+          "Signed in, save it to your account: it appears in My characters, ready for a campaign."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Fifth-edition wording across the site",
+        "summary": "The website and app now say “5E” or “fifth edition” instead of a publisher’s trademark, and the footer says Lootsplitter is an independent tool.",
+        "items": [
+          "The home page, item pages, Find a group and a few app labels use “5E”.",
+          "Every website page’s footer notes that the rules text is openly licensed and that Lootsplitter is not affiliated with any game publisher."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Price modifiers in words",
+        "summary": "The item look-up's world sliders now say what they mean: War runs from Peace through Regional conflict to Total war, and Shortage, Plague, Roads, rare goods and Inflation read the same way.",
+        "items": [
+          "Why this price? names each level beside the change it makes, such as War: Regional conflict +55%.",
+          "Inflation says how far prices move, such as Prices 1.3 times their list value."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Item prices start at the book",
+        "summary": "The public item look-up now starts at each item's book price and the usual fifth-edition gold piece of about $100.",
+        "items": [
+          "A shop's price equals the book price until you move a modifier; Scarcity starts at Flat.",
+          "What is 1 gp worth? starts at $100, the usual reading of a modest lifestyle at 1 gp a day.",
+          "Re-pricing to keep an item's real value now measures from that $100 standard."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "A clearer stat block builder",
+        "summary": "Build a stat block now shows Start from as three buttons, the rating as tags, and the printed block on parchment.",
+        "items": [
+          "Challenge rating, defence, offence and damage a round sit as tags under the block.",
+          "The printed block reads like a book's stat block and can still be edited freely."
+        ],
+        "audience": "dm"
+      },
+      {
+        "title": "Android 1.21.4 download: the character builder",
+        "summary": "The website's Android download is now version 1.21.4, with everything the website gained since 1.21.3: the step-by-step character builder with quick characters and species-sounding names, the stat block builder, the map builder and the new map tools.",
+        "items": [
+          "Downloads offers Android 1.21.4 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept."
+        ],
+        "audience": "android"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/acf30048bdd6...dda9a5aacc8a"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51959526969"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/51961494650"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-28-web-02d150ef",
+    "status": "published",
+    "date": "2026-12-28",
+    "commit": "02d150efa2c5c6fd5bd505520332830ef7a2c9aa",
+    "title": "New wording on the website, in the app and in Help · The PDF character sheet gets Lootsplitter's own look",
+    "summary": "5 changes for everyone.",
+    "improvements": [
+      "The home page opens with what Lootsplitter does and who needs an account, then a worked coin split.",
+      "Downloads puts backup advice before the APK and explains that browser and Android saves are separate.",
+      "Every Help topic starts with a short answer and steps; the full instructions are still in the same topic.",
+      "Every feature in the directory has a new short summary; search finds old names too.",
+      "Room, turn and backup messages say whether a change is saved, pending or still needs checking.",
+      "The coin emblem, the six abilities as a row of coins, skills in one alphabetical list, maroon-and-gold panels and the purse as coins.",
+      "Page 1: abilities with saves and skills, armour class, hit points, attacks, spell save DC, class resources, features, proficiencies, equipment and coins. Page 2: details, personality, backstory and spells by level. Page 3: every feature in full.",
+      "Import a new character reads a Lootsplitter PDF back exactly, and still reads other filled character sheet PDFs.",
+      "The character builder page also offers a blank sheet to print.",
+      "A built character's sheet rolls the initiative Review shows. Before, a character Review called +3 showed and rolled +6 on its sheet.",
+      "For a character built earlier: open Level up / Edit build and save. Review says what the save will change.",
+      "The PDF sheet and the printed sheet show the whole initiative bonus for every character, including one made by hand.",
+      "The Rules step asks How do you want to build?: Step by step or Quick character.",
+      "The quick character's Level is a drop-down from 1 to 20."
+    ],
+    "changes": [
+      {
+        "title": "New wording on the website, in the app and in Help",
+        "summary": "The website and app now say what each screen is for and what happens next, in plain tabletop language.",
+        "items": [
+          "The home page opens with what Lootsplitter does and who needs an account, then a worked coin split.",
+          "Downloads puts backup advice before the APK and explains that browser and Android saves are separate.",
+          "Every Help topic starts with a short answer and steps; the full instructions are still in the same topic.",
+          "Every feature in the directory has a new short summary; search finds old names too.",
+          "Room, turn and backup messages say whether a change is saved, pending or still needs checking."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "The PDF character sheet gets Lootsplitter's own look",
+        "summary": "The downloadable character sheet now has a Lootsplitter design. Every box is still there and imports the same way.",
+        "items": [
+          "The coin emblem, the six abilities as a row of coins, skills in one alphabetical list, maroon-and-gold panels and the purse as coins."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "A fillable PDF character sheet",
+        "summary": "Characters now download as Lootsplitter's own fillable PDF sheet, laid out like the familiar fifth-edition sheet, and the app reads it back.",
+        "items": [
+          "Page 1: abilities with saves and skills, armour class, hit points, attacks, spell save DC, class resources, features, proficiencies, equipment and coins. Page 2: details, personality, backstory and spells by level. Page 3: every feature in full.",
+          "Import a new character reads a Lootsplitter PDF back exactly, and still reads other filled character sheet PDFs.",
+          "The character builder page also offers a blank sheet to print."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Character builder: initiative on a built character's sheet",
+        "summary": "A character made with the builder had its Dexterity counted twice in the sheet's initiative. The sheet now shows and rolls what Review shows.",
+        "items": [
+          "A built character's sheet rolls the initiative Review shows. Before, a character Review called +3 showed and rolled +6 on its sheet.",
+          "For a character built earlier: open Level up / Edit build and save. Review says what the save will change.",
+          "The PDF sheet and the printed sheet show the whole initiative bonus for every character, including one made by hand."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Character builder: choose how to build",
+        "summary": "The character builder now asks whether you want to build step by step or make a quick character, so the two no longer share a screen.",
+        "items": [
+          "The Rules step asks How do you want to build?: Step by step or Quick character.",
+          "The quick character's Level is a drop-down from 1 to 20."
+        ],
+        "audience": "everyone"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/dda9a5aacc8a...02d150efa2c5"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52388454431"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52391740426"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-29-web-d744fef3",
+    "status": "published",
+    "date": "2026-12-29",
+    "commit": "d744fef3cc5dc7e91cf50794308e9e5eefe4323a",
+    "title": "Item look-up: quick facts first, and a list by category",
+    "summary": "3 changes: 2 for everyone, 1 for the Android app.",
+    "improvements": [
+      "An item's page says what the item is under its name, for example Martial ranged weapon, with its key numbers such as 1d8 piercing.",
+      "Item details comes right after: damage, damage type, properties, range, mastery, Armor Class, Strength, Stealth, rarity, attunement, weight and book price, as the item has them.",
+      "A magic weapon or armour shows its base item's numbers in one row, beside its rarity and attunement.",
+      "Where SRD 5.1 gives different numbers, they are shown with its text.",
+      "What changes the price? now follows the description. A link under the item's name goes straight to it.",
+      "The item list is folded into categories under Equipment and Magic items, weapons and armour first. Open a category to see its items.",
+      "Each row of the list shows the item's quick facts under its name: a weapon's damage and properties, an armour's Armor Class, a magic item's rarity and attunement, and the weight.",
+      "Search results show the same facts.",
+      "Acid, Alchemist's Fire, Holy Water, Net, Oil and Torch are listed under Adventuring Gear, as in the rules, and priced as general goods.",
+      "Review has Personality & background: Player name, Alignment, Personality traits, Ideals, Bonds and Flaws. All are optional.",
+      "They fill the matching boxes on the PDF sheet and show on the printed sheet. On the character's sheet they are lines in the Personality & background box, where you can keep changing them.",
+      "Level up / Edit build shows the details the sheet holds now and saves what you change there.",
+      "Spells: cantrips sit in their own box, apart from the levelled spells, and each box shows how many are chosen.",
+      "A list stops at its number. Once the cantrips, the prepared spells or the class skills are all chosen, the others close until you untick one. A character that already has too many keeps them and is told how many to untick.",
+      "PDF sheet: each page carries the kobold emblem.",
+      "PDF sheet: an asterisk marks a prepared spell. Phone PDF readers drew the old dot as a quotation mark and curly apostrophes as gaps, so the boxes now use characters every reader draws.",
+      "A filled PDF sheet you import keeps its personality traits, ideals, bonds and flaws as labelled lines, so they return to the same boxes when the sheet is exported again.",
+      "Downloads offers Android 1.21.5 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept."
+    ],
+    "changes": [
+      {
+        "title": "Item look-up: quick facts first, and a list by category",
+        "summary": "An item's page now opens with what the item is and its numbers, and the item list is folded into categories with each item's facts under its name.",
+        "items": [
+          "An item's page says what the item is under its name, for example Martial ranged weapon, with its key numbers such as 1d8 piercing.",
+          "Item details comes right after: damage, damage type, properties, range, mastery, Armor Class, Strength, Stealth, rarity, attunement, weight and book price, as the item has them.",
+          "A magic weapon or armour shows its base item's numbers in one row, beside its rarity and attunement.",
+          "Where SRD 5.1 gives different numbers, they are shown with its text.",
+          "What changes the price? now follows the description. A link under the item's name goes straight to it.",
+          "The item list is folded into categories under Equipment and Magic items, weapons and armour first. Open a category to see its items.",
+          "Each row of the list shows the item's quick facts under its name: a weapon's damage and properties, an armour's Armor Class, a magic item's rarity and attunement, and the weight.",
+          "Search results show the same facts.",
+          "Acid, Alchemist's Fire, Holy Water, Net, Oil and Torch are listed under Adventuring Gear, as in the rules, and priced as general goods."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Character builder: personal details, spell limits and the sheet's emblem",
+        "summary": "The builder's Review step now takes the player name, alignment, personality traits, ideals, bonds and flaws. Spell and skill lists stop at their number, cantrips are set apart from levelled spells, and the PDF sheet carries the kobold emblem.",
+        "items": [
+          "Review has Personality & background: Player name, Alignment, Personality traits, Ideals, Bonds and Flaws. All are optional.",
+          "They fill the matching boxes on the PDF sheet and show on the printed sheet. On the character's sheet they are lines in the Personality & background box, where you can keep changing them.",
+          "Level up / Edit build shows the details the sheet holds now and saves what you change there.",
+          "Spells: cantrips sit in their own box, apart from the levelled spells, and each box shows how many are chosen.",
+          "A list stops at its number. Once the cantrips, the prepared spells or the class skills are all chosen, the others close until you untick one. A character that already has too many keeps them and is told how many to untick.",
+          "PDF sheet: each page carries the kobold emblem.",
+          "PDF sheet: an asterisk marks a prepared spell. Phone PDF readers drew the old dot as a quotation mark and curly apostrophes as gaps, so the boxes now use characters every reader draws.",
+          "A filled PDF sheet you import keeps its personality traits, ideals, bonds and flaws as labelled lines, so they return to the same boxes when the sheet is exported again."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Android 1.21.5 download: PDF sheet and new wording",
+        "summary": "The website's Android download is now version 1.21.5, with everything the website gained since 1.21.4: the fillable PDF character sheet, clearer wording on every screen and in Help, and the initiative fix for characters made in the builder.",
+        "items": [
+          "Downloads offers Android 1.21.5 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept."
+        ],
+        "audience": "android"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/5d350ae295c2...d744fef3cc5d"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52481270276"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52484239643"
+      }
+    ]
+  },
+  {
+    "id": "2026-12-30-web-9a51481b",
+    "status": "published",
+    "date": "2026-12-30",
+    "commit": "9a51481b7a8f99497c05d4de2a3e3fb7affb63b8",
+    "title": "Character builder: more subclasses · Character builder: rules corrections, drafts and a rebuilt phone layout",
+    "summary": "4 changes: 3 for everyone, 1 for the Android app.",
+    "improvements": [
+      "Under Subclass, Also offer the third-party books adds the subclasses from Tome of Heroes and the other books Open5e carries, for all twelve classes under the 2024 rules as well as the 2014 rules.",
+      "A subclass written for the 2014 rules says so. With a 2024 class it is taken at level 3 with everything it gives before then, and Review sends the character to Manual review.",
+      "Your own subclass: name it and write what it gives. It goes on the sheet under Features as you wrote it, and to Manual review for your DM.",
+      "Clerics, Druids, Paladins, Rangers and other casters save with their own spellcasting ability; before, most 2014 casters were saved with Intelligence.",
+      "A Wizard's spellbook stops at its number like the cantrips and the prepared spells. A new story seed, or another quick character, keeps the player name and alignment you set.",
+      "Fixed: the 2014 Cleric's improvement at level 12 and Warlock's at 16, a Monk's Martial Arts die and speed, a Barbarian's speed, Draconic Resilience, Primal Champion, a multiclass Paladin's spell slots, and a 2014 Bard's and Champion's initiative.",
+      "A 2014 Circle of the Land druid chooses one land; The Fiend's expanded spells are choices, not free. A Wizard's spellbook is kept apart from the prepared spells; a Bard's Magical Secrets and a Warlock's Mystic Arcanum can be chosen.",
+      "An unfinished character is kept as a draft on your device and opens at the step you left; a second character no longer replaces the first.",
+      "Changing class, species, background or rules shows what it clears and keeps first, and Undo puts it back.",
+      "Review says Draft, Rules conflict, Manual review or Rules checked, with the rule behind each problem and a link to fix it; a broken rule's line is now easy to read, and a DM can record an exception.",
+      "On a phone the steps are one named button and there is one bar at the bottom; the summary no longer covers the choices. Closing a dialog puts the focus back on the button that opened it.",
+      "A PDF sheet that was typed on after download shows the edits and lets you choose which version to open.",
+      "If the account can't take a save, the builder says so beside its buttons and keeps your changes; a newer version in the account is never overwritten.",
+      "Party, Add loot and Give say who gets what; Give shows the transfer in one line before you confirm it.",
+      "A roll on the character sheet reads as a sentence: who rolled, the total, the die and the modifier.",
+      "Buying and selling say what it costs, who pays and who receives; Why this price? starts with the list price.",
+      "Encounters, maps, quests, ships, training and Settings & Management each open with a line on what to check first.",
+      "Closed rooms, recovery copies and lost connections say what to do next on this device.",
+      "Downloads offers Android 1.21.6 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept."
+    ],
+    "changes": [
+      {
+        "title": "Character builder: more subclasses",
+        "summary": "A class is no longer limited to the System Reference Document's one subclass: the third-party books' subclasses work with the 2024 classes too, and you can write your own.",
+        "items": [
+          "Under Subclass, Also offer the third-party books adds the subclasses from Tome of Heroes and the other books Open5e carries, for all twelve classes under the 2024 rules as well as the 2014 rules.",
+          "A subclass written for the 2014 rules says so. With a 2024 class it is taken at level 3 with everything it gives before then, and Review sends the character to Manual review.",
+          "Your own subclass: name it and write what it gives. It goes on the sheet under Features as you wrote it, and to Manual review for your DM."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Character builder: rules corrections, drafts and a rebuilt phone layout",
+        "summary": "The builder now gets several class rules right that it had wrong, keeps unfinished characters, and says honestly how far a character has been checked.",
+        "items": [
+          "Clerics, Druids, Paladins, Rangers and other casters save with their own spellcasting ability; before, most 2014 casters were saved with Intelligence.",
+          "A Wizard's spellbook stops at its number like the cantrips and the prepared spells. A new story seed, or another quick character, keeps the player name and alignment you set.",
+          "Fixed: the 2014 Cleric's improvement at level 12 and Warlock's at 16, a Monk's Martial Arts die and speed, a Barbarian's speed, Draconic Resilience, Primal Champion, a multiclass Paladin's spell slots, and a 2014 Bard's and Champion's initiative.",
+          "A 2014 Circle of the Land druid chooses one land; The Fiend's expanded spells are choices, not free. A Wizard's spellbook is kept apart from the prepared spells; a Bard's Magical Secrets and a Warlock's Mystic Arcanum can be chosen.",
+          "An unfinished character is kept as a draft on your device and opens at the step you left; a second character no longer replaces the first.",
+          "Changing class, species, background or rules shows what it clears and keeps first, and Undo puts it back.",
+          "Review says Draft, Rules conflict, Manual review or Rules checked, with the rule behind each problem and a link to fix it; a broken rule's line is now easy to read, and a DM can record an exception.",
+          "On a phone the steps are one named button and there is one bar at the bottom; the summary no longer covers the choices. Closing a dialog puts the focus back on the button that opened it.",
+          "A PDF sheet that was typed on after download shows the edits and lets you choose which version to open.",
+          "If the account can't take a save, the builder says so beside its buttons and keeps your changes; a newer version in the account is never overwritten."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "The rest of the new wording",
+        "summary": "The screens the first wording pass left alone now explain themselves too: the Party, the character sheet, shops, encounters, maps, people and property, downtime, the Library and Settings.",
+        "items": [
+          "Party, Add loot and Give say who gets what; Give shows the transfer in one line before you confirm it.",
+          "A roll on the character sheet reads as a sentence: who rolled, the total, the die and the modifier.",
+          "Buying and selling say what it costs, who pays and who receives; Why this price? starts with the list price.",
+          "Encounters, maps, quests, ships, training and Settings & Management each open with a line on what to check first.",
+          "Closed rooms, recovery copies and lost connections say what to do next on this device."
+        ],
+        "audience": "everyone"
+      },
+      {
+        "title": "Android 1.21.6 download: builder corrections, subclasses and item quick facts",
+        "summary": "The website's Android download is now version 1.21.6, with everything the website gained since 1.21.5: the character builder's rules corrections, drafts, personal details and more subclasses, item pages that open with the item's numbers, and the rest of the new wording.",
+        "items": [
+          "Downloads offers Android 1.21.6 with its checksum; install it over the existing app. Saved campaigns, sign-in and placed widgets are kept."
+        ],
+        "audience": "android"
+      }
+    ],
+    "evidence": [
+      {
+        "label": "Release details",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/compare/d744fef3cc5d...9a51481b7a8f"
+      },
+      {
+        "label": "Complete main verification",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52764173797"
+      },
+      {
+        "label": "Publication and live checks",
+        "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52768183429"
+      }
+    ]
   }
 ]
