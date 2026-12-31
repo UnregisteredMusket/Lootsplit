@@ -1,9 +1,0 @@
-{
-  "title": "Character builder: choose how to build",
-  "audience": "everyone",
-  "summary": "The character builder now asks whether you want to build step by step or make a quick character, so the two no longer share a screen.",
-  "items": [
-    "The Rules step asks How do you want to build?: Step by step or Quick character.",
-    "The quick character's Level is a drop-down from 1 to 20."
-  ]
-}
