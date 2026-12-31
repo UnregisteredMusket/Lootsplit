@@ -75270,5 +75270,39 @@
     "finishedAt": "2026-12-31T14:55:43.000Z",
     "durationMs": 46000,
     "trendId": "52985681653:1:cad816ea33df98011de63882c297e3172a15f7b62331da814f459ae48be96752"
+  },
+  "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"queue\",\"npm_and_yarn in /. for better-auth, glob, minimatch, semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1842288414 / initial queue\",\"ubuntu-latest\",\"full\"]": {
+    "schema": 1,
+    "id": "52994207818:1:57978910c8e55c3ce487ae5ac2a7d685e280ca69a12d077e10c975997a69bac9",
+    "scope": "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"queue\",\"npm_and_yarn in /. for better-auth, glob, minimatch, semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1842288414 / initial queue\",\"ubuntu-latest\",\"full\"]",
+    "kind": "queue",
+    "name": "npm_and_yarn in /. for better-auth, glob, minimatch, semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1842288414 / initial queue",
+    "environment": "ubuntu-latest",
+    "commit": "f9d9fa44f7599aa6a16daf21b0be6cc784d1cd22",
+    "runId": 52994207818,
+    "attempt": 1,
+    "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52994207818",
+    "outcome": "success",
+    "startedAt": "2026-12-31T15:51:58Z",
+    "finishedAt": "2026-12-31T15:52:02.000Z",
+    "durationMs": 4000,
+    "trendId": "52994207818:1:57978910c8e55c3ce487ae5ac2a7d685e280ca69a12d077e10c975997a69bac9"
+  },
+  "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"workflow\",\"npm_and_yarn in /. for better-auth, glob, minimatch, semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1842288414\",\"ubuntu-latest\",\"full\"]": {
+    "schema": 1,
+    "id": "52994207818:1:a1ba37e658e3bb744b026651438b123117621dd8b86b2061409c99d5852c52ae",
+    "scope": "[\"dynamic/dependabot/dependabot-updates\",\"dynamic\",\"main\",\"workflow\",\"npm_and_yarn in /. for better-auth, glob, minimatch, semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1842288414\",\"ubuntu-latest\",\"full\"]",
+    "kind": "workflow",
+    "name": "npm_and_yarn in /. for better-auth, glob, minimatch, semver, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, vite - Update #1842288414",
+    "environment": "ubuntu-latest",
+    "commit": "f9d9fa44f7599aa6a16daf21b0be6cc784d1cd22",
+    "runId": 52994207818,
+    "attempt": 1,
+    "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/52994207818",
+    "outcome": "success",
+    "startedAt": "2026-12-31T15:52:02.000Z",
+    "finishedAt": "2026-12-31T15:52:48.000Z",
+    "durationMs": 46000,
+    "trendId": "52994207818:1:a1ba37e658e3bb744b026651438b123117621dd8b86b2061409c99d5852c52ae"
   }
 }
