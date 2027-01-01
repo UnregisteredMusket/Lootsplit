@@ -836,6 +836,7 @@ export const FEATURE_AREAS: FeatureArea[] = [
           "The desktop website can show selected combatants, a shared map and confirmed loot on a second screen. Use artwork safe for players to see in full because this display adds no fog.",
         details: [
           "Off by default; starts blank until you reveal",
+          "Show the map, the tracker, the party's names or the shops where the party is",
           "Rotate, zoom and calibrate tile size for miniatures",
           "DM-only markers, notes and stat blocks are excluded",
         ],

@@ -427,6 +427,10 @@ jobs:
       - name: dev-landscape
         if: matrix.group == 'governance'
         run: node scripts/recovery-step.mjs dev-landscape 240 node scripts/landscape-browser-audit.mjs
+      # The site owner's Stream Deck link: the audit answers the page's loopback WebSocket itself.
+      - name: dev-deck-link
+        if: matrix.group == 'governance'
+        run: node scripts/recovery-step.mjs dev-deck-link 240 node scripts/deck-link-browser-audit.mjs
       - name: dev-shop-stock
         if: matrix.group == 'gameplay'
         run: node scripts/recovery-step.mjs dev-shop-stock 240 node scripts/shop-stock-browser-audit.mjs

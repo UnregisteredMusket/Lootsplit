@@ -1,0 +1,11 @@
+{
+  "title": "Player display views",
+  "summary": "The TV / player display can now show the map, the tracker, the party or the market on its own.",
+  "items": [
+    "Player display settings have a new choice, Show on the display: Map and tracker (as before), Map, Tracker, Party or Market.",
+    "Party lists the player characters travelling with the party, by name.",
+    "Market lists the shops and services players can use where the party is, by name.",
+    "Party and Market never show coins, items, stock or prices."
+  ],
+  "audience": "dm"
+}

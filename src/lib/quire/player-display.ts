@@ -16,7 +16,30 @@ export type DisplayEncounter = {
   body: z.infer<typeof encounterSchema>;
   award: { receiptId: string; at: number } | null;
 };
+/**
+ * What the display shows (owner, 2026-12-30: "The dial should change the monitor 3 display from
+ * maps, round/ initiative tracker, party screen, and market/ shops"). "all" is the map with the
+ * tracker beside it, as the display has always looked, and stays the default.
+ */
+export const DISPLAY_VIEWS = ["all", "map", "tracker", "party", "market"] as const;
+export type DisplayView = (typeof DISPLAY_VIEWS)[number];
+export const displayViewNames: Record<DisplayView, string> = {
+  all: "Map and tracker",
+  map: "Map",
+  tracker: "Tracker",
+  party: "Party",
+  market: "Market",
+};
+export const isDisplayView = (value: unknown): value is DisplayView =>
+  typeof value === "string" && (DISPLAY_VIEWS as readonly string[]).includes(value);
+
+/** The Party and Market lists, made by player-display-views.ts from the players' own view. */
+export type DisplayLists = {
+  party?: { place: string; members: string[] };
+  market?: { place: string; note: string; rows: Array<{ name: string; kind: string; detail: string }> };
+};
 export type DisplaySettings = {
+  view: DisplayView;
   mapId: string;
   encounterId: string;
   combatantIds: string[];
@@ -33,6 +56,7 @@ export type DisplaySettings = {
   tilePixels: number;
 };
 export const defaultDisplaySettings: DisplaySettings = {
+  view: "all",
   mapId: "",
   encounterId: "",
   combatantIds: [],
@@ -108,6 +132,27 @@ export const playerDisplaySchema = z
       })
       .strict()
       .nullable(),
+    // Sent only when the DM chose a view other than "Map and tracker", so a frame for the
+    // default view is exactly what it was before views existed.
+    view: z.enum(DISPLAY_VIEWS).optional(),
+    party: z
+      .object({ place: z.string().max(200), members: z.array(z.string().max(120)).max(60) })
+      .strict()
+      .optional(),
+    market: z
+      .object({
+        place: z.string().max(200),
+        note: z.string().max(200),
+        rows: z
+          .array(
+            z
+              .object({ name: z.string().max(200), kind: z.string().max(60), detail: z.string().max(200) })
+              .strict(),
+          )
+          .max(60),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type PlayerDisplayFrame = z.infer<typeof playerDisplaySchema>;
@@ -118,7 +163,12 @@ export function projectPlayerDisplay(
   detail: DisplayEncounter | null,
   settings: DisplaySettings,
   campaignCode: string,
+  /** Needed only for the Party and Market views; the caller makes them (player-display-views.ts). */
+  lists: DisplayLists = {},
 ): PlayerDisplayFrame {
+  const view = settings.view ?? "all",
+    showsMap = view === "all" || view === "map",
+    showsTracker = view === "all" || view === "tracker";
   const empty: PlayerDisplayFrame = {
     version: 1,
     paused: true,
@@ -138,16 +188,20 @@ export function projectPlayerDisplay(
     detail && detail.id === settings.encounterId && detail.code === campaignCode ? detail : null;
   const visible =
     encounter?.body.combatants.filter((c) => settings.combatantIds.includes(c.id)) ?? [];
-  const sourceMap = readWorld(table.journal?.world).maps.find(
-    (m) => m.id === settings.mapId && m.visible,
-  );
+  const sourceMap = showsMap
+    ? readWorld(table.journal?.world).maps.find((m) => m.id === settings.mapId && m.visible)
+    : undefined;
   const map = sourceMap
     ? projectTabletopMap(table, sourceMap, { role: "player", purseIds: [] }, true)
     : undefined;
-  const award = settings.showLoot && encounter ? confirmedLootSummary(encounter) : null;
+  const award =
+    showsTracker && settings.showLoot && encounter ? confirmedLootSummary(encounter) : null;
   return playerDisplaySchema.parse({
     ...empty,
     paused: false,
+    ...(view === "all" ? {} : { view }),
+    ...(view === "party" && lists.party ? { party: lists.party } : {}),
+    ...(view === "market" && lists.market ? { market: lists.market } : {}),
     map: map
       ? {
           name: map.name,
@@ -189,7 +243,7 @@ export function projectPlayerDisplay(
               : [],
         }
       : null,
-    encounter: encounter
+    encounter: showsTracker && encounter
       ? {
           round: encounter.body.round,
           status: encounter.status,

@@ -3,6 +3,7 @@ import { accountRequest } from "@/lib/account/client";
 import { useDraftGuard } from "@/lib/quire/use-draft-guard";
 import { OwnerAnalytics } from "./owner-analytics";
 import { OwnerLinkKey } from "./owner-link-key";
+import { OwnerDeckLink } from "./owner-deck-link";
 import { AppLink } from "../app-link";
 import { requestConfirm } from "@/lib/quire/confirm-store";
 
@@ -262,6 +263,7 @@ export function OwnerControls() {
           </form>
           <OwnerLinkKey />
           <TableCameraLink />
+          <OwnerDeckLink />
         </>
       )}
     </section>
