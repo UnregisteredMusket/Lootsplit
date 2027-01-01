@@ -44,7 +44,7 @@ export const DM_HELP_ANSWERS: Readonly<Record<string, HelpAnswer>> = {
     title: "Show a map or encounter on a TV",
     lead: "Use Player display in a web browser. Check the entire map image first because TV output adds no fog of war.",
     steps: [
-      "In Maps → Settings, turn on Enable optional TV / player display. Choose Player display and select the shared map and encounter.",
+      "In Maps → Settings, turn on Enable optional TV / player display. Choose Player display and select the shared map and encounter. Show on the display picks Map and tracker, Map, Tracker, Party or Market.",
       "Open a player window for HDMI or a player tab for casting. Select the combatants to reveal, then choose Show display.",
     ],
     note: "Keep the DM window open. Blank display clears the TV immediately. The Android app can save the setting but cannot open the display.",

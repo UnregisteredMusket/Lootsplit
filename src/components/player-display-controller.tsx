@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { MonitorPlay } from "lucide-react";
 import { Button, Field, Modal, Select } from "./ui";
 import { useSeat } from "@/lib/quire/seat";
@@ -13,17 +13,34 @@ import { encounterDetailPoller } from "@/lib/encounters/detail-poller";
 import { localEncounterRequest } from "@/lib/encounters/local";
 import { signedInAccountRequest } from "@/lib/account/client";
 import { subscribeWorkspaceChanges } from "@/lib/quire/workspace-events";
+import { useSiteOwner } from "@/lib/account/use-site-owner";
+import { deckLink, deckLinkWanted, subscribeDeckLinkWanted } from "@/lib/deck-link/browser";
+import type { DeckLinkStatus } from "@/lib/deck-link/link";
 import {
+  DISPLAY_VIEWS,
   defaultDisplaySettings,
   displayChannelName,
+  displayViewNames,
+  isDisplayView,
   openPlayerDisplay,
   projectPlayerDisplay,
   type DisplayEncounter,
+  type DisplayLists,
   type DisplaySettings,
 } from "@/lib/quire/player-display";
 
 type Request = { mapId?: string; encounterId?: string };
 const DISPLAY_REQUEST = "lootsplit:player-display";
+const NO_LISTS: DisplayLists = {};
+/** The site owner's Stream Deck link (deck-link/protocol.ts), in the words shown beside it. */
+const deckStatusText: Record<DeckLinkStatus, string> = {
+  off: "off",
+  permission: "your browser will ask before it connects",
+  blocked: "blocked in this browser’s site settings for Lootsplitter",
+  connecting: "connecting",
+  waiting: "not found on this computer; trying again",
+  connected: "connected",
+};
 const MapVisibilityPublisher = lazy(() =>
   import("./map-visibility-publisher").then((module) => ({
     default: module.MapVisibilityPublisher,
@@ -92,12 +109,39 @@ function DisplaySession({ dm }: { dm: boolean }) {
     [detailError, setDetailError] = useState(""),
     [onlineNotice, setOnlineNotice] = useState("");
   const [artwork, setArtwork] = useState({ key: "", image: "" }),
-    [mapError, setMapError] = useState("");
+    [mapError, setMapError] = useState(""),
+    [lists, setLists] = useState<DisplayLists>(NO_LISTS);
   const channel = useRef<BroadcastChannel | null>(null),
     channelId = useRef(""),
     lastSeen = useRef(0);
   const frame = useRef<ReturnType<typeof projectPlayerDisplay> | null>(null);
-  frame.current = enabled ? projectPlayerDisplay(table, detail, settings, code) : null;
+  frame.current = enabled ? projectPlayerDisplay(table, detail, settings, code, lists) : null;
+  // The Party and Market views read the players' own view of the campaign (player-display-views.ts).
+  // It is projected only while one of them is showing, and loaded only then.
+  const listView =
+    enabled && !settings.paused && (settings.view === "party" || settings.view === "market")
+      ? settings.view
+      : null;
+  useEffect(() => {
+    if (!listView) {
+      setLists(NO_LISTS);
+      return;
+    }
+    let cancelled = false;
+    void import("@/lib/quire/player-display-views")
+      .then(({ displayLists }) => {
+        if (!cancelled) setLists(displayLists(table, listView));
+      })
+      .catch(() => {
+        // The view stays empty ("The DM is preparing the display") rather than showing stale rows.
+        if (!cancelled) setLists(NO_LISTS);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // The table object is new on every render; its parts change only when the campaign does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listView, table.journal, table.purses, table.shops, table.holdings, table.listings]);
   const maps = readWorld(table.journal.world).maps.filter((m) => m.visible);
   const sourceMap = maps.find((map) => map.id === settings.mapId),
     presentationMap = sourceMap
@@ -238,7 +282,40 @@ function DisplaySession({ dm }: { dm: boolean }) {
   }, [enabled, campaignId]);
   useEffect(() => {
     if (channel.current && frame.current) channel.current.postMessage(frame.current);
-  }, [table.journal, table.purses, detail, settings, artwork]);
+  }, [table.journal, table.purses, detail, settings, artwork, lists]);
+  // Stream Deck link (site owner only, and only on a device where he turned it on in My account):
+  // a plugin on this computer may choose the view, and is told the view and whether the display
+  // is off, blanked, waiting for its window or live. Nothing else crosses (deck-link/protocol.ts).
+  const linkWanted = useSyncExternalStore(subscribeDeckLinkWanted, deckLinkWanted, () => false);
+  const owner = useSiteOwner(linkWanted && dm && import.meta.env.VITE_MOBILE !== "true");
+  const linked = linkWanted && owner === true;
+  const linkStatus = useSyncExternalStore(
+    (listener) => deckLink().subscribe(listener),
+    () => deckLink().status(),
+    () => "off" as const,
+  );
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  useEffect(() => {
+    if (!linked) return;
+    void deckLink().start();
+    const unsubscribe = deckLink().onCommand((command) => {
+      // Ignored while the display is off for this campaign: the plugin is told "off" instead.
+      if (enabledRef.current)
+        setSettings((s) => (s.view === command.view ? s : { ...s, view: command.view }));
+    });
+    return () => {
+      unsubscribe();
+      deckLink().report({ view: "all", display: "off" });
+    };
+  }, [linked]);
+  useEffect(() => {
+    if (!linked) return;
+    deckLink().report({
+      view: settings.view,
+      display: !enabled ? "off" : settings.paused ? "blank" : connected ? "live" : "waiting",
+    });
+  }, [linked, enabled, settings.view, settings.paused, connected]);
   // 3D dice (owner choice 2026-11-06): players' rolls this window throws also go to a connected
   // display, if it is a party character's roll the whole table may see (display-dice.ts).
   // A blanked display stays blank: no dice while the DM has it paused.
@@ -326,6 +403,34 @@ function DisplaySession({ dm }: { dm: boolean }) {
                   ? "Player display connected"
                   : "Waiting for player display"}
             </p>
+            <Field label="Show on the display">
+              <Select
+                aria-label="Display view"
+                value={settings.view}
+                onChange={(e) => {
+                  if (isDisplayView(e.target.value)) update({ view: e.target.value });
+                }}
+              >
+                {DISPLAY_VIEWS.map((view) => (
+                  <option key={view} value={view}>
+                    {displayViewNames[view]}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <p className="text-sm text-muted">
+              Party lists the player characters travelling with the party, by name. Market lists the
+              shops and services players can use where the party is. Neither shows coins, items,
+              stock or prices.
+            </p>
+            {linked && (
+              <p role="status" data-testid="deck-link-status">
+                Stream Deck: {deckStatusText[linkStatus]}.{" "}
+                {linkStatus !== "connected" && linkStatus !== "connecting" && (
+                  <Button onClick={() => void deckLink().start(true)}>Connect</Button>
+                )}
+              </p>
+            )}
             <Field label="Shared map">
               <Select
                 aria-label="Display map"

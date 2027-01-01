@@ -246,7 +246,47 @@ export function PlayerDisplay() {
               )}
             </aside>
           )}
-          {!frame.map && !frame.encounter && !frame.loot && (
+          {frame.party && (
+            <aside className="display-sidebar" aria-label="Party">
+              <section>
+                <h1>Party</h1>
+                {frame.party.place && <p>{frame.party.place}</p>}
+                {frame.party.members.length ? (
+                  <ul>
+                    {frame.party.members.map((name, i) => (
+                      <li key={i}>
+                        <strong>{name}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>No characters are with the party.</p>
+                )}
+              </section>
+            </aside>
+          )}
+          {frame.market && (
+            <aside className="display-sidebar" aria-label="Market">
+              <section>
+                <h1>Market</h1>
+                {frame.market.place && <p>{frame.market.place}</p>}
+                {frame.market.note && <p>{frame.market.note}</p>}
+                {frame.market.rows.length ? (
+                  <ul>
+                    {frame.market.rows.map((row, i) => (
+                      <li key={i}>
+                        <strong>{row.name}</strong>
+                        <span>{[row.kind, row.detail].filter(Boolean).join(" · ")}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  !frame.market.note && <p>No shops or services here.</p>
+                )}
+              </section>
+            </aside>
+          )}
+          {!frame.map && !frame.encounter && !frame.loot && !frame.party && !frame.market && (
             <div className="display-wait">
               <p>The DM is preparing the display.</p>
             </div>

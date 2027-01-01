@@ -54,6 +54,32 @@ export async function checkPlayerDisplay(page, context, width, output) {
   await expect(viewer.locator(".display-sidebar")).not.toContainText("HP");
   await controls.getByRole("checkbox", { name: "Show exact HP", exact: true }).check();
   await expect(viewer.locator(".display-sidebar")).toContainText("HP 10 / 10");
+  // Show on the display: each view sends its own part only; the default stays map and tracker.
+  // The display is its own window, so one width covers it; the phone-width half of the map audit
+  // runs close to its time limit and is left as it was.
+  if (width >= 1024) {
+    const view = controls.getByLabel("Display view", { exact: true });
+    await expect(view).toHaveValue("all");
+    await view.selectOption("map");
+    await expect(viewer.getByRole("img", { name: "Keep map", exact: true })).toBeVisible();
+    await expect(viewer.locator(".display-sidebar")).toHaveCount(0);
+    await view.selectOption("tracker");
+    await expect(viewer.locator(".display-sidebar")).toContainText("HP 10 / 10");
+    await expect(viewer.getByRole("img")).toHaveCount(0);
+    await view.selectOption("party");
+    await expect(viewer.getByRole("heading", { name: "Party", exact: true })).toBeVisible();
+    await expect(viewer.getByRole("img")).toHaveCount(0);
+    await expect(viewer.locator("body")).not.toContainText("Hidden guard");
+    await view.selectOption("market");
+    await expect(viewer.getByRole("heading", { name: "Market", exact: true })).toBeVisible();
+    await expect(viewer.getByRole("heading", { name: "Party", exact: true })).toHaveCount(0);
+    await expect(viewer.locator("body")).not.toContainText("Hidden guard");
+    // The Stream Deck link is the site owner's: nobody else is shown its status line.
+    await expect(controls.getByTestId("deck-link-status")).toHaveCount(0);
+    await view.selectOption("all");
+    await expect(viewer.getByRole("img", { name: "Keep map", exact: true })).toBeVisible();
+    await expect(viewer.locator(".display-sidebar")).toContainText("HP 10 / 10");
+  }
   await controls.getByLabel("Display rotation", { exact: true }).selectOption("90");
   await controls.getByLabel("Tile size in screen pixels", { exact: true }).fill("32");
   await expect(viewer.locator(".display-map-plane")).toHaveCSS("transform", /matrix\(0, 1, -1, 0,/);
