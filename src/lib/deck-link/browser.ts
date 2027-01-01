@@ -53,11 +53,17 @@ async function loopbackPermission() {
 
 let link: DeckLink | null = null;
 export function deckLink(): DeckLink {
-  link ??= createDeckLink({
-    connect: (url) => new WebSocket(url) as unknown as DeckSocket,
-    setTimeout: (run, ms) => window.setTimeout(run, ms),
-    clearTimeout: (timer) => window.clearTimeout(timer as number),
-    permission: loopbackPermission,
-  });
+  if (!link) {
+    const made = createDeckLink({
+      connect: (url) => new WebSocket(url) as unknown as DeckSocket,
+      setTimeout: (run, ms) => window.setTimeout(run, ms),
+      clearTimeout: (timer) => window.clearTimeout(timer as number),
+      permission: loopbackPermission,
+    });
+    link = made;
+    // Signing in or out: close at once. Whoever is signed in next is checked again before
+    // anything follows the Stream Deck (use-site-owner.ts asks again on the same event).
+    window.addEventListener("lootsplit-account-changed", () => made.stop());
+  }
   return link;
 }

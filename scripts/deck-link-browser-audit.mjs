@@ -5,7 +5,8 @@
 // Checks: a signed-in account that is not the owner is shown no switch and never connects, even
 // with the device flag set by hand; the owner's switch connects; the window reports only the view
 // and the display's state; a view command changes what the Player display shows; anything else
-// the "plugin" sends is ignored; stopping closes the connection.
+// the "plugin" sends is ignored; stopping closes the connection; signing out closes it too, and
+// the signed-out window does not connect again.
 // Never targets a real campaign.
 import { chromium } from "playwright";
 import { expect } from "playwright/test";
@@ -207,6 +208,20 @@ try {
   await expect(again.getByTestId("owner-deck-link-status")).toHaveText("Off on this device.");
   await expect.poll(() => deck.closed()).toBeGreaterThan(closedBefore);
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), FLAG), null);
+
+  // Signing out closes the connection at once. The device still has the link turned on, and the
+  // window, now signed out, does not connect again (privacy review 2027-01-01).
+  await again.getByRole("button", { name: "Follow the Stream Deck on this computer", exact: true }).click();
+  await expect(again.getByTestId("owner-deck-link-status")).toHaveText("Connected to the plugin.");
+  const closedAtSignOut = deck.closed(),
+    openedAtSignOut = deck.opened();
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Lootsplitter", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Stream Deck link", exact: true })).toHaveCount(0);
+  await expect.poll(() => deck.closed()).toBeGreaterThan(closedAtSignOut);
+  assert.equal(await page.evaluate((key) => localStorage.getItem(key), FLAG), "on");
+  await page.waitForTimeout(1500);
+  assert.equal(deck.opened(), openedAtSignOut, "a signed-out window does not connect again");
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ ok: true, messages: deck.got.length, connections: deck.opened() }));
 } finally {

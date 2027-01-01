@@ -9,11 +9,18 @@
  * Names and kinds only (the default taken while the owner was away; more is his to decide): no
  * coins, items, stock or prices.
  *
+ * While the party is split into groups there is no one place to show: each player is sent the
+ * shops, exchanges and services at their own groups' places only (docs/WORLD-FEATURES.md,
+ * "Privacy"), and the screen is shared by every group. So the Market view is empty and the Party
+ * view names no place until the groups are together again (privacy review 2027-01-01). Which
+ * group's market a shared screen may show is the owner's to decide.
+ *
  * Kept apart from player-display.ts so the display window, which loads that file, does not load
  * the projection.
  */
 import type { CloudTable } from "./cloud.ts";
 import type { DisplayLists, DisplayView } from "./player-display.ts";
+import { partySplit } from "./party-groups.ts";
 import { hereSheet, type HereRow } from "./place-hub.ts";
 import { seatView } from "./player-view.ts";
 import { readWorld } from "./world-schema.ts";
@@ -25,26 +32,46 @@ const clip = (text: string, length: number) =>
 /** A player seat that controls nothing: the table as a whole, not any one player. */
 const audience = { role: "player" as const, purseIds: [] as string[] };
 
+/** Shown in place of a place while the party is split into groups. */
+const SPLIT_PARTY = "The party is split into groups.";
+const SPLIT_MARKET = "The party is split into groups. Market is empty until the groups are together again.";
+
 /** Where the party is, in the words the Here sheet uses. */
 function partyPlace(view: CloudTable) {
   const sheet = hereSheet(view, audience);
   if (sheet.mode === "here") return { sheet, place: sheet.locationName, note: "" };
   if (sheet.mode === "road")
-    return { sheet, place: "On the road", note: `Travelling through ${sheet.environment}.` };
+    return {
+      sheet,
+      place: "On the road",
+      // The environment, biome and the DM's description of the spot; any of them may be missing.
+      note: sheet.environment ? `Travelling through ${sheet.environment}.` : "",
+    };
   return { sheet, place: "", note: "The party’s place isn’t set." };
 }
 
 /**
- * The Market view's rows, from the Here sheet's: shops, trade exchanges and services, by name and
- * kind. A shop or exchange also says whether it is open. Everything else the Here sheet puts in a
- * row's detail is left behind, because it can hold a price ("For sale · 250 gp"), a count of goods,
- * a fence's terms or a person's name.
+ * What counts as the market: shops (a post office is one), trade exchanges, property for sale and
+ * service providers. An allow-list, so a kind of row added to the Here sheet later stays off the
+ * shared screen until it is chosen here. People and properties someone owns are not a market, and
+ * a row only the DM would see never reaches a player's sheet.
+ */
+const inMarket = (row: HereRow) =>
+  !row.dmOnly &&
+  (row.reference.kind === "shop" ||
+    row.reference.kind === "exchange" ||
+    row.reference.kind === "listing" ||
+    (row.reference.kind === "npc" && row.group === "services" && !!row.key?.startsWith("service:")));
+
+/**
+ * The Market view's rows, from the Here sheet's, by name and kind. A shop or exchange also says
+ * whether it is open, and that is all: the Here sheet's own detail is left behind, because it can
+ * hold a price ("For sale · 250 gp"), a count of goods, a fence's terms or a person's name.
  */
 export function marketRows(rows: readonly HereRow[]): NonNullable<DisplayLists["market"]>["rows"] {
   return (
     rows
-      // People are not a market; a row only the DM would see never reaches a player's sheet.
-      .filter((row) => row.group !== "people" && !row.dmOnly)
+      .filter(inMarket)
       // Shops first, then services, each by name, so the list reads the same every time.
       .sort(
         (a, b) =>
@@ -57,7 +84,9 @@ export function marketRows(rows: readonly HereRow[]): NonNullable<DisplayLists["
         kind: clip(row.kind, 60),
         detail:
           row.reference.kind === "shop"
-            ? clip(row.detail, 200)
+            ? /^Closed\b/.test(row.detail)
+              ? "Closed"
+              : "Open"
             : row.reference.kind === "exchange"
               ? /closed$/.test(row.detail)
                 ? "Closed"
@@ -73,22 +102,26 @@ export function marketRows(rows: readonly HereRow[]): NonNullable<DisplayLists["
  */
 export function displayLists(table: CloudTable, view: DisplayView): DisplayLists {
   if (view !== "party" && view !== "market") return {};
+  const split = partySplit(table);
+  if (view === "market" && split) return { market: { place: "", note: SPLIT_MARKET, rows: [] } };
   const players = seatView(table, { purseIds: [] });
-  const { sheet, place, note } = partyPlace(players);
   if (view === "party")
     return {
       party: {
-        place: clip(place, 200),
-        // The party directory every player receives: visible player characters with the party.
+        place: split ? SPLIT_PARTY : clip(partyPlace(players).place, 200),
+        // The party directory every player receives: visible player characters in the party,
+        // whichever group they travel with.
         members: (readWorld(players.journal?.world).partyCharacters ?? [])
           .slice(0, MOST)
           .map((c) => clip(c.name, 120)),
       },
     };
+  const { sheet, place, note } = partyPlace(players);
   return {
     market: {
       place: clip(place, 200),
-      note,
+      // A spot's description is the DM's own words and can be long; the frame allows 200.
+      note: clip(note, 200),
       rows: sheet.mode === "here" ? marketRows(sheet.rows) : [],
     },
   };

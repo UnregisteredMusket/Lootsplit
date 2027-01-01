@@ -275,6 +275,10 @@ function DisplaySession({ dm }: { dm: boolean }) {
         map: null,
         encounter: null,
         loot: null,
+        // The last frame blanks the display, so it carries no view and no list either.
+        view: undefined,
+        party: undefined,
+        market: undefined,
       });
       channel.current?.close();
       channel.current = null;
@@ -287,8 +291,9 @@ function DisplaySession({ dm }: { dm: boolean }) {
   // a plugin on this computer may choose the view, and is told the view and whether the display
   // is off, blanked, waiting for its window or live. Nothing else crosses (deck-link/protocol.ts).
   const linkWanted = useSyncExternalStore(subscribeDeckLinkWanted, deckLinkWanted, () => false);
-  const owner = useSiteOwner(linkWanted && dm && import.meta.env.VITE_MOBILE !== "true");
-  const linked = linkWanted && owner === true;
+  const linkAllowed = linkWanted && dm && import.meta.env.VITE_MOBILE !== "true";
+  const owner = useSiteOwner(linkAllowed);
+  const linked = linkAllowed && owner === true;
   const linkStatus = useSyncExternalStore(
     (listener) => deckLink().subscribe(listener),
     () => deckLink().status(),
@@ -298,7 +303,9 @@ function DisplaySession({ dm }: { dm: boolean }) {
   enabledRef.current = enabled;
   useEffect(() => {
     if (!linked) return;
-    void deckLink().start();
+    // Held only while this is the owner's DM window: leaving the campaign, taking a player's
+    // seat, turning the link off or signing out lets go, and the connection closes.
+    const release = deckLink().hold();
     const unsubscribe = deckLink().onCommand((command) => {
       // Ignored while the display is off for this campaign: the plugin is told "off" instead.
       if (enabledRef.current)
@@ -307,6 +314,7 @@ function DisplaySession({ dm }: { dm: boolean }) {
     return () => {
       unsubscribe();
       deckLink().report({ view: "all", display: "off" });
+      release();
     };
   }, [linked]);
   useEffect(() => {
@@ -421,7 +429,8 @@ function DisplaySession({ dm }: { dm: boolean }) {
             <p className="text-sm text-muted">
               Party lists the player characters travelling with the party, by name. Market lists the
               shops and services players can use where the party is. Neither shows coins, items,
-              stock or prices.
+              stock or prices. While the party is split into groups, Market is empty and Party names
+              no place, because each group is shown only its own place.
             </p>
             {linked && (
               <p role="status" data-testid="deck-link-status">

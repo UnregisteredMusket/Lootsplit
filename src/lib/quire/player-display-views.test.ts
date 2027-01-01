@@ -105,8 +105,8 @@ test("Market lists what players can use at the party's place, without stock or p
   assert.deepEqual(
     market?.rows.map((row) => [row.name, row.kind, row.detail]),
     [
-      ["Brass Lantern", "Shop", "Open · Lantern Row"],
-      ["Shuttered Stall", "Shop", "Closed · Lantern Row"],
+      ["Brass Lantern", "Shop", "Open"],
+      ["Shuttered Stall", "Shop", "Closed"],
     ],
   );
   // The black-market vendor, the shop in another town, people, keepers, notes and stock stay out.
@@ -199,13 +199,95 @@ test("a Market row keeps a name, a kind and open or closed; prices, counts, term
     row({ reference: { kind: "shop", id: "d" }, label: "DM ONLY SHOP", group: "shops", kind: "Shop", detail: "Open", dmOnly: true }),
   ]);
   assert.deepEqual(rows, [
-    { name: "Brass Lantern", kind: "Shop", detail: "Open · Lantern Row" },
+    { name: "Brass Lantern", kind: "Shop", detail: "Open" },
     { name: "Grain exchange", kind: "Trade", detail: "Open" },
     { name: "Ore exchange", kind: "Trade", detail: "Closed" },
-    { name: "Aria's house", kind: "Property", detail: "" },
     { name: "Fence · Back Room", kind: "Fence", detail: "" },
     { name: "Mill for sale", kind: "For sale", detail: "" },
-    { name: "Post office", kind: "Post office", detail: "Closed · Lantern Row" },
+    { name: "Post office", kind: "Post office", detail: "Closed" },
   ]);
-  assert.doesNotMatch(JSON.stringify(rows), /250|40%|Silas|goods|Tamsin|DM ONLY|Your property/);
+  // A property someone owns is not a market, and a shop's row keeps only open or closed.
+  assert.doesNotMatch(JSON.stringify(rows), /250|40%|Silas|goods|Tamsin|DM ONLY|Your property|Aria|Lantern Row/);
+});
+
+test("a kind of row the Market view does not know stays off the shared screen", () => {
+  const unknown = {
+    reference: { kind: "facility", id: "dock" },
+    label: "HARBOUR LEDGER",
+    group: "services",
+    kind: "Dock",
+    detail: "Berth fees 12 gp",
+    action: "Open",
+    dmOnly: false,
+  } as unknown as HereRow;
+  // A person who is not a listed service provider has no "service:" key.
+  const person = { ...unknown, reference: { kind: "npc", id: "n" }, label: "PRIVATE CONTACT" } as HereRow;
+  assert.deepEqual(marketRows([unknown, person]), []);
+});
+
+/** Group B (Dara) has gone to Fenwick Ford; the main group (Aria) is still in Lantern Row. */
+const splitWorld = {
+  groups: [
+    { id: "g-ford", name: "Scouts", colour: "blue", letter: "B", status: "active", locationId: "ford", createdAt: 1 },
+  ],
+  characterPositions: [
+    { purseId: "bram", inParty: true, locationId: null, visible: false, sheetVisible: true },
+    { purseId: "cass", inParty: false, locationId: "ford", visible: true, sheetVisible: true },
+    { purseId: "dara", inParty: true, locationId: null, visible: true, sheetVisible: true, groupId: "g-ford" },
+  ],
+};
+function splitFixture(): CloudTable {
+  const table = fixture({}, { ...splitWorld, blackMarketActive: true });
+  return {
+    ...table,
+    purses: [...table.purses, { id: "dara", name: "Dara", kind: "character", coins }] as CloudTable["purses"],
+  };
+}
+
+test("while the party is split, Market shows no place and no rows: each group is sent only its own", () => {
+  const table = splitFixture();
+  const { market } = displayLists(table, "market");
+  assert.deepEqual(market, {
+    place: "",
+    note: "The party is split into groups. Market is empty until the groups are together again.",
+    rows: [],
+  });
+  // Nothing from either group's place: a player in one group is not sent the other's shops.
+  assert.doesNotMatch(JSON.stringify(market), /Lantern|Brass|Shuttered|SHADOW|Ford|Fenwick/);
+  const frame = projectPlayerDisplay(table, null, { ...defaultDisplaySettings, paused: false, view: "market" }, "device", { market });
+  assert.equal(playerDisplaySchema.safeParse(frame).success, true);
+});
+
+test("while the party is split, Party lists every group's visible characters and names no place", () => {
+  const { party } = displayLists(splitFixture(), "party");
+  assert.deepEqual(party, { place: "The party is split into groups.", members: ["Aria", "Dara"] });
+  assert.doesNotMatch(JSON.stringify(party), /Lantern|Ford|Fenwick|HIDDEN|Cass|Tamsin/);
+});
+
+test("once the groups are merged again the views show the party's place as before", () => {
+  const table = fixture(
+    {},
+    {
+      groups: [
+        { id: "g-ford", name: "Scouts", colour: "blue", letter: "B", status: "merged", locationId: "ford", createdAt: 1, mergedAt: 2, mergedInto: "main" },
+      ],
+    },
+  );
+  assert.equal(displayLists(table, "party").party?.place, "Lantern Row");
+  assert.equal(displayLists(table, "market").market?.rows.length, 2);
+});
+
+test("on the road, a long description of the spot is cut to fit the frame and an empty one adds nothing", () => {
+  const road = (description: string) =>
+    fixture({ currentLocationId: null }, { partyPosition: { environment: "Wilderness", biome: "Forest", description } });
+  const long = displayLists(road("x".repeat(200)), "market").market;
+  assert.equal(long?.place, "On the road");
+  assert.equal(long?.note.length, 200);
+  assert.match(long?.note ?? "", /^Travelling through Wilderness · Forest · x+…$/);
+  assert.deepEqual(long?.rows, []);
+  // The frame is checked against its limits as the DM's window draws: it must not be refused.
+  const table = road("x".repeat(200));
+  const frame = projectPlayerDisplay(table, null, { ...defaultDisplaySettings, paused: false, view: "market" }, "device", displayLists(table, "market"));
+  assert.equal(playerDisplaySchema.safeParse(frame).success, true);
+  assert.equal(displayLists(road(""), "market").market?.note, "Travelling through Wilderness · Forest.");
 });

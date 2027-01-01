@@ -46,7 +46,8 @@ export function createDeckLink(env: DeckLinkEnv) {
     timer: unknown = null,
     attempt = 0,
     state: DeckState = OFF,
-    generation = 0;
+    generation = 0,
+    holders = 0;
   const listeners = new Set<() => void>(),
     handlers = new Set<(command: DeckCommand) => void>();
   function set(next: DeckLinkStatus) {
@@ -102,7 +103,7 @@ export function createDeckLink(env: DeckLinkEnv) {
     set("waiting");
     timer = env.setTimeout(open, retryDelay(attempt++));
   }
-  return {
+  const link = {
     status: () => status,
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -136,6 +137,22 @@ export function createDeckLink(env: DeckLinkEnv) {
       state = OFF;
       set("off");
     },
+    /**
+     * A part of the page that needs the link while it is on screen (the owner's Site owner panel,
+     * his DM window's Player display controls). Following starts with the first and the
+     * connection closes when the last lets go, so no window keeps one it has no use for.
+     * Returns the way to let go.
+     */
+    hold() {
+      holders++;
+      let held = true;
+      void link.start();
+      return () => {
+        if (!held) return;
+        held = false;
+        if (--holders === 0) link.stop();
+      };
+    },
     /** What the Player display is doing; sent now if connected, and again on every reconnect. */
     report(next: DeckState) {
       if (next.view === state.view && next.display === state.display) return;
@@ -149,5 +166,6 @@ export function createDeckLink(env: DeckLinkEnv) {
       };
     },
   };
+  return link;
 }
 export type DeckLink = ReturnType<typeof createDeckLink>;

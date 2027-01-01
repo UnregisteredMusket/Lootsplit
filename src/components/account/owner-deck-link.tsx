@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import {
   deckLink,
   deckLinkWanted,
@@ -31,8 +31,15 @@ export function OwnerDeckLink() {
     () => deckLink().status(),
     () => "off" as const,
   );
+  const mobile = import.meta.env.VITE_MOBILE === "true";
+  // While this panel is on screen and the link is on, follow the plugin, so the line below says
+  // what is true now. This panel is drawn only for the owner's account (routes/account.tsx).
+  useEffect(() => {
+    if (!wanted || mobile) return;
+    return deckLink().hold();
+  }, [wanted, mobile]);
   // The Android app cannot open the Player display, so there is nothing for a Stream Deck to change.
-  if (import.meta.env.VITE_MOBILE === "true") return null;
+  if (mobile) return null;
   return (
     <div className="owner-form" id="deck-link">
       <h3>Stream Deck link</h3>

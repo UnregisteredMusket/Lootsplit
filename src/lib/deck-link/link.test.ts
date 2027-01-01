@@ -202,3 +202,63 @@ test("stopping while the browser is still answering about permission does not co
   await starting;
   assert.deepEqual([h.link.status(), h.sockets.length], ["off", 0]);
 });
+
+/** Lets the link's own awaits (the permission answer) run. */
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test("the connection stays open only while a part of the page holds it", async () => {
+  const h = harness();
+  const panel = h.link.hold();
+  await settle();
+  const socket = h.last();
+  socket.onopen?.();
+  assert.deepEqual([h.link.status(), h.sockets.length], ["connected", 1]);
+
+  // A second holder (the owner's DM window) shares the one connection.
+  const controls = h.link.hold();
+  await settle();
+  assert.equal(h.sockets.length, 1);
+  panel();
+  assert.deepEqual([h.link.status(), socket.closed], ["connected", false]);
+  // Letting go twice counts once.
+  panel();
+  assert.equal(h.link.status(), "connected");
+
+  controls();
+  assert.deepEqual([h.link.status(), socket.closed], ["off", true]);
+  // Nothing reconnects by itself afterwards.
+  for (const timer of h.timers) if (!timer.cleared) timer.run();
+  assert.equal(h.sockets.length, 1);
+});
+
+test("holding does not get past the browser's permission question; a click does", async () => {
+  const h = harness("prompt");
+  const release = h.link.hold();
+  await settle();
+  assert.deepEqual([h.link.status(), h.sockets.length], ["permission", 0]);
+  await h.link.start(true);
+  assert.deepEqual([h.link.status(), h.sockets.length], ["connecting", 1]);
+  release();
+  assert.deepEqual([h.link.status(), h.last().closed], ["off", true]);
+});
+
+test("after a forced stop (the account changed) a holder left over cannot reopen it; a new one can", async () => {
+  const h = harness();
+  const stale = h.link.hold();
+  await settle();
+  h.last().onopen?.();
+  h.link.stop();
+  assert.deepEqual([h.link.status(), h.last().closed, h.sockets.length], ["off", true, 1]);
+  for (const timer of h.timers) if (!timer.cleared) timer.run();
+  assert.equal(h.sockets.length, 1);
+
+  // The owner, checked again, holds it anew.
+  const fresh = h.link.hold();
+  await settle();
+  assert.deepEqual([h.link.status(), h.sockets.length], ["connecting", 2]);
+  // The stale holder letting go does not close the fresh holder's connection.
+  stale();
+  assert.equal(h.link.status(), "connecting");
+  fresh();
+  assert.deepEqual([h.link.status(), h.last().closed], ["off", true]);
+});
