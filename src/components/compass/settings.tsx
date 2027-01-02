@@ -9,8 +9,9 @@ import { useDial } from "./use-dial";
  * Quick settings at the top of Settings & Management (compass design, owner 2026-12-09): the
  * theme, Classic UI mode, where the die button sits, the dial and its six shortcuts, and for a
  * player the way to edit the sheet. All but the dial's shortcuts are kept on this device.
- * On desktop the layout is always Classic UI (compassLayout, owner 2026-12-11), so only the theme
- * and a line saying so are shown there; the setting itself is kept for this device's narrow screens.
+ * On desktop the compass is never shown (compassLayout, owner 2026-12-11), so the theme, a line
+ * saying so and the Steward's Desk layout switch (desk-frame.ts, owner 2027-01-02) are shown
+ * there; the Classic UI mode setting itself is kept for this device's narrow screens.
  */
 export function CompassSettings({ dm, onNavigate }: { dm: boolean; onNavigate: () => void }) {
   const { prefs, setPrefs } = usePrefs();
@@ -35,9 +36,20 @@ export function CompassSettings({ dm, onNavigate }: { dm: boolean; onNavigate: (
         </select>
       </label>
       {desktop ? (
+        <>
         <p className="text-xs text-muted">
-          On a computer (1024 pixels and wider, or a browser set to its desktop site) Lootsplitter always uses the classic layout. The compass and Classic UI mode are for phones and tablets.
+          On a computer (1024 pixels and wider, or a browser set to its desktop site) Lootsplitter uses the classic layout unless Steward’s Desk layout is ticked. The compass and Classic UI mode are for phones and tablets.
         </p>
+        {/* Steward's Desk (owner, 2027-01-02: "build "concept A""): off until ticked, on this device. */}
+        <label className="flex gap-3 items-center">
+          <input type="checkbox" checked={prefs.stewardDesk} onChange={(e) => setPrefs({ stewardDesk: e.target.checked })} />
+          Steward’s Desk layout
+        </label>
+        <p className="text-xs text-muted">
+          A new layout for computers, still being built: the seven main screens in a rail, every other screen in four groups under them, and Search in the top bar.{" "}
+          {prefs.stewardDesk ? "It shows at 1024 pixels and wider. Untick for the classic layout." : "Kept on this device; the classic layout stays until you tick it."}
+        </p>
+        </>
       ) : (
       <>
       <label className="flex gap-3 items-center">

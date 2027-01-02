@@ -73,6 +73,7 @@
   "node scripts/recovery-step.mjs dev-loot 240 node scripts/loot-browser-audit.mjs",
   "node scripts/recovery-step.mjs dev-desktop 240 node scripts/desktop-browser-audit.mjs",
   "node scripts/recovery-step.mjs dev-split-view 240 node --experimental-strip-types scripts/split-view-browser-audit.mjs",
+  "node scripts/recovery-step.mjs dev-steward-desk 240 node scripts/steward-desk-browser-audit.mjs",
   "node scripts/recovery-step.mjs dev-map-tiles-1 240 node scripts/map-tiles-browser-audit.mjs",
   "node scripts/recovery-step.mjs dev-map-tiles-2 240 node scripts/map-tiles-browser-audit.mjs",
   "node scripts/recovery-step.mjs worker-map-tiles 240 node scripts/map-tiles-browser-audit.mjs",

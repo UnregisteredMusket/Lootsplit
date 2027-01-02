@@ -20,7 +20,7 @@ export const DM_HELP_ANSWERS: Readonly<Record<string, HelpAnswer>> = {
       "From another screen, tap Compass or hold and release the die. Maps has its own close button.",
       "Use Pin to dial to keep a tool among your six shortcuts.",
     ],
-    note: "Desktop browsers and windows at least 1,024 pixels wide use the classic layout. On a smaller tablet, check both Desktop site and Classic UI mode.",
+    note: "Desktop browsers and windows at least 1,024 pixels wide use the classic layout, or Steward's Desk layout if you ticked it in the quick settings. On a smaller tablet, check both Desktop site and Classic UI mode.",
   },
   "multiple-displays": {
     title: "Put a second tool on another monitor",

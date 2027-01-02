@@ -1,0 +1,135 @@
+/*
+ * The Steward's Desk frame (Concept A of the owner's desktop design review, 2027-01-02).
+ * A computer only, and only while this device's switch is on (src/lib/quire/desk-frame.ts).
+ *
+ * Every rule here starts with .steward-frame, the class the shell adds in that frame alone, so
+ * nothing in this file can restyle the classic layout or a phone (desk-frame-guard.test.ts).
+ * Colours are the theme's own tokens; the one breakpoint is the app's desktop line.
+ * Starting sizes are the concept's: a 230 px rail and a 72 px top bar.
+ */
+
+/* --- The page grid: the rail, then the working column. In Split view the rail is the narrow one. */
+@media (min-width: 1024px) {
+  .steward-frame .steward-grid { display: grid; grid-template-columns: 230px minmax(0, 1fr); }
+  .steward-frame.split-on .steward-grid { grid-template-columns: 76px minmax(0, 1fr); }
+}
+
+/* --- The rail. */
+.steward-frame .steward-rail {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; flex-direction: column;
+  height: 100dvh; padding: 0 12px 10px;
+  border-right: 1px solid color-mix(in srgb, var(--color-lead) 28%, transparent);
+  background: color-mix(in srgb, var(--color-bg) 94%, var(--color-fg));
+}
+.steward-frame .steward-mark {
+  display: flex; align-items: center; flex-shrink: 0;
+  height: 72px; margin: 0 4px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-lead) 22%, transparent);
+}
+.steward-frame .steward-mark a {
+  display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px;
+  font-family: var(--font-display); font-size: 1.6rem; line-height: 1; letter-spacing: -0.01em;
+}
+.steward-frame .steward-eyebrow {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0;
+  margin: 0 12px; padding-top: clamp(8px, 1.6vh, 12px);
+  font-size: 0.7rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-muted);
+}
+.steward-frame .steward-campaign { flex-shrink: 0; padding-bottom: 2px; }
+.steward-frame .steward-switcher {
+  width: 100%; max-width: none; margin-top: 2px; padding: 0 12px;
+  border: 0; justify-content: space-between;
+  font-size: 1.05rem; font-weight: 600;
+}
+.steward-frame .steward-switcher:hover { background: color-mix(in srgb, var(--color-lead) 10%, transparent); }
+/* The seat's role, beside the Campaign label: said in words here, changed from the top bar's chip. */
+.steward-frame .steward-role {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--color-lead) 40%, transparent); border-radius: 6px;
+  background: color-mix(in srgb, var(--color-lead) 12%, var(--color-bg));
+  color: var(--color-lead); font-size: 0.72rem; font-weight: 600; letter-spacing: 0; text-transform: none;
+}
+
+/* The seven main screens stay put. The groups under them scroll when a short window needs it. */
+.steward-frame .steward-main { display: grid; gap: 2px; flex-shrink: 0; margin-top: 6px; }
+.steward-frame .steward-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  margin: clamp(6px, 1.2vh, 10px) 4px 0; padding-top: clamp(6px, 1.2vh, 10px);
+  border-top: 1px solid color-mix(in srgb, var(--color-lead) 22%, transparent);
+}
+.steward-frame .steward-groups { display: grid; gap: 2px; }
+.steward-frame .steward-groups .steward-row { margin-inline: -4px; width: calc(100% + 8px); }
+
+/* One row: a main screen, a group, or Settings & Management. */
+.steward-frame .steward-row {
+  position: relative;
+  display: flex; align-items: center; gap: 12px;
+  min-height: clamp(32px, 4.6vh, 40px); padding: 0 12px;
+  border-radius: 6px;
+  font-size: 0.95rem; font-weight: 600; text-align: left; color: var(--color-fg);
+}
+.steward-frame .steward-row:hover { background: color-mix(in srgb, var(--color-lead) 10%, transparent); }
+.steward-frame .steward-row .fantasy-icon { flex-shrink: 0; color: var(--color-muted); }
+.steward-frame .steward-row-label,
+.steward-frame .steward-row .loot-nav-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steward-frame .steward-row > svg { flex-shrink: 0; color: var(--color-muted); }
+/* The open screen: one highlighted row with a bar at its left edge. */
+.steward-frame .steward-row.is-active,
+.steward-frame .steward-sub.is-current { background: var(--color-subtle); color: var(--color-lead); }
+.steward-frame .steward-row.is-active .fantasy-icon { color: var(--color-lead); }
+.steward-frame .steward-row.is-active::before,
+.steward-frame .steward-sub.is-current::before {
+  content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px;
+  border-radius: 2px; background: var(--color-lead);
+}
+
+/* A group's own screens, under it. */
+.steward-frame .steward-sublist { display: grid; gap: 1px; padding-bottom: 4px; }
+.steward-frame .steward-sublist[hidden] { display: none; }
+.steward-frame .steward-sub {
+  position: relative;
+  display: flex; align-items: center;
+  min-height: clamp(30px, 4.2vh, 36px); padding: 0 12px 0 46px;
+  border-radius: 6px;
+  font-size: 0.9rem; color: var(--color-muted);
+}
+.steward-frame .steward-sub:hover { background: color-mix(in srgb, var(--color-lead) 10%, transparent); color: var(--color-fg); }
+
+/* The foot: Settings & Management, then My account and the website. */
+.steward-frame .steward-foot {
+  flex-shrink: 0; margin: 0 4px; padding-top: 6px;
+  border-top: 1px solid color-mix(in srgb, var(--color-lead) 22%, transparent);
+}
+.steward-frame .steward-foot .steward-row { margin-inline: -4px; width: calc(100% + 8px); }
+/* Settings & Management keeps its whole name: it may take two lines. */
+.steward-frame .steward-settings .steward-row-label { white-space: normal; line-height: 1.15; }
+.steward-frame .steward-foot-links { display: flex; flex-wrap: wrap; gap: 0 14px; padding: 0 8px; }
+.steward-frame .steward-foot-links a {
+  display: inline-flex; align-items: center; min-height: 28px;
+  font-size: 0.85rem; color: var(--color-muted);
+}
+.steward-frame .steward-foot-links a:hover { color: var(--color-lead); }
+
+/* --- The top bar: room, session, Search in words, Open beside, windows, messages, role. */
+.steward-frame .steward-bar {
+  max-width: none; min-height: 72px; padding-block: 0; padding-inline: 30px; gap: 14px;
+}
+.steward-frame .steward-bar .room-pill { order: 1; }
+.steward-frame .steward-bar .session-chip { order: 2; }
+.steward-frame .steward-bar .campaign-switcher { order: 3; }
+.steward-frame .steward-bar .steward-search { order: 4; }
+.steward-frame .steward-bar .header-actions { order: 5; margin-left: 0; gap: 0.35rem; }
+.steward-frame .steward-bar .role-chip { order: 6; }
+/* Search as a field-shaped button that says what it is and how to reach it from the keyboard. */
+.steward-frame .steward-search {
+  display: flex; align-items: center; gap: 10px;
+  flex: 1 1 14rem; min-width: 9rem; max-width: 26rem; min-height: 44px;
+  margin-left: auto; padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--color-lead) 35%, var(--color-border)); border-radius: 8px;
+  background: color-mix(in srgb, var(--color-bg) 70%, var(--color-elevated));
+  color: var(--color-muted); font-size: 0.95rem; text-align: left;
+}
+.steward-frame .steward-search:hover { border-color: var(--color-lead); color: var(--color-fg); }
+.steward-frame .steward-search span { flex: 1; }
+.steward-frame .steward-search kbd { font: inherit; font-size: 0.85rem; color: var(--color-faint); white-space: nowrap; }

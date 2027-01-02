@@ -61,6 +61,7 @@ This file is the required reading. Everything under "Read on demand" is consulte
 | Owner monitoring, widgets, daily reports | `docs/OWNER-MONITORING.md` |
 | What features exist (preservation baseline) | `docs/FEATURE-INVENTORY.md`, `docs/REDESIGN.md` |
 | Feature specifics and their development rules | `docs/<FEATURE>.md` (ships, trade, properties, encounters, blacksmith, downtime, maps, world features…), `ANDROID.md` |
+| Steward's Desk, the new desktop layout behind a switch (rule, sizes, stages) | `docs/STEWARD-DESK.md` |
 | Performance log rules | `docs/PERFORMANCE.md` |
 | Storage, CPU and feature footprint rules | `docs/FOOTPRINT.md` |
 | Agent hooks, skills, MCP servers, cloud environment setup | `docs/AGENT-TOOLING.md` |
