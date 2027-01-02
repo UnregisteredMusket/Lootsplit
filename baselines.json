@@ -75304,5 +75304,22 @@
     "finishedAt": "2026-12-31T15:52:48.000Z",
     "durationMs": 46000,
     "trendId": "52994207818:1:a1ba37e658e3bb744b026651438b123117621dd8b86b2061409c99d5852c52ae"
+  },
+  "[\".github/workflows/verify.yml\",\"pull_request\",\"pull-request\",\"step\",\"Development / governance / dev-deck-link\",\"ubuntu-latest\",1]": {
+    "schema": 1,
+    "id": "53205521584:1:3cd6c8ba816d518dd07fa147305e7e53fecc89b5080be3a12c74ae22ea16e053",
+    "scope": "[\".github/workflows/verify.yml\",\"pull_request\",\"pull-request\",\"step\",\"Development / governance / dev-deck-link\",\"ubuntu-latest\",1]",
+    "kind": "step",
+    "name": "Development / governance / dev-deck-link",
+    "environment": "ubuntu-latest",
+    "commit": "520130fdfea5efb784ffbc7251e14ef27a5d0084",
+    "runId": 53205521584,
+    "attempt": 1,
+    "url": "https://github.com/UnregisteredMusket/Lootsplit/actions/runs/53205521584/job/164762268056",
+    "outcome": "success",
+    "startedAt": "2027-01-01T22:10:51Z",
+    "finishedAt": "2027-01-01T22:11:12Z",
+    "durationMs": 21000,
+    "trendId": "53205521584:1:3cd6c8ba816d518dd07fa147305e7e53fecc89b5080be3a12c74ae22ea16e053"
   }
 }
