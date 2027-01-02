@@ -9,7 +9,8 @@ import { readMarketLocations } from "@/lib/quire/shop-locations";
 import { readQuests } from "@/lib/quire/quests-schema";
 import { rngFrom } from "@/lib/quire/names";
 import { QUEST_TIERS, type QuestTier } from "@/lib/quire/quest-generator";
-import { PREP_ATTRIBUTION, PREP_STEPS, prepText, suggest, type PrepKey, type PrepNotes } from "@/lib/quire/session-prep";
+import { PREP_ATTRIBUTION, PREP_LIMIT, PREP_STEPS, prepOver, prepText, stepsToSuggest, suggest, type PrepKey, type PrepNotes } from "@/lib/quire/session-prep";
+import { requestConfirm } from "@/lib/quire/confirm-store";
 
 const LINKS: Partial<Record<PrepKey, { href: string; label: string }[]>> = {
   locations: [
@@ -20,6 +21,10 @@ const LINKS: Partial<Record<PrepKey, { href: string; label: string }[]>> = {
   monsters: [{ href: "/encounters", label: "Build an encounter (Encounters)" }],
   secrets: [{ href: "/features/quests", label: "Generate a quest (Quests)" }],
 };
+
+/** Said instead of saving when the whole entry would not fit: nothing is cut and nothing is saved. */
+const overText = (over: number) =>
+  `${over.toLocaleString("en-US")} ${over === 1 ? "character" : "characters"} over the journal's limit of ${PREP_LIMIT.toLocaleString("en-US")}. Nothing was saved. Shorten an answer, then save.`;
 
 /**
  * Journal → Prepare a session (owner, 2026-12-08: generators, no AI). The eight Lazy DM steps with
@@ -45,14 +50,36 @@ export function SessionPrep() {
   const fillStep = (key: PrepKey, n: number) => {
     setNotes((current) => ({ ...current, [key]: suggest(key, sources(), rngFrom(n)) }));
   };
-  const fillAll = () => {
+  // Fills the steps left empty. With every step written, replacing them all is asked first.
+  const fillAll = async () => {
+    const keys = stepsToSuggest(notes);
+    if (
+      keys.length === PREP_STEPS.length &&
+      PREP_STEPS.some((s) => notes[s.key].trim()) &&
+      !(await requestConfirm({
+        title: "Replace all eight answers?",
+        body: "Every step already has an answer. Suggestions would replace what you wrote.",
+        confirmLabel: "Replace",
+        tone: "discard",
+      }))
+    )
+      return;
     const next = seed + PREP_STEPS.length;
     setSeed(next);
     const src = sources();
-    setNotes(Object.fromEntries(PREP_STEPS.map((s, i) => [s.key, suggest(s.key, src, rngFrom(next + i))])) as PrepNotes);
+    setNotes((current) => ({
+      ...current,
+      ...Object.fromEntries(keys.map((key) => [key, suggest(key, src, rngFrom(next + PREP_STEPS.findIndex((s) => s.key === key)))])),
+    }));
   };
+  const over = prepOver(notes);
+  const length = prepText(notes).length;
 
   async function save() {
+    if (over) {
+      setStatus(overText(over));
+      return;
+    }
     setBusy(true);
     setStatus("");
     try {
@@ -95,9 +122,10 @@ export function SessionPrep() {
           <input aria-label="Prep title" maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
       </div>
-      <Button onClick={fillAll}>
+      <Button onClick={() => void fillAll()}>
         <Dices className="size-4" aria-hidden="true" /> Suggest every step
       </Button>
+      <p className="text-sm text-muted">Fills the steps you left empty.</p>
       <ol className="session-prep-steps">
         {PREP_STEPS.map((step, i) => (
           <li key={step.key}>
@@ -131,10 +159,14 @@ export function SessionPrep() {
           </li>
         ))}
       </ol>
+      <p className="text-sm text-muted" data-testid="prep-length">
+        {length.toLocaleString("en-US")} of {PREP_LIMIT.toLocaleString("en-US")} characters, step titles and the closing line included.
+      </p>
+      {over > 0 && <p role="alert">{overText(over)}</p>}
       <Button onClick={() => void save()} disabled={busy}>
         {busy ? "Saving…" : "Save prep to the journal"}
       </Button>
-      {status && <p role="status">{status}</p>}
+      {status && !over && <p role="status">{status}</p>}
     </section>
   );
 }

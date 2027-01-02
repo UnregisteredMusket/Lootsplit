@@ -12,12 +12,14 @@ import { toCopper } from "./money.ts";
 import { applyCloudTable, economySnapshot, executeLocalCommand } from "./economy.ts";
 import { DM_SEAT, setSeat } from "./table.ts";
 import {
+  bulkPaymentScope,
   paymentsUnder,
   reviewAge,
   reviewCounts,
   reviewItems,
   reviewTotal,
   sortReviewItems,
+  type ReviewItem,
 } from "./review-inbox.ts";
 
 const dm: CloudSeat = { id: "dm", token: "", name: "DM", role: "dm", purseIds: [] };
@@ -180,4 +182,47 @@ test("a trade offer waiting on an NPC is listed for the DM; one between players 
   assert.equal(barter[0].who, "Ilsa Brann");
   assert.equal(barter[0].what, "Trade offer to Orla the smith waits for an answer");
   assert.equal(reviewCounts(reviewItems({ ...t, loans: [] })).barter, 1);
+});
+
+// Desktop review A02, with the handoff's own example: seven requests, three of them payments
+// (Mira 4 gp, Bram 3 gp, Tamsin 18 gp), a limit of under 10 gp, and a search for Mira. The bulk
+// action used to approve Bram's payment too, though the search hid it.
+test("bulk approval reaches only the payments a search shows, and counts the ones it hides", () => {
+  const item = (kind: "payment" | "loan" | "hire", id: string, who: string, copper?: number): ReviewItem => ({
+    key: `${kind}:${id}`,
+    type: kind === "payment" ? "payments" : kind === "loan" ? "loans" : "hires",
+    kind,
+    id,
+    who,
+    what: `${who}'s request`,
+    ...(copper === undefined ? {} : { copper }),
+    count: 1,
+  }) as ReviewItem;
+  const items = [
+    item("payment", "mira", "Mira Ashfall", 400),
+    item("payment", "bram", "Bram Stoneward", 300),
+    item("payment", "tamsin", "Tamsin Reed", 1800),
+    item("loan", "l1", "Rowan Vale", 20000),
+    item("hire", "h1", "Mira Ashfall"),
+    item("hire", "h2", "Bram Stoneward"),
+    item("loan", "l2", "Tamsin Reed", 5000),
+  ];
+  const limit = 10 * 100;
+  // No search: both payments under the limit, as before.
+  const all = bulkPaymentScope(items, limit, null);
+  assert.deepEqual(all.under.map((i) => i.id), ["mira", "bram"]);
+  assert.deepEqual(all.hidden, []);
+  // A search for Mira shows her payment and her hire; only her payment is included.
+  const shown = new Set(items.filter((i) => i.who.includes("Mira")).map((i) => i.key));
+  const scoped = bulkPaymentScope(items, limit, shown);
+  assert.deepEqual(scoped.under.map((i) => i.id), ["mira"]);
+  assert.equal(scoped.under.reduce((n, i) => n + (i.copper ?? 0), 0), 400);
+  // Bram's is under the limit but out of sight: it stays pending and is counted. Tamsin's is over
+  // the limit, so it is neither included nor counted as hidden.
+  assert.deepEqual(scoped.hidden.map((i) => i.id), ["bram"]);
+  // A search that shows no payment approves none.
+  assert.deepEqual(bulkPaymentScope(items, limit, new Set(["loan:l1"])).under, []);
+  assert.equal(bulkPaymentScope(items, limit, new Set(["loan:l1"])).hidden.length, 2);
+  // The limit's own comparison is unchanged: strictly under.
+  assert.deepEqual(bulkPaymentScope(items, 400, null).under.map((i) => i.id), ["bram"]);
 });

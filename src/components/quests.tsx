@@ -43,7 +43,9 @@ import {
 } from "@/lib/quire/quest-view";
 import type { CloudTable } from "@/lib/quire/cloud";
 import { cn } from "@/lib/cn";
-import { useQuestCommand, useQuestState } from "@/components/quest-hooks";
+import { useKeptQuestDrafts, useQuestCommand, useQuestState } from "@/components/quest-hooks";
+import { dropQuestDraft, keepQuestDraft, keptQuestDrafts, NEW_QUEST_DRAFT } from "@/lib/quire/quest-drafts";
+import { requestConfirm } from "@/lib/quire/confirm-store";
 import { useRouter } from "@tanstack/react-router";
 import { appLinkDestination } from "@/lib/quire/feature-navigation";
 import { ConnectionsEditor, QuestConnections, QuestWebView } from "@/components/quest-connections-view";
@@ -104,6 +106,7 @@ function QuestRow({
   onOpen,
   updated,
   followed,
+  unsaved,
   pick,
   onDelete,
 }: {
@@ -113,6 +116,8 @@ function QuestRow({
   onOpen: () => void;
   updated?: boolean;
   followed?: boolean;
+  /** The DM has edits to this quest that are kept but not saved. */
+  unsaved?: boolean;
   /** Drafts: a tick box to choose this draft for Delete selected. */
   pick?: { checked: boolean; onChange: (checked: boolean) => void };
   /** Drafts: delete this one (asks first). */
@@ -137,6 +142,7 @@ function QuestRow({
             {q.main && <Chip tone="main">Main</Chip>}
             {q.category && <Chip>{q.category}</Chip>}
             {updated && <Chip tone="new">Updated</Chip>}
+            {unsaved && <Chip tone="new">Unsaved</Chip>}
             {followed && <Chip icon={<Pin size={12} aria-hidden="true" />}>Following</Chip>}
             {seat.role === "dm" || q.audience.kind === "characters" ? <Chip>{audienceLabel(t, q, seat)}</Chip> : null}
             {where && <Chip>{where}</Chip>}
@@ -512,6 +518,14 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState<Quest[] | null>(null);
   const [generating, setGenerating] = useState(false);
+  // Unsaved edits are kept by quest while the DM looks at Connections or at another quest: those
+  // are navigation, not a decision to discard. A kept draft of a quest that no longer exists goes.
+  const { key: draftsKey, kept } = useKeptQuestDrafts();
+  const ready = t.ready;
+  useEffect(() => {
+    if (!ready) return;
+    for (const id of Object.keys(kept)) if (id !== NEW_QUEST_DRAFT && !all.some((q) => q.id === id)) dropQuestDraft(draftsKey, id);
+  }, [ready, kept, all, draftsKey]);
   const open = (id: string) => {
     setCreating(false);
     setSelected(id);
@@ -532,6 +546,7 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
     <QuestEditor
       key="new"
       t={t}
+      keepKey={draftsKey}
       onSaved={(id) => {
         setCreating(false);
         setSelected(id);
@@ -540,7 +555,7 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
       onCancel={() => setCreating(false)}
     />
   ) : quest ? (
-    <QuestEditor key={quest.id} t={t} quest={quest} onSaved={() => undefined} onDeleted={() => setSelected("")} onOpenQuest={open} />
+    <QuestEditor key={quest.id} t={t} quest={quest} keepKey={draftsKey} onSaved={() => undefined} onDeleted={() => setSelected("")} onOpenQuest={open} />
   ) : null;
   return (
     <div className={cn("quest-screen dm", (detail ? "has-detail" : ""))}>
@@ -559,6 +574,7 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
         <QuestImport onImported={() => { setTab("drafts"); setView(hasConnections(questsOf(t)) ? "web" : "list"); }} />
         <Button onClick={() => { setCreating(true); setSelected(""); setView("list"); }}>
           <Plus size={16} aria-hidden="true" /> New quest
+          {kept[NEW_QUEST_DRAFT] && !(creating && view === "list") ? <Chip tone="new">Unsaved</Chip> : null}
         </Button>
         <Button variant="secondary" aria-expanded={generating} onClick={() => setGenerating(!generating)}>
           <Dices size={16} aria-hidden="true" /> Generate a quest
@@ -611,6 +627,7 @@ function DmQuests({ initialQuest }: { initialQuest?: string }) {
                   q={q}
                   t={t}
                   selected={q.id === selected && !creating}
+                  unsaved={q.id in kept}
                   onOpen={() => open(q.id)}
                   {...(tab === "drafts"
                     ? {
@@ -689,9 +706,14 @@ function OtherGivers({ npcs, draft, set }: { npcs: Array<{ id: string; name: str
   );
 }
 
-function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpenQuest }: { t: Table; quest?: Quest; onSaved: (id: string) => void; onCancel?: () => void; onDeleted?: () => void; giverNpcId?: string; onOpenQuest?: (id: string) => void }) {
+function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpenQuest, keepKey }: { t: Table; quest?: Quest; onSaved: (id: string) => void; onCancel?: () => void; onDeleted?: () => void; giverNpcId?: string; onOpenQuest?: (id: string) => void; /** The Quests screen: keep unsaved edits under this key while the editor is away. */ keepKey?: string }) {
   const seat = useSeat();
-  const [draft, setDraft] = useState<QuestDraft>(() => (quest ? questDraft(quest) : { ...emptyDraft(), ...(giverNpcId ? { giverNpcId } : {}) }));
+  const keepId = quest?.id ?? NEW_QUEST_DRAFT;
+  // What this form shows with nothing typed: the saved quest, or an empty new one.
+  const [blank] = useState<QuestDraft>(() => (quest ? questDraft(quest) : { ...emptyDraft(), ...(giverNpcId ? { giverNpcId } : {}) }));
+  // Edits kept from before this editor was last removed (another view, another quest, a reload).
+  const [restored, setRestored] = useState(() => (keepKey ? keptQuestDrafts(keepKey)[keepId] : undefined));
+  const [draft, setDraft] = useState<QuestDraft>(() => restored?.draft ?? blank);
   const [sheet, setSheet] = useState<"" | "reveal" | "close" | "receipt" | "entry" | "preview" | "delete">("");
   const { busy, run } = useQuestCommand();
   const saveKey = JSON.stringify({ draft, revision: quest?.revision ?? null });
@@ -701,6 +723,25 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpe
   const leadsTo = quest ? questConnections(allQuests, quest.id).after : [];
   const market = readMarketLocations(t.journal?.market);
   const dirty = !quest || JSON.stringify(questDraft(quest)) !== JSON.stringify(draft);
+  // Something here is typed and not saved. (A new quest is always "dirty" so it can be saved;
+  // it is unsaved work only once something was typed.)
+  const draftJson = JSON.stringify(draft);
+  const unsaved = quest ? dirty : draftJson !== JSON.stringify(blank);
+  // What was last saved from this form, or given up: never kept again, even if the editor is
+  // removed before the saved quest arrives.
+  const settled = useRef<string | null>(null);
+  const keepNow = useRef(() => undefined as void);
+  keepNow.current = () => {
+    if (!keepKey) return;
+    if (unsaved && settled.current !== draftJson) keepQuestDraft(keepKey, keepId, { draft, revision: quest?.revision ?? null, at: Date.now() });
+    else dropQuestDraft(keepKey, keepId);
+  };
+  useEffect(() => {
+    // Shortly after each change, and at once when the editor is removed.
+    const timer = setTimeout(() => keepNow.current(), 300);
+    return () => clearTimeout(timer);
+  }, [draftJson, unsaved]);
+  useEffect(() => () => keepNow.current(), []);
   // A newer revision from another device: adopt it unless this form has unsaved edits.
   const lastRevision = useRef(quest?.revision);
   useEffect(() => {
@@ -718,10 +759,23 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpe
       quest ? (revealed(quest) ? "Quest saved. Players who know it see the change." : "Draft saved.") : "Quest drafted. Only you can see it.",
     );
     if (ok) {
+      // Saved: only now does this form's kept draft go.
+      settled.current = draftJson;
+      if (keepKey) dropQuestDraft(keepKey, keepId);
+      setRestored(undefined);
       renew();
       onSaved(quest?.id ?? saveId);
     }
     return ok;
+  };
+  // The explicit way to give up unsaved edits; navigation never does it.
+  const discard = async () => {
+    if (unsaved && !(await requestConfirm({ title: quest ? "Discard unsaved quest changes?" : "Discard this unsaved quest?", tone: "discard" }))) return false;
+    settled.current = draftJson;
+    if (keepKey) dropQuestDraft(keepKey, keepId);
+    setRestored(undefined);
+    setDraft(quest ? questDraft(quest) : blank);
+    return true;
   };
   const state = (id: string) => quest?.objectives.find((o) => o.id === id);
   const locationOptions = market.locations.map((l) => ({ id: l.id, label: placeName(t, l.id) }));
@@ -736,6 +790,7 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpe
         {quest && (
           <div className="quest-chips">
             {quest.main && <Chip tone="main">Main</Chip>}
+            {keepKey && unsaved && <Chip tone="new">Unsaved</Chip>}
             <Chip>{audienceLabel(t, quest, seat)}</Chip>
             <Chip>{quest.archived ? "Archived" : quest.status === "active" ? (revealed(quest) ? "In play" : "Draft") : stateWord(quest.status === "completed" ? "done" : "failed")}</Chip>
           </div>
@@ -748,6 +803,12 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpe
           </div>
         )}
       </header>
+      {restored && unsaved && (
+        <p className="quest-muted" role="status" data-testid="quest-restored">
+          Your unsaved changes were restored.
+          {quest && restored.revision !== quest.revision ? " This quest changed after these edits were made. Saving replaces the newer version." : ""}
+        </p>
+      )}
       <div className="quest-editor-grid">
         <div>
           <Field label="Quest name">
@@ -949,7 +1010,23 @@ function QuestEditor({ t, quest, onSaved, onCancel, onDeleted, giverNpcId, onOpe
         </div>
       </div>
       <footer className="quest-editor-footer">
-        {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
+        {onCancel && (
+          <Button
+            variant="ghost"
+            onClick={async () => {
+              // On the Quests screen Cancel is the way to give up a new quest, so it asks first
+              // when something was typed. Elsewhere it closes the form as before.
+              if (!keepKey || (await discard())) onCancel();
+            }}
+          >
+            Cancel
+          </Button>
+        )}
+        {quest && keepKey && unsaved && (
+          <Button variant="ghost" disabled={busy} onClick={() => void discard()}>
+            Discard changes
+          </Button>
+        )}
         {quest && !revealed(quest) && quest.revealedAt === undefined && (
           <Button variant="ghost" onClick={() => setSheet("delete")}>Delete draft</Button>
         )}

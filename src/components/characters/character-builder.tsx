@@ -73,6 +73,7 @@ import {
   type BuilderDraft,
   type DraftSave,
 } from "@/lib/character-builder/drafts";
+import { createOutcome, keptAfter } from "@/lib/character-builder/create-outcome";
 import { initiativeChange, levelUpSummary } from "@/lib/character-builder/level-up";
 import { downloadJson } from "@/lib/quire/table";
 import { detailsOf, keepSetDetails } from "@/lib/character-builder/details";
@@ -231,7 +232,9 @@ export function CharacterBuilder({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreate?: (sheet: PlaySheet) => Promise<void> | void;
+  /** Saves the new character. Answering false means none was created (the person backed out): the
+   * draft is kept. Throwing means it was refused: the draft is kept and the reason is shown. */
+  onCreate?: (sheet: PlaySheet) => Promise<boolean | void> | boolean | void;
   /** A sheet the builder made: Edit build / Level up. */
   editing?: PlaySheet;
   onSave?: (sheet: PlaySheet) => Promise<void> | void;
@@ -541,7 +544,13 @@ export function CharacterBuilder({
       if (!sheet) return;
       if (editing && onSave) await onSave(sheet);
       else {
-        await onCreate?.(sheet);
+        // Only a character that now exists ends the draft: a refusal, a failure or a "no" to the
+        // screen's own question keeps the builder open with its choices, and says so.
+        const outcome = await createOutcome(() => onCreate?.(sheet));
+        if (!outcome.created) {
+          setError(outcome.message);
+          return;
+        }
         // Finished: it is a character now, no longer a draft.
         if (draftId.current) discardDraft(storage(), draftId.current);
         draftId.current = null;
@@ -552,7 +561,7 @@ export function CharacterBuilder({
       }
       onOpenChange(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "That couldn't be saved. Your choices are kept.");
+      setError(keptAfter(e instanceof Error ? e.message : ""));
     } finally {
       setBusy(false);
     }

@@ -4,6 +4,7 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { openApplication, reloadApplication } from "./title-screen-navigation.mjs";
+import { answerThemedDialog } from "./themed-dialogs.mjs";
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE_PATH, args: ["--no-sandbox"] });
 const noOverflow = async (page, label) =>
@@ -48,6 +49,37 @@ try {
     assert.equal((await prep.getByLabel("Define secrets and clues", { exact: true }).inputValue()).split("\n").length, 10);
     const before = await prep.getByLabel("Create a strong start", { exact: true }).inputValue();
     assert.ok(before.length > 10);
+    // Suggest every step fills only the steps left empty: an answer the DM wrote stays, and with
+    // all eight written it asks before replacing them (desktop review S03).
+    const start = prep.getByLabel("Create a strong start", { exact: true });
+    const monsters = prep.getByLabel("Choose relevant monsters", { exact: true });
+    await start.fill("My own opening at the ford");
+    await monsters.fill("");
+    await prep.getByRole("button", { name: "Suggest every step" }).click();
+    assert.equal(await start.inputValue(), "My own opening at the ford");
+    assert.ok((await monsters.inputValue()).length > 0, `${width}: the empty step was filled`);
+    await prep.getByRole("button", { name: "Suggest every step" }).click();
+    assert.match(await answerThemedDialog(page, { accept: false }), /Replace all eight answers\?/);
+    assert.equal(await start.inputValue(), "My own opening at the ford");
+    // A journal entry holds 12,000 characters and a step 3,000. A prep that is over is refused
+    // whole, never cut short (desktop review S02); shortened again, it saves below.
+    const long = ["Outline potential scenes", "Define secrets and clues", "Develop fantastic locations", "Outline important NPCs", "Select magic item rewards"];
+    const written = [];
+    for (const label of long) {
+      const box = prep.getByLabel(label, { exact: true });
+      written.push(await box.inputValue());
+      await box.fill("x".repeat(3000));
+    }
+    assert.match(await prep.getByTestId("prep-length").innerText(), /^1\d,\d{3} of 12,000 characters, step titles and the closing line included\.$/);
+    await prep.getByRole("button", { name: "Save prep to the journal" }).click();
+    assert.match(await prep.getByRole("alert").innerText(), /^[\d,]+ characters over the journal's limit of 12,000\. Nothing was saved\. Shorten an answer, then save\.$/);
+    const kept = await page.evaluate(async () => {
+      const { economySnapshot } = await import("/src/lib/quire/economy.ts");
+      return ((await economySnapshot()).journal.entries ?? []).length;
+    });
+    assert.equal(kept, 0, `${width}: nothing was saved while over the limit`);
+    for (const [i, label] of long.entries()) await prep.getByLabel(label, { exact: true }).fill(written[i]);
+    assert.equal(await prep.getByRole("alert").count(), 0);
     await prep.getByRole("button", { name: "Suggest: Outline potential scenes" }).click();
     await prep.getByLabel("Choose relevant monsters", { exact: true }).fill("- Goblin ambush at the ford");
     await prep.getByLabel("Prep title").fill(`Prep for the ford ${width}`);

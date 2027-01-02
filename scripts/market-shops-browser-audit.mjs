@@ -22,7 +22,7 @@ import {
   payFrom,
   shopTab,
 } from "./shop-browser.mjs";
-import { themedDialog } from "./themed-dialogs.mjs";
+import { answerThemedDialog, themedDialog } from "./themed-dialogs.mjs";
 
 // Shared CI runners and busy sandboxes can take a while to open a campaign.
 const expect = baseExpect.configure({ timeout: 20000 });
@@ -169,11 +169,30 @@ try {
     await expect(hits.getByRole("link").filter({ hasText: "Rope, hempen (50 ft)" })).toContainText("The Brass Lantern");
     await page.getByPlaceholder("Search items or shops").fill("");
     // Market settings holds New shop, Create a shop and the rest.
+    const closedBefore = await page.evaluate(async () => {
+      const { economySnapshot } = await import("/src/lib/quire/economy.ts");
+      return (await economySnapshot()).shops.filter((s) => s.closed).length;
+    });
     await openMarketSettings(page);
     await expect(page.getByRole("heading", { name: "Market settings", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "New shop", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Create a shop/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Shop lists/ })).toBeVisible();
+    // Every shop: the count names where the shops are, and the confirmation lists each shop with
+    // its place before anything changes (desktop review A03). Cancelled here: nothing changes.
+    await expect(page.getByTestId("every-shop-count")).toHaveText(/^\d+ shops? at the party's location: .+ \d+\.$/);
+    await page.getByRole("button", { name: "Close all", exact: true }).click();
+    const everyShop = await answerThemedDialog(page, { accept: false });
+    assert.match(everyShop, /^Close \d+ shops\?/);
+    assert.match(everyShop, /The Brass Lantern · /);
+    assert.equal(
+      await page.evaluate(async () => {
+        const { economySnapshot } = await import("/src/lib/quire/economy.ts");
+        return (await economySnapshot()).shops.filter((s) => s.closed).length;
+      }),
+      closedBefore,
+      `${width}: cancelling closes nothing`,
+    );
     await noOverflow(page, `market settings ${width}`);
     await page.screenshot({ path: `${output}/market-settings-${width}.png`, fullPage: true });
     await page.getByRole("button", { name: "Market", exact: true }).first().click();

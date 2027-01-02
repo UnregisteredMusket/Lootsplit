@@ -441,6 +441,19 @@ export function paymentsUnder(items: ReviewItem[], limitCopper: number) {
   );
 }
 
+/**
+ * What the bulk approval reaches. While a search narrows the queue it is only the payments the
+ * search shows: the search box sits right above the button, and a payment that is out of sight
+ * used to be approved with the rest (desktop review A02). `hidden` are the payments under the
+ * limit that the search hides; they stay pending and the screen says how many there are.
+ * `shownKeys` is null when nothing is being searched for.
+ */
+export function bulkPaymentScope(items: ReviewItem[], limitCopper: number, shownKeys: ReadonlySet<string> | null) {
+  const under = paymentsUnder(items, limitCopper);
+  if (!shownKeys) return { under, hidden: [] as ReviewItem[] };
+  return { under: under.filter((i) => shownKeys.has(i.key)), hidden: under.filter((i) => !shownKeys.has(i.key)) };
+}
+
 /** "3 days ago" style age for a card; empty when the record stored no time. */
 export function reviewAge(at: number | undefined, now = Date.now()) {
   if (at === undefined || !Number.isFinite(at)) return "";

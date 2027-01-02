@@ -178,6 +178,20 @@ try {
       .poll(async () => (await journal(page)).finance.downtime.at(-1)?.status)
       .toBe("pending");
     await expect(page.locator("main")).toContainText("Hourly activity resources");
+    // The approve buttons apply the stored preview. Once this form is edited they wait for a
+    // recalculation, so a one-day preview is never approved for another number of days
+    // (desktop review T02). Put back, the preview is the form again.
+    const approveNow = page.getByRole("button", { name: "Approve downtime now", exact: true });
+    await expect(approveNow).toBeEnabled();
+    await page.getByLabel("In-game days", { exact: true }).fill("3");
+    await expect(approveNow).toBeDisabled();
+    await expect(page.getByTestId("downtime-stale")).toHaveText(
+      "This preview is for 1 day; the form now says 3 days. Recalculate downtime before approving.",
+    );
+    assert.equal((await journal(page)).finance.downtime.at(-1)?.days, 1, `${width}: the stored preview is untouched by the edit`);
+    await page.getByLabel("In-game days", { exact: true }).fill("1");
+    await expect(page.getByTestId("downtime-stale")).toHaveCount(0);
+    await expect(approveNow).toBeEnabled();
     await page.getByRole("button", { name: "Approve downtime now", exact: true }).click();
     await expect.poll(async () => (await journal(page)).downtimeActivities?.windows.length).toBe(1);
     await expect(page.locator("#hourly-downtime")).toContainText("hero: 16 hours available");

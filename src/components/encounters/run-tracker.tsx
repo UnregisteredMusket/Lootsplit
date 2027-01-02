@@ -36,6 +36,7 @@ import {
   isBloodied,
   orderBlocks,
 } from "@/lib/encounters/tracker";
+import { CHOOSE_OPERATION, hpEnter, hpEnterFocus, type HpOperation } from "@/lib/encounters/hp-pad";
 import { FantasyIcon } from "@/components/fantasy-icon";
 import { HpBar } from "@/components/control-panel/readouts";
 import { SideSwitch } from "./side-switch";
@@ -88,6 +89,10 @@ export function RunTracker({
     [padFor, setPadFor] = useState(""),
     [padAmount, setPadAmount] = useState(""),
     [padAlso, setPadAlso] = useState<string[]>([]),
+    // The operation the pad was opened with ("" from a row's HP: none chosen), and where an
+    // Enter with none chosen asked for one: in the pad, or under the panel's HP adjustment box.
+    [padMode, setPadMode] = useState<HpOperation | "">(""),
+    [askFor, setAskFor] = useState<"" | "pad" | "panel">(""),
     [setupAlso, setSetupAlso] = useState<string[]>([]);
   // The set-up box for a lasting effect (owner, 2026-12-22): conditions as word blocks, a bar
   // for the number of turns, dice as word blocks, a modifier, then Confirm or ✕.
@@ -208,11 +213,16 @@ export function RunTracker({
     apply(adjustHp(draft, ids, sign * value), sheets);
     setAmount("");
     setAlso([]);
+    setAskFor("");
   };
   // The number pad (proposal 2): opened from a row's HP, typed on big keys, then Damage or Heal.
-  const openPad = (id: string, others: string[] = []) => {
+  // Damage or Heal on a creature opens it for that operation, which Enter then follows; a row's
+  // HP opens it with none, and Enter asks for one instead of choosing (desktop review C01).
+  const openPad = (id: string, others: string[] = [], mode: HpOperation | "" = "") => {
     setPadAmount("");
     setPadAlso(others);
+    setPadMode(mode);
+    setAskFor("");
     setPadFor(id);
   };
   const padTarget = draft.combatants.find((c) => c.id === padFor) ?? null;
@@ -225,6 +235,7 @@ export function RunTracker({
     for (const s of sheets) onSheetHp(s.purseId, s.delta);
     apply(adjustHp(draft, ids, sign * padValue), sheets);
     setPadFor("");
+    setAskFor("");
   };
   const undo = () => {
     const step = history[history.length - 1];
@@ -302,10 +313,10 @@ export function RunTracker({
           <div className={`run-info side-${sideOf(c)}`} role="group" aria-label={`Attacks and features of ${c.name}`}>
             <CreatureInfo info={info} scores={c.scores ?? info.scores} />
             <div className="run-info-buttons">
-              <button type="button" className="run-damage" disabled={disabled} onClick={() => openPad(c.id)}>
+              <button type="button" className="run-damage" disabled={disabled} onClick={() => openPad(c.id, [], "damage")}>
                 Damage
               </button>
-              <button type="button" className="run-heal" disabled={disabled} onClick={() => openPad(c.id)}>
+              <button type="button" className="run-heal" disabled={disabled} onClick={() => openPad(c.id, [], "heal")}>
                 Heal
               </button>
               <button type="button" disabled={disabled || (c.effects?.length ?? 0) >= 12} onClick={() => openSetup(c.id)}>
@@ -365,9 +376,14 @@ export function RunTracker({
                       placeholder="0"
                       value={amount}
                       disabled={disabled}
-                      onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 7))}
+                      onChange={(e) => {
+                        setAmount(e.target.value.replace(/\D/g, "").slice(0, 7));
+                        setAskFor("");
+                      }}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") hit(-1);
+                        // This box has no operation of its own: Enter changes nothing and asks
+                        // for Damage or Heal, which are the two buttons beside it.
+                        if (e.key === "Enter" && hpEnter("", value).kind === "ask") setAskFor("panel");
                       }}
                     />
                   </label>
@@ -388,6 +404,11 @@ export function RunTracker({
                     </button>
                   </div>
                 </div>
+                {askFor === "panel" && (
+                  <p className="run-ask" role="status">
+                    {CHOOSE_OPERATION}
+                  </p>
+                )}
                 <SideSwitch name={c.name} value={sideOf(c)} disabled={disabled} onChange={(side) => apply(setSide(draft, c.id, side))} />
                 {draft.combatants.length > 1 && (
                   <details className="run-also">
@@ -672,7 +693,15 @@ export function RunTracker({
               if (/^\d$/.test(e.key)) padKey(e.key);
               else if (e.key === "Backspace") setPadAmount((was) => was.slice(0, -1));
               else if (e.key === "Escape") setPadFor("");
-              else if (e.key === "Enter") strike(-1);
+              else if (e.key === "Enter") {
+                // Enter follows the operation the pad was opened with. A focused Damage, Heal
+                // or other button acts for itself, so nothing is applied a second time here.
+                const enter = hpEnter(padMode, padValue, hpEnterFocus(e.target as HTMLElement));
+                if (enter.kind === "button") return;
+                e.preventDefault(); // a focused number key does not type its digit again
+                if (enter.kind === "apply") strike(enter.sign);
+                else if (enter.kind === "ask") setAskFor("pad");
+              }
             }}
           >
             <div className="hp-pad-head">
@@ -686,20 +715,20 @@ export function RunTracker({
                 ✕
               </button>
             </div>
-            <p className="hp-pad-amount">
-              <span>HP adjustment</span>
+            <p className="hp-pad-amount" data-pad-mode={padMode || "none"}>
+              <span>{padMode === "heal" ? "Heal" : padMode === "damage" ? "Damage" : "HP adjustment"}</span>
               <output aria-label="HP adjustment">{padAmount || "0"}</output>
             </p>
             <div className="hp-pad-keys" role="group" aria-label="Number keys">
               {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((key) => (
-                <button key={key} type="button" onClick={() => padKey(key)}>
+                <button key={key} type="button" data-pad-digit="" onClick={() => padKey(key)}>
                   {key}
                 </button>
               ))}
               <button type="button" disabled={!padAmount} onClick={() => setPadAmount("")}>
                 Clear
               </button>
-              <button type="button" onClick={() => padKey("0")}>
+              <button type="button" data-pad-digit="" onClick={() => padKey("0")}>
                 0
               </button>
               <button type="button" aria-label="Delete the last digit" disabled={!padAmount} onClick={() => setPadAmount((was) => was.slice(0, -1))}>
@@ -725,11 +754,16 @@ export function RunTracker({
                 </div>
               </div>
             )}
+            {askFor === "pad" && (
+              <p className="hp-pad-ask" role="status">
+                {CHOOSE_OPERATION}
+              </p>
+            )}
             <div className="hp-pad-buttons">
-              <button type="button" className="run-damage" disabled={disabled || !padValue} onClick={() => strike(-1)}>
+              <button type="button" className={`run-damage${padMode === "damage" ? " is-chosen" : ""}`} disabled={disabled || !padValue} onClick={() => strike(-1)}>
                 Damage
               </button>
-              <button type="button" className="run-heal" disabled={disabled || !padValue} onClick={() => strike(1)}>
+              <button type="button" className={`run-heal${padMode === "heal" ? " is-chosen" : ""}`} disabled={disabled || !padValue} onClick={() => strike(1)}>
                 Heal
               </button>
             </div>

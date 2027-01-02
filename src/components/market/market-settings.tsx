@@ -9,8 +9,9 @@ import { ShopComposer } from "@/components/shop-composer";
 import { ShopListsPanel } from "@/components/shop-lists";
 import { Button, Fold } from "@/components/ui";
 import { requestConfirm } from "@/lib/quire/confirm-store";
+import { everyShopLines, everyShopPlaces, schedulesTurnedOff } from "@/lib/quire/every-shop";
 import { useEconomy } from "@/lib/quire/economy-context";
-import { groupMarket, groupTravelling } from "@/lib/quire/party-groups";
+import { groupMarket, groupTravelling, partySplit } from "@/lib/quire/party-groups";
 import { usePrefs } from "@/lib/quire/prefs";
 import { locationPath, readMarketLocations, shopAvailableHere } from "@/lib/quire/shop-locations";
 import { useSeatGroups } from "@/lib/quire/use-seat-groups";
@@ -29,11 +30,41 @@ export function MarketSettings({ book, onBack }: { book: string; onBack: () => v
   const here = shops.filter((shop) =>
     groups.some((g) => shopAvailableHere(shop, groupMarket({ journal }, g), groupTravelling({ journal }, g))),
   );
+  // The three actions reach every shop in `here`: the party's place, the places round it,
+  // campaign-wide shops and, while the party is split, each group's place. So the heading, the
+  // count and the confirmation say which shops and where, by name.
+  const lines = everyShopLines(here, market);
+  const places = everyShopPlaces(lines);
+  const split = partySplit({ journal });
   const [busy, setBusy] = useState(false);
 
-  async function everyShop(label: string, body: string, work: (shopId: string) => Promise<unknown>) {
+  async function everyShop(label: string, body: string, work: (shopId: string) => Promise<unknown>, closing?: boolean) {
     if (busy || !here.length) return;
-    if (!(await requestConfirm({ title: `${label} ${here.length} ${here.length === 1 ? "shop" : "shops"}?`, body, confirmLabel: label })))
+    const off = closing === undefined ? [] : schedulesTurnedOff(lines, closing);
+    const unchanged = (closed: boolean) => (closed ? "already closed" : "already open");
+    if (
+      !(await requestConfirm({
+        title: `${label} ${here.length} ${here.length === 1 ? "shop" : "shops"}?`,
+        body: (
+          <>
+            <p>{body}</p>
+            <ul className="mt-1 ml-5 list-disc" data-testid="every-shop-list">
+              {lines.map((line) => (
+                <li key={line.id}>
+                  {line.name} · {line.place}
+                  {closing !== undefined && line.closed === closing
+                    ? ` · ${unchanged(closing)}`
+                    : off.some((o) => o.id === line.id)
+                      ? " · its schedule will be disabled"
+                      : ""}
+                </li>
+              ))}
+            </ul>
+          </>
+        ),
+        confirmLabel: label,
+      }))
+    )
       return;
     setBusy(true);
     let done = 0;
@@ -59,6 +90,7 @@ export function MarketSettings({ book, onBack }: { book: string; onBack: () => v
         const shop = shops.find((s) => s.id === id);
         if (shop && !!shop.closed !== closed) await updateShop({ ...shop, closed });
       },
+      closed,
     );
 
   return (
@@ -71,9 +103,12 @@ export function MarketSettings({ book, onBack }: { book: string; onBack: () => v
         <h1 className="font-display text-3xl leading-tight tracking-tight sm:text-4xl">Market settings</h1>
       </header>
 
-      <h2 className="market-section-title">Every shop {place ? `in ${place}` : "at the party's location"}</h2>
-      <p className="mt-1 text-sm text-muted">
-        {here.length} {here.length === 1 ? "shop" : "shops"} at the party's location.
+      <h2 className="market-section-title">
+        Every shop {split ? "at each group's location" : place ? `in ${place}` : "at the party's location"}
+      </h2>
+      <p className="mt-1 text-sm text-muted" data-testid="every-shop-count">
+        {here.length} {here.length === 1 ? "shop" : "shops"} at {split ? "each group's location" : "the party's location"}
+        {places ? `: ${places}.` : "."}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button

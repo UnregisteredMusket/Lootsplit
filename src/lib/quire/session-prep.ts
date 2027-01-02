@@ -139,8 +139,29 @@ export function suggest(key: PrepKey, src: PrepSources, rng: () => number): stri
   }
 }
 
-/** The whole prep as one journal entry (≤ 12,000 characters). */
+/** The most a journal entry holds (the `journal-note` command's own limit). */
+export const PREP_LIMIT = 12000;
+
+/**
+ * The whole prep as the one journal entry it is saved as: each step's title and answer, then the
+ * attribution. Never cut: eight answers of 3,000 characters can pass the journal's limit, and a
+ * save that dropped the last of them used to say it had saved (desktop review S02). Callers
+ * compare `prepOver` with 0 before saving.
+ */
 export function prepText(notes: PrepNotes): string {
   const body = PREP_STEPS.map((s) => `${s.title}\n${notes[s.key].trim() || "-"}`).join("\n\n");
-  return `${body}\n\n${PREP_ATTRIBUTION}`.slice(0, 12000);
+  return `${body}\n\n${PREP_ATTRIBUTION}`;
+}
+/** How many characters the entry is past the journal's limit (0 when it fits), counted as the
+ * command counts them. */
+export const prepOver = (notes: PrepNotes) => Math.max(0, prepText(notes).length - PREP_LIMIT);
+
+/**
+ * "Suggest every step": the steps a suggestion may fill. Empty steps only, so what the DM wrote is
+ * never replaced unasked (desktop review S03); every step once all are written, which the screen
+ * confirms first.
+ */
+export function stepsToSuggest(notes: PrepNotes): PrepKey[] {
+  const empty = PREP_STEPS.filter((s) => !notes[s.key].trim()).map((s) => s.key);
+  return empty.length ? empty : PREP_STEPS.map((s) => s.key);
 }

@@ -1,0 +1,17 @@
+{
+  "title": "Healing, bulk approvals and drafts follow what you chose",
+  "audience": "dm",
+  "summary": "Ten places where the app could change or lose something other than what you asked for now follow your choice, on a phone and on a computer.",
+  "items": [
+    "Battle tracker: Heal then Enter heals. The number pad names the operation it was opened with and Enter applies it; with none chosen, Enter changes nothing and asks for Damage or Heal.",
+    "Character builder: if a character cannot be created, or you keep the sheet you had open, the builder stays open with your choices.",
+    "Prepare a session: a prep longer than a journal entry holds is no longer cut short when saved. The length is shown, and Save waits until it fits.",
+    "Prepare a session: Suggest every step fills only the steps you left empty, and asks before replacing your answers when all eight are written.",
+    "Factions: switching a change to Favor only asks you to choose a character instead of keeping Whole party out of sight.",
+    "Review Inbox: Approve all payments under an amount includes only the payments your search shows, and says how many more stay pending.",
+    "Market settings: Restock, Open all and Close all list every shop with its place before you confirm, and mark the schedules the change disables.",
+    "Session Time: +1 h, +4 h and Next morning clear an earlier long rest, and the preview names the rest and who receives it.",
+    "Time & downtime: after a preview, changing the days, the description or the season holds approval until you recalculate.",
+    "Quests: edits you have not saved are kept when you switch between List and Connections, open another quest or reload, and are marked Unsaved until you save or discard them."
+  ]
+}
