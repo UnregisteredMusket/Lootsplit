@@ -16,7 +16,7 @@ import { readServices } from "@/lib/quire/services-schema";
 import { pooledLots } from "@/lib/quire/loot-claims";
 import {
   REVIEW_TYPES,
-  paymentsUnder,
+  bulkPaymentScope,
   reviewCounts,
   reviewItems,
   reviewOutcome,
@@ -166,6 +166,8 @@ export function ReviewInbox() {
       {(filter === "all" || filter === "payments") && counts.payments > 1 && (
         <BulkPayments
           items={items.filter((i) => !rows.some((r) => r.key === i.key && r.decided))}
+          // While a search narrows the queue, the bulk action reaches only what it shows.
+          shownKeys={q ? new Set(shown.map((r) => r.key)) : null}
           approve={async (item) => {
             const outcome = await commandOutcome({
               id: paymentDecisionId(item.id, "approved"),
@@ -325,13 +327,16 @@ function ReviewEntry({
 }
 
 /** "Approve all payments under N gp": one confirmation, then one command per payment. */
-function BulkPayments({ items, approve }: { items: ReviewItem[]; approve: (item: ReviewItem) => Promise<void> }) {
+function BulkPayments({ items, shownKeys, approve }: { items: ReviewItem[]; shownKeys: ReadonlySet<string> | null; approve: (item: ReviewItem) => Promise<void> }) {
   const [limit, setLimit] = useState(10);
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<{ ok: number; failed: Array<{ item: ReviewItem; error: string }> } | null>(null);
   useEffect(() => setLimit(readLimit()), []);
-  const under = paymentsUnder(items, limit * 100);
+  const { under, hidden } = bulkPaymentScope(items, limit * 100, shownKeys);
   const sum = under.reduce((n, i) => n + (i.copper ?? 0), 0);
+  const hiddenNote = hidden.length
+    ? `${hidden.length} more under this amount ${hidden.length === 1 ? "is" : "are"} hidden by your search and will stay pending.`
+    : "";
   async function run() {
     if (busy || !under.length) return;
     const list = [...under];
@@ -344,6 +349,7 @@ function BulkPayments({ items, approve }: { items: ReviewItem[]; approve: (item:
             {formatCopper(sum)}. Each payment is checked separately and charged once; any that can't
             be recorded stay pending. Reopen the queue to check for any still waiting.
           </p>
+          {hiddenNote && <p>{hiddenNote}</p>}
           <ul className="review-bulk-list">
             {list.map((i) => (
               <li key={i.key}>
@@ -402,6 +408,11 @@ function BulkPayments({ items, approve }: { items: ReviewItem[]; approve: (item:
             ? `Approve ${under.length} · ${formatCopper(sum)}…`
             : "None under this amount"}
       </Button>
+      {shownKeys && (
+        <p className="review-bulk-note" role="status" data-testid="review-bulk-scope">
+          Only the payments your search shows are included.{hiddenNote ? ` ${hiddenNote}` : ""}
+        </p>
+      )}
       {report && (
         <div role={report.failed.length ? "alert" : "status"} className="review-bulk-report">
           <p>

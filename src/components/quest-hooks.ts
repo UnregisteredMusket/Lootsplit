@@ -7,8 +7,23 @@ import { toast } from "sonner";
 import { useEconomy } from "@/lib/quire/economy-context";
 import { useSeat } from "@/lib/quire/seat";
 import { questStateKey, readQuestState, writeQuestState } from "@/lib/quire/quest-view";
+import { keptQuestDrafts, NO_QUEST_DRAFTS, questDraftsKey, subscribeQuestDrafts } from "@/lib/quire/quest-drafts";
 import type { Quest } from "@/lib/quire/quests-schema";
 import type { CommandRequest } from "@/lib/quire/commands";
+
+/**
+ * The DM's unsaved quest edits for this campaign, kept in this tab (desktop review Q01): which
+ * quests have some, and the key the editor keeps its own under.
+ */
+export function useKeptQuestDrafts() {
+  const key = questDraftsKey();
+  const kept = useSyncExternalStore(
+    subscribeQuestDrafts,
+    () => keptQuestDrafts(key),
+    () => NO_QUEST_DRAFTS,
+  );
+  return { key, kept };
+}
 
 /** Follow and Updated, per device (owner decision D4). */
 export function useQuestState() {

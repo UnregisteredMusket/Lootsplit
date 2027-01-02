@@ -8,6 +8,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { openApplication, reloadApplication } from "./title-screen-navigation.mjs";
+import { answerThemedDialog } from "./themed-dialogs.mjs";
 const origin = process.env.AUDIT_ORIGIN || "http://127.0.0.1:8080";
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM_EXECUTABLE_PATH,
@@ -119,6 +120,28 @@ try {
     await editor.getByLabel("DM notes").fill(SECRETS[1]);
     await noOverflow(page, `editor ${width}`);
     await page.screenshot({ path: `test-results/quest-log/dm-new-${width}.png`, fullPage: true });
+    // The unsaved quest is kept while the DM looks elsewhere (desktop review Q01): Connections and
+    // back, then a reload. The name, the hidden objective and the DM notes come back, and the
+    // draft is stored under this campaign's DM key only.
+    const views = page.getByRole("group", { name: "Show quests as", exact: true });
+    const keptDraft = async (label) => {
+      await editor.waitFor();
+      assert.equal(await editor.getByLabel("Quest name").inputValue(), "Hollin's Missing Mare", `${width}: ${label}: the name`);
+      assert.equal(await editor.getByLabel("Objective 3", { exact: true }).inputValue(), SECRETS[0], `${width}: ${label}: the hidden objective`);
+      assert.equal(await editor.getByLabel("DM notes").inputValue(), SECRETS[1], `${width}: ${label}: the DM notes`);
+      await editor.getByText("Your unsaved changes were restored.").waitFor();
+    };
+    await views.getByRole("button", { name: "Connections", exact: true }).click();
+    await editor.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: /^New quest\s*Unsaved$/ }).waitFor();
+    await views.getByRole("button", { name: "List", exact: true }).click();
+    await keptDraft("after Connections");
+    await reloadApplication(page, origin + "/features/quests");
+    await page.getByRole("heading", { name: "Quests", exact: true }).waitFor();
+    await page.getByRole("button", { name: /^New quest\s*Unsaved$/ }).click();
+    await keptDraft("after a reload");
+    const keptKeys = () => page.evaluate(() => Object.keys(sessionStorage).filter((k) => k.startsWith("quire.quest-drafts.")));
+    assert.match((await keptKeys()).join(" "), /^quire\.quest-drafts\.v1\.[^ ]+\.dm$/, `${width}: one key, for this campaign's DM`);
     await editor.getByRole("button", { name: "Save draft", exact: true }).click();
     await page.waitForFunction(async () => {
       const { economySnapshot } = await import("/src/lib/quire/economy.ts");
@@ -127,6 +150,30 @@ try {
     let [quest] = await quests(page);
     assert.equal(quest.audience.kind, "none");
     assert.equal(quest.objectives[2].hidden, true);
+    // Saved: the kept draft is gone, and New quest is no longer marked.
+    await page.getByRole("article", { name: "Edit Hollin's Missing Mare" }).waitFor();
+    await page.getByRole("button", { name: /^New quest$/ }).waitFor();
+    assert.deepEqual(await keptKeys(), [], `${width}: nothing is kept once the quest is saved`);
+    // An edit to a saved quest is kept the same way, marked Unsaved, and given up only by
+    // Discard changes, which asks first.
+    {
+      const saved = page.getByRole("article", { name: "Edit Hollin's Missing Mare" });
+      await saved.getByLabel("Quest name").fill("Hollin's Missing Mare, again");
+      await views.getByRole("button", { name: "Connections", exact: true }).click();
+      await saved.waitFor({ state: "detached" });
+      await views.getByRole("button", { name: "List", exact: true }).click();
+      await saved.waitFor();
+      assert.equal(await saved.getByLabel("Quest name").inputValue(), "Hollin's Missing Mare, again", `${width}: the edit came back`);
+      await saved.locator(".quest-chips").getByText("Unsaved", { exact: true }).waitFor();
+      await saved.getByRole("button", { name: "Discard changes", exact: true }).click();
+      assert.match(await answerThemedDialog(page, { accept: false }), /Discard unsaved quest changes\?/);
+      assert.equal(await saved.getByLabel("Quest name").inputValue(), "Hollin's Missing Mare, again", `${width}: keeping the edit keeps it`);
+      await saved.getByRole("button", { name: "Discard changes", exact: true }).click();
+      await answerThemedDialog(page);
+      assert.equal(await saved.getByLabel("Quest name").inputValue(), "Hollin's Missing Mare", `${width}: discarded back to the saved name`);
+      await saved.getByRole("button", { name: "Discard changes", exact: true }).waitFor({ state: "detached" });
+      await page.waitForFunction(() => !Object.keys(sessionStorage).some((k) => k.startsWith("quire.quest-drafts.")));
+    }
 
     // Reveal to Tamsin only, with a private message.
     const dmEditor = page.getByRole("article", { name: "Edit Hollin's Missing Mare" });

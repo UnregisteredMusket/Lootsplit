@@ -153,6 +153,56 @@ try {
     await goblin.locator(".run-hp").click();
     await pad.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(pad).toHaveCount(0);
+    // Enter follows the operation the pad was opened with (desktop review C01). The goblin is
+    // at 7 of 7; bring it to 3 of 7, the review's wounded target.
+    await info.getByRole("button", { name: "Damage", exact: true }).click();
+    await expect(pad.locator(".hp-pad-amount span")).toHaveText("Damage"); // the pad names its operation
+    await expect(pad.locator(".hp-pad-buttons .run-damage")).toHaveClass(/is-chosen/);
+    await page.keyboard.type("4");
+    await page.keyboard.press("Enter");
+    await expect(pad).toHaveCount(0);
+    await expect(goblin.locator(".run-hp")).toContainText("3 / 7");
+    // Heal, 2, Enter: one adjustment of +2. It used to take the damage path.
+    await info.getByRole("button", { name: "Heal", exact: true }).click();
+    await expect(pad.locator(".hp-pad-amount span")).toHaveText("Heal");
+    await expect(pad.locator(".hp-pad-buttons .run-heal")).toHaveClass(/is-chosen/);
+    await page.keyboard.type("2");
+    await page.screenshot({ path: `${out}/${label}-pad-heal.png` });
+    await page.keyboard.press("Enter");
+    await expect(pad).toHaveCount(0);
+    await expect(goblin.locator(".run-hp")).toContainText("5 / 7");
+    // Damage, 2, Enter: one adjustment of -2.
+    await info.getByRole("button", { name: "Damage", exact: true }).click();
+    await page.keyboard.type("2");
+    await page.keyboard.press("Enter");
+    await expect(goblin.locator(".run-hp")).toContainText("3 / 7");
+    // Heal, 2, Escape: back at the row, nothing changed.
+    await info.getByRole("button", { name: "Heal", exact: true }).click();
+    await page.keyboard.type("2");
+    await page.keyboard.press("Escape");
+    await expect(pad).toHaveCount(0);
+    await expect(goblin.locator(".run-hp")).toContainText("3 / 7");
+    // The row's HP opens the pad with no operation: Enter changes nothing and asks for one.
+    await goblin.locator(".run-hp").click();
+    await expect(pad.locator(".hp-pad-amount span")).toHaveText("HP adjustment");
+    await expect(pad.locator(".hp-pad-buttons .is-chosen")).toHaveCount(0);
+    await page.keyboard.type("2");
+    await page.keyboard.press("Enter");
+    await expect(pad).toHaveCount(1);
+    await expect(pad.locator(".hp-pad-ask")).toHaveText("Choose Damage or Heal.");
+    await expect(goblin.locator(".run-hp")).toContainText("3 / 7");
+    // A focused button acts for itself, once: Heal here, and the key handler adds no damage.
+    await pad.getByRole("button", { name: "Heal", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(pad).toHaveCount(0);
+    await expect(goblin.locator(".run-hp")).toContainText("5 / 7");
+    // A number key that was just clicked keeps the focus; Enter is still the pad's, and the
+    // digit is not typed a second time.
+    await info.getByRole("button", { name: "Heal", exact: true }).click();
+    await pad.getByRole("button", { name: "2", exact: true }).click();
+    await page.keyboard.press("Enter");
+    await expect(pad).toHaveCount(0);
+    await expect(goblin.locator(".run-hp")).toContainText("7 / 7");
     await arrow.click(); // it folds away
     await expect(info).toHaveCount(0);
     await goblin.locator(".run-row").click(); // the panel again

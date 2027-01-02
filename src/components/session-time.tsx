@@ -9,7 +9,7 @@ import { useWorldTable } from "@/lib/quire/use-world-table";
 import { CommandForm } from "./world-tools";
 import { Fold } from "./ui";
 import { AppLink } from "./app-link";
-import { timeChips } from "@/lib/quire/time-chips";
+import { applyTimeChip, restLine, timeChips } from "@/lib/quire/time-chips";
 export function SessionTime({ initialHours = "1" }: { initialHours?: string } = {}) {
   const t = useWorldTable(),
     f = readFinance(t.journal.finance),
@@ -18,7 +18,9 @@ export function SessionTime({ initialHours = "1" }: { initialHours?: string } = 
     [rest, setRest] = useState<"none" | "short" | "long">("none"),
     [allowDowntime, setAllowDowntime] = useState(false),
     [recipients, setRecipients] = useState<string[]>([]),
-    [note, setNote] = useState("");
+    [note, setNote] = useState(""),
+    // The rest a quick time chip took away, said once under the chips.
+    [cleared, setCleared] = useState("");
   let preview: ReturnType<typeof previewSessionTime> | undefined,
     error = "";
   try {
@@ -63,21 +65,21 @@ export function SessionTime({ initialHours = "1" }: { initialHours?: string } = 
               key={chip.label}
               type="button"
               className="time-chip"
-              aria-pressed={
-                Number(hours) === chip.hours && (chip.rest ? rest === chip.rest : true)
-              }
+              aria-pressed={Number(hours) === chip.hours && rest === (chip.rest ?? "none")}
               onClick={() => {
-                setHours(String(chip.hours));
-                if (chip.rest) {
-                  setRest(chip.rest);
-                  setRecipients(characters.map((p) => p.id));
-                }
+                // A chip is a whole choice: a time-only one leaves no earlier rest behind.
+                const next = applyTimeChip(chip, { rest }, characters.map((p) => p.id));
+                setHours(String(next.hours));
+                setRest(next.rest);
+                setRecipients(next.recipients);
+                setCleared(next.cleared ? `${chip.label} cleared the ${next.cleared.toLowerCase()}. Choose a rest below if this advance should still award one.` : "");
               }}
             >
               {chip.label}
             </button>
           ))}
         </div>
+        {cleared && <p role="status">{cleared}</p>}
         <label>
           Hours to advance
           <input
@@ -95,7 +97,10 @@ export function SessionTime({ initialHours = "1" }: { initialHours?: string } = 
           <select
             aria-label="Award rest"
             value={rest}
-            onChange={(e) => setRest(e.target.value as typeof rest)}
+            onChange={(e) => {
+              setRest(e.target.value as typeof rest);
+              setCleared("");
+            }}
           >
             <option value="none">No rest</option>
             <option value="short">Short rest</option>
@@ -153,6 +158,13 @@ export function SessionTime({ initialHours = "1" }: { initialHours?: string } = 
             <p>
               Day {preview.fromDay}, {Math.floor(preview.fromMinute / 60)}:00 → Day {preview.toDay},{" "}
               {Math.floor(preview.toMinute / 60)}:00
+            </p>
+            {/* The rest is part of the same decision, so the preview names it and who gets it. */}
+            <p data-testid="time-rest-line">
+              {restLine(
+                rest,
+                characters.filter((p) => recipients.includes(p.id)).map((p) => p.name),
+              )}
             </p>
             {finishingCharacters(t, preview.toDay * 1440 + preview.toMinute).map((s) => (
               <p key={s.purseId}>

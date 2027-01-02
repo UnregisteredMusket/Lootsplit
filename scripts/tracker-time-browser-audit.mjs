@@ -146,7 +146,14 @@ try {
     await chips.getByRole("button", { name: "Long rest · 8 h", exact: true }).click();
     await expect(hours).toHaveValue("8");
     await expect(page.getByLabel("Award rest", { exact: true })).toHaveValue("long");
+    // The preview names the rest and who receives it.
+    await expect(page.getByTestId("time-rest-line")).toContainText(/^Long rest: .+\.$/);
     await chips.getByRole("button", { name: "Next morning", exact: true }).click();
+    // A time-only choice is a whole choice: it leaves no earlier rest behind, and says which
+    // rest it cleared (desktop review T01; the long rest and everyone chosen for it used to stay).
+    await expect(page.getByLabel("Award rest", { exact: true })).toHaveValue("none");
+    await expect(page.getByText("Next morning cleared the long rest. Choose a rest below if this advance should still award one.", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("time-rest-line")).toHaveText("No rest.");
     const minute = clock.minute;
     const target = minute < 360 ? 360 : 1440 + 360;
     await expect(hours).toHaveValue(String(Math.min(24, Math.max(1, Math.ceil((target - minute) / 60)))));

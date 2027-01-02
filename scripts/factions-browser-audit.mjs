@@ -104,6 +104,31 @@ try {
     assert.deepEqual(bh.standing, { aria: [300, 300], bram: [300, 300], cora: [300, 300] }, "one party command, 300 Favor each");
     assert.equal(bh.hidden, undefined);
     assert.deepEqual(books.logs, ["aria", "bram", "cora"].map((purseId) => ({ purseId, dmOnly: false })));
+    // Favor only is for one character. Switching the change clears Whole party instead of keeping
+    // it out of sight, and nothing is granted until a character is chosen (desktop review A01).
+    {
+      const form = hand.getByTestId("faction-renown-form");
+      const who = form.getByLabel("Who");
+      assert.equal(await who.inputValue(), "party");
+      await form.getByLabel("Change").selectOption("favor");
+      assert.equal(await who.inputValue(), "", `${width}: Whole party is cleared for Favor only`);
+      assert.equal((await who.locator("option").allInnerTexts())[0], "Choose a character");
+      await form.getByLabel("Amount").fill("50");
+      await form.getByLabel("Reason").fill("A favour owed");
+      await form.getByRole("button", { name: "Change Favor" }).click();
+      await form.getByRole("alert").filter({ hasText: "Choose who receives the Favor." }).waitFor();
+      const unchanged = (await snapshot(page)).factions.find((f) => f.name === "The Black Hand");
+      assert.deepEqual(unchanged.standing, bh.standing, `${width}: no Favor was granted without a character`);
+      await who.selectOption("bram");
+      await form.getByRole("button", { name: "Change Favor" }).click();
+      await hand.getByText("Favor changed.").waitFor();
+      const granted = (await snapshot(page)).factions.find((f) => f.name === "The Black Hand");
+      assert.deepEqual(granted.standing, { ...bh.standing, bram: [300, 350] }, `${width}: only the chosen character received Favor`);
+      // Back to Renown: the whole party again, as the form starts.
+      await form.getByLabel("Change").selectOption("renown");
+      assert.equal(await who.inputValue(), "bram", `${width}: a chosen character stays chosen`);
+      await who.selectOption("party");
+    }
     assert.equal(await sideways(page), false, `${width}: the factions page scrolls sideways`);
     await page.getByTestId("factions-manager").screenshot({ path: `test-results/factions/manager-${width}.png` });
 

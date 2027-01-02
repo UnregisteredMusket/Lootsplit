@@ -36,6 +36,8 @@ import {
   tierFor,
   type Faction,
   type FactionDraft,
+  awardRecipients,
+  awardTargetFor,
 } from "./factions.ts";
 import {
   AWARD_DETAILS_PROTOCOL,
@@ -609,4 +611,24 @@ test("a hidden merchant purse is judged at the faction payout players are actual
   assert.equal(unitSalePrice(t.holdings[0]!, drink, t.journal, t.purses), 234);
   assert.equal(projectRecord(t, ariaSeat).shops.find((s) => s.id === "drink")!.merchantAffords!.mug, "none");
   assert.throws(() => applyCommand(t, ariaSeat, { id: "f-sell", kind: "sell", holdingId: "mug", shopId: "drink", quantity: 1 }), /can't afford/);
+});
+
+// Desktop review A01: with "Whole party" chosen under Renown, switching Change to Favor only kept
+// the party as the target while the list (which no longer offers it) showed one character.
+test("the change form never keeps an unseen Whole party when it moves to Favor only", () => {
+  const party = ["mira", "bram", "rowan"];
+  // The switch itself clears the choice; nobody is sent until one is made.
+  assert.equal(awardTargetFor("favor", "party"), "");
+  assert.equal(awardRecipients("favor", awardTargetFor("favor", "party"), party), null);
+  // One character chosen: exactly that one, for either kind.
+  assert.equal(awardTargetFor("favor", "bram"), "bram");
+  assert.deepEqual(awardRecipients("favor", "bram", party), ["bram"]);
+  assert.deepEqual(awardRecipients("renown", "bram", party), ["bram"]);
+  // Even a stale "party" can never reach a Favor grant.
+  assert.equal(awardRecipients("favor", "party", party), null);
+  // Renown keeps Whole party, and gets it back when nothing is chosen.
+  assert.deepEqual(awardRecipients("renown", "party", party), party);
+  assert.equal(awardTargetFor("renown", ""), "party");
+  assert.equal(awardTargetFor("renown", "party"), "party");
+  assert.deepEqual(awardRecipients("renown", "party", []), []);
 });

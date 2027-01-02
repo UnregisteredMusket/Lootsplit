@@ -354,7 +354,12 @@ export function CharacterWorkspace({
       /* Selection still works when storage is unavailable. */
     }
   }
-  async function create(sheet = blankSheet(), standalone = false) {
+  /**
+   * Creates the character and says whether one now exists: true once it is saved, false when the
+   * "Discard unsaved changes?" question was answered no. A refusal or failure throws, so a caller
+   * that holds the person's work (the builder and its draft) keeps it and shows why.
+   */
+  async function createOrThrow(sheet = blankSheet(), standalone = false): Promise<boolean> {
     if (
       dirtyRef.current &&
       !(await requestConfirm({
@@ -363,7 +368,7 @@ export function CharacterWorkspace({
         tone: "discard",
       }))
     )
-      return;
+      return false;
     setCreating(true);
     try {
       let id: string;
@@ -374,6 +379,7 @@ export function CharacterWorkspace({
         };
         if (room.joined) await runSharedMutation(work);
         else await work();
+        if (!created) throw Error("The character was not created.");
         await economy.reload();
         id = `party:${created}`;
       } else id = (await accountRequest<{ id: string }>("sheets/save", { sheet })).id;
@@ -382,10 +388,18 @@ export function CharacterWorkspace({
       listRequest.current?.abort();
       chooseCharacter(id);
       setReload((n) => n + 1);
-    } catch (e) {
-      setError(errorText(e));
+      return true;
     } finally {
       setCreating(false);
+    }
+  }
+  /** The same for the screen's own buttons: a failure shows in the screen's error line. */
+  async function create(sheet = blankSheet(), standalone = false) {
+    try {
+      return await createOrThrow(sheet, standalone);
+    } catch (e) {
+      setError(errorText(e));
+      return false;
     }
   }
   // A player with a character open sees the sheet first (plan P5, Q25): the account library and
@@ -396,7 +410,9 @@ export function CharacterWorkspace({
           <ImportCharacterSheet
               label="Import a new character"
               disabled={creating || (!data.userId && seat.role !== "dm")}
-              onImport={(sheet) => create(sheet)}
+              onImport={async (sheet) => {
+                await create(sheet);
+              }}
             />
           {/* Character builder (phase 1, 2026-12-24): the same create path as an import. */}
           <button
@@ -408,7 +424,7 @@ export function CharacterWorkspace({
             Build a new character
           </button>
           {/* The DM's seat builds straight into the campaign, so its save is the campaign's approval. */}
-          <CharacterBuilder open={building} onOpenChange={setBuilding} onCreate={(sheet) => create(sheet)} resourceLibrary={economy.journal?.resourceLibrary} approver={seat.role === "dm" ? dmLabel(registry.campaigns.find((c) => c.id === registry.activeId)?.name) : undefined} />
+          <CharacterBuilder open={building} onOpenChange={setBuilding} onCreate={(sheet) => createOrThrow(sheet)} resourceLibrary={economy.journal?.resourceLibrary} approver={seat.role === "dm" ? dmLabel(registry.campaigns.find((c) => c.id === registry.activeId)?.name) : undefined} />
             <details
               className="character-library-controls"
               id="character-library"

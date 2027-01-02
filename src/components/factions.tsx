@@ -25,6 +25,9 @@ import {
   standingOf,
   type Faction,
   type FactionDraft,
+  awardRecipients,
+  awardTargetFor,
+  type AwardKind,
 } from "@/lib/quire/factions";
 import type { CommandInput } from "@/lib/quire/commands";
 import type { Purse } from "@/lib/quire/types";
@@ -341,7 +344,7 @@ function RenownForm({ faction, party, characters }: { faction: Faction; party: P
   const [target, setTarget] = useState("party"),
     [delta, setDelta] = useState("10"),
     [reason, setReason] = useState(""),
-    [kind, setKind] = useState<"renown" | "favor">("renown");
+    [kind, setKind] = useState<AwardKind>("renown");
   const command = useFactionCommand(`${faction.id}|${kind}|${target}|${delta}|${reason}`);
   const [problem, setProblem] = useState("");
   async function submit(e: FormEvent) {
@@ -349,7 +352,8 @@ function RenownForm({ faction, party, characters }: { faction: Faction; party: P
     const n = Number(delta);
     if (!Number.isSafeInteger(n) || n === 0) return setProblem("Choose a whole number other than 0.");
     if (!reason.trim()) return setProblem("Give a reason; it goes in the campaign history.");
-    const ids = target === "party" ? party.map((p) => p.id) : [target];
+    const ids = awardRecipients(kind, target, party.map((p) => p.id));
+    if (!ids) return setProblem("Choose who receives the Favor.");
     if (!ids.length) return setProblem("Nobody is travelling with the party.");
     setProblem("");
     const ok = await command.send(
@@ -367,7 +371,16 @@ function RenownForm({ faction, party, characters }: { faction: Faction; party: P
     <form className="faction-form mt-3 grid gap-3" onSubmit={submit} data-testid="faction-renown-form">
       <fieldset disabled={command.busy} className="faction-grid">
         <Field label="Change">
-          <Select aria-label="Change" value={kind} onChange={(e) => setKind(e.target.value as "renown" | "favor")}>
+          <Select
+            aria-label="Change"
+            value={kind}
+            onChange={(e) => {
+              const next = e.target.value as AwardKind;
+              setKind(next);
+              // "Whole party" is not offered for Favor only: Who is chosen again, never kept unseen.
+              setTarget(awardTargetFor(next, target));
+            }}
+          >
             <option value="renown">Renown (gains earn Favor)</option>
             <option value="favor">Favor only</option>
           </Select>
@@ -375,6 +388,7 @@ function RenownForm({ faction, party, characters }: { faction: Faction; party: P
         <Field label="Who">
           <Select aria-label="Who" value={target} onChange={(e) => setTarget(e.target.value)}>
             {kind === "renown" ? <option value="party">Whole party ({party.length})</option> : null}
+            {kind === "favor" && !target ? <option value="">Choose a character</option> : null}
             {characters.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}

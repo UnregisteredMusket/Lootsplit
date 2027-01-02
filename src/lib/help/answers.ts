@@ -125,7 +125,7 @@ export const DM_HELP_ANSWERS: Readonly<Record<string, HelpAnswer>> = {
     title: "Advance the clock or take a rest",
     lead: "Start a recorded session and open Session Time. Approve or cancel any pending downtime first.",
     steps: [
-      "Enter 1–24 hours, or choose a shortcut. Long rest · 8 h selects a long rest for every party character.",
+      "Enter 1–24 hours, or choose a shortcut. Long rest · 8 h selects a long rest for every party character; the other shortcuts set no rest.",
       "Check who qualifies and review the preview. Choose Approve & advance session time.",
     ],
     note: "Picking a shortcut only fills in the form. Handle hit dice, conditions and manual resources separately.",
@@ -324,7 +324,7 @@ export const DM_HELP_ANSWERS: Readonly<Record<string, HelpAnswer>> = {
     lead: "Open Review Inbox on the Desk. The oldest requests appear first, and the type filters narrow the list.",
     steps: [
       "Check the requester, action, cost and resulting balance. Choose Approve or Deny and supply a reason if asked.",
-      "For small payments, review the list and total under Approve all payments under N gp before confirming.",
+      "For small payments, review the list and total under Approve all payments under N gp before confirming. With a search in the box, only the payments it shows are included.",
     ],
     note: "Batch approval handles payments individually. Check the pending list for any that failed.",
   },

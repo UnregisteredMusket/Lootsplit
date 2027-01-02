@@ -207,7 +207,15 @@ try {
     await panel.locator("summary", { hasText: "Apply to others too" }).click();
     await panel.getByRole("button", { name: "Audit ghoul 2", exact: true }).click();
     await panel.getByLabel("HP adjustment", { exact: true }).fill("3");
+    // Enter in this box chooses nothing: no adjustment, and it asks for Damage or Heal
+    // (desktop review C01; Enter used to apply damage).
+    await panel.getByLabel("HP adjustment", { exact: true }).press("Enter");
+    await expect(panel.locator(".run-ask")).toHaveText("Choose Damage or Heal.");
+    await expect(hpOf("Audit ghoul")).toContainText("4 / 10");
+    await expect(hpOf("Audit ghoul 2")).toContainText("10 / 10");
+    await expect(panel.getByLabel("HP adjustment", { exact: true })).toHaveValue("3");
     await panel.getByRole("button", { name: "Damage", exact: true }).click();
+    await expect(panel.locator(".run-ask")).toHaveCount(0);
     await expect(hpOf("Audit ghoul")).toContainText("1 / 10");
     await expect(hpOf("Audit ghoul 2")).toContainText("7 / 10");
     // Conditions as chips; what the DM typed is kept.

@@ -17,6 +17,7 @@ import type { CommandInput } from "@/lib/quire/commands";
 import { Button } from "./ui";
 import { Disclosure } from "./disclosure";
 import { requestConfirm } from "@/lib/quire/confirm-store";
+import { downtimePreviewStale } from "@/lib/quire/downtime-preview";
 const defaults: Terms = {
   name: "",
   purseId: "",
@@ -80,6 +81,15 @@ export function CampaignFinance({
       days !== downtimeBefore.days ||
       advanceSeason !== seasonBefore,
     "campaign finance",
+  );
+  // The approve buttons apply the stored preview; once this form is edited away from it they wait
+  // for a recalculation, so what is approved is what the form says.
+  // A market season is settled only while trade exchanges are on; the tick box is hidden otherwise.
+  const seasons = !!journal.tradeEconomy?.settings.enabled;
+  const stale = downtimePreviewStale(
+    pending && { name: pending.name, days: pending.days, season: !!pending.quote.tradeSeason },
+    { name, days, season: advanceSeason && seasons },
+    { ...downtimeBefore, season: seasonBefore && seasons },
   );
   if (seat.role !== "dm") return null;
   const run = async (input: CommandInput, done?: () => void) => {
@@ -422,8 +432,13 @@ export function CampaignFinance({
                 >
                   Cancel downtime
                 </Button>
+                {stale && (
+                  <p role="alert" data-testid="downtime-stale">
+                    {stale}
+                  </p>
+                )}
                 <Button
-                  disabled={busy}
+                  disabled={busy || !!stale}
                   onClick={() =>
                     void run({ kind: "downtime-apply", downtimeId: pending.id, endSession: false })
                   }
@@ -432,7 +447,7 @@ export function CampaignFinance({
                 </Button>
                 {journal.sessions.some((s) => !s.endedAt) && (
                   <Button
-                    disabled={busy}
+                    disabled={busy || !!stale}
                     onClick={() =>
                       void run({ kind: "downtime-apply", downtimeId: pending.id, endSession: true })
                     }

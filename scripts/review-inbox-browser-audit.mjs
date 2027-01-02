@@ -251,8 +251,23 @@ try {
     const search = inbox.getByLabel("Search requests", { exact: true });
     await search.fill("ferry");
     await expect(cards).toHaveCount(1);
+    // While a search narrows the queue, the bulk approval reaches only what the search shows and
+    // says how many under the amount stay pending (desktop review A02). Cancelled: nothing changes.
+    const scoped = inbox.getByRole("group", { name: "Approve payments in bulk" });
+    await scoped.getByLabel("Payment limit in gold pieces", { exact: true }).fill("10");
+    await expect(scoped.getByTestId("review-bulk-scope")).toHaveText(
+      "Only the payments your search shows are included. 1 more under this amount is hidden by your search and will stay pending.",
+    );
+    await scoped.getByRole("button", { name: /^Approve 1 · / }).click();
+    await expect(themedDialog(page)).toContainText("Approve 1 payment under 10 gp?");
+    await expect(themedDialog(page)).toContainText("Ferry crossing");
+    await expect(themedDialog(page)).not.toContainText("Inn bill");
+    await expect(themedDialog(page)).toContainText("1 more under this amount is hidden by your search and will stay pending.");
+    await themedDialog(page).locator("[data-dialog-cancel]").click();
+    await expect(themedDialog(page)).toHaveCount(0);
     await search.fill("");
     await expect(cards).toHaveCount(7);
+    await expect(scoped.getByTestId("review-bulk-scope")).toHaveCount(0);
     await noOverflow(page, `queue ${width}`);
     await page.screenshot({ path: `${output}/queue-${width}.png`, fullPage: true });
 

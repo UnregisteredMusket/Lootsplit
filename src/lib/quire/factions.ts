@@ -631,3 +631,20 @@ export function projectFactions(
   if (adjustments.length) target.factionAdjustments = adjustments;
   else delete target.factionAdjustments;
 }
+
+/**
+ * The DM's change form (Factions › a faction › Change). "Whole party" is offered for renown only,
+ * so the form's Who is put right whenever Change is switched: a kept "Whole party" used to send
+ * Favor to everyone while the list showed its first character (desktop review A01).
+ */
+export type AwardKind = "renown" | "favor";
+export function awardTargetFor(kind: AwardKind, target: string): string {
+  if (kind === "favor" && target === "party") return "";
+  if (kind === "renown" && !target) return "party";
+  return target;
+}
+/** The characters a change is for, or null while nobody has been chosen. */
+export function awardRecipients(kind: AwardKind, target: string, partyIds: string[]): string[] | null {
+  if (target === "party") return kind === "renown" ? partyIds : null;
+  return target ? [target] : null;
+}
