@@ -6,7 +6,9 @@ import { CommandPaletteButton } from "./command-palette";
 import { DieButton } from "./compass/die-button";
 import { InitiativeCallNotice } from "./player-encounter";
 import { compassLayout } from "@/lib/quire/compass-prefs";
-import { useDesktopLayout } from "@/lib/quire/use-desktop";
+import { deskFrame, stewardCurrent, stewardGroups } from "@/lib/quire/desk-frame";
+import { StewardRail } from "./steward/steward-rail";
+import { useDesktop, useDesktopLayout } from "@/lib/quire/use-desktop";
 import { usePrefs } from "@/lib/quire/prefs";
 import { SessionChip } from "./session-chip";
 import { SubmenuBackdrop } from "./submenu-backdrop";
@@ -117,6 +119,13 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
   // (compassLayout, owner 2026-12-11), as in a browser that says it is a computer (2026-12-12).
   const desktop = useDesktopLayout();
   const compass = prefsReady && seatKnown ? compassLayout(compassPrefs, desktop) : null;
+  // The desktop frame (owner, 2027-01-02: "build "concept A""): the classic layout unless this
+  // device switched Steward's Desk on, and only at the desktop width, where the sidebar is
+  // (deskFrame, desk-frame.ts). Until this device's settings are read it is the classic layout.
+  const wide = useDesktop();
+  const frame = prefsReady ? deskFrame(compassPrefs, wide) : "classic";
+  const steward = frame === "steward";
+  const locationHash = useRouterState({ select: (state) => state.location.hash });
   const compassView = (search as { view?: unknown }).view;
   const compassHomeScreen = pathname === "/" && (!compassView || compassView === "home");
   const split = useSplitView();
@@ -251,6 +260,12 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
     pathname === "/books" || pathname.startsWith("/book/") || pathname.startsWith("/read/");
   const tradingWorkspace = ["/market", "/features/economy", "/features/trading"].includes(pathname);
   const dm = seat.role === "dm";
+  // Steward's Desk: the four groups under the seven main screens, and the group row (if any)
+  // that is the open screen. That row is highlighted instead of a main screen, never both.
+  const stewardRows = steward ? stewardGroups(dm) : [];
+  const stewardNow = steward
+    ? stewardCurrent(stewardRows, { pathname, search: search as unknown as Record<string, unknown>, hash: locationHash })
+    : undefined;
   const secondaryUrl =
     splitOn && split.secondaryHref ? new URL(split.secondaryHref, "https://lootsplit.invalid") : null;
 
@@ -260,6 +275,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
         "loot-shell concept-shell min-h-dvh bg-bg text-fg",
         dm ? "role-dm" : "role-player",
         splitOn ? "split-on" : [tradingWorkspace && "trading-shell", pathname === "/maps" && "maps-shell"],
+        steward && "steward-frame",
       )}
     >
       <a
@@ -276,7 +292,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
       >
         Skip to content
       </a>
-      <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <div className={cn("lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]", steward && "steward-grid")}>
         {splitOn ? (
           <aside
             className="split-rail sticky top-0 z-30 hidden h-dvh flex-col items-center border-r border-lead/40 bg-bg/95 py-4 lg:flex"
@@ -329,6 +345,26 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
               </div>
             )}
           </aside>
+        ) : steward ? (
+          <StewardRail
+            dm={dm}
+            seatKnown={seatKnown}
+            campaignName={campaignName}
+            mark={
+              <Link to="/" search={{ view: "home" }}>
+                <QuillMark />
+                Lootsplitter
+              </Link>
+            }
+            groups={stewardRows}
+            current={stewardNow}
+            onCampaign={() => {
+              afterContextChange(() => setCampaignOpen(true));
+            }}
+            onSettings={() => setManagement(true)}
+          >
+            {navLinks("steward")}
+          </StewardRail>
         ) : (
         <aside className="sticky top-0 z-20 hidden h-dvh flex-col border-r border-lead/40 bg-bg/95 px-3 py-5 lg:flex">
           <Link
@@ -364,7 +400,9 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
             data-scrolled-away={headerAway || undefined}
             onFocusCapture={() => setHeaderAway(false)}
           >
-            <div className="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-3 lg:px-8">
+            <div className={cn("mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-3 lg:px-8", steward && "steward-bar")}>
+              {/* Steward's Desk keeps the campaign in its rail; Split view's narrow rail has no room for it. */}
+              {steward && !splitOn ? null : (
               <button
                 className="campaign-switcher"
                 onClick={() => {
@@ -377,6 +415,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
                 <span>{campaignName}</span>
                 <ChevronDown size={16} />
               </button>
+              )}
               <button
                 className="role-chip"
                 aria-label={`${dm ? "DM, dungeon master. Change role." : "Player. Change role."}${testRoom.testMode ? " Test mode" : ""}`}
@@ -389,20 +428,25 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
               <SessionChip />
               {/* A healthy room is one pill; Campaign and Maps show their own full status. */}
               {pathname !== "/share" && pathname !== "/maps" ? <RoomPill /> : null}
+              {/* Steward's Desk: Search in words, in the middle of the bar. */}
+              {steward && <CommandPaletteButton words />}
               <div className="header-actions">
                 <SplitHeaderControls />
                 <WorkspaceWindows />
-                <CommandPaletteButton />
+                {!steward && <CommandPaletteButton />}
                 <AppLink
                   className="header-icon"
                   href="/share?chat=1"
                   aria-label={unreadCount ? `Messages, ${unreadCount} unread` : "Messages"}
+                  title={steward ? "Messages" : undefined}
                 >
                   <FantasyIcon ui="Messages" size={27} />
                   {unreadCount > 0 && (
                     <span className="chat-nav-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>
                   )}
                 </AppLink>
+                {/* Steward's Desk has Settings & Management at the foot of its rail: one stop, not two. */}
+                {steward && !splitOn ? null : (
                 <button
                   className="header-icon settings-trigger"
                   aria-label="Settings & Management"
@@ -412,6 +456,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
                 >
                   <FantasyIcon ui="Settings" size={23} />
                 </button>
+                )}
               </div>
             </div>
             {inBooks ? <BooksSearch className="mx-auto w-full max-w-6xl px-4 pb-3" /> : null}
@@ -559,7 +604,7 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
 
   /** `settings: false` leaves out the rail's Settings button where the header gear (the same
    * dialog) sits beside it, so keyboard users meet one Settings stop, not two. */
-  function navLinks(layout: "tab" | "rail" | "compact", { settings = true } = {}) {
+  function navLinks(layout: "tab" | "rail" | "compact" | "steward", { settings = true } = {}) {
     const primary = navItems(dm, pathname, search as unknown as Record<string, unknown>);
     const secondary = secondaryUrl
       ? navItems(dm, secondaryUrl.pathname, Object.fromEntries(secondaryUrl.searchParams))
@@ -568,6 +613,9 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
       <>
         {primary.map((link, index) => {
           const right = !!secondary?.[index].active;
+          // Steward's Desk highlights one row: a group's screen that is open takes it from the
+          // main screen that shares its address (Places is on Market's page, Ships on Property's).
+          const mine = link.active && !(layout === "steward" && stewardNow);
           return (
             <NavLink
               key={link.label}
@@ -575,10 +623,10 @@ function WindowShell({ children, width = "wide" }: ShellProps) {
               to={link.to as Dest}
               params={link.params}
               search={link.search as never}
-              active={link.active || right}
-              current={splitOn ? (split.focused === "secondary" ? right : link.active) : link.active}
+              active={mine || right}
+              current={splitOn ? (split.focused === "secondary" ? right : mine) : mine}
               note={splitOn && right && !link.active ? "open in right pane" : ""}
-              icon={<FantasyIcon ui={link.icon} size={layout === "compact" ? 24 : 26} />}
+              icon={<FantasyIcon ui={link.icon} size={layout === "compact" ? 24 : layout === "steward" ? 22 : 26} />}
               label={link.label}
               badge={link.to === "/share" ? unreadCount : dm && link.to === "/" ? reviewCount : 0}
               badgeLabel={dm && link.to === "/" ? reviewBadgeLabel(reviewCount) : undefined}
@@ -793,7 +841,7 @@ function NavLink({
   badge?: number;
   /** Describes the badge without changing the link's name (the Review Inbox count). */
   badgeLabel?: string;
-  layout: "tab" | "rail" | "compact";
+  layout: "tab" | "rail" | "compact" | "steward";
 }) {
   const badgeId = useId();
   const described = !!badgeLabel && badge > 0;
@@ -802,6 +850,9 @@ function NavLink({
     <Link
       to={to}
       params={params as never}
+      // Steward's Desk marks one row as the open screen itself (`current`), so the router marks
+      // this link only on its whole address and does not add a second current page.
+      {...(layout === "steward" ? { activeOptions: { exact: true, includeHash: true, includeSearch: true } } : {})}
       aria-describedby={described ? badgeId : undefined}
       aria-current={current ? "page" : undefined}
       aria-label={layout === "compact" || note ? `${label}${note ? ` (${note})` : ""}` : undefined}
@@ -813,10 +864,12 @@ function NavLink({
           ? "loot-nav-tab inline-flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 text-center text-sm leading-tight"
           : layout === "compact"
             ? "split-rail-link"
-            : "inline-flex min-h-11 items-center gap-3 rounded-sm px-3 text-sm",
+            : layout === "steward"
+              ? "steward-row"
+              : "inline-flex min-h-11 items-center gap-3 rounded-sm px-3 text-sm",
         active ? "text-lead" : "text-faint",
         layout === "rail" && active && "bg-subtle",
-        layout === "compact" && active && "is-active",
+        (layout === "compact" || layout === "steward") && active && "is-active",
       )}
     >
       <span className="relative">

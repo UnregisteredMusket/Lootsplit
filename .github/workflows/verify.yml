@@ -478,6 +478,9 @@ jobs:
       - name: dev-split-view
         if: matrix.group == 'desktop'
         run: node scripts/recovery-step.mjs dev-split-view 240 node --experimental-strip-types scripts/split-view-browser-audit.mjs
+      - name: dev-steward-desk
+        if: matrix.group == 'desktop'
+        run: node scripts/recovery-step.mjs dev-steward-desk 240 node scripts/steward-desk-browser-audit.mjs
       - name: dev-world-features
         if: matrix.group == 'world'
         run: node scripts/recovery-step.mjs dev-world-features 240 node scripts/world-features-browser-audit.mjs

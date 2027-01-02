@@ -1,3 +1,17 @@
+# Steward's Desk: the new desktop frame, behind a switch that is off — January 2, 2027 (owner: "Compare your findings with this report and then build \"concept A\""; stage 2)
+
+Concept A's frame for a computer. The classic layout is unchanged and stays the default; nothing is removed. Rule, sizes and stages: `docs/STEWARD-DESK.md`; the owner's decision: `AGENTS.project.md`.
+
+- **The switch.** Settings & Management › quick settings, on a computer: "Steward’s Desk layout", kept on this device (`stewardDesk`, off by default). `deskFrame(prefs, wide)` in `src/lib/quire/desk-frame.ts` is the one place that chooses; the frame shows only at 1024 px and wider, never on a narrower screen (a phone keeps the compass).
+- **The rail** (230 px, `src/components/steward/steward-rail.tsx`): the mark; "Campaign" with the campaign switcher and the role in words ("Dungeon master" or "Player"); "Play" with the seven main screens one to a row; the groups World, Trade, Records and Table, which hold every other link of the classic sidebar once (DM: People & NPCs, Factions, Property Management, Ships, Places / Trade Exchanges, Trading & Barter, Bank, Financial Settings, Shop schedules / Review Inbox, Review Reports, Journal / Session Time, Time & downtime, Music & Ambience, What players can see, Campaign, Player display. Player: People & NPCs, Factions, Property Management, Ships, Services / Trade Exchanges, Trading & Barter, Bank, My Finances / Journal, Favorites / Encounter, Time & downtime); then Settings & Management, My account and Website & downloads.
+- **One highlighted row**: the open screen. A group's screen takes the highlight from the main screen that shares its page (Places on Market, Ships on Property Management).
+- **The top bar** (72 px): room status, the session chip, Search as a button that says "Search" with its shortcut, Open beside and the layout toggle, Tabs & windows, Messages (with a hover name), the role chip. The campaign switcher and the settings gear are in the rail instead, except in Split view.
+- **Split view**: the narrow rail is 76 px in this frame, so both panes get the same width.
+- **Classic sidebar links added to the rail that the sidebar did not have** (existing screens): Campaign and Player display under Table, for the DM. **Listed once instead of twice**: Quests.
+- New words, for the owner's approval: "Steward’s Desk layout" and its two lines in the quick settings, "Play" (the label over the seven main screens), "Trade" (the group), "Dungeon master" (the role in words, as the role chip's name says it).
+- Checked by `desk-frame.test.ts` (the default, phones, every classic link in the groups for both roles, no DM-only screen for a player, the highlighted row), `desk-frame-guard.test.ts` (only `deskFrame` reads the setting; every style under `.steward-frame`; the compass rule untouched) and `scripts/steward-desk-browser-audit.mjs`.
+- No migration, no server change, no new data beyond two device settings (the switch and the groups left open).
+
 # Desktop design review, the nine cases where the app could act against what was asked — January 2, 2027 (owner: "Compare your findings with this report and then build \"concept A\""; the review's handoff puts these before any new layout)
 
 Stage 1 of Concept A ("Steward's Desk"): behaviour only, on a phone and a computer alike. No layout changes, nothing removed. The comparison of the two reports is the project doc `audit/2027-01-02-desktop-report-comparison.md`; the review's case numbers are in brackets.

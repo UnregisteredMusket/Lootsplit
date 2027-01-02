@@ -1,0 +1,12 @@
+{
+  "title": "Steward's Desk: a new layout for computers to try",
+  "summary": "On a computer you can switch on Steward's Desk, a new layout that is still being built. The classic layout stays until you tick it, and a phone keeps the compass.",
+  "items": [
+    "Settings & Management has a new tick box on a computer: Steward's Desk layout. It is kept on this device; untick it to return to the classic layout.",
+    "A rail lists the seven main screens one to a row, and the screen that is open is the one highlighted row.",
+    "Every other screen the sidebar listed is in four groups under them: World, Trade, Records and Table.",
+    "The campaign and your role are at the top of the rail; Settings & Management, My account and Website & downloads are at its foot.",
+    "The top bar has Search as a button that says Search and shows its keyboard shortcut.",
+    "In Split view the rail narrows, so both panes get the same width."
+  ]
+}

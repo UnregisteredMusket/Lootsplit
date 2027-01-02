@@ -49,17 +49,27 @@ const inApp = () => typeof document !== "undefined" && !!document.querySelector(
 export const openShortcutSheet = () => setPaletteState("shortcuts");
 
 /** The header's search button (every width; the phone entry point to the palette). */
-export function CommandPaletteButton() {
+/**
+ * The Search button. `words` is the Steward's Desk top bar's form: the same button, drawn as a
+ * field that says Search and shows its keyboard shortcut, instead of a magnifying glass alone.
+ */
+export function CommandPaletteButton({ words = false }: { words?: boolean } = {}) {
   return (
     <button
       type="button"
-      className="header-icon command-palette-trigger"
+      className={words ? "command-palette-trigger steward-search" : "header-icon command-palette-trigger"}
       aria-label={`Search (${isMac() ? "⌘" : "Ctrl+"}K)`}
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+K Meta+K /"
       onClick={() => setPaletteState("search")}
     >
-      <Search size={21} aria-hidden="true" />
+      <Search size={words ? 18 : 21} aria-hidden="true" />
+      {words && (
+        <>
+          <span>Search</span>
+          <kbd aria-hidden="true">{isMac() ? "⌘ K" : "Ctrl K"}</kbd>
+        </>
+      )}
     </button>
   );
 }

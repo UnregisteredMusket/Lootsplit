@@ -8,8 +8,9 @@ import { syncStatusBar } from "../mobile/status-bar.ts";
 import { applyTheme, DEFAULT_ACCENT, DEFAULT_GROUND, type Appearance } from "./theme.ts";
 import type { Wealth } from "./types.ts";
 import { compassPrefsFrom, DEFAULT_COMPASS_PREFS, type CompassPrefs } from "./compass-prefs.ts";
+import { deskFramePrefsFrom, DEFAULT_DESK_FRAME_PREFS, type DeskFramePrefs } from "./desk-frame.ts";
 
-export type AppPrefs = CompassPrefs & {
+export type AppPrefs = CompassPrefs & DeskFramePrefs & {
   fantasyBackgrounds: boolean;
   soundEnabled: boolean;
   soundVolume: number;
@@ -80,6 +81,7 @@ export const DEFAULT_PREFS: AppPrefs = {
   accent: DEFAULT_ACCENT,
   ground: DEFAULT_GROUND,
   ...DEFAULT_COMPASS_PREFS,
+  ...DEFAULT_DESK_FRAME_PREFS,
 };
 
 const KEY = "quire.prefs.v1";
@@ -136,6 +138,7 @@ export function normalizePrefs(input: Partial<AppPrefs> | null | undefined): App
     accent: hexColor(input?.accent, DEFAULT_PREFS.accent),
     ground: hexColor(input?.ground, DEFAULT_PREFS.ground),
     ...compassPrefsFrom(input),
+    ...deskFramePrefsFrom(input),
   };
 }
 

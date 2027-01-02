@@ -49,6 +49,7 @@ const featureAudits = {
   "tracker-time": "scripts/tracker-time-browser-audit.mjs",
   "run-tracker": "scripts/run-tracker-browser-audit.mjs",
   "simple-tracker": "scripts/simple-tracker-browser-audit.mjs",
+  "steward-desk": "scripts/steward-desk-browser-audit.mjs",
   "loot-tables": "scripts/loot-tables-browser-audit.mjs",
   "player-encounter": "scripts/player-encounter-browser-audit.mjs",
   "encounter-lookup": "scripts/encounter-lookup-browser-audit.mjs",
