@@ -12,9 +12,14 @@ import { expect } from "playwright/test";
 export async function goToStep(scope, name) {
   const steps = scope.getByRole("navigation", { name: "Steps" });
   const inRail = steps.getByRole("button", { name: new RegExp(`^\\d+ ${name}( \\d+ to choose)?$`) });
+  const onPhone = steps.getByRole("button", { name: /^Step \d+ of \d+ · / });
+  // Wait for the step list to be drawn before choosing which kind it is. Looking once, at the
+  // instant after the rules or the books were changed, could find neither and then wait 30 s for
+  // a phone's button on a computer (pull request 636's first run, 2027-01-02).
+  await expect.poll(async () => (await inRail.isVisible()) || (await onPhone.isVisible()), { timeout: 30000 }).toBe(true);
   if (await inRail.isVisible()) await inRail.click();
   else {
-    await steps.getByRole("button", { name: /^Step \d+ of \d+ · / }).click();
+    await onPhone.click();
     await scope.page().getByRole("dialog", { name: "Jump to a step" }).getByRole("button", { name: new RegExp(`^\\d+ · ${name}( Current| \\d+ to choose)?$`) }).click();
   }
   await expect(scope.getByRole("region", { name, exact: true })).toBeVisible();

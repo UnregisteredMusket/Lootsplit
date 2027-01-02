@@ -211,7 +211,10 @@ export async function checkOnlineTabletop(dm, player, origin, width, output, jou
   await dm.getByRole("button", { name: "Player-view preview", exact: true }).click();
   await expect(dm.getByRole("img", { name: "Player view of Keep map", exact: true })).toBeVisible();
   await reloadApplication(player);
-  await expect.poll(() => alpha(0.2, 0.2)).toBe(255);
+  // The player's page has to load again, rejoin the room and draw its fogged picture before this
+  // can be read. The default 5 s was too short on a busy runner (main verify 53302437711,
+  // 2027-01-02: this line timed out on files that had just passed it on the pull request).
+  await expect.poll(() => alpha(0.2, 0.2), { timeout: 30000 }).toBe(255);
   await expect.poll(() => alpha(0.95, 0.95)).toBe(0);
   await expect(ownToken).toBeVisible();
   await player.screenshot({
